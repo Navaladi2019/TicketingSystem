@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -391,43 +390,54 @@ func TestLateAttemptOfTheFailedRun(t *testing.T) {
 	}
 }
 
-// CI-7, both at once and unheld: at most one write and no deadlock. The run is
-// closed a little later each time, so that either attempt comes first, and the
-// retry starts right after.
+// CI-7, both at once: the late attempt and the retry's each looked their key up,
+// found nothing, and go on together. There is one write and no deadlock. In every
+// other round the run is closed at the same moment; in the rest it stays open, so
+// that nothing but the key keeps the two apart.
 func TestLateAttemptAndRetryAtOnce(t *testing.T) {
 	x := newRetryFixture(t)
-	for i := range 12 {
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
+	for i := range 6 {
+		closes := i%2 == 0
+		t.Run(fmt.Sprintf("%d, closed %t", i, closes), func(t *testing.T) {
 			first := x.firstRun(t)
 			first.open(t)
-			version := first.footprint(t).version
-			// attempts is ApplyStep as Temporal runs it: a moved record is retried.
-			attempts := func(r stepRun) (err error) {
-				for range interp.ActivityMaxAttempts {
-					if _, err = r.step(t, x.w, "close"); !errors.Is(err, pipeline.ErrVersionConflict) {
-						return err
-					}
-				}
-				return err
-			}
+			before := first.footprint(t)
+			runs := []stepRun{first, first.retry(t, "close", first.run)}
+			errs := make([]error, len(runs))
 			var (
-				wg      sync.WaitGroup
-				lateErr error
+				wg   sync.WaitGroup
+				held []heldDefinitions
 			)
-			wg.Go(func() { lateErr = attempts(first) })
-			time.Sleep(time.Duration(i) * 10 * time.Millisecond)
-			first.fail(t, "close")
-			retryErr := attempts(first.retry(t, "close", first.run))
+			for i, r := range runs {
+				w, defs := heldWorker(t, x.e)
+				held = append(held, defs)
+				wg.Go(func() {
+					// As Temporal runs it: a moved record is tried again.
+					for range interp.ActivityMaxAttempts {
+						if _, errs[i] = r.step(t, w, "close"); !errors.Is(errs[i], pipeline.ErrVersionConflict) {
+							return
+						}
+					}
+				})
+				<-defs.held
+			}
+			for _, defs := range held {
+				close(defs.release)
+			}
+			if closes {
+				first.fail(t, "close")
+			}
 			wg.Wait()
-			if retryErr != nil {
-				t.Errorf("the retry = %v", retryErr)
+			if errs[1] != nil {
+				t.Errorf("the retry = %v", errs[1])
 			}
-			t.Logf("the late attempt = %v", lateErr)
-			if lateErr != nil {
-				wantRejection(t, "the late attempt", lateErr, workerguard.RejectRunClosed)
+			if errs[0] != nil && closes {
+				wantRejection(t, "the late attempt", errs[0], workerguard.RejectRunClosed)
+			} else if errs[0] != nil {
+				t.Errorf("the late attempt of an open run = %v", errs[0])
 			}
-			if got := first.footprint(t); got.version != version+1 || got.writeKeys != 1 {
-				t.Errorf("%+v, want one write over version %d", got, version)
+			if got := first.footprint(t); got.version != before.version+1 || got.writeKeys != before.writeKeys+1 {
+				t.Errorf("%+v, before %+v: want one write", got, before)
 			}
 		})
 	}
