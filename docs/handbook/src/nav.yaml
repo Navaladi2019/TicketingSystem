@@ -96,6 +96,7 @@
           - page: system/nava-portal.md
           - page: system/nava-purge.md
           - page: system/nava-relay.md
+          - page: system/nava-secrets.md
           - page: system/nava-worker.md
           - page: system/openobserve.md
           - page: system/otel-collector.md
@@ -111,6 +112,8 @@
       label: "The tenant theme"
     - page: system/api-errors.md
       label: "API errors and strict JSON bodies"
+    - page: system/connectors.md
+      label: "Connectors"
     - page: system/id-generation.md
       label: "Id generation (UUIDv7)"
     - page: workflows/outbox-relay-worker.md
@@ -156,6 +159,8 @@
             label: "Console sign-in"
           - page: security/14-outside-user-sign-in.md
             label: "Outside-user sign-in"
+          - page: security/15-stored-secrets.md
+            label: "Stored secrets"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -196,6 +201,8 @@
             label: "Record estimates"
           - page: database/idempotency.md
             label: "Idempotency"
+          - page: database/secret-store.md
+            label: "Secrets and connectors"
           - page: database/outbox.md
             label: "Outbox"
           - page: database/workflow-state.md
@@ -636,6 +643,8 @@
             label: "Workflows start on a date (built, off)"
           - page: stories/s78.md
             label: "Publish a workflow that starts on a date"
+          - page: stories/s85.md
+            label: "Stored secrets and connectors (in progress)"
           - page: stories/s103.md
             label: "An email when the workflow engine stops"
     - page: benchmarks/index.md

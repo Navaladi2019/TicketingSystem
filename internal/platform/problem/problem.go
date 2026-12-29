@@ -181,6 +181,10 @@ const (
 	SecretStoreNotAvailable Code = "secret_store_not_available"
 	// TICK-1645: the audit diff of the change would pass jsondiff.MaxBytes.
 	ChangeTooLarge Code = "change_too_large"
+	// ADR-023 D16 (TICK-1667): connectors.
+	AdapterVersionUnsupported Code = "adapter_version_unsupported"
+	AdapterConfigInvalid      Code = "adapter_config_invalid"
+	AdapterDisabled           Code = "adapter_disabled"
 )
 
 // Codes lists every Code constant.
@@ -205,6 +209,7 @@ func Codes() []Code {
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
 		SecretStoreNotAvailable, ChangeTooLarge,
+		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
 	}
 }
 
