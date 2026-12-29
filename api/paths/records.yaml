@@ -350,7 +350,11 @@ paths:
         under `/data`, rule `immutable`, never a value), and changes nothing.
         A property the record does not hold yet, or holds as `null`, may be
         set once. This check runs after the field-mask check and before the
-        schema and state checks. The 200 body is shaped by
+        schema and state checks. A patch that changes so many values that its
+        audit entry would pass 32 MiB answers 422 `change_too_large` and
+        changes nothing; send it as several smaller patches. The entry holds
+        the whole path of every changed value, so only very long property names
+        around very many values reach that. The 200 body is shaped by
         the caller's field masks as getRecord's is.
       parameters:
         - $ref: "#/components/parameters/Entity"

@@ -71,11 +71,13 @@ const (
 )
 
 // What one Check reads at most of the text that values share with the names
-// above them. The rest of its work grows with the length of the diff only.
+// above them. The rest of its work grows with the length of the diff only,
+// which jsondiff.MaxBytes limits.
 const (
-	// maxPointerText is the total length of the pointers of all values. The
-	// walk builds each one, so it is work even where nothing is scanned. A flat
-	// list in a 1 MiB body, "[1,1,...]", has about 10 MiB.
+	// maxPointerText is the total length of the pointers of all values nested
+	// in an op's value. The walk builds each one, so it is work even where
+	// nothing is scanned. A flat list in a 1 MiB body, "[1,1,...]", has about
+	// 10 MiB.
 	maxPointerText = 64 << 20
 	// maxRescanText is the total length of the names scanned again together
 	// with a name below them (scanJoined), which costs far more for each byte:
@@ -182,6 +184,7 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 	}
 	shapes := domain == DomainConfig
 	var opPath patchwalk.Pointer // scanned already, so safe to name
+	var passed []string          // the tokens of the path or from scanned last
 	var pointerText, rescanText int
 	joined := func(segs []string) (Reason, bool) {
 		r, n, bad := scanJoined(segs, maxRescanText-rescanText)
@@ -194,18 +197,26 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 		}
 		switch op.Field {
 		case patchwalk.FieldPath, patchwalk.FieldFrom:
-			// Every key the pointer names is client text: scan each one.
+			// Every key the pointer names is client text: scan each one, but for
+			// the leading ones it shares with the pointer checked before it.
+			// Those have passed, alone and joined. An update has one op for each
+			// value, all with the same names above.
 			segs := ptr.Segments()
-			for i, s := range segs {
-				if r, bad := scan(s, shapes); bad {
+			shared := 0
+			for shared < min(len(segs), len(passed)) && segs[shared] == passed[shared] {
+				shared++
+			}
+			for i := shared; i < len(segs); i++ {
+				if r, bad := scan(segs[i], shapes); bad {
 					return reject(patchwalk.FromSegments(segs[:i]), r)
 				}
 			}
-			for i := range segs {
+			for i := shared; i < len(segs); i++ {
 				if r, bad := joined(segs[:i+1]); bad {
 					return reject(patchwalk.FromSegments(segs[:i]), r)
 				}
 			}
+			passed = segs
 			if op.Field == patchwalk.FieldPath {
 				opPath = ptr
 			}
@@ -220,12 +231,13 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 			if slices.ContainsFunc(secretPaths, ptr.HasPrefix) {
 				return reject(ptr, ReasonSecretPath)
 			}
-			// A member key is the last token of its pointer; the op path's
-			// own tokens were scanned on the FieldPath visit.
-			if pointerText += len(ptr); pointerText > maxPointerText {
-				return reject(opPath, ReasonPointerText)
-			}
-			if segs := ptr.Segments(); len(segs) > 0 {
+			// The op path's own names were scanned on its FieldPath visit. Below
+			// it, a member key is the last token of its pointer.
+			if ptr != opPath {
+				if pointerText += len(ptr); pointerText > maxPointerText {
+					return reject(opPath, ReasonPointerText)
+				}
+				segs := ptr.Segments()
 				r, bad := scan(segs[len(segs)-1], shapes)
 				if !bad {
 					// Nested keys can spell a URL between them:
@@ -297,8 +309,13 @@ func scanJoined(segs []string, budget int) (r Reason, n int, bad bool) {
 	if n > budget {
 		return ReasonPointerText, n, true
 	}
-	if r, bad := scan(string(patchwalk.FromSegments(segs[start:])), false); bad {
-		return r, n, true
+	if start < last || strings.ContainsAny(segs[last], "/~") {
+		if r, bad := scan(string(patchwalk.FromSegments(segs[start:])), false); bad {
+			return r, n, true
+		}
+	}
+	if start == last {
+		return "", n, false // unescaped, it is the scan the caller has made
 	}
 	r, bad = scan("/"+strings.Join(segs[start:], "/"), false)
 	return r, n, bad
