@@ -25,6 +25,8 @@
 //     values and their change is a replace.
 //   - A nil (empty) before is a create: one add at path "". Equal documents
 //     give [].
+//   - A diff over MaxBytes or MaxOps is refused with ErrTooLarge, never written
+//     in another form.
 //
 // The output is a JSON array of whole ops, so a caller can split it into
 // []json.RawMessage and rejoin a prefix with "," to cut it at an op boundary

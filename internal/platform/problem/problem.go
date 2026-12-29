@@ -186,6 +186,8 @@ const (
 	// VersionChanged is the 409 of publishing a workflow draft when another
 	// version was published since it was made (ADR-024 D1).
 	VersionChanged Code = "version_changed"
+	// TICK-1645: the audit diff of the change would pass jsondiff.MaxBytes.
+	ChangeTooLarge Code = "change_too_large"
 )
 
 // Codes lists every Code constant.
@@ -209,7 +211,7 @@ func Codes() []Code {
 		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
-		SecretStoreNotAvailable,
+		SecretStoreNotAvailable, ChangeTooLarge,
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 	}
 }
