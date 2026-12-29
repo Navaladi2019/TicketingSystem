@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"strings"
 
 	"github.com/google/uuid"
@@ -112,6 +113,13 @@ type PGStore struct {
 	// SpikeRights reads the caller's company rights in the same statement
 	// (RFC-059 N2, TICK-1919 case 6). False is today's check, unchanged.
 	SpikeRights bool
+	// The candidates of TICK-1919 for case 6, each on its own. SpikePlanned
+	// (A) runs the check's statements prepared and with a generic plan, so a
+	// connection plans each once; Pool must have SpikePrepare as AfterConnect.
+	// SpikeSplit (B) reads the rights in a second statement, only when the
+	// first says that the company shares with this person. SpikeLateMoves (C)
+	// leaves the target states out; a move reads them (SpikeMoveStates).
+	SpikePlanned, SpikeSplit, SpikeLateMoves bool
 }
 
 // checkSQL reads everything the recheck needs in one statement: tenant $1,
@@ -156,12 +164,94 @@ LEFT JOIN LATERAL (
 ) k ON true
 WHERE s.tenant_id`, 1)
 
-// SpikeCheckSQL is the check's statement, today's or with the rights, for EXPLAIN.
-func SpikeCheckSQL(rights bool) string {
-	if rights {
-		return spikeCheckSQL
+// spikeStates is what candidate C leaves out of a right.
+const spikeStates = `array_to_string(r.move_states, E'\x1f')`
+
+// spikeSplitCheckSQL is candidate B's first statement: checkSQL with the
+// conditions of N2 that its own joins already answer, and no new join.
+var spikeSplitCheckSQL = strings.Replace(checkSQL, "\tx.doc\n", `	x.doc, i.customer_id, coalesce(c.enabled AND c.share_tickets
+	  AND ((i.method = 'oidc' AND n.customer_id = i.customer_id)
+	    OR (i.method = 'email' AND s.created_at > now() - interval '24 hours' AND d.customer_id = i.customer_id)), false)
+`, 1)
+
+// spikeSplitRightsSQL is candidate B's second statement: tenant $1, person $2,
+// company $3. The check for an unsharing is here, so it is as new as the rights.
+const spikeSplitRightsSQL = `SELECT array_agg(r.entity_definition_id::text || '|' || r.can_reply || '|' || ` + spikeStates + `)
+FROM external_customer_group_member m
+JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id = m.group_id
+WHERE m.tenant_id = $1 AND m.principal_id = $2 AND m.customer_id = $3
+  AND NOT EXISTS (SELECT 1 FROM external_unshare u WHERE u.tenant_id = $1 AND u.customer_id = $3)`
+
+// SpikeMoveSQL is candidate C's read in a move's transaction: the target
+// states of person $2 of company $3 for ticket type $4.
+const SpikeMoveSQL = `SELECT array_agg(DISTINCT st)
+FROM external_customer_group_member m
+JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id = m.group_id
+CROSS JOIN LATERAL unnest(r.move_states) st
+WHERE m.tenant_id = $1 AND m.principal_id = $2 AND m.customer_id = $3 AND r.entity_definition_id = $4`
+
+// SpikeMoveStates runs SpikeMoveSQL in tx.
+func SpikeMoveStates(ctx context.Context, tx pgx.Tx, tenant, person, company, def uuid.UUID) (states []string, err error) {
+	err = tx.QueryRow(ctx, SpikeMoveSQL, tenant, person, company, def).Scan(&states)
+	return states, err
+}
+
+// SpikeSQL is the check's statements as st runs them: the second is "" but
+// for candidate B.
+func (st PGStore) SpikeSQL() (check, rights string) {
+	switch {
+	case !st.SpikeRights:
+		return checkSQL, ""
+	case st.SpikeSplit:
+		check, rights = spikeSplitCheckSQL, spikeSplitRightsSQL
+	default:
+		check = spikeCheckSQL
 	}
-	return checkSQL
+	if st.SpikeLateMoves {
+		check, rights = strings.Replace(check, spikeStates, "''", 1), strings.Replace(rights, spikeStates, "''", 1)
+	}
+	return check, rights
+}
+
+// SpikeStatement is the name SpikePrepare gives sql.
+func SpikeStatement(sql string) string {
+	return fmt.Sprintf("spike_%08x", crc32.ChecksumIEEE([]byte(sql)))
+}
+
+// SpikePrepare prepares every statement of candidate A on a new connection.
+func SpikePrepare(ctx context.Context, c *pgx.Conn) error {
+	for _, st := range []PGStore{{}, {SpikeRights: true}, {SpikeRights: true, SpikeSplit: true}, {SpikeRights: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true}} {
+		a, b := st.SpikeSQL()
+		for _, sql := range []string{a, b} {
+			if sql == "" {
+				continue
+			}
+			if _, err := c.Prepare(ctx, SpikeStatement(sql), sql); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// nava_app has plan_cache_mode = force_custom_plan (db/grants.yaml, TICK-339),
+// which plans a prepared statement on every run too. Candidate A lifts it for
+// the check's own statement, in the same round trip.
+const (
+	SpikeGenericSQL = `SET LOCAL plan_cache_mode = force_generic_plan`
+	spikeCustomSQL  = `SET LOCAL plan_cache_mode = force_custom_plan`
+)
+
+// spikeQueue queues sql on a new batch, as candidate A or as today.
+func (st PGStore) spikeQueue(sql string, args ...any) (*pgx.Batch, *pgx.QueuedQuery) {
+	b := &pgx.Batch{}
+	if !st.SpikePlanned {
+		return b, b.Queue(sql, args...)
+	}
+	b.Queue(SpikeGenericSQL)
+	q := b.Queue(SpikeStatement(sql), args...)
+	b.Queue(spikeCustomSQL)
+	return b, q
 }
 
 // spikeRights adds the groups' rows up by type.
@@ -217,12 +307,17 @@ func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string
 		var doc []byte
 		var customer *uuid.UUID
 		var rights []string
-		b := &pgx.Batch{}
-		b.Queue(SpikeCheckSQL(st.SpikeRights), tok.TenantID, tok.TokenHash[:], host).QueryRow(func(row pgx.Row) error {
+		var shares bool
+		sql, rightsSQL := st.SpikeSQL()
+		b, q := st.spikeQueue(sql, tok.TenantID, tok.TokenHash[:], host)
+		q.QueryRow(func(row pgx.Row) error {
 			dest := []any{&s.TenantID, &s.IdentityID, &s.PrincipalID, &s.Method, &s.EmailDomain, &s.State,
 				&s.TenantState, &s.AddressLive, &s.CustomerDisabled, &s.ConnectionDisabled, &s.CompanyOnly, &s.PrincipalKind, &s.PrincipalEnabled,
 				&s.Expired, &s.Idle, &s.Stale, &doc}
-			if st.SpikeRights {
+			switch {
+			case st.SpikeRights && st.SpikeSplit:
+				dest = append(dest, &customer, &shares)
+			case st.SpikeRights:
 				dest = append(dest, &customer, &rights)
 			}
 			err := row.Scan(dest...)
@@ -244,6 +339,13 @@ func (st PGStore) Check(ctx context.Context, tok portalcookie.Token, host string
 		}
 		if why = s.refusal(); why != "" {
 			return nil
+		}
+		if shares && s.Settings.CompanySharing {
+			b, q := st.spikeQueue(rightsSQL, s.TenantID, s.PrincipalID, *customer)
+			q.QueryRow(func(row pgx.Row) error { return row.Scan(&rights) })
+			if err := tx.SendBatch(ctx, b).Close(); err != nil {
+				return fmt.Errorf("read company rights: %w", err)
+			}
 		}
 		if customer != nil && len(rights) > 0 && s.Settings.CompanySharing {
 			if s.Rights, err = spikeRights(rights); err != nil {

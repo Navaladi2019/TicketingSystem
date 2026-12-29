@@ -111,6 +111,26 @@ func TestNoCompanyKeepsTodaysSQL(t *testing.T) {
 }
 
 func TestGoldenSessionSQL(t *testing.T) {
-	golden(t, "case6-session-today", portalsession.SpikeCheckSQL(false)+";\n")
-	golden(t, "case6-session-with-rights", portalsession.SpikeCheckSQL(true)+";\n")
+	sql := func(st portalsession.PGStore) (string, string) {
+		a, b := st.SpikeSQL()
+		return a + ";\n", b + ";\n"
+	}
+	today, _ := sql(portalsession.PGStore{})
+	rights, _ := sql(portalsession.PGStore{SpikeRights: true})
+	b1, b2 := sql(portalsession.PGStore{SpikeRights: true, SpikeSplit: true})
+	c, _ := sql(portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
+	bc1, bc2 := sql(portalsession.PGStore{SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true})
+	golden(t, "case6-session-today", today)
+	golden(t, "case6-session-with-rights", rights)
+	golden(t, "case6-session-B-first", b1)
+	golden(t, "case6-session-B-second", b2)
+	golden(t, "case6-session-C", c)
+	golden(t, "case6-session-BC-second", bc2)
+	golden(t, "case6-move-C", portalsession.SpikeMoveSQL+";\n")
+	if bc1 != b1 {
+		t.Error("B with C has another first statement than B")
+	}
+	if c == rights || bc2 == b2 || strings.Contains(c+bc2, "move_states") {
+		t.Error("C still reads the states")
+	}
 }

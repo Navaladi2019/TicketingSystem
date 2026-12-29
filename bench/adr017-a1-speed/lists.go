@@ -488,10 +488,10 @@ func (e *env) sizes(ctx context.Context) error {
 	return e.save("sizes", r)
 }
 
-// statistics is a candidate, not part of RFC-059 section 6: the row estimates
-// of case 1's counts with a larger target for the MCV statistic. At the default
-// of 100, each tenant's unstamped tickets of a type take one of its 100 places.
-// It puts the schema back to section 6 at the end.
+// statistics is a candidate, not part of RFC-059 section 6: case 1's counts
+// with a target of 200 for the MCV statistic, and with the default. At the
+// default of 100, each tenant's unstamped tickets of a type take one of its 100
+// places. It puts the schema back to section 6 at the end.
 func (e *env) statistics(ctx context.Context) (err error) {
 	c, err := e.connect(ctx, e.platform, "")
 	if err != nil {
@@ -516,9 +516,10 @@ func (e *env) statistics(ctx context.Context) (err error) {
 			err = rerr
 		}
 	}()
-	r := result{Table: [][]string{{"Statistics target", "Company with", "Company arm, rows planned", "Real rows", "Off by", "ANALYZE records, s"}},
-		Notes: []string{"Recorded, not judged. -1 is section 6 as written: the default target, 100."}}
-	for _, target := range []int{-1, 200, 1000} {
+	r := result{Table: [][]string{{"Statistics target", "Company with", "Count, p50 / p95 ms", "Buffers", "Company arm, rows planned", "Real rows", "Off by", "ANALYZE records, s", "Limits of case 1"}},
+		Notes: []string{"The target of 100 is section 6 as written, the default. 200 is the candidate."}}
+	var cells []measured
+	for _, target := range []int{-1, 200} {
 		took, err := set(target)
 		if err != nil {
 			return err
@@ -531,14 +532,24 @@ func (e *env) statistics(ctx context.Context) (err error) {
 			if err != nil {
 				return err
 			}
-			est, err := e.estimates(ctx, pool, q)
+			shown := target
+			if target == -1 {
+				shown = 100
+			}
+			cell.Name += fmt.Sprintf("-target%d", shown)
+			m, err := e.measure(ctx, pool, cell, "count", q)
 			if err != nil {
 				return err
 			}
-			s := est[1]
-			r.Table = append(r.Table, []string{strconv.Itoa(target), cell.Size, fmt.Sprintf("%.0f", s.Planned), fmt.Sprintf("%.0f", s.Actual),
-				fmt.Sprintf("%.1f", s.off()), fmt.Sprintf("%.1f", took.Seconds())})
+			cells = append(cells, m)
+			s, res := m.Estimate[1], verdict(m.Pass)
+			if !m.Pass {
+				res += ": " + strings.Join(m.Misses, ", ")
+			}
+			r.Table = append(r.Table, []string{strconv.Itoa(shown), cell.Size, m.Time.String(), strconv.FormatInt(m.Buffers, 10), fmt.Sprintf("%.0f", s.Planned), fmt.Sprintf("%.0f", s.Actual),
+				fmt.Sprintf("%.1f", s.off()), fmt.Sprintf("%.1f", took.Seconds()), res})
 		}
 	}
+	r.Cells = cells
 	return e.save("statistics", r)
 }

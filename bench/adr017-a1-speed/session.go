@@ -1,7 +1,8 @@
 package main
 
-// Case 6: the session check, today's and with the caller's company rights in
-// the same statement, for a person in no group, in 1 and in 10.
+// Case 6: the session check, today's and with the caller's company rights, for
+// people in no group, in 1 and in 10. Beside RFC-059's one statement it times
+// the candidates A, B and C of TICK-1919 (portalsession.PGStore).
 
 import (
 	"context"
@@ -13,13 +14,116 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
+
+// checker is one way to run the session check.
+type checker struct {
+	Name  string
+	Store portalsession.PGStore
+}
+
+// checkers are today's check and the ones with the rights, planned on every
+// request and planned once (A). The first of each half is what its others are
+// compared with.
+func checkers(plain, prepared *pgxpool.Pool) []checker {
+	var out []checker
+	for _, planned := range []bool{false, true} {
+		pool, a := plain, ""
+		if planned {
+			pool, a = prepared, "A"
+		}
+		add := func(name string, st portalsession.PGStore) {
+			st.Pool, st.SpikePlanned = pool, planned
+			out = append(out, checker{name, st})
+		}
+		today, rfc := "today", "RFC-059"
+		if planned {
+			today, rfc = "today, planned once", "A"
+		}
+		add(today, portalsession.PGStore{})
+		add(rfc, portalsession.PGStore{SpikeRights: true})
+		add(plus(a, "B"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true})
+		add(plus(a, "C"), portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
+		add(plus(a, "B+C"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true})
+	}
+	return out
+}
+
+func plus(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + "+" + b
+}
+
+// caller is one person whose session is checked.
+type caller struct {
+	Name             string
+	Tenant, Identity uuid.UUID
+	Person           uuid.UUID
+	Host             string
+	Types            int   // the types they have rights on
+	States           int   // groups, for the sum of the states
+	Limit            int64 // more pages allowed, 0 for the size's own limit
+}
+
+func (e *env) callers() []caller {
+	big := func(name string, company, types, groups int) caller {
+		return caller{Name: name, Tenant: e.tenant, Identity: id(fmt.Sprintf("identity%d/0", company)), Person: personID(company, 0), Host: portalH, Types: types, States: groups}
+	}
+	return []caller{big("company doesn't share", 26, 0, 0), big("no group", 23, 0, 0), big("1 group", 24, 20, 1), big("10 groups", 25, 20, 10),
+		{Name: "small tenant, 1 group", Tenant: tenantID(1), Identity: id("smallidentity0"), Person: id("smallperson0"), Host: "small.portal.example", Types: 1, States: 1}}
+}
+
+func (p caller) token() portalcookie.Token {
+	return portalcookie.Token{TenantID: p.Tenant, TokenHash: sha256.Sum256([]byte("session" + p.Identity.String()))}
+}
+
+// signIn makes p's session, or makes it new again.
+func (p caller) signIn(ctx context.Context, super *pgx.Conn) error {
+	tok := p.token()
+	_, err := super.Exec(ctx, `INSERT INTO external_session (tenant_id, token_hash, identity_id, created_at, expires_at, idle_at)
+		VALUES ($1, $2, $3, now(), now() + interval '100 hours', now())
+		ON CONFLICT (tenant_id, token_hash) DO UPDATE SET created_at = now(), expires_at = excluded.expires_at, idle_at = now()`, p.Tenant, tok.TokenHash[:], p.Identity)
+	return err
+}
+
+// fillRights gives every group a right with n states of length bytes on every
+// type, written in random group order, as edits over months would leave them.
+func fillRights(ctx context.Context, super *pgx.Conn, n, length int) error {
+	_, err := super.Exec(ctx, fmt.Sprintf(`INSERT INTO external_customer_group_right SELECT g.tenant_id, g.id, t.id, true, spike_states(%d, %d, g.id::text || t.key)
+		FROM (SELECT * FROM external_customer_group ORDER BY md5(id::text || 'order')) g
+		CROSS JOIN LATERAL (SELECT id, key FROM entity_definitions WHERE tenant_id = g.tenant_id ORDER BY key) t`, n, length))
+	return err
+}
+
+func execAll(ctx context.Context, c *pgx.Conn, qs ...string) error {
+	for _, q := range qs {
+		if _, err := c.Exec(ctx, q); err != nil {
+			return fmt.Errorf("%.60s: %w", q, err)
+		}
+	}
+	return nil
+}
+
+type sessionCell struct {
+	Size, When, Caller, Check string
+	Time                      dist
+	Pages, MorePages          int64
+	More50, More95            float64 // than today's check, planned alike
+	AsIs50, AsIs95            float64 // than today's check as it is now
+	Judged, Pass              bool
+}
 
 func (e *env) session(ctx context.Context) error {
 	super, err := e.connect(ctx, e.platform, "")
@@ -27,128 +131,153 @@ func (e *env) session(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = super.Close(ctx) }()
-	pool, err := e.pool(ctx, e.platform, 1, nil)
+	plain, err := e.pool(ctx, e.platform, 1, nil)
 	if err != nil {
 		return err
 	}
-	defer pool.Close()
-	probe, err := e.probe(ctx, pool)
+	defer plain.Close()
+	prepared, err := e.poolWith(ctx, e.platform, 1, nil, portalsession.SpikePrepare)
 	if err != nil {
 		return err
 	}
-	people := []struct{ groups, company int }{{0, 23}, {1, 24}, {10, 25}}
-	token := func(company int) portalcookie.Token {
-		return portalcookie.Token{TenantID: e.tenant, TokenHash: sha256.Sum256([]byte("session" + strconv.Itoa(company)))}
+	defer prepared.Close()
+	probe, err := e.probe(ctx, plain)
+	if err != nil {
+		return err
 	}
-	type cell struct {
-		Size, When        string
-		Groups            int
-		Today, WithRights dist
-		PagesToday, Pages int64
-		Judged, Pass      bool
-	}
-	var cells []cell
-	r := result{Probe: probe, Notes: []string{"Round trip of `SELECT 1`, p50 / p95: " + probe.String() + " ms.", "\"More\" is the check with the rights less today's check, run in turns. Limits: 0.5 ms at p50, 1 ms at p95."},
-		Table: [][]string{{"States a right holds", "When", "Groups", "Today, p50 / p95 ms", "With rights, p50 / p95 ms", "More, p50 / p95 ms", "Pages today", "More pages", "Page limit", "Result"}}}
+	all := checkers(plain, prepared)
+	var cells []sessionCell
+	r := result{Probe: probe, Notes: []string{"Round trip of `SELECT 1`, p50 / p95: " + probe.String() + " ms.",
+		"The limits, 0.5 ms at p50 and 1 ms at p95, are judged on \"more than today\", where today's check is planned as often as the row's. All checks of a cell run in turns.",
+		"A: planned once per connection. B: the rights in a second statement, only if the company shares. C: the states are read by a move (case6-move)."},
+		Table: [][]string{{"States a right holds", "When", "Person", "Check", "p50 / p95 ms", "More than today, planned alike", "More than today's as it is", "Pages", "More pages", "Page limit", "Result"}}}
 	for _, size := range []struct {
 		name       string
 		n, len     int
 		pages      int64
 		alsoEdited bool
 	}{{"5 of 9 bytes", 5, 9, 50, false}, {"20 of 50 bytes (the cap)", 20, 50, 130, true}} {
-		// Written in random group order, as edits over months would leave them.
-		for _, q := range []string{
-			"TRUNCATE external_customer_group_right",
-			fmt.Sprintf(`INSERT INTO external_customer_group_right SELECT g.tenant_id, g.id, t.id, true, spike_states(%d, %d, g.id::text || t.key)
-				FROM (SELECT * FROM external_customer_group ORDER BY md5(id::text || 'order')) g
-				CROSS JOIN LATERAL (SELECT id, key FROM entity_definitions WHERE tenant_id = g.tenant_id ORDER BY key) t`, size.n, size.len),
-			"VACUUM (ANALYZE) external_customer_group_right",
-		} {
-			if _, err := super.Exec(ctx, q); err != nil {
-				return fmt.Errorf("%.60s: %w", q, err)
-			}
+		if err := execAll(ctx, super, "TRUNCATE external_customer_group_right"); err != nil {
+			return err
+		}
+		if err := fillRights(ctx, super, size.n, size.len); err != nil {
+			return err
+		}
+		if err := execAll(ctx, super, "VACUUM (ANALYZE) external_customer_group_right"); err != nil {
+			return err
 		}
 		for _, when := range []string{"after a vacuum", "right after an edit"} {
 			edited := when == "right after an edit"
 			if edited && !size.alsoEdited {
 				continue
 			}
-			for _, p := range people {
-				tok := token(p.company)
-				if _, err := super.Exec(ctx, `INSERT INTO external_session (tenant_id, token_hash, identity_id, created_at, expires_at, idle_at)
-					VALUES ($1, $2, $3, now(), now() + interval '100 hours', now())
-					ON CONFLICT (tenant_id, token_hash) DO UPDATE SET created_at = now(), expires_at = excluded.expires_at, idle_at = now()`,
-					e.tenant, tok.TokenHash[:], id(fmt.Sprintf("identity%d/0", p.company))); err != nil {
+			for _, p := range e.callers() {
+				if err := p.signIn(ctx, super); err != nil {
 					return err
 				}
 				if edited {
-					if _, err := super.Exec(ctx, "UPDATE external_customer_group_right SET can_reply = NOT can_reply WHERE group_id IN (SELECT group_id FROM external_customer_group_member WHERE principal_id = $1)", personID(p.company, 0)); err != nil {
+					if p.Types == 0 {
+						continue // no rights to edit
+					}
+					if _, err := super.Exec(ctx, "UPDATE external_customer_group_right SET can_reply = NOT can_reply WHERE group_id IN (SELECT group_id FROM external_customer_group_member WHERE principal_id = $1)", p.Person); err != nil {
 						return err
 					}
 				}
-				c := cell{Size: size.name, When: when, Groups: p.groups, Judged: !edited}
-				today, rights := portalsession.PGStore{Pool: pool}, portalsession.PGStore{Pool: pool, SpikeRights: true}
-				var a, b []time.Duration
-				for i := range e.warm + e.runs {
-					da, _, err := check(ctx, today, tok)
-					if err != nil {
-						return err
+				times, err := e.checkInTurns(ctx, all, p, size.n)
+				if err != nil {
+					return fmt.Errorf("%s: %w", p.Name, err)
+				}
+				var base sessionCell
+				var asIs dist
+				for k, c := range all {
+					cell := sessionCell{Size: size.name, When: when, Caller: p.Name, Check: c.Name, Time: distOf(times[k])}
+					file := fmt.Sprintf("case6-%dstates-%s-%s", size.n, p.Name, c.Name)
+					if edited {
+						file += "-edited"
 					}
-					db, s, err := check(ctx, rights, tok)
-					if err != nil {
-						return err
+					if cell.Pages, err = e.sessionPages(ctx, c.Store, p, file); err != nil {
+						return fmt.Errorf("%s: %w", file, err)
 					}
-					want := 20
-					if p.groups == 0 {
-						want = 0
+					if k == 0 {
+						asIs = cell.Time
 					}
-					if len(s.Rights) != want {
-						return fmt.Errorf("a person in %d groups has rights on %d types, want %d", p.groups, len(s.Rights), want)
+					cell.AsIs50, cell.AsIs95 = cell.Time.P50-asIs.P50, cell.Time.P95-asIs.P95
+					row := []string{cell.Size, when, p.Name, c.Name, cell.Time.String()}
+					if !c.Store.SpikeRights {
+						base = cell
+						cells = append(cells, cell)
+						r.Table = append(r.Table, append(row, "", fmt.Sprintf("%.2f / %.2f", cell.AsIs50, cell.AsIs95), strconv.FormatInt(cell.Pages, 10), "", "", ""))
+						continue
 					}
-					if i >= e.warm {
-						a, b = append(a, da), append(b, db)
+					cell.More50, cell.More95, cell.MorePages = cell.Time.P50-base.Time.P50, cell.Time.P95-base.Time.P95, cell.Pages-base.Pages
+					var misses []string
+					if cell.More50 > 0.5 || cell.More95 > 1 {
+						misses = append(misses, "time")
 					}
-				}
-				c.Today, c.WithRights = distOf(a), distOf(b)
-				name := fmt.Sprintf("case6-%dstates-%dgroups", size.n, p.groups)
-				if edited {
-					name += "-edited"
-				}
-				if c.PagesToday, err = e.sessionPages(ctx, pool, "", false, tok); err != nil {
-					return err
-				}
-				if c.Pages, err = e.sessionPages(ctx, pool, name, true, tok); err != nil {
-					return err
-				}
-				more50, more95 := c.WithRights.P50-c.Today.P50, c.WithRights.P95-c.Today.P95
-				var misses []string
-				if more50 > 0.5 || more95 > 1 {
-					misses = append(misses, "time")
-				}
-				if c.Pages-c.PagesToday > size.pages {
-					misses = append(misses, "pages")
-				}
-				c.Pass = len(misses) == 0
-				res := "recorded"
-				if c.Judged {
-					res = verdict(c.Pass)
-					if !c.Pass {
-						res += ": " + strings.Join(misses, ", ")
+					if cell.MorePages > size.pages {
+						misses = append(misses, "pages")
 					}
+					cell.Judged, cell.Pass = !edited, len(misses) == 0
+					res := "recorded"
+					if cell.Judged {
+						res = verdict(cell.Pass)
+						if !cell.Pass {
+							res += ": " + strings.Join(misses, ", ")
+						}
+					}
+					cells = append(cells, cell)
+					r.Table = append(r.Table, append(row, fmt.Sprintf("%.2f / %.2f", cell.More50, cell.More95), fmt.Sprintf("%.2f / %.2f", cell.AsIs50, cell.AsIs95),
+						strconv.FormatInt(cell.Pages, 10), strconv.FormatInt(cell.MorePages, 10), strconv.FormatInt(size.pages, 10), res))
 				}
-				cells = append(cells, c)
-				r.Table = append(r.Table, []string{c.Size, c.When, strconv.Itoa(c.Groups), c.Today.String(), c.WithRights.String(), fmt.Sprintf("%.2f / %.2f", more50, more95),
-					strconv.FormatInt(c.PagesToday, 10), strconv.FormatInt(c.Pages-c.PagesToday, 10), strconv.FormatInt(size.pages, 10), res})
 			}
 		}
 	}
 	r.Cells = cells
-	return e.save("case6", r)
+	if err := e.save("case6", r); err != nil {
+		return err
+	}
+	if err := e.moveStates(ctx); err != nil {
+		return fmt.Errorf("the move of candidate C: %w", err)
+	}
+	return e.stalePlan(ctx, super)
 }
 
-func check(ctx context.Context, st portalsession.PGStore, tok portalcookie.Token) (time.Duration, portalsession.Session, error) {
+// checkInTurns times every checker for p. Each round starts one later, so none
+// always runs after the same other.
+func (e *env) checkInTurns(ctx context.Context, all []checker, p caller, states int) ([][]time.Duration, error) {
+	times := make([][]time.Duration, len(all))
+	for i := range e.warm + e.runs {
+		for j := range all {
+			k := (i + j) % len(all)
+			d, s, err := check(ctx, all[k].Store, p)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", all[k].Name, err)
+			}
+			types, moves := 0, 0
+			if all[k].Store.SpikeRights {
+				types = p.Types
+				if !all[k].Store.SpikeLateMoves {
+					moves = types * p.States * states
+				}
+			}
+			got := 0
+			for _, r := range s.Rights {
+				got += len(r.Move)
+			}
+			if len(s.Rights) != types || got != moves {
+				return nil, fmt.Errorf("%s: rights on %d types with %d states, want %d and %d", all[k].Name, len(s.Rights), got, types, moves)
+			}
+			if i >= e.warm {
+				times[k] = append(times[k], d)
+			}
+		}
+	}
+	return times, nil
+}
+
+func check(ctx context.Context, st portalsession.PGStore, p caller) (time.Duration, portalsession.Session, error) {
 	start := time.Now()
-	s, why, found, err := st.Check(ctx, tok, portalH)
+	s, why, found, err := st.Check(ctx, p.token(), p.Host)
 	d := time.Since(start)
 	if err != nil || !found || why != "" {
 		return d, s, fmt.Errorf("session check: found %v, refused %q, %w", found, why, err)
@@ -156,11 +285,22 @@ func check(ctx context.Context, st portalsession.PGStore, tok portalcookie.Token
 	return d, s, nil
 }
 
-func (e *env) sessionPages(ctx context.Context, pool *pgxpool.Pool, name string, rights bool, tok portalcookie.Token) (pages int64, err error) {
-	args := []any{e.tenant, tok.TokenHash[:], portalH}
-	err = tenancy.InTenantTx(ctx, pool, e.tenant, func(tx pgx.Tx) error {
-		sql := portalsession.SpikeCheckSQL(rights)
-		if name != "" {
+// sessionPages is what st's statements read for p, and keeps their plans. With
+// candidate A it explains the connection's own prepared statement and plan.
+func (e *env) sessionPages(ctx context.Context, st portalsession.PGStore, p caller, name string) (pages int64, err error) {
+	tok := p.token()
+	first, second := st.SpikeSQL()
+	err = tenancy.InTenantTx(ctx, st.Pool, p.Tenant, func(tx pgx.Tx) error {
+		if st.SpikePlanned {
+			if _, err := tx.Exec(ctx, portalsession.SpikeGenericSQL); err != nil {
+				return err
+			}
+		}
+		var text []string
+		one := func(sql, literals string, args ...any) error {
+			if st.SpikePlanned {
+				sql, args = "EXECUTE "+portalsession.SpikeStatement(sql)+literals, nil
+			}
 			rows, err := tx.Query(ctx, "EXPLAIN (ANALYZE, BUFFERS) "+sql, args...)
 			if err != nil {
 				return err
@@ -169,13 +309,146 @@ func (e *env) sessionPages(ctx context.Context, pool *pgxpool.Pool, name string,
 			if err != nil {
 				return err
 			}
-			if err := os.WriteFile(filepath.Join(e.out, "plans", name+".txt"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
+			text = append(text, lines...)
+			n, err := explainJSON(ctx, tx, "ANALYZE, BUFFERS", sql, args)
+			pages += n.buffers()
+			return err
+		}
+		if err := one(first, fmt.Sprintf(`('%s', '\x%x', '%s')`, p.Tenant, tok.TokenHash, p.Host), p.Tenant, tok.TokenHash[:], p.Host); err != nil {
+			return err
+		}
+		if second != "" {
+			var company uuid.UUID
+			var shares bool
+			if err := tx.QueryRow(ctx, "SELECT c.id, c.share_tickets FROM external_identity i JOIN external_customer c ON c.tenant_id = i.tenant_id AND c.id = i.customer_id WHERE i.tenant_id = $1 AND i.principal_id = $2", p.Tenant, p.Person).Scan(&company, &shares); err != nil {
+				return err
+			}
+			if shares {
+				if err := one(second, fmt.Sprintf("('%s', '%s', '%s')", p.Tenant, p.Person, company), p.Tenant, p.Person, company); err != nil {
+					return err
+				}
+			}
+		}
+		file := strings.NewReplacer(" ", "-", ",", "", "'", "", "+", "").Replace(name) + ".txt"
+		return os.WriteFile(filepath.Join(e.out, "plans", file), []byte(strings.Join(text, "\n")+"\n"), 0o644)
+	})
+	return pages, err
+}
+
+// moveStates times a move with candidate C's read in its transaction and
+// without: person 0 of company 25, in 10 groups at the cap, on their own
+// tickets, because the prototype has no company arm for a move.
+func (e *env) moveStates(ctx context.Context) error {
+	s, err := e.side(ctx, e.platform)
+	if err != nil {
+		return err
+	}
+	company := companyID(25)
+	who := identity.Principal{TenantID: e.tenant, PrincipalID: personID(25, 0), Kind: identity.PrincipalKindExternal, ExternalMethod: externalaccess.MethodEmail}
+	var ds [2][]time.Duration
+	var reads []time.Duration
+	for i := range e.warm + e.runs {
+		for j := range 2 {
+			with := (i+j)%2 == 1
+			made, _, err := e.create(ctx, s, who, true, i)
+			if err != nil {
+				return err
+			}
+			var read time.Duration
+			start := time.Now()
+			if err := tenancy.InTenantTx(ctx, s.pool, e.tenant, func(tx pgx.Tx) error {
+				if with {
+					t := time.Now()
+					states, err := portalsession.SpikeMoveStates(ctx, tx, e.tenant, who.PrincipalID, company, e.def)
+					read = time.Since(t)
+					if err != nil || len(states) != 200 {
+						return fmt.Errorf("%d states, want 200: %w", len(states), err)
+					}
+				}
+				_, err := s.pipe.Write(ctx, tx, pipeline.Command{Op: pipeline.OpUpdate, EntityKey: entityKey, RecordID: made.RecordID, ExpectedVersion: made.Version,
+					Data: map[string]any{"state": "in_progress"}, Actor: who, Source: pipeline.SourceUser, Transition: true})
+				return err
+			}); err != nil {
+				return err
+			}
+			d := time.Since(start)
+			if i < e.warm {
+				continue
+			}
+			if with {
+				ds[1], reads = append(ds[1], d), append(reads, read)
+			} else {
+				ds[0] = append(ds[0], d)
+			}
+		}
+	}
+	a, b, c := distOf(ds[0]), distOf(ds[1]), distOf(reads)
+	return e.save("case6-move", result{Cells: []dist{a, b, c}, Notes: []string{"Recorded: RFC-059 has no limit for it. 10 groups, 20 states of 50 bytes each, all different."},
+		Table: [][]string{{"Move of a ticket", "p50 / p95 ms"}, {"as today", a.String()}, {"with C's read of the states", b.String()}, {"of that, the read alone", c.String()}}})
+}
+
+// stalePlan is candidate A's risk: a connection plans the check while the
+// rights table is empty, the table grows, and nothing has analyzed it yet.
+func (e *env) stalePlan(ctx context.Context, super *pgx.Conn) error {
+	// The settings change comes first, because it drops cached plans.
+	if err := execAll(ctx, super, "ALTER TABLE external_customer_group_right SET (autovacuum_enabled = false)", "TRUNCATE external_customer_group_right", "VACUUM (ANALYZE) external_customer_group_right"); err != nil {
+		return err
+	}
+	plain, err := e.pool(ctx, e.platform, 1, nil)
+	if err != nil {
+		return err
+	}
+	defer plain.Close()
+	prepared, err := e.poolWith(ctx, e.platform, 1, nil, portalsession.SpikePrepare)
+	if err != nil {
+		return err
+	}
+	defer prepared.Close()
+	var p caller
+	for _, c := range e.callers() {
+		if c.Name == "10 groups" {
+			p = c
+		}
+	}
+	if err := p.signIn(ctx, super); err != nil {
+		return err
+	}
+	all := checkers(plain, prepared)
+	for _, c := range all {
+		for range 10 {
+			if _, _, err := check(ctx, c.Store, p); err != nil {
 				return err
 			}
 		}
-		p, err := explainJSON(ctx, tx, "ANALYZE, BUFFERS", sql, args)
-		pages = p.buffers()
+	}
+	if err := fillRights(ctx, super, 20, 50); err != nil {
 		return err
-	})
-	return pages, err
+	}
+	r := result{Table: [][]string{{"Rights table", "Check", "p50 / p95 ms", "Pages"}},
+		Notes: []string{"Recorded. A person in 10 groups at the cap. The connection first ran each check 10 times while the table was empty. Autovacuum is off here, so the first half lasts; with section 6's settings it ends at the next autovacuum."}}
+	for _, when := range []string{"grown from empty, not analyzed", "then vacuumed and analyzed"} {
+		if when != "grown from empty, not analyzed" {
+			if err := execAll(ctx, super, "VACUUM (ANALYZE) external_customer_group_right"); err != nil {
+				return err
+			}
+		}
+		times, err := e.checkInTurns(ctx, all, p, 20)
+		if err != nil {
+			return err
+		}
+		for k, c := range all {
+			if !c.Store.SpikeRights {
+				continue
+			}
+			pages, err := e.sessionPages(ctx, c.Store, p, "case6-stale-"+strings.Fields(when)[0]+"-"+c.Name)
+			if err != nil {
+				return err
+			}
+			r.Table = append(r.Table, []string{when, c.Name, distOf(times[k]).String(), strconv.FormatInt(pages, 10)})
+		}
+	}
+	if err := execAll(ctx, super, "ALTER TABLE external_customer_group_right RESET (autovacuum_enabled)"); err != nil {
+		return err
+	}
+	return e.save("case6-stale", r)
 }

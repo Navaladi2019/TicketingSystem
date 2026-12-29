@@ -60,6 +60,10 @@ func (e *env) connect(ctx context.Context, database, role string) (*pgx.Conn, er
 // pool is a nava_app pool as nava-core opens it: unnamed statements
 // (QueryExecModeExec), so every plan is made for its own values.
 func (e *env) pool(ctx context.Context, database string, conns int32, tracer pgx.QueryTracer) (*pgxpool.Pool, error) {
+	return e.poolWith(ctx, database, conns, tracer, nil)
+}
+
+func (e *env) poolWith(ctx context.Context, database string, conns int32, tracer pgx.QueryTracer, onConnect func(context.Context, *pgx.Conn) error) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(e.dsn)
 	if err != nil {
 		return nil, err
@@ -68,7 +72,7 @@ func (e *env) pool(ctx context.Context, database string, conns int32, tracer pgx
 	cfg.ConnConfig.Password, _ = password("nava_app")
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 	cfg.ConnConfig.Tracer = tracer
-	cfg.MaxConns, cfg.MinConns = conns, conns
+	cfg.MaxConns, cfg.MinConns, cfg.AfterConnect = conns, conns, onConnect
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 

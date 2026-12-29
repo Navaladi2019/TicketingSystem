@@ -148,7 +148,7 @@ func verdict(ok bool) string {
 
 // report prints what the cases saved, as Markdown.
 func (e *env) report() error {
-	for _, name := range []string{"setup", "sizes", "case1", "case2", "case3", "case4", "case5", "case6", "statistics"} {
+	for _, name := range []string{"setup", "sizes", "case1", "case2", "case3", "case4", "case5", "case6", "case6-move", "case6-stale", "statistics"} {
 		b, err := os.ReadFile(filepath.Join(e.out, name+".json"))
 		if err != nil {
 			fmt.Printf("\n### %s\n\nNot run.\n", name)
