@@ -3743,6 +3743,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-007-E3-a4-saml-answer-issuer.md#risks">ADR-007-E3</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1918-01 (an old <code>nava-core</code> removes a domain after the correction ran)</td>
+<td>🟡 Low</td>
+<td>During the upgrade, an older <code>nava-core</code> can still remove a company's domain without ending its people's link to the company. The migration has already run, so they keep the wrong company. No other tenant is affected, and nobody sees more tickets until company sharing exists.</td>
+<td>Accepted by the Technical Lead with <a href="https://github.com/Navaladi2019/TicketingSystem/pull/1562">PR #1562</a> (TICK-1918), as the Security and Postgres reviews advised</td>
+<td>Technical Lead</td>
+<td>TICK-1922 repeats the correction; close this row then. Must be closed before sharing can be switched on</td>
+<td><a href="https://github.com/Navaladi2019/TicketingSystem/pull/1562">PR #1562</a></td>
+</tr>
+<tr>
 <td>AR-TICK-1881-01 (a refused change can hint at a record the reader can't see)</td>
 <td>🟡 Low</td>
 <td>A reader who sees every field of a ticket sees that its workflow took <code>on_rejected</code>. If the cause was a unique value, that hints that another record, which they can't see, already has it. The run page never says why, and it stays within one tenant. Not built yet (S89, P24-05).</td>

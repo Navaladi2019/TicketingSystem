@@ -2,7 +2,7 @@
 title: "Upgrade: outside users"
 section: operations
 status: in-progress
-sources: [db/README.md, docs/adr/ADR-017-outside-users.md, docs/delivery/plan-adr-017.md, docs/data/identity.md, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/platform/config/config.go, db/migrations/20261224100000_portal_tables.sql, docs/operator/support-portal.md, db/migrations/20261225100000_external_connection.sql, db/migrations/20261227100000_external_address_update.sql, deploy/compose/pgbouncer/pgbouncer.ini, docs/operator/company-connections.md]
+sources: [db/README.md, docs/adr/ADR-017-outside-users.md, docs/delivery/plan-adr-017.md, docs/data/identity.md, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/platform/config/config.go, db/migrations/20261224100000_portal_tables.sql, docs/operator/support-portal.md, db/migrations/20261225100000_external_connection.sql, db/migrations/20261227100000_external_address_update.sql, db/migrations/20261228141500_external_identity_removed_domain.sql, deploy/compose/pgbouncer/pgbouncer.ini, docs/operator/company-connections.md]
 adrs: [ADR-017, ADR-017-E3, ADR-017-E5]
 stories: [S68, S69, S70, S71]
 tables: [principals, external_access_settings, external_connection]
@@ -27,6 +27,7 @@ flowchart LR
 7. **Open one tenant.** The first outside user can exist only once the operator gives the tenant an address **and** its administrator switches outside access on. That is the point of no return.
 8. **For [S71](../stories/s71.md), run its `nava-db migrate` first** (two migrations, no new role). Run it at a quiet time: audited writes wait while the first migration runs. It waits at most 5 seconds for each lock. If it times out, that migration changed nothing; run `nava-db migrate` again. Then deploy `nava-core`, `nava-onboard`, `nava-purge` and `nava-portal` everywhere **before the operator connects the first company**. An older `nava-core` does not know connections, so disabling one would not end its sessions there.
 9. **For [E5](../adr/adr-017-e5.md) (a changed address), run `nava-db migrate` first, then deploy `nava-portal`.** One short migration, which waits at most 5 seconds for each lock. The other way round, a sign-in whose address changed fails with 500 until the migration has run. The older `nava-portal` runs unchanged on the new schema. Addresses are saved as people sign in; nothing is filled in beforehand.
+10. **For TICK-1918 (removed domains), run `nava-db migrate` first, then deploy `nava-core` everywhere.** The other way round, removing a domain fails with 500 until the migration has run. The migration waits at most 200 ms for each lock and is tried again up to ten times. If it still fails, it changed nothing; run it again at a quieter time. **Don't remove a company's domain until every `nava-core` is replaced:** an older one leaves its people linked to the company. While the migration updates, every request that reads principals waits; the 200 ms doesn't limit that. We expect it to be short with few outside users, but haven't measured it. With many, time the migration on a copy of the database first.
 
 ## Why every server and worker
 

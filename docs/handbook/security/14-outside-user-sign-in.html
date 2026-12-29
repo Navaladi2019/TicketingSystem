@@ -124,8 +124,8 @@
 </tr>
 <tr>
 <td>Slip in while the administrator removes the domain</td>
-<td>One waits for the other; nobody stays active by accident</td>
-<td><code>TestRemovedDomainRacingAFirstSignIn</code></td>
+<td>One waits for the other; nobody stays active or keeps the company by accident</td>
+<td><code>TestRemovedDomainRacingAFirstSignIn</code>, <code>TestRemovedDomainClearsASignInThatWentFirst</code></td>
 </tr>
 <tr>
 <td>Turn an outside user into staff, or put them in a group or org unit</td>
@@ -204,7 +204,7 @@
 <tr>
 <td>Stay signed in after the connection or the company is switched off, or by code after <code>sso_only</code></td>
 <td>401 on the next request</td>
-<td><code>TestDisabledConnectionEndsItsSessions</code>, <code>TestCustomerOffCutsOffEveryoneAtItsDomains</code>, <code>TestCompanySignInOnlyEndsEmailedCodeSessions</code></td>
+<td><code>TestDisabledConnectionEndsItsSessions</code>, <code>TestCustomerOffCutsOffEveryoneAtItsDomains</code>, <code>TestCompanyOffEndsItsSignInSessionsAfterADomainRemoval</code>, <code>TestCompanySignInOnlyEndsEmailedCodeSessions</code></td>
 </tr>
 <tr>
 <td>Stay signed in at a blocked or switched-off domain because the first sign-in was at another</td>
