@@ -4,8 +4,8 @@ section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
 adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024]
-stories: [S23, S33, S36, S63, S75, S70, S71]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes]
+stories: [S23, S33, S36, S63, S75, S70, S71, S90]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1882Rights]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -105,6 +105,13 @@ holds the whole list.
 | `nava_app` | `UPDATE (signal_seq)` on `workflow_ref`, its own tenant's rows, to number a signal. No other column (`TestTICK1345SignalSeqGrants`) |
 | `nava_worker` | `UPDATE` on `workflow_ref` of `signal_seq`, the outcome columns and the saved position, but never `position_tracked`; `SELECT` on `target_key` and `target_seq` of `outbox` |
 | `nava_purge` | `SELECT` on `kind`, `target_key` and `target_seq` of `outbox`, and on `signal_taken_seq` of `workflow_ref`, to tell whether a run took a signal. It now sees open runs of every tenant but still can't delete them (`TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes`). Never a payload or a record id |
+
+**Workflow drafts and the on/off switch (S90, PR #1556).** Only `nava_app` gained anything (`TestTICK1882Rights`):
+
+| Table | What it gained |
+|---|---|
+| `workflow_drafts` | Read, insert and delete its own tenant's drafts, and update all but `tenant_id`, `key`, `id`, `created_by` and `created_at` |
+| `workflow_definitions` | `UPDATE (enabled, switched_off_at)`. Each switch needs an audit entry in the same transaction |
 
 ## Roles
 

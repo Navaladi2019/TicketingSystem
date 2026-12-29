@@ -3,12 +3,12 @@ title: "nava-worker"
 section: system
 status: delivered
 sources: [compose.yaml, cmd/nava-worker/main.go, internal/estimates/estimates.go, deploy/compose/prometheus/rules/authz.yml, docs/data/entity-record-estimates.md, cmd/nava-worker/interp_ports.go, db/grants.yaml, docs/budgets.md, deploy/compose/pgbouncer/pgbouncer.ini]
-adrs: [ADR-001]
+adrs: [ADR-001, ADR-024]
 packages: [cmd/nava-worker, internal/workerguard, internal/estimates]
-stories: [S31]
+stories: [S31, S90]
 tables: [entity_record_estimates]
 invariants: [I6]
-tests: [TestEveryTenantGetsItsOwnTransaction, TestFailingTenantIsSkippedAndAgesTheGauge, TestRunDisabledReturnsAtOnce, TestIntervalFromEnv, TestWorkerPoolsFitPgBouncer, TestProductionBuildWiresTheDatabasePorts, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestComposeWorkerPublishesNothing, TestWorkerServiceReadyAndAdminListener]
+tests: [TestEveryTenantGetsItsOwnTransaction, TestFailingTenantIsSkippedAndAgesTheGauge, TestRunDisabledReturnsAtOnce, TestIntervalFromEnv, TestWorkerPoolsFitPgBouncer, TestProductionBuildWiresTheDatabasePorts, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestComposeWorkerPublishesNothing, TestWorkerServiceReadyAndAdminListener, TestRetryCannotBorrowAnotherTenantsKey]
 ---
 
 The Temporal worker: namespace `nava`, task queue `nava-tq`. Its client and worker come only from `internal/workerguard`, and activity code gets no Temporal client.
@@ -47,6 +47,17 @@ old time. The `under` list leaf reads the estimate to pick its SQL shape
 `EntityRecordEstimatesStale` fires when the age stays above 10,800 s
 (3 hours) for 15 minutes. A stale estimate costs time only, never rows. With
 the job turned off the alert fires by design.
+
+## Upgrade before `on_rejected` and retries (S90)
+
+[S90](../stories/s90.md) teaches the worker two things an older one gets wrong. Replace **every** worker first:
+
+| New | What an older worker does |
+|---|---|
+| A step that [goes on after a refused change](../workflows/nava-interpreter.md#a-refused-change-that-goes-on-s90) | refuses the step, so the run fails |
+| The [start of a retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90) | writes under the new run's own key, so a saved change could be saved twice |
+
+A retried run's borrowed write key always carries the tenant the guard verified (`TestRetryCannotBorrowAnotherTenantsKey`).
 
 ## Boundary it enforces
 

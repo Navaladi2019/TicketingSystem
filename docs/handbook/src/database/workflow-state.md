@@ -2,11 +2,11 @@
 title: "Workflow state"
 section: database
 status: delivered
-tables: [workflow_definitions, workflow_definition_versions, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
+tables: [workflow_definitions, workflow_definition_versions, workflow_drafts, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
 adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024]
-stories: [S11b, S36, S77, S78]
-sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql]
-tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp]
+stories: [S11b, S36, S77, S78, S90]
+sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229124000_workflow_drafts.sql, db/migrations/20261229124100_workflow_definitions_enabled.sql, db/migrations/20261229124200_workflow_definition_versions_names.sql, db/migrations/20261229124300_workflow_ref_retry.sql, db/migrations/20261229124600_workflow_ref_retry_of_index.sql, db/migrations/20261229124700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md]
+tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses]
 ---
 
 Workflow definitions, and the small tables that track workflow starts:
@@ -20,8 +20,11 @@ Workflow definitions, and the small tables that track workflow starts:
   `trigger_entity_definition_id`). `workflow_definitions.current_version` is
   the version new runs start on. The records pipeline's event sink finds the
   definitions a write fires through the index
-  `workflow_definition_versions_trigger`. Both tables are audited under the
+  `workflow_definition_versions_trigger`, and leaves out those that are
+  [switched off](#drafts-on-and-off-and-retries-s90). Both tables are audited under the
   `workflow_definition` subject type.
+- **`workflow_drafts`** (S90): the one saved, unpublished version of a
+  workflow. See [below](#drafts-on-and-off-and-retries-s90).
 - **`workflow_ref`**: one row per start queued in the outbox, linking the
   outbox row to its record. The final activity sets `closed_at`, and
   `nava_purge` deletes rows closed more than 30 days ago, once none of the
@@ -44,7 +47,9 @@ Workflow definitions, and the small tables that track workflow starts:
   and validated in a separate migration.
 
 `workflow_ref`, `workflow_cause` and `cascade_start` are exempt from the audit
-log, because the write that queued the start is audited.
+log, because the write that queued the start is audited. `workflow_drafts` is
+exempt because a draft changes nothing that runs; publishing it writes the
+entry.
 
 ## Where a run is and how it ended (S36)
 
@@ -89,6 +94,56 @@ SELECT record_id, step_id, wait_until, signal_taken_seq, signal_seq,
   version), `20261227120000` and `20261227120100` (outcome, then its CHECKs
   validated), `20261227190000` (position). Locks and plans:
   `docs/data/platform-tables.md`.
+
+## Drafts, on and off, and retries (S90)
+
+[S90](../stories/s90.md) (ADR-024 D1, D5, D9; TICK-1882, PR #1556). Design
+note: `docs/data/workflow-definitions.md`.
+
+| Where | Columns | Hold |
+|---|---|---|
+| `workflow_drafts` (new) | `key`, `body`, `layout`, `name`, `labels`, `result_labels` | the draft as the admin saved it. The body may be no valid workflow |
+| | `id`, `version` | together the `ETag`. Every new draft gets a new `id`, so the `ETag` of a discarded draft never fits a later one |
+| | `base_version` | the published version it was made from; 0 = never published |
+| `workflow_definitions` | `enabled`, `switched_off_at` | whether new starts are allowed, and since when not. Every older workflow is on |
+| `workflow_definition_versions` | `layout`, `name`, `labels`, `result_labels` | what the builder shows of a version; empty for older ones. They change nothing that runs |
+| `workflow_ref` | `retry_of`, `write_key_run_id`, `start_step_id` | for a [retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90): the failed run, the run whose write key the first step uses, and that step. All three are set or none is. **Nothing writes them before S88** |
+
+- **One draft per key,** shared by the tenant's admins. There is no foreign key
+  to `workflow_definitions`, because a draft exists before its workflow does.
+- **Size limits,** as CHECKs: body 1,048,576 bytes, layout 262,144, labels and
+  result labels 65,536 each, name 200 characters (`TestTICK1882Limits`). The
+  limit of 500 drafts per tenant is in the code, not in the table.
+- **Rights.** Only `nava_app` reaches drafts, in its own tenant
+  (`TestTICK1882Rights`, `TestTICK1882DraftsTenantIsolation`). It never updates
+  `tenant_id`, `key`, `id`, `created_by` or `created_at`.
+- **A switch needs its audit entry:** `audit_commit_check` covers `enabled` and
+  `switched_off_at`, so without an `enable` or `disable` entry the transaction
+  fails at commit (`TestTICK1882OnOff`).
+- **One retry per failed run:** the unique index `workflow_ref_retry_of`
+  (`TestTICK1882RetryColumns`).
+- **`workflow_ref_open`** is the index `draft:check` counts open runs with, on
+  `(tenant_id, definition_id, step_id, outbox_id)` where the run isn't closed.
+  In SP-3's test with 800,000 runs, counting 100,772 open runs had a p95 of
+  27 ms (`docs/spikes/tick1563-sp3.md`). The price is 280 more bytes of WAL for
+  each step a run takes than without `step_id`, and almost no HOT updates of a
+  position.
+- **Migrations:** `20261229124000` to `20261229124700`. The last two build the
+  indexes `CONCURRENTLY`. No statement rewrites a table (`TestTICK1882UpDownUp`).
+- **Down refuses** while a draft, a workflow that is off, a retry or a
+  [`no_write` key](records.md#the-way-out-of-a-workflow-step-s90) exists
+  (`TestTICK1882DownRefuses`).
+
+To see which workflows are off and which have a draft (as `nava_app`, in the
+tenant):
+
+```sql
+SELECT coalesce(d.key, w.key) AS key, d.current_version, d.enabled,
+       d.switched_off_at, w.base_version, w.updated_at AS draft_saved_at
+  FROM workflow_definitions d
+  FULL JOIN workflow_drafts w ON w.tenant_id = d.tenant_id AND w.key = d.key
+ ORDER BY 1;
+```
 
 ## Date triggers (S77)
 
@@ -146,7 +201,7 @@ In the publish's own transaction, after the version row (`workflowdefs.Store.dat
 | the same `field` and `offset` | unchanged |
 | no date trigger | row deleted |
 
-For a date trigger it then calls `datesweep.EnsureChain`, which creates the tenant's `date_sweep_head` or books a new run if its chain had ended. A trial run (`dry_run=true`) writes none of this.
+For a date trigger it then calls `datesweep.EnsureChain`, which creates the tenant's `date_sweep_head` or books a new run if its chain had ended. A trial run (`dry_run=true`) writes none of this. Since S90, switching a date workflow on again [may reset the state too](../workflows/date-sweep.md#switch-one-off-and-on-again-s90).
 
 ## Diagram
 

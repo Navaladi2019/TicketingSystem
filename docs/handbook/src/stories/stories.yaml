@@ -718,6 +718,11 @@ stories:
     evidence:
       - docs/acceptance/S78/README.md
       - docs/acceptance/S78/fresh-stack-run.txt
+  - id: S90
+    issue: TICK-1678
+    title: Draft, check, publish and switch off a workflow through the API
+    status: in-progress
+    bruno: S90
   - id: S103
     issue: TICK-1801
     title: Two people get an email within minutes when our workflow engine stops

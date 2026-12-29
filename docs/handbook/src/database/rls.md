@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021]
-stories: [S36, S63, S68, S75, S70]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021, ADR-024]
+stories: [S36, S63, S68, S75, S70, S90]
 packages: [internal/db/catalog]
 ---
 
@@ -59,6 +59,10 @@ run took it or closed. `workflow_ref_purge_select` is now `USING (true)`,
 because those two must look the run up; `workflow_ref_purge` still limits
 deletes to runs closed more than 30 days ago
 ([list](../security/04-database.md#enforcement-point)).
+
+S90 (PR #1556) adds `workflow_drafts` with four policies, one each for
+`SELECT`, `INSERT`, `UPDATE` and `DELETE`. All are the plain tenant predicate,
+for `nava_app` only, and none crosses tenants.
 
 The `audit_log` policies are built when the migrator runs, from
 `db/audited-tables.yaml` (ADR-004 R12), so no migration file holds them. They

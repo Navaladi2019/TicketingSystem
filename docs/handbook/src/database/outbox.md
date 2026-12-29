@@ -3,10 +3,10 @@ title: "Outbox"
 section: database
 status: delivered
 tables: [outbox]
-adrs: [ADR-001, ADR-012, ADR-021, ADR-027]
-stories: [S36, S103]
-tests: [TestTICK1345IndexStopsOnRepeatsAndReplacesInvalid, TestTICK1345RepeatedNumberIsRefused, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestT146PurgeStatementsUseTheirIndexes, TestMonitorPlans]
-sources: [docs/data/outbox-payload-check.md, docs/data/purge-indexes.md, docs/data/platform-tables.md, db/migrations/20261227110100_outbox_interpreter_target_seq.sql, db/migrations/20261227190100_outbox_purge_taken_signals.sql, db/migrations/20261226203312_outbox_retrying_index.sql, internal/relay/monitor.go]
+adrs: [ADR-001, ADR-012, ADR-021, ADR-024, ADR-027]
+stories: [S36, S103, S90]
+tests: [TestTICK1345IndexStopsOnRepeatsAndReplacesInvalid, TestTICK1345RepeatedNumberIsRefused, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestT146PurgeStatementsUseTheirIndexes, TestMonitorPlans, TestValidateKindPayload, TestNoEntryPointTakesARetryStart, TestRetryStartWithABadStepIsDead]
+sources: [docs/data/outbox-payload-check.md, docs/data/purge-indexes.md, docs/data/platform-tables.md, db/migrations/20261227110100_outbox_interpreter_target_seq.sql, db/migrations/20261227190100_outbox_purge_taken_signals.sql, db/migrations/20261226203312_outbox_retrying_index.sql, internal/relay/monitor.go, internal/outbox/outbox.go]
 ---
 
 A write that must start or signal a workflow inserts an `outbox` row in its
@@ -55,6 +55,20 @@ measured 0.03 ms with it and about 200 ms without (PostgreSQL 16.10, 1 CPU;
 both take about 0.03 ms. `attempts >= 2` must stay a
 literal in the query: with a parameter PostgreSQL can't use the index
 (`TestMonitorPlans`).
+
+## The start of a retried workflow run (S90)
+
+[S90](../stories/s90.md) (ADR-024 D9, TICK-1884, PR #1570). A start of
+`nava.interpreter` has the payload `{definition_version_id, record_id}`. The
+start of a [retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90)
+may have a third key, `start_step`: the id of the step to begin at.
+
+- The relay accepts it and passes the step on. A value that isn't one step id
+  makes the row dead, with no Temporal call (`TestRetryStartWithABadStepIsDead`).
+- **No code can write such a row yet:** every `Enqueue` function refuses the
+  key (`TestNoEntryPointTakesARetryStart`). Story S88 adds the one that may.
+- An older relay marks such a row dead, so none may exist until every relay
+  and worker runs this release.
 
 ## Diagram
 

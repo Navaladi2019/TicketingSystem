@@ -2,7 +2,7 @@
 title: "Migration history"
 section: database
 status: delivered
-stories: [S31]
+stories: [S31, S90]
 sources: [db/migrations, db/migrations/README.md, docs/data/entity-versions-org-unit-id-reserved.md, docs/handbook/src/database/migration-history.json, docs/handbook/build/build.py]
 adrs: [ADR-001, ADR-010]
 ---
@@ -65,6 +65,15 @@ one file, which the tests run:
 - **Accepted risks:** `AR-S31-02` (one tenant can stop the upgrade),
   `AR-S31-03` (the publishing gap) and `AR-S31-04` (no mask for the old name
   after a repair), in the [register](../security/accepted-risks.md).
+
+## Upgrading to S90
+
+`20261229124000` to `20261229124700` change nothing that is stored, and no
+existing row can make them stop. Order: run the migrations, then replace
+**every** relay, worker and API process before anyone publishes a step with
+`on_rejected` ([why](../workflows/nava-interpreter.md#a-refused-change-that-goes-on-s90)).
+Going back is refused while a draft, a workflow that is off, a retry or a
+`no_write` key exists ([Workflow state](workflow-state.md#drafts-on-and-off-and-retries-s90)).
 
 ## Every migration
 

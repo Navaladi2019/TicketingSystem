@@ -247,6 +247,10 @@ nothing. The three date-sweep tables themselves are exempt from the audit log
 
 The `workflow_definition` entry of a `date.due` version carries one more operation in its `diff`: `{"op": "add", "path": "/include_already_due", "value": true}` (or `false`). The choice is a query parameter, not part of the stored body, so this entry is where to look when someone asks why old dates fired. It is the value sent: on a republish with the same `field` and `offset` it had no effect. A trial run writes no entry.
 
+## Switching a workflow off or on (S90)
+
+`putWorkflowDefinitionState` writes one `config` entry on the `workflow_definition`: `disable` or `enable`, with `/enabled` in its `diff`. Its content hash is that of the current version. Asking for the state the workflow already has writes nothing. Saving, checking or discarding a draft writes no entry; publishing one writes the usual `publish` entry ([Workflow state](workflow-state.md#drafts-on-and-off-and-retries-s90)).
+
 ## Platform audit log
 
 **S23; ADR-004-A3 (accepted on `main`, TICK-1260), TICK-1266,

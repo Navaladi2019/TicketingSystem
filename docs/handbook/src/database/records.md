@@ -3,10 +3,10 @@ title: "Records"
 section: database
 status: delivered
 tables: [records, record_write_keys]
-adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4, ADR-015, ADR-013-A2]
-stories: [S31, S21b, S21, S29, S21d, S59, S76]
-sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go, docs/data/category-fields.md, db/migrations/20261211070200_records_dormant_data.sql, internal/records/store/store.go, internal/records/store/list.go]
-tests: [TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue, TestListRecordsEmptyFilter, TestListRecordsEmptyFilterPaging, TestListRecordsEmptyGroupPlans]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4, ADR-015, ADR-013-A2, ADR-024]
+stories: [S31, S21b, S21, S29, S21d, S59, S76, S90]
+sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go, docs/data/category-fields.md, db/migrations/20261211070200_records_dormant_data.sql, internal/records/store/store.go, internal/records/store/list.go, internal/records/pipeline/wayout.go, db/migrations/20261229124400_record_write_keys_way_out.sql]
+tests: [TestTICK1882WriteKeys, TestStoredRowsOfASavedChangeAndOfNoWrite, TestNoWriteRowsAreTheirTenantsOwn, TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue, TestListRecordsEmptyFilter, TestListRecordsEmptyFilterPaging, TestListRecordsEmptyGroupPlans]
 ---
 
 `records` holds every tenant's tickets and other entities in one table.
@@ -79,7 +79,29 @@ A4-R5).
 `record_write_keys` makes a pipeline write idempotent: a retry finds the key
 and its audit entry instead of writing twice. `records` is audited.
 `record_write_keys` is exempt, because the write it deduplicates is
-audited.
+audited, and a `no_write` row records a step that changed nothing.
+
+## The way out of a workflow step (S90)
+
+[S90](../stories/s90.md) (ADR-024 D14; TICK-1882, TICK-1881). A workflow step
+that may [go on after a refused change](../workflows/nava-interpreter.md#a-refused-change-that-goes-on-s90)
+stores which way it left, on its row in `record_write_keys`. A repeat of the
+step reads the row and leaves the same way.
+
+| `action` | `way_out` | `audit_entry_id` |
+|---|---|---|
+| `create` | always empty | required |
+| `update` | empty, or the way out of the step that saved the change | required |
+| `no_write` (new): the step finished and changed nothing | required | may be empty |
+
+- `way_out` is `next`, `on_rejected` or `on_no_match`. Nothing writes
+  `on_no_match` yet.
+- On a `no_write` row, `version` is the record's version at which the change
+  was refused.
+- Three CHECKs hold these rules (`TestTICK1882WriteKeys`). A `no_write` row is
+  never taken for a saved change (`TestStoredRowsOfASavedChangeAndOfNoWrite`),
+  and is its tenant's own (`TestNoWriteRowsAreTheirTenantsOwn`).
+- Migration `20261229124400`. Its down refuses while a `no_write` row exists.
 
 ## Set-aside values: `dormant_data` (S59)
 

@@ -634,6 +634,8 @@
             label: "Workflows start on a date (built, off)"
           - page: stories/s78.md
             label: "Publish a workflow that starts on a date"
+          - page: stories/s90.md
+            label: "Draft, check and switch off a workflow (in progress)"
           - page: stories/s103.md
             label: "An email when the workflow engine stops"
     - page: benchmarks/index.md
