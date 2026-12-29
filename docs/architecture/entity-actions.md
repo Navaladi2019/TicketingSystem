@@ -149,6 +149,9 @@ hidden field counts as hidden.
 
 A problem is an RFC 6901 pointer into the document and a rule, never a value.
 Problems are sorted by pointer, then by rule, and the first 100 are returned.
+What has no single meaning (below the table) is reported in the order of the
+document instead: reading stops at the 100th such problem, and the ones found
+until then are returned, sorted. A place that is wrong twice counts twice.
 
 `Parse` answers these:
 
@@ -161,7 +164,7 @@ Problems are sorted by pointer, then by rule, and the first 100 are returned.
 | `unknown_condition` | A criteria key that is no condition | That key |
 | `duplicate_key` | A JSON object repeats a member | The repeated member |
 | `nul_character` | `\u0000` in a string or a name | The string, or the object that holds the name |
-| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params` (its paths), `params/properties`, `edits` or `side_effects` |
+| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params` (its paths), `params/properties`, `edits` or `side_effects`. For the inputs of a run: `/inputs` |
 | `empty` | No edit and no side effect | The action |
 | `duplicate_field`, `duplicate_workflow` | The second use | The second `field` or `workflow` |
 | `input_default` | A `default` | The `default` |
@@ -237,6 +240,12 @@ flowchart TB
   that doesn't hold, and names no field.
 - **403 from the save:** a caller who may not write the record *as it would
   become* gets 403 too, not the pointers that `PATCH` gives.
+
+**The paths of all given inputs may be 1 MiB (1,048,576 bytes) long together,**
+counted from `/inputs` on. That is room for a list of about 60,000 values. More
+is `limit_exceeded` at `/inputs`, and nothing else is checked. Without the
+limit, a body of 1 MB with one very long name over a long list kept a core busy
+for 140 seconds, because each refused value is reported with its whole path.
 
 **Input problems come in two rounds.** First everything the input schema
 refuses. When that passes, ids that are unknown, removed or another tenant's

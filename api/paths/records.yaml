@@ -667,7 +667,9 @@ paths:
         caller may write the record and every field that the action edits,
         whether or not its input is given and also when the field is hidden.
         Then 422 `action_inputs_invalid`, with a pointer under `/inputs` and a
-        rule for each refused input, never its value; an id of a team or a
+        rule for each refused input, never its value; when the JSON pointers of
+        all given values are over 1,048,576 bytes long together, the one
+        problem is `limit_exceeded` at `/inputs`; an id of a team or a
         person that is unknown, removed or another tenant's is
         `unknown_reference`. Then 422 `action_criteria_failed` when the
         criteria do not hold, or name a field the caller may not read,

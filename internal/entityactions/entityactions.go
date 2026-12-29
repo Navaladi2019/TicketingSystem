@@ -52,6 +52,9 @@ const (
 	// A compiled schema keeps its pointer, and compiling one searches those
 	// before it, so this limits the memory and the time a document takes.
 	MaxParamsPointers = 65_536
+	// MaxInputPointers is the same for the values given as a run's inputs, each
+	// pointer from "/inputs" on. A refusal builds the pointer of each value.
+	MaxInputPointers = 1 << 20
 	// MaxProblems is the most problems one call returns.
 	MaxProblems = 100
 )
@@ -85,8 +88,8 @@ const (
 	RuleUnknownWorkflow  = "unknown_workflow"
 )
 
-// Rules of Action.ValidateInputs' problems, beside RuleUnknownInput and
-// RuleRequired.
+// Rules of Action.ValidateInputs' problems, beside RuleUnknownInput,
+// RuleRequired and RuleLimitExceeded.
 const (
 	RuleType   = "type"
 	RuleEnum   = "enum"
@@ -232,6 +235,12 @@ func (p *problems) add(pointer, rule string) {
 	}
 	p.list = slices.Insert(p.list, i, at)
 	p.list = p.list[:min(len(p.list), MaxProblems)]
+}
+
+// beyond reports whether no problem at pointer or below it can be among the
+// first MaxProblems any more: each sorts after the last one kept.
+func (p *problems) beyond(pointer string) bool {
+	return len(p.list) == MaxProblems && pointer > p.list[MaxProblems-1].Pointer
 }
 
 func escape(token string) string {

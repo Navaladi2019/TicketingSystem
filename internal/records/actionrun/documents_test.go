@@ -3,6 +3,7 @@ package actionrun
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -59,12 +60,19 @@ func TestDocumentsKeepToTheirLimit(t *testing.T) {
 type oneVersion struct {
 	doc   string
 	reads int // of the document
+
+	noNumber, noDocument error
 }
 
-func (*oneVersion) NewestNumber(context.Context, pgx.Tx, string) (int32, error) { return 1, nil }
+func (o *oneVersion) NewestNumber(context.Context, pgx.Tx, string) (int32, error) {
+	return 1, o.noNumber
+}
 
 func (o *oneVersion) Get(context.Context, pgx.Tx, string, int32) (*actionstore.Version, error) {
 	o.reads++
+	if o.noDocument != nil {
+		return nil, o.noDocument
+	}
 	return &actionstore.Version{Version: 1, Document: json.RawMessage(o.doc)}, nil
 }
 
@@ -93,6 +101,35 @@ func TestDocumentsChargeForMemory(t *testing.T) {
 		}
 		if d.size != tc.size || store.reads != tc.reads {
 			t.Errorf("limit %d: charged %d after %d reads, want %d after %d", tc.limit, d.size, store.reads, tc.size, tc.reads)
+		}
+	}
+}
+
+// A failed read is an error, never "no document", and nothing is kept: the
+// next run reads again. A document that is cached doesn't hide that its
+// version number couldn't be read.
+func TestDocumentsReportAFailedRead(t *testing.T) {
+	broken := errors.New("connection lost")
+	doc := actionWith("")
+	tenant, definition := uuid.New(), uuid.New()
+	for name, store := range map[string]*oneVersion{
+		"the newest number": {doc: doc, noNumber: broken},
+		"the document":      {doc: doc, noDocument: broken},
+	} {
+		d := newDocuments(store, maxDocumentBytes)
+		if got, n, err := d.newest(t.Context(), nil, tenant, definition, "job"); !errors.Is(err, broken) || got != nil || n != 0 {
+			t.Errorf("%s fails: %v, version %d, %v", name, got, n, err)
+		}
+		if d.size != 0 || d.order.Len() != 0 || len(d.byKey) != 0 {
+			t.Errorf("%s fails: %d bytes are kept", name, d.size)
+		}
+		store.noNumber, store.noDocument = nil, nil
+		if got, _, err := d.newest(t.Context(), nil, tenant, definition, "job"); err != nil || got == nil {
+			t.Errorf("%s, read again: %v, %v", name, got, err)
+		}
+		store.noNumber = broken
+		if got, _, err := d.newest(t.Context(), nil, tenant, definition, "job"); !errors.Is(err, broken) || got != nil {
+			t.Errorf("%s, once cached: %v, %v", name, got, err)
 		}
 	}
 }

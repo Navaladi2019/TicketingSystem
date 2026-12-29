@@ -22,13 +22,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/actionrun"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // The save, its two audit entries and the answer.
@@ -123,6 +127,8 @@ func TestActionRefusalsWriteNothing(t *testing.T) {
 		"not an object":    {`{"inputs": 5}`, []string{"/inputs type"}},
 		"null":             {`{"inputs": null}`, []string{"/inputs type"}},
 		"duplicate member": {`{"inputs": {"text": "a", "text": "b"}}`, []string{"/body/inputs/text duplicate"}},
+		"long paths": {`{"inputs": {"text": "a", "` + strings.Repeat("k", 32<<10) + `": [` + strings.Repeat("0,", 40) + `0]}}`,
+			[]string{"/inputs limit_exceeded"}},
 		"a secret": {`{"inputs": {"text": "https://u:s3cr3t-value@example.test/", "reason": "https://u:s3cr3t-value@example.test/"}}`,
 			[]string{"/inputs/reason audit_secret_in_diff", "/inputs/text audit_secret_in_diff"}},
 	} {
@@ -220,6 +226,16 @@ func TestActionNeedsEveryWriteRight(t *testing.T) {
 	// May write the record as it is, but not as the action would leave it.
 	e.policy(t, []authz.Rule{read, {ID: "new", Ops: []string{authz.OpWrite}, Who: all, Where: []authz.Cond{{Column: "state", Op: authz.CondEq, Values: []string{"new"}}}}}, nil)
 	forbidden("out of the caller's reach", "close", "")
+
+	// The same for the edited field alone: "state" only while it is "new". The
+	// caller may still write the closed record's note, so the record itself
+	// stays in reach, and PATCH would name the field in a 422.
+	e.policy(t, []authz.Rule{
+		read,
+		{ID: "state", Ops: []string{authz.OpWrite}, Fields: []string{"state"}, Who: all, Where: []authz.Cond{{Column: "state", Op: authz.CondEq, Values: []string{"new"}}}},
+		{ID: "note", Ops: []string{authz.OpWrite}, Fields: []string{"note"}, Who: all},
+	}, nil)
+	forbidden("the field out of the caller's reach", "close", "")
 
 	// A reader who may not write: the same for a member and a non-member, so
 	// the refusal says nothing about the team (A3-T6).
@@ -619,4 +635,108 @@ func TestActionDefectsWriteNothing(t *testing.T) {
 	}
 	e.actions(t, e.a.id, "job", `{"format": "nava.actions/v0", "actions": {}}`)
 	e.refused(t, "an unknown format", arReq{id: r.ID, action: "no_hold"}, http.StatusInternalServerError, "internal_error")
+}
+
+// abortingTx makes PostgreSQL fail the call numbered at, and so every later one.
+type abortingTx struct {
+	pgx.Tx
+	at, calls int
+}
+
+func (f *abortingTx) next(ctx context.Context) {
+	if f.calls++; f.calls == f.at {
+		_, _ = f.Tx.Exec(ctx, "SELECT 1/0") // the transaction is aborted now
+	}
+}
+
+func (f *abortingTx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	f.next(ctx)
+	return f.Tx.Query(ctx, sql, args...)
+}
+
+func (f *abortingTx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	f.next(ctx)
+	return f.Tx.QueryRow(ctx, sql, args...)
+}
+
+func (f *abortingTx) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	f.next(ctx)
+	return f.Tx.Exec(ctx, sql, args...)
+}
+
+func (f *abortingTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
+	f.next(ctx)
+	return f.Tx.SendBatch(ctx, b)
+}
+
+// A database error at any point of a run is that error, never one of the
+// refusals or a result, and leaves nothing behind.
+func TestActionFailsWithTheDatabase(t *testing.T) {
+	e := newAREnv(t)
+	mustPublishID(t, e.etEnv, "admin-a", "onsave", arWorkflow("record.updated", ""))
+	mustPublishID(t, e.etEnv, "admin-a", "after", arWorkflow("record.created", ""))
+	e.actions(t, e.a.id, "job", arDoc(`, "all": {"params": {"type": "object", "additionalProperties": false, "required": ["team", "person"], "properties": {
+			"team": {"type": "string", "format": "uuid", "x-nava-ref": "group"}, "person": {"type": "string", "format": "uuid", "x-nava-ref": "principal"}}},
+		"criteria": {"in_group_param": {"principal": "person", "group": "team"}},
+		"edits": [{"set": {"field": "group", "param": "team"}}],
+		"side_effects": [{"start_workflow": {"workflow": "onsave"}}, {"start_workflow": {"workflow": "after"}}]}`))
+	team, person := e.addGroup(t, e.a, "/desk", false), uuid.New()
+	e.superExec(t, "INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, synced_at) VALUES ($1, $2, $3, true, now())", e.a.id, person, "kc-"+person.String())
+	e.superExec(t, "INSERT INTO group_members (tenant_id, group_id, principal_id) VALUES ($1, $2, $3)", e.a.id, team, person)
+	r := e.job(t, "")
+	req := actionrun.Request{EntityKey: "job", RecordID: uuid.MustParse(r.ID), Action: "all", Versions: []int64{1}, Actor: e.a.user, Source: pipeline.SourceUser,
+		Inputs: json.RawMessage(`{"team": "` + team.String() + `", "person": "` + person.String() + `"}`)}
+	before := e.state(t)
+	for at := 1; ; at++ {
+		tx := &abortingTx{at: at}
+		var res actionrun.Result
+		err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(inner pgx.Tx) (err error) {
+			tx.Tx = inner
+			res, err = e.newRunner(entitytypes.Store{}).Run(t.Context(), tx, req) // a new one has no document cached
+			return err
+		})
+		if tx.calls < at { // nothing was left to fail
+			if err != nil || !slices.Equal(res.Started, []string{"after"}) || !slices.Equal(res.Refused, []string{"onsave"}) {
+				t.Errorf("the run without an error = %+v, %v", res, err)
+			}
+			if at < 10 {
+				t.Errorf("only %d calls were seen", at-1)
+			}
+			return
+		}
+		if pg, ok := errors.AsType[*pgconn.PgError](err); !ok || pg.Code != "25P02" || res.Version != 0 {
+			t.Errorf("call %d fails: %+v, %v; want PostgreSQL's 25P02 and no result", at, res, err)
+		}
+		if after := e.state(t); !slices.Equal(before, after) {
+			t.Fatalf("call %d fails: rows changed:\nbefore %v\nafter  %v", at, before, after)
+		}
+	}
+}
+
+// failingDefs fails to read the record type.
+type failingDefs struct {
+	entitytypes.Store
+	err error
+}
+
+func (f failingDefs) Current(context.Context, pgx.Tx, string) (*metadata.Compiled, int, error) {
+	return nil, 0, f.err
+}
+
+// A deadlock and a serialization failure outside the save are worth a retry,
+// as the pipeline's own are; another database error is not.
+func TestActionDeadlockIsRetryable(t *testing.T) {
+	e := newAREnv(t)
+	r := e.job(t, "")
+	req := actionrun.Request{EntityKey: "job", RecordID: uuid.MustParse(r.ID), Action: "no_hold", Versions: []int64{1}, Actor: e.a.user, Source: pipeline.SourceUser}
+	for code, want := range map[string]bool{"40P01": true, "40001": true, "57014": false} {
+		cause := &pgconn.PgError{Code: code}
+		err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
+			_, err := e.newRunner(failingDefs{err: cause}).Run(t.Context(), tx, req)
+			return err
+		})
+		if !errors.Is(err, cause) || errors.Is(err, pipeline.ErrRetryable) != want {
+			t.Errorf("%s: %v, want the cause, retryable %t", code, err, want)
+		}
+	}
 }

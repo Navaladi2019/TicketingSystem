@@ -99,11 +99,16 @@ func newAREnv(t *testing.T) *arEnv {
 			t.Fatalf("seed type = %d: %s", rec.Code, rec.Body)
 		}
 	}
-	acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
-	pipe := pipeline.New(acl, entitytypes.Store{}, eventsink.Sink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
-	e.runner = actionrun.New(pipe, acl, entitytypes.Store{})
+	e.runner = e.newRunner(entitytypes.Store{})
 	e.actions(t, e.a.id, "job", arDoc(""))
 	return e
+}
+
+// newRunner is a runner that reads record types from defs.
+func (e *arEnv) newRunner(defs actionrun.Definitions) *actionrun.Runner {
+	acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
+	pipe := pipeline.New(acl, entitytypes.Store{}, eventsink.Sink{}, pipeline.PoolRunner{Pool: e.pool}, pipeline.SystemClock{})
+	return actionrun.New(pipe, acl, defs)
 }
 
 // actions stores doc as the type's next version, past the publish route.

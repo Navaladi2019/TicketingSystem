@@ -126,11 +126,14 @@ func (r *reader) value(parent *node, token string, level int) *node {
 	return n
 }
 
-// container reads an object or an array, from its opening bracket.
+// container reads an object or an array, from its opening bracket, or as far
+// as the last problem that is reported.
 func (r *reader) container(n *node, level int) {
 	seen := map[string]bool{}
 	r.i++
-	for {
+	// After MaxProblems problems the document is refused with those, so
+	// reading more would only build pointers that nobody sees.
+	for r.bad.seen < MaxProblems {
 		r.space()
 		switch r.b[r.i] {
 		case '}', ']':

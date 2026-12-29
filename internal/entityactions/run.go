@@ -21,12 +21,17 @@ const inputsPointer = "/inputs"
 // ValidateInputs checks values, as encoding/json decodes them, against every
 // keyword of the action's params, format included. An id given to a "format":
 // "uuid" input is put in lower case, as records hold it. The Inputs it returns
-// are empty when there is any problem. U+0000 and a number over the limit are
-// reported before anything else is checked. Problems point to "/inputs/<name>" or
-// below and are ordered as Parse's are. Whether an id names someone of this
-// tenant is the caller's check, on InputReferences.
+// are empty when there is any problem. Values over MaxInputPointers are the one
+// problem limit_exceeded at "/inputs". After that, U+0000 and a number over its
+// limit are reported before anything else is checked. Problems point to
+// "/inputs/<name>" or below and are ordered as Parse's are. Whether an id names
+// someone of this tenant is the caller's check, on InputReferences.
 func (a *Action) ValidateInputs(values map[string]any) (Inputs, []Problem) {
 	var bad problems
+	if inputPointers(values, len(inputsPointer)) > MaxInputPointers { // before any is built
+		bad.add(inputsPointer, RuleLimitExceeded)
+		return Inputs{}, bad.list
+	}
 	storable(values, inputsPointer, &bad)
 	if len(bad.list) > 0 {
 		return Inputs{}, bad.list // the library would expand such a number
@@ -50,6 +55,22 @@ func (a *Action) ValidateInputs(values map[string]any) (Inputs, []Problem) {
 		return Inputs{}, bad.list
 	}
 	return Inputs{values: given}, nil
+}
+
+// inputPointers is node.pointers for a decoded value.
+func inputPointers(v any, length int) int {
+	sum := length
+	switch v := v.(type) {
+	case []any:
+		for i, x := range v {
+			sum += inputPointers(x, length+1+len(strconv.Itoa(i)))
+		}
+	case map[string]any:
+		for k, x := range v {
+			sum += inputPointers(x, length+1+len(escape(k)))
+		}
+	}
+	return sum
 }
 
 // storable refuses what a schema lets through but a record can't take: U+0000
@@ -91,6 +112,9 @@ func collect(e *jsonschema.ValidationError, bad *problems) {
 	at := inputsPointer
 	for _, token := range e.InstanceLocation {
 		at += "/" + escape(token)
+	}
+	if bad.beyond(at) {
+		return // it may lack hundreds of members
 	}
 	switch k := e.ErrorKind.(type) {
 	case *kind.Required:

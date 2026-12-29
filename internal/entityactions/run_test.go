@@ -2,6 +2,7 @@ package entityactions
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -477,6 +478,49 @@ func TestValidateInputs(t *testing.T) {
 	}
 	if _, bad := a.ValidateInputs(map[string]any{"s": struct{}{}}); !slices.Equal(bad, []Problem{{"/inputs/s", RuleType}}) {
 		t.Errorf("a Go value that is no JSON value: %+v", bad)
+	}
+}
+
+// The pointers of all values given are limited together, exactly: a refusal
+// builds each of them, and names chosen by the caller make them long.
+func TestValidateInputsLimitsPointers(t *testing.T) {
+	// given has pointers of this total: "/inputs", "/inputs/p", one for each
+	// value in the list, and "/inputs/" with a name that uses up the rest.
+	given := func(total int) (*Action, map[string]any) {
+		rest := total - len("/inputs") - len("/inputs/p") - len("/inputs/")
+		var list []any
+		for {
+			next := len(fmt.Sprintf("/inputs/p/%d", len(list)))
+			if rest-next < 1 {
+				break
+			}
+			list, rest = append(list, "x"), rest-next
+		}
+		name := strings.Repeat("n", rest)
+		a := parseAction(t, doc(`"params":`+params(`"p":{"type":"array","items":{"type":"string"}},"`+name+`":{"type":"boolean"}`, ``)+`,"edits":`+oneEdit), "a")
+		return a, map[string]any{"p": list, name: true}
+	}
+	a, values := given(MaxInputPointers)
+	if _, bad := a.ValidateInputs(values); len(bad) > 0 {
+		t.Errorf("at the limit: %+v", bad)
+	}
+	if n := len(values["p"].([]any)); n < 60_000 {
+		t.Errorf("a list of %d values reaches the limit, want room for 60,000", n)
+	}
+	// One byte more; nothing else is checked then.
+	a, values = given(MaxInputPointers + 1)
+	values["p"].([]any)[0] = json.Number("1e999")
+	want := []Problem{{"/inputs", RuleLimitExceeded}}
+	if _, bad := a.ValidateInputs(values); !slices.Equal(bad, want) {
+		t.Errorf("one over: %+v, want %+v", bad, want)
+	}
+	// Names count as they are written in a pointer: "~" and "/" take two.
+	for _, name := range []string{"~", "/"} {
+		n := MaxInputPointers/2 - 5 // over the limit only if each takes two
+		values := map[string]any{strings.Repeat(name, n): true}
+		if _, bad := a.ValidateInputs(values); !slices.Equal(bad, want) {
+			t.Errorf("a name of %d %q: %d problems, want %+v", n, name, len(bad), want)
+		}
 	}
 }
 

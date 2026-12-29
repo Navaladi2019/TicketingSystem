@@ -521,6 +521,21 @@ func TestManyDeepProblemsAreCheap(t *testing.T) {
 	}
 }
 
+// Reading stops after MaxProblems problems, so the list holds the first ones
+// of the document, sorted, whatever comes after them.
+func TestReadingStopsAfterTheLastProblem(t *testing.T) {
+	list := func(n int) string { return "[" + repeat(n, func(int) string { return "1e999" }) + "]" }
+	var want []Problem
+	for i := range MaxProblems {
+		want = append(want, Problem{fmt.Sprintf("/actions/a/edits/0/set/value/z/%d", i), RuleInvalid})
+	}
+	slices.SortFunc(want, func(a, b Problem) int { return strings.Compare(a.Pointer, b.Pointer) })
+	_, got := Parse([]byte(literal("o", `{"z":`+list(MaxProblems+50)+`,"a":`+list(5)+`}`)))
+	if !slices.Equal(got, want) {
+		t.Errorf("problems = %+v, want the first %d of the document", got, MaxProblems)
+	}
+}
+
 // A problem names a position, never a value.
 func TestProblemsCarryNoValues(t *testing.T) {
 	_, got := Parse([]byte(criteria(`{"any":[{"param":{"name":"p","op":"hush1","value":1}},{"field":{"path":"hush2","op":"eq","value":1}},{"member_of":{"users":["hush3"]}}]}`)))
