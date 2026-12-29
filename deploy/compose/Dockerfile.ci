@@ -52,6 +52,11 @@ COPY .ci-bin/nava-relay /usr/local/bin/nava-relay
 USER nava
 ENTRYPOINT ["/usr/local/bin/nava-relay"]
 
+FROM base AS nava-secrets
+COPY .ci-bin/nava-secrets /usr/local/bin/nava-secrets
+USER nava
+ENTRYPOINT ["/usr/local/bin/nava-secrets"]
+
 # The production nava-worker: no build tags.
 FROM base AS nava-worker
 COPY .ci-bin/nava-worker /usr/local/bin/nava-worker

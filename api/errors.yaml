@@ -472,3 +472,15 @@ codes:
     status: 422
     title: Change too large
     detail: The change is too large to check and record in the audit log. Split it into smaller changes, or use shorter property names. Nothing was written.
+  - code: adapter_version_unsupported
+    status: 422
+    title: Connector version not available
+    detail: This release does not have the connector in that version. Nothing was written. See the connector's versions for the ones it has.
+  - code: adapter_config_invalid
+    status: 422
+    title: Invalid connector configuration
+    detail: The configuration does not match the connector version's schema, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: adapter_disabled
+    status: 422
+    title: Connector is off
+    detail: The connector is switched off for your organization. An administrator can switch it on. Nothing was written.

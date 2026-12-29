@@ -203,6 +203,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			}
 			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
 		},
+		"PUT /api/v1/adapters/{key}": func(key string) *httptest.ResponseRecorder {
+			return e.adPut(t, "admin-a", key, `W/"0"`, adOn)
+		},
 		"PUT /api/v1/tenant/settings/external-access": func(key string) *httptest.ResponseRecorder {
 			return e.doIf(t, http.MethodPut, oaSettings, "admin-a", key, `W/"0"`, `{"enabled":true}`)
 		},

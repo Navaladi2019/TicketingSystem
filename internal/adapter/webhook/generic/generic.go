@@ -48,6 +48,8 @@ func (V1) Descriptor() adapter.Descriptor {
 		Port:         adapter.PortInboundWebhook,
 		Key:          "webhook.generic",
 		Version:      1,
+		Name:         "Webhook",
+		Description:  "Receives signed messages from another system.",
 		ConfigSchema: json.RawMessage(configSchema),
 	}
 }

@@ -55,6 +55,9 @@ if [ ! -f "$ca" ]; then
     echo "fresh-stack: no dev CA at $ca; running make dev-ca"
     make dev-ca
 fi
+# The same for the secret store's keys (TICK-1668), which a checkout with an older
+# CA lacks.
+sh scripts/dev/secret-keys.sh || { echo "fresh-stack: no keys for the secret store; see above" >&2; exit 2; }
 echo "fresh-stack: project ${COMPOSE_PROJECT_NAME:-nava}, images nava/*:$NAVA_IMAGE_TAG"
 stop() { echo "fresh-stack: $1 failed; the stack was not touched" >&2; exit 1; }
 # bake --print does not read COMPOSE_FILE: one -f for each of its files.

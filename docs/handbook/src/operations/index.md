@@ -14,6 +14,8 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Unpublished listeners](listeners.md) | Admin endpoints, the onboarding API and the Temporal UI publish no port. How to reach them through a tunnel or `docker compose exec` |
 | [Traces, logs and metrics](observability.md) | OpenObserve, Prometheus and Alertmanager: finding a slow or failed request, alert rules and emails, health endpoints |
 | [Temporal outage runbook](../../../operator/temporal-outage.md) | What to do when an outage email arrives: each alert, the time left before work is lost, and what can be restarted (S103) |
+| [Go-live checklist](../../../operator/go-live.md) | What must be true before an installation holds real customers' data (S85) |
+| [Master keys runbook](../../../operator/secret-keys.md) | Change the keys that lock customers' stored secrets, once a year or after a leak; restore deleted or swapped wraps; what to do when a key is lost (S85) |
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
 | [Turn on categories](categories.md) | `NAVA_CATEGORIES_ENABLED`: when and how to switch category fields on, and why going back to an older build is unsafe |
 | [Temporal server in production](temporal-production.md) | `--env production`: its variables, the permanent 512 history shards, choosing the connection limits, and what each refusal to start means |
@@ -38,6 +40,8 @@ How to run the platform on one machine and see what it is doing. Everything here
 - **Cancelling a setup that failed halfway** is `nava-operator tenant abandon <id>` ([S75](../stories/s75.md), [steps](cancel-setup.md)).
 - **`nava audit verify <file>`** checks an audit export (`nava.audit.export/v1`, JSONL or CSV) with no database and no network. `task build` writes it to `bin/nava`. Its exit codes are a contract: 0 every line verified, 1 tampered (the first failing line is reported), 2 usage error, 3 an erasure entry is not sealed yet, 4 unverifiable, 5 nothing sealed in the window. The audit chain itself is on the [ADR-004 page](../adr/adr-004.md).
 
+- **Changing a master key** of the secret store is [`nava-secrets`](../system/nava-secrets.md), run as `docker compose run` with the [runbook](../../../operator/secret-keys.md)'s commands ([S85](../stories/s85.md)). Run its `status` once a week: it finds deleted wraps.
+
 ## Commands at a glance
 
 | Command | What it does |
@@ -45,6 +49,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | `task stack:up` | `make dev-ca`, then `docker compose --profile operator up -d --build` |
 | `task stack:down` | `docker compose --profile operator down -v`: stops the stack **and deletes its volumes** |
 | `task stack:test` | Runs every stack case in `deploy/compose/test/cases` against a running stack |
+| `make dev-secret-keys` | Makes the development key files of the secret store; `make dev-ca` runs it (S85) |
 | `task demo:outbox` | The S7 demo: one record written through the pipeline, one workflow started and signalled twice |
 | `make operator-tunnel` | Forwards `127.0.0.1:18233` to the Temporal UI until interrupted |
 | `sh docs/acceptance/guide/tools/tunnels.sh up` | Forwards for every unpublished listener (see [Unpublished listeners](listeners.md)) |

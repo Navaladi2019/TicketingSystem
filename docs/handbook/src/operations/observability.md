@@ -2,9 +2,9 @@
 title: "Traces, logs and metrics"
 section: operations
 status: delivered
-sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go, deploy/compose/prometheus/rules/relay.yml, deploy/compose/alertmanager/alertmanager.yml, docs/operator/temporal-outage.md]
+sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go, deploy/compose/prometheus/rules/relay.yml, deploy/compose/alertmanager/alertmanager.yml, docs/operator/temporal-outage.md, cmd/nava-core/secrets.go]
 adrs: [ADR-027]
-stories: [S103]
+stories: [S103, S85]
 ---
 
 Every nava service emits three signals. Locally, all of them land in two browser UIs that `task stack:up` starts (profile `operator`).
@@ -80,6 +80,13 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 | `GroupsyncTenantLagHigh` (warning) | `groupsync_lag_seconds` had an observation over 600 s in the last 5 minutes, for 15 minutes: some tenant's sync is failing or stuck (TICK-1166). While it fails the tenant's closure is not compared with the live tree, so the 1-hour limit of AR-TICK-1118-01 does not hold. The metric has no tenant label | The nava-groupsync WARN line `group sync lag over 10 minutes` names the tenant; the error line before it says why |
 
 `authz_policy_ref_missing_total{entity_type}` (nava-worker, S32) counts workflow named-policy tests that named no policy, so denied. It has no alert and should stay at zero; a rise means a workflow names a removed or misspelt policy (ADR-010 R5). The nava-worker warning `authz: workflow policy reference names no policy, it denies` gives `entity_type`, `ref_entity_type` and `policy`, and each one has a `policy_ref_refused` audit entry ([S32](../stories/s32.md#finding-the-missing-policy-entry)).
+
+**Secret store metrics (S85).** No tenant label, and no alert yet.
+
+| Metric | Service | What it is |
+|---|---|---|
+| `nava.secrets.sealing_key` (Prometheus: `nava_secrets_sealing_key`), labels `pair` and `kek_id` | nava-core | 1 for the master key this process locks new secrets with. During a [rotation](../system/nava-secrets.md), wait until every `nava-core` shows the new id |
+| `nava.secrets.no_wrap` (`nava_secrets_no_wrap_total`), by kind | none yet | A secret was asked for that nobody can open, because its wraps are gone. **Not exported yet:** the first service that opens secrets (S34, S86) must call `otel.SetMeterProvider`. Until then, `nava-secrets status` finds these |
 
 **Region access metrics (S31).** None carries a tenant label.
 
