@@ -1,0 +1,33 @@
+meta {
+  name: S85.3 listAdapters 200
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{core_url}}/api/v1/adapters
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const hook = N.json().items.find((i) => i.key === 'webhook.generic');
+  bru.setVar('s85_version', String(hook.version));
+  test('the webhook connector, off', () => {
+    expect(hook.name).to.eql('Webhook');
+    expect(hook.description).to.eql('Receives signed messages from another system.');
+    expect(hook.port).to.eql('inbound.webhook');
+    expect(hook.enabled).to.eql(false);
+    expect(hook.versions.map((v) => v.version)).to.eql([1]);
+  });
+}
+
+docs {
+  Every connector of this release with tenant A's settings. A connector that the tenant never changed has version 0 and is off.
+}

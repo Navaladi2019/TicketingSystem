@@ -4,7 +4,7 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md, sdk/ts/src/portal.ts, api/portal.openapi.yaml]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S49, S51, S76, S70]
+stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85]
 operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries]
 packages: [sdk/ts]
 ---
@@ -65,7 +65,7 @@ With `cookie: true` the SDK sends the browser's session cookie and no `Authoriza
 
 <!-- gen:operations ids=listRecords,getRecord,createRecord,patchRecord,getRecordHistory,listRecordComments,addRecordComment,listRecordTransitions,transitionRecord,listEntityTypes,getEntityTypeCapabilities,listGroups -->
 
-`principals.list(ids)` returns display names for up to 100 ids (ids outside the caller's tenant are absent). `entityTypes.get(key)` (the published version) and `audit.listPage()` are there too. Attachments and the admin calls not listed [below](#admin-calls-s49) are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
+`principals.list(ids)` returns display names for up to 100 ids (ids outside the caller's tenant are absent). `entityTypes.get(key)` (the published version) and `audit.listPage()` are there too. The two [connector](../system/connectors.md) operations, `listAdapters` and `putAdapter` (S85), have generated types but no call of their own yet. Attachments and the admin calls not listed [below](#admin-calls-s49) are not in the v1 layer; the generated types for them are exported (`paths`, `components`, `operations`) and `createRawClient(baseUrl)` gives the raw generated client.
 
 ## Admin calls (S49)
 

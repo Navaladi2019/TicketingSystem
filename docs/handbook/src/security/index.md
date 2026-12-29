@@ -35,6 +35,7 @@ flowchart TD
   S[14 Outside-user sign-in<br/>support address, code, session cookie] --> X
   R --> I[7 Identity boundary<br/>deprovisioning, no self-service escalation]
   D --> A[9 ACL and masks on reads<br/>read, list, explain, errors]
+  D --> K[15 Stored secrets<br/>locked values, key files]
   D --> E[8 Exports and erasure]
   E --> C[10 Audit chain<br/>offline nava audit verify]
 ```
@@ -57,6 +58,7 @@ flowchart TD
 | 12 | Host backends as integration principals, one tenant each | [Integration principals](12-integration-principals.md) |
 | 13 | Console sign-in: PKCE, memory-only tokens, logout in every tab | [Console sign-in](13-console-sign-in.md) |
 | 14 | Outside users: support address, emailed code, company sign-in, session cookie | [Outside-user sign-in](14-outside-user-sign-in.md) |
+| 15 | Customers' stored passwords and keys: who can lock, unlock and rotate | [Stored secrets](15-stored-secrets.md) |
 | | Every accepted risk | [Accepted-risk register](accepted-risks.md) |
 
 ## How isolation is proven

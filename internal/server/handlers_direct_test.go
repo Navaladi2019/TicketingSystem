@@ -106,6 +106,12 @@ func tenantCalls() []call {
 		{"PutEmbeddingClient", func(ctx context.Context, h *handlers) (any, error) {
 			return h.PutEmbeddingClient(ctx, api.PutEmbeddingClientRequestObject{ClientId: "kit-host"})
 		}},
+		{"ListAdapters", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListAdapters(ctx, api.ListAdaptersRequestObject{})
+		}},
+		{"PutAdapter", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutAdapter(ctx, api.PutAdapterRequestObject{Key: "webhook.generic"})
+		}},
 		{"GetRecord", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetRecord(ctx, api.GetRecordRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
