@@ -6,7 +6,7 @@ import { BellIcon, CirclePlayIcon, FlagIcon, HourglassIcon, NetworkIcon, SplitIc
 
 import type { DraftMessageId, DraftTranslate } from "../i18n"
 import type { RecordType } from "./client"
-import { canInsert, findStep, MAX_STEPS, type Ref, type WorkflowBody } from "./model"
+import { canInsert, findStep, MAX_STEPS, plainText, type Ref, type WorkflowBody } from "./model"
 
 const TYPES = ["condition", "branch", "timer", "wait_signal", "update_record", "action", "rules", "end"] as const
 type KnownType = (typeof TYPES)[number]
@@ -21,7 +21,7 @@ export function StepIcon({ type }: { type: string }) {
 }
 
 /** The label, else the key (specs, "Names"). */
-export const stepName = (labels: Record<string, string>, key: string) => labels[key] || key
+export const stepName = (labels: Record<string, string>, key: string) => labels[key] || plainText(key)
 
 export function wayName(t: DraftTranslate, body: WorkflowBody, ref: Ref): string {
   const type = ref.from ? findStep(body, ref.from)?.type : undefined

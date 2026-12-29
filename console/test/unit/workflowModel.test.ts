@@ -6,11 +6,14 @@ import {
   canInsert,
   connect,
   insertStep,
+  isLocked,
+  literalNumber,
+  literalText,
   moveStep,
   newHistory,
   outline,
   push,
-  readBody,
+  plainText, readBody,
   redo,
   removalTargets,
   removeStep,
@@ -202,5 +205,75 @@ describe("a change that changes nothing", () => {
   it("a line dragged to the step it already leads to is not an edit, so redo is kept", () => {
     expect(connect(body(), { from: "is_high", way: "else" }, "done")).toBeNull()
     expect(connect(body(), START, "cool_off")).toBeNull()
+  })
+})
+
+// TICK-1903: the server stores a body as `json`, so a saved text can hold U+0000 and look like the number mark.
+describe("the number mark", () => {
+  const wrap = (value: string) => `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"a_b"},"start":"s","steps":[{"key":"s","type":"end","x":${value}}]}`
+  it.each([
+    ['text that is the mark and a number', '"\\u0000number:5"'],
+    ['text that is the mark and a letter', '"\\u0000number:E"'],
+    ['the mark at the end of a longer text', '"see \\u0000number:5"'],
+    ['the mark in a property name', '{"\\u0000number:5":1}'],
+    ['a long number', "9007199254740993"],
+    ['text that starts with U+0000', '"\\u0000text:a"'],
+  ])("keeps %s as it was written", (_, value) => {
+    expect(writeBody(readBody(wrap(value)))).toBe(wrap(value))
+  })
+
+  it("shows a number that stands as a step's key without the mark", () => {
+    const body = readBody(wrap("1").replace('"key":"s"', '"key":2.0'))
+    expect(plainText(body.steps[0]!.key)).toBe("2.0")
+  })
+})
+
+// TICK-1903 part 5: a step the console may not change keeps the ways out it has; an empty one can be filled.
+describe("a read-only step", () => {
+  const RULES = [{ type: "condition", read_only_if: ["/policy"] }]
+  const POLICY = `{"format":"nava.workflow/v1","trigger":{"on":"record.updated","entity":"incident"},"start":"can_edit","steps":[{"key":"can_edit","type":"condition","policy":{"entity_type":"incident","name":"assignee_edit"},"who":"assignee","op":"write","then":"yes","else":"wait"},{"key":"yes","type":"end"},{"key":"wait","type":"timer","duration":"P1D","next":"no"},{"key":"no","type":"end"}]}`
+  const policy = () => readBody(POLICY)
+  const THEN = { from: "can_edit", way: "then" }
+  const ELSE = { from: "can_edit", way: "else" }
+
+  it("locks a way out that leads to a step, and no other", () => {
+    expect(isLocked(policy(), THEN, RULES)).toBe(true)
+    expect(isLocked(policy(), { from: "wait", way: "next" }, RULES)).toBe(false)
+    expect(isLocked(policy(), START, RULES)).toBe(false)
+    expect(isLocked(removeStep(policy(), "yes", undefined)!, THEN, RULES)).toBe(false)
+    // The rule is read_only_if, not the step type.
+    expect(isLocked(policy(), THEN, [{ type: "condition", read_only_if: [] }])).toBe(false)
+  })
+
+  it("connect, insertStep and moveStep leave a filled way out as it is", () => {
+    expect(connect(policy(), THEN, "no", RULES)).toBeNull()
+    expect(connect(policy(), THEN, undefined, RULES)).toBeNull()
+    expect(canInsert(policy(), ELSE, "timer", RULES)).toBe(false)
+    expect(insertStep(policy(), {}, ELSE, "timer", {}, RULES)).toBeNull()
+    // Onto the locked line, away from behind it, and the read-only step itself.
+    expect(moveStep(policy(), "no", THEN, RULES)).toBeNull()
+    expect(moveStep(policy(), "wait", { from: "no", way: "next" }, RULES)).toBeNull()
+    expect(moveStep(policy(), "can_edit", { from: "wait", way: "next" }, RULES)).toBeNull()
+  })
+
+  it("removeStep still changes where it goes, and nothing else; the empty way out can then be filled once", () => {
+    const open = removeStep(policy(), "yes", undefined)!
+    expect(step(open, "can_edit")).toEqual({ key: "can_edit", type: "condition", policy: { entity_type: "incident", name: "assignee_edit" }, who: "assignee", op: "write", else: "wait" })
+    const added = insertStep(open, {}, THEN, "end", {}, RULES)!
+    expect(step(added.body, "can_edit").then).toBe(added.key)
+    expect(isLocked(added.body, THEN, RULES)).toBe(true)
+    expect(connect(open, THEN, "no", RULES)).not.toBeNull()
+  })
+})
+
+describe("typed text that looks like the mark", () => {
+  it("stays text", () => {
+    const typed = "\u0000number:56"
+    for (const held of [literalText(typed), literalNumber(typed)]) {
+      expect(plainText(held)).toBe(typed)
+      const b = empty()
+      b.steps = [{ key: "a", type: "end", value: held }]
+      expect((JSON.parse(writeBody(b)) as WorkflowBody).steps[0]!.value).toBe(typed)
+    }
   })
 })

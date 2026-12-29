@@ -16,6 +16,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 **Status: ACCEPTED, 2026-12-28**, by the Solution Architect, after the comprehension check. The Technical Architect, the Postgres & Data Modeling Specialist and Security approve. Nothing is built yet. It amends [ADR-007](ADR-007-embedding-widget-and-sdk.md), which decides how a customer's website shows our pages.
 
+> **Corrected by [ADR-007-E3](ADR-007-E3-a4-saml-answer-issuer.md)** (ACCEPTED, 2026-12-28): for SAML, the handover check also compares `idpEntityId`, the name of the system that issues the sign-in answer. Changed below in the table, the point after it, and R6.
+
 **What changes:** when our staff set up a web address that takes part in signing in a customer's users, the customer's administrator sees that exact address. For a customer's website that shows our ticket pages, and for the button on the support page with which people sign in through their own company, nothing works until the administrator has approved it. For the customer's own staff sign-in, the customer checks every address with us before going live.
 **Why:** our staff can add an address of their own that the customer never sees. A user's sign-in can then be sent to that address, and whoever receives it can read what that user can read. The customer never approved that address, and gets no list of what was read.
 **What you'll see when it's done:** an administrator opens a list of websites and company sign-ins, each with its full addresses and an approve button. Until they approve one, nobody can read or change a ticket through it, even after signing in.
@@ -100,10 +102,11 @@ sequenceDiagram
 | Type | Decides who can sign in: compare first | Compare as well |
 |---|---|---|
 | **OpenID Connect** | `tokenUrl`, `jwksUrl`, `userInfoUrl`, `clientId` | `authorizationUrl`, `logoutUrl`, `metadataDescriptorUrl`, `issuer` |
-| **SAML** | the fingerprint of every `signingCertificate`, `metadataDescriptorUrl`, `principalType`, `principalAttribute` | `entityId`, `singleSignOnServiceUrl`, `singleLogoutServiceUrl` |
+| **SAML** | `idpEntityId`, the fingerprint of every `signingCertificate`, `metadataDescriptorUrl`, `principalType`, `principalAttribute` | `entityId`, `singleSignOnServiceUrl`, `singleLogoutServiceUrl` |
 | **Both** | email domains, the first administrator's address, unused invitations | |
 
 - **For OpenID Connect, the customer sends its issuer and client id** from its own system. We read the settings published by **the issuer it sent, never the one we stored**, and compare each address. The client id is needed because some providers, Google for example, use the same addresses for all customers.
+- **For SAML, two names look alike.** `entityId` is our own name, as the customer's system knows us. **`idpEntityId` is the name of the customer's system,** and must equal the `entityID` in the metadata file the customer sent. If it is missing, Keycloak doesn't check who issued a sign-in answer, so **empty is never accepted**. No SAML customer goes live until the value is in Keycloak and the whole check has passed with it ([ADR-007-E3](ADR-007-E3-a4-saml-answer-issuer.md), which also covers a name that several customers of one provider share).
 - **An empty setting is compared too.** Compare what Keycloak has now, not what the operator typed.
 - **Somebody other than the person who did the setup compares,** through a contact we already had.
 
@@ -229,6 +232,7 @@ Steps 1, 2 and 4 are planned in TICK-1897. Step 3 belongs to this ADR's plan. **
 | **R3** (AR-TICK-1874-03) | An operator offers an application to the wrong tenant, which then sees its addresses. An offer can't be taken back | Low | Solution Architect | First case |
 | **R4** (AR-TICK-1874-04) | Keycloak will remove the way we create clients without the right to edit them (it logs `KC-SERVICES0112`). A4-7 relies on it | Low | Technical Lead | **Before** any Keycloak upgrade that removes it |
 | **R5** (AR-TICK-1874-05) | An unapproved application still tells an operator a user's internal id and tenant id, but no name or email | Low (Security) | Security & Multi-Tenancy Reviewer | The token gains a name or email |
+| **R6** (AR-TICK-1934-01) | Setup can't store `idpEntityId`, so for a SAML customer only the handover check makes sure that it is set. If it is missed, and the customer's provider signs for several customers with one key, someone at another of them can sign in as this customer's staff ([ADR-007-E3](ADR-007-E3-a4-saml-answer-issuer.md)) | Medium (Security) | Security & Multi-Tenancy Reviewer | Open until setup requires the setting |
 
 **Not tested:** the migration of A4-8; the staff sign-in attack through our own API as a whole, or with SAML; device login and CIBA for the confidential clients of the production realm file, and for `nava-api` and `broker` (CI-N21 covers them).
 

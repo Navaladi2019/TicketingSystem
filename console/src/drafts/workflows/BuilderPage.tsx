@@ -1,34 +1,44 @@
 // Admin / Workflow builder (Stitch Canvas e8d0989f9663482b88e05016247c6497, Outline, New workflow, Remove step dialog,
-// Loading, Could not load, and the step limit of "Save and limit states"). Canvas and outline edit one draft.
+// Loading, Could not load, Draft changed by someone else 996a6de26dd44dd69af8debc2be3f960, and "Save and limit
+// states"). Canvas and outline edit one draft; ./CheckPage checks and publishes it.
 import * as React from "react"
 import { Button, Skeleton } from "@nava/ui"
-import { CheckIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScanIcon, Undo2Icon } from "lucide-react"
+import { CheckIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScanIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react"
 
 import { useI18n } from "~/i18n/i18n"
 import { DraftTag } from "../DraftTag"
 import { useDraftT } from "../i18n"
-import type { RecordType, WorkflowClient, WorkflowDraft } from "./client"
-import { connect, incoming, insertStep, MAX_STEPS, newHistory, push, readBody, redo, removeStep, undo, writeBody, type History, type Ref, type WorkflowBody } from "./model"
+import { CheckPage, type Unanswered } from "./CheckPage"
+import { problemText } from "./check"
+import type { Problem, RecordType, StepType, WorkflowClient } from "./client"
+import { connect, incoming, insertStep, MAX_STEPS, newHistory, push, readBody, redo, removeStep, replaceStep, undo, type History, type Ref, type Step } from "./model"
 import { stepName, triggerName, useNarrow } from "./parts"
 import { RemoveStepDialog, StepPanel } from "./StepPanel"
 import { WorkflowCanvas, type CanvasHandle } from "./WorkflowCanvas"
 import { WorkflowOutline } from "./WorkflowOutline"
-
-/** The draft as the builder edits it: the client's body text, read. */
-type Draft = Omit<WorkflowDraft, "body"> & { body: WorkflowBody }
+import { LeaveDialog, NarrowPage } from "./Unsaved"
+import { useDraftSaving, type Draft, type SaveTiming } from "./useDraftSaving"
 
 interface Loaded {
-  types: string[]
+  stepTypes: StepType[]
   records: RecordType[]
   zone: string
 }
 
-type Save = { state: "none" } | { state: "saving" } | { state: "saved"; at: string } | { state: "failed" }
-
 /** Where focus goes after a change: a new step's name field, or a step in the view. */
 type Focus = { name: string } | { step: string }
 
-export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowClient; workflowKey: string; onBack(): void }) {
+export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsaved, leaving, timing }: {
+  client: WorkflowClient
+  workflowKey: string
+  onBack(): void
+  onPublished?(version: number): void
+  /** True while leaving would drop a change the server does not hold, so the route asks first. */
+  onUnsaved?(unsaved: boolean): void
+  /** The route has held a navigation back: the person stays, or leaves and loses the change. */
+  leaving?: { stay(): void; leave(): void } | undefined
+  timing?: SaveTiming
+}) {
   const t = useDraftT()
   const { locale } = useI18n()
   const narrow = useNarrow()
@@ -38,10 +48,19 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
   const [selected, setSelected] = React.useState<string | null>(null)
   const [removing, setRemoving] = React.useState<string | null>(null)
   const [renaming, setRenaming] = React.useState(false)
-  const [save, setSave] = React.useState<Save>({ state: "none" })
+  const [checking, setChecking] = React.useState(false)
+  /** What the last check found, each with the step as it was, so a changed step loses its mark. */
+  const [found, setFound] = React.useState<Array<{ problem: Problem; step: Step | undefined }>>([])
   const [announce, setAnnounce] = React.useState<"added" | "removed" | null>(null)
   const [focus, setFocus] = React.useState<Focus | null>(null)
   const canvas = React.useRef<CanvasHandle>(null)
+  const onCheckPage = React.useRef(false)
+  onCheckPage.current = checking
+  const draft = history?.present
+  const unanswered = React.useRef<Unanswered | null>(null)
+  // A save the server took shows that an unanswered publish never happened: publishing removes the draft.
+  const saver = useDraftSaving(client, workflowKey, draft, timing, () => (unanswered.current = null))
+  const { reset } = saver
 
   const load = React.useCallback(() => {
     setLoaded(null)
@@ -49,50 +68,43 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
       (me) => {
         if (!me.admin) return setLoaded("denied")
         // A body that does not read fails the load, as a lost connection does.
-        const read = client.draft(workflowKey).then((d): Draft => ({ ...d, body: readBody(d.body) }))
+        const read = client.draft(workflowKey).then(({ draft: d, etag }) => ({ draft: { ...d, body: readBody(d.body) } as Draft, etag }))
         Promise.all([read, client.stepTypes(), client.recordTypes()]).then(
-          ([draft, types, records]) => {
+          ([{ draft, etag }, stepTypes, records]) => {
+            reset(draft, etag)
             setHistory(newHistory(draft))
-            setLoaded({ types, records, zone: me.time_zone })
+            setLoaded({ stepTypes, records, zone: me.time_zone })
           },
           () => setLoaded("error"),
         )
       },
       () => setLoaded("error"),
     )
-  }, [client, workflowKey])
+  }, [client, workflowKey, reset])
   React.useEffect(load, [load])
 
-  // Below 1024px, and for an auditor, a link to a draft opens the list (specs, "Layout by width").
-  const leave = narrow || loaded === "denied"
+  /** "Keep as a new draft" is on its way. */
+  const [keeping, setKeeping] = React.useState(false)
+  const [publishing, setPublishing] = React.useState(false)
+  const unsaved = keeping || ["retrying", "failed", "conflict", "gone"].includes(saver.status.state)
+  React.useEffect(() => {
+    onUnsaved?.(unsaved)
+  }, [unsaved])
+  // A retry got through while the question was open: there is nothing left to ask.
+  React.useEffect(() => {
+    if (leaving && !unsaved) leaving.stay()
+  }, [leaving, unsaved])
+  const stopped = saver.status.state === "conflict" || saver.status.state === "gone"
+  // The check page has nothing to show once saving has stopped: the builder says why.
+  if (checking && stopped) setChecking(false)
+
+  // Below 1024px, and for an auditor, a link to a draft opens the list (specs, "Layout by width"). A narrow window
+  // does not close the builder over an unsaved change, or over a publish that has no answer.
+  const held = unsaved || publishing || unanswered.current !== null
+  const leave = (narrow && !held) || loaded === "denied"
   React.useEffect(() => {
     if (leave) onBack()
   }, [leave, onBack])
-
-  // Autosave. Saves run one after another, so an older draft never lands on a newer one.
-  const queue = React.useRef(Promise.resolve())
-  const latest = React.useRef(0)
-  const persisted = React.useRef<Draft | null>(null)
-  const draft = history?.present
-  const store = React.useCallback(
-    (next: Draft) => {
-      const turn = ++latest.current
-      setSave({ state: "saving" })
-      queue.current = queue.current.then(() =>
-        client.saveDraft(workflowKey, { ...next, body: writeBody(next.body) }).then(
-          (r) => void (turn === latest.current && setSave({ state: "saved", at: r.saved_at })),
-          () => void (turn === latest.current && setSave({ state: "failed" })),
-        ),
-      )
-    },
-    [client, workflowKey],
-  )
-  React.useEffect(() => {
-    if (!draft) return
-    // The draft as it was loaded needs no save.
-    if (persisted.current !== null && persisted.current !== draft) store(draft)
-    persisted.current = draft
-  }, [draft, store])
 
   // Menus and dialogs give focus back to their button when they close, so this waits until they have.
   React.useEffect(() => {
@@ -115,9 +127,11 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
     })
   }
 
+  const stepTypes = loaded && typeof loaded === "object" ? loaded.stepTypes : []
   const add = (ref: Ref, type: string) => {
     if (!draft) return
-    const r = insertStep(draft.body, draft.labels, ref, type)
+    const defaults = stepTypes.find((x) => x.type === type)?.defaults
+    const r = insertStep(draft.body, draft.labels, ref, type, defaults, stepTypes)
     if (!r) return
     change((d) => ({ ...d, body: r.body }))
     setSelected(r.key)
@@ -126,7 +140,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
   }
   const link = (ref: Ref, to: string | undefined) =>
     change((d) => {
-      const body = connect(d.body, ref, to)
+      const body = connect(d.body, ref, to, stepTypes)
       return body ? { ...d, body } : null
     })
   const rename = (key: string, name: string) =>
@@ -136,6 +150,8 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
       else delete labels[key]
       return { ...d, labels }
     }, `name:${key}`)
+  const edit = (step: Step, tag?: string, resultLabels?: Record<string, string>) =>
+    change((d) => ({ ...d, body: replaceStep(d.body, step), ...(resultLabels ? { result_labels: resultLabels } : {}) }), tag)
   const remove = (key: string, replacement: string | undefined) => {
     if (!draft) return
     const body = removeStep(draft.body, key, replacement)
@@ -161,6 +177,8 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return
       // A text field keeps its own undo.
+      // The check page shows none of the draft that an undo would change.
+      if (onCheckPage.current) return
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       e.preventDefault()
       setAnnounce(null)
@@ -169,6 +187,9 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [])
+
+  // On every page of the builder: a link held back without its question would look dead.
+  const question = leaving ? <LeaveDialog t={t} onStay={leaving.stay} onLeave={leaving.leave} /> : null
 
   if (leave) return null
   if (loaded === "error") {
@@ -184,6 +205,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
             {t("drafts.wf.retry")}
           </Button>
         </div>
+        {question}
       </div>
     )
   }
@@ -191,16 +213,98 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
     return (
       <div role="status" aria-label={t("drafts.wf.builder.loading")} className="grid gap-2 p-4">
         <Skeleton className="h-10 w-1/2" />
-        <Skeleton className="h-96 w-full" />
+        <Skeleton className="h-11 w-40" />
+        <div className="grid justify-items-center gap-10 py-6">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-[72px] w-60 rounded-lg" />
+          ))}
+        </div>
+        {question}
       </div>
     )
   }
 
   const trigger = triggerName(t, draft.body.trigger, loaded.records)
   const shown = selected !== null && (selected === "" || draft.body.steps.some((s) => s.key === selected)) ? selected : null
-  const shared = { t, body: draft.body, labels: draft.labels, trigger, types: loaded.types, selected: shown, onSelect: setSelected, onAdd: add }
+  const types = loaded.stepTypes.map((x) => x.type)
+  const fields = loaded.records.find((r) => r.key === draft.body.trigger.entity)?.fields ?? []
+  const problems: Record<string, string> = {}
+  for (const { problem, step } of found) {
+    if (problem.step !== null && step && draft.body.steps.includes(step)) problems[problem.step] ??= problemText(t, draft.body, draft.labels, loaded.stepTypes, problem)
+  }
+  const shared = { rules: loaded.stepTypes, problems, t, body: draft.body, labels: draft.labels, trigger, types, selected: shown, onSelect: setSelected, onAdd: add }
+  const mark = (list: Problem[]) => setFound(list.map((problem) => ({ problem, step: draft.body.steps.find((s) => s.key === problem.step) })))
   const time = (iso: string) => new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone: loaded.zone }).format(new Date(iso))
+  const save = saver.status
   const tab = "h-9 rounded-md px-3 text-sm has-checked:border has-checked:bg-background has-checked:font-semibold has-focus-visible:ring-2 has-focus-visible:ring-ring flex items-center"
+
+  const narrowPage = narrow ? (
+    <NarrowPage
+      t={t}
+      name={draft.name}
+      status={save.state === "retrying" ? t("drafts.wf.builder.retrying") : unsaved ? t(keeping ? "drafts.wf.builder.saving" : "drafts.wf.builder.notSaved") : undefined}
+      detail={unsaved ? t("drafts.wf.narrow.unsaved") : !publishing && unanswered.current ? t("drafts.wf.narrow.unconfirmed", { n: unanswered.current.result.current_version + 1 }) : undefined}
+      onList={onBack}
+      onRetry={save.state === "failed" ? () => void saver.flush() : undefined}
+    />
+  ) : null
+
+  // A 412 or a 404 hands the draft back to the builder.
+  if (checking && !stopped) {
+    // Hidden, not closed, in a narrow window: wider again, the person finds the page as it was.
+    return (
+      <>
+      {narrowPage}
+      {question}
+      <div hidden={narrow}>
+      <CheckPage
+        t={t}
+        client={client}
+        workflowKey={workflowKey}
+        draft={draft}
+        records={loaded.records}
+        stepTypes={loaded.stepTypes}
+        trigger={trigger}
+        flush={() => saver.flush(true)}
+        etag={saver.etag}
+        onConflict={saver.conflict}
+        onGone={saver.gone}
+        unanswered={unanswered}
+        onPublishing={setPublishing}
+        onRebase={(version) => {
+          // Not a step of Undo: going back would put the draft under the version again.
+          const rebase = (d: Draft): Draft => ({ ...d, base_version: version })
+          setHistory((h) => h && { past: h.past.map(rebase), present: rebase(h.present), future: h.future.map(rebase) })
+        }}
+        onBack={(list) => {
+          if (list) mark(list)
+          setChecking(false)
+        }}
+        onList={onBack}
+        onGoToStep={(key, list) => {
+          mark(list)
+          setChecking(false)
+          setSelected(key)
+          setFocus({ step: key })
+        }}
+        onPublished={(version) => (onPublished ?? onBack)(version)}
+      />
+      </div>
+      </>
+    )
+  }
+
+  if (narrow) {
+    return (
+      <>
+        {narrowPage}
+        {question}
+      </>
+    )
+  }
+
+  const warning = "m-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-nava-warning-border bg-nava-warning-subtle p-3"
+  const warningIcon = <TriangleAlertIcon aria-hidden="true" className="size-5 shrink-0 text-nava-warning" />
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -244,6 +348,12 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
             <span className="text-sm text-muted-foreground">{draft.base_version > 0 ? t("drafts.wf.builder.based", { n: draft.base_version }) : t("drafts.wf.builder.neverPublished")}</span>
             <span role="status" className="flex items-center gap-1 text-sm text-muted-foreground">
               {save.state === "saving" ? t("drafts.wf.builder.saving") : null}
+              {unsaved ? (
+                <span className="flex items-center gap-1 text-nava-warning">
+                  <TriangleAlertIcon aria-hidden="true" className="size-4" />
+                  {t(save.state === "retrying" ? "drafts.wf.builder.retrying" : "drafts.wf.builder.notSaved")}
+                </span>
+              ) : null}
               {save.state === "saved" ? (
                 <>
                   <CheckIcon aria-hidden="true" className="size-4" />
@@ -258,7 +368,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
             <Undo2Icon aria-hidden="true" />
             {t("drafts.wf.builder.undo")}
           </Button>
-          <Button className="h-11" disabled title={t("drafts.wf.builder.checkLater")}>
+          <Button className="h-11" disabled={stopped || keeping} onClick={() => setChecking(true)}>
             {t("drafts.wf.builder.check")}
           </Button>
         </div>
@@ -289,14 +399,51 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
         ) : null}
       </div>
 
+      {save.state === "gone" || (keeping && save.state === "saving") ? (
+        <div role="alert" className={warning}>
+          {warningIcon}
+          <div className="mr-auto">
+            <p className="text-sm font-semibold">{t("drafts.wf.gone.title")}</p>
+            <p className="text-sm">{t("drafts.wf.gone.text")}</p>
+          </div>
+          <Button variant="outline" className="h-11 bg-card" disabled={keeping} onClick={onBack}>
+            {t("drafts.wf.gone.list")}
+          </Button>
+          <Button
+            className="h-11"
+            disabled={keeping}
+            onClick={() => {
+              setKeeping(true)
+              void saver.keepAsNew().finally(() => setKeeping(false))
+            }}
+          >
+            {t("drafts.wf.gone.keep")}
+          </Button>
+        </div>
+      ) : null}
       {save.state === "failed" ? (
-        <div role="alert" className="m-4 flex items-center justify-between gap-3 rounded-lg border border-nava-warning-border bg-nava-warning-subtle p-3 text-nava-warning">
-          <div>
+        <div role="alert" className={warning}>
+          {warningIcon}
+          <div className="mr-auto">
             <p className="text-sm font-semibold">{t("drafts.wf.builder.unsavedTitle")}</p>
             <p className="text-sm">{t("drafts.wf.builder.unsavedText")}</p>
           </div>
-          <Button variant="outline" className="h-11" onClick={() => store(draft)}>
+          <Button variant="outline" className="h-11" onClick={() => void saver.flush()}>
             {t("drafts.wf.retry")}
+          </Button>
+        </div>
+      ) : null}
+      {save.state === "conflict" ? (
+        <div role="alert" className={warning}>
+          {warningIcon}
+          <div className="mr-auto">
+            <p className="text-sm font-semibold">
+              {save.by && save.at ? t("drafts.wf.builder.conflictTitle", { name: save.by, time: time(save.at) }) : t("drafts.wf.builder.conflictTitleNoName")}
+            </p>
+            <p className="text-sm">{t("drafts.wf.builder.conflictText")}</p>
+          </div>
+          <Button variant="outline" className="h-11 bg-card" onClick={load}>
+            {t("drafts.wf.builder.loadTheirs")}
           </Button>
         </div>
       ) : null}
@@ -317,7 +464,12 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
             body={draft.body}
             labels={draft.labels}
             trigger={trigger}
-            types={loaded.types}
+            types={types}
+            stepTypes={loaded.stepTypes}
+            fields={fields}
+            records={loaded.records}
+            resultLabels={draft.result_labels ?? {}}
+            onChange={edit}
             stepKey={shown}
             onClose={() => {
               setSelected(null)
@@ -343,6 +495,7 @@ export function BuilderPage({ client, workflowKey, onBack }: { client: WorkflowC
         {announce ? `${t(announce === "added" ? "drafts.wf.builder.added" : "drafts.wf.builder.removed")} ${announce === "added" && shown ? stepName(draft.labels, shown) : ""}` : ""}
       </p>
       {removing !== null ? <RemoveStepDialog t={t} body={draft.body} labels={draft.labels} stepKey={removing} onCancel={() => setRemoving(null)} onRemove={(to) => remove(removing, to)} /> : null}
+      {question}
     </div>
   )
 }

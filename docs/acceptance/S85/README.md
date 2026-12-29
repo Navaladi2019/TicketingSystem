@@ -2,7 +2,7 @@
 
 Story TICK-1661 · task TICK-1668 (P23-06) · ADR-023, RFC-049 §4.
 
-**Result: PASS**, 101 checks on a fresh stack on 2026-12-28 (a developer machine). The run in GitHub Actions, with its transcript, is the `acceptance-s85` check on the pull request of TICK-1668.
+**Result: PASS**, 101 checks on a fresh stack on 2026-12-28 (a developer machine), before the runbook's `wraps-check` and undo were added (TICK-1669). For those, see the `acceptance-s85` check on PR #1572, with its transcript.
 
 ## What you can now do
 
@@ -31,8 +31,9 @@ The kit signs in as `admin@tenant-a.test`, `alice@tenant-a.test` (not an admin),
 | 5 | The CI check refuses a private key on a service that may not have it, `nava-core` included | `--- PASS` for `TestPrivateKeyMounts` and each wrong case in `TestPrivateKeyMountsFixtures` |
 | extra 1 | Someone with the login `nava_rekey` deletes every wrap, and the only backup is older than both rotations. The runbook changes the login's password, restores the wraps and brings them under the keys in use with the old offline copies, for both pairs. The stolen password stays refused after `docker compose up -d` in a shell that doesn't know the new one | `password authentication failed`, 4 wraps added and 4 deleted per pair, `8 opened`, `4 without a wrap` (replaced after the backup) |
 | extra 2 | The login swaps every wrap for garbage. The same old backup repairs it | `8 with a damaged one`, then `8 opened` |
-| extra 3 | Every wrap is deleted, and the backup is recent. The 7 secrets stored or replaced after it need the customer | `9 opened`, `7 without a wrap`, and all after those are entered again |
-| extra 4 | Every wrap is swapped, and the backup is recent | `status` ends with 0 although no secret opens; after the restore all 16 do |
+| extra 3 | Every wrap is deleted, and the backup is recent. It also holds a wrap that the attacker added under an invented key. The runbook's check says `no` for that key, and counts 0 secrets that depend on it, so the backup is used. Without the holders' folders it says `no` for every key and counts all 12 secrets. The 7 secrets stored or replaced after the backup need the customer | `12`, then `0`; `9 opened`, `7 without a wrap`, and all after those are entered again |
+| extra 4 | Every wrap is swapped, and the backup is recent. Then the runbook's undo, `put_wraps "$SAVED"`, puts the saved wraps back | `status` ends with 0 although no secret opens; after the restore all 16 do; after the undo the wraps are exactly the saved ones |
+| each restore | Before it, `wraps-check` saves the wraps as they are and looks for the private key of each key in the backup with the holders | `saved <number> wraps`, and a folder on each `backup key` line, except for the invented key in extra 3 |
 | last | The kit's own database login is gone, also after a run that fails half-way | `0\|0\|0\|0`: logins, policies, table rights, databases |
 
 Step 3 runs the runbook itself: `s85.sh` takes each block after a `<!-- kit: … -->` comment from the page and runs it as written. If the page is wrong, the kit fails. It does step 7 at once instead of a day later, and takes the image that `fresh-stack.sh` built instead of building it again.
