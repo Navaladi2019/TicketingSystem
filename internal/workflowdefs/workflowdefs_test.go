@@ -51,7 +51,7 @@ func TestCheckSetsNamesStepAndFieldInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := checkSets(d, map[string]string{"ok": "string"})
+	got := checkSets(d, namesOf([]byte(sample)), map[string]string{"ok": "string"})
 	want := []FieldError{
 		{Pointer: "/steps/mark/set/a_field", Rule: RuleUnknownField},
 		{Pointer: "/steps/mark/set/b_field", Rule: RuleUnknownField},
@@ -59,7 +59,7 @@ func TestCheckSetsNamesStepAndFieldInOrder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("checkSets = %v, want %v", got, want)
 	}
-	if got := checkSets(d, map[string]string{"ok": "", "b_field": "", "a_field": ""}); len(got) != 0 {
+	if got := checkSets(d, namesOf([]byte(sample)), map[string]string{"ok": "", "b_field": "", "a_field": ""}); len(got) != 0 {
 		t.Errorf("every field present: %v", got)
 	}
 }
@@ -73,8 +73,8 @@ func TestNameStepsUsesTheKeyWhenThereIsOne(t *testing.T) {
 	for i, p := range at {
 		in[i] = condition.Problem{Pointer: p, Rule: "loop"}
 	}
-	got := nameSteps(body, in)
-	for i, p := range problems(body, got) {
+	got := nameSteps(namesOf(body), in)
+	for i, p := range problems(namesOf(body), got) {
 		step := ""
 		if p.Step != nil {
 			step = *p.Step
@@ -100,11 +100,11 @@ func TestCheckPolicyEntitiesRefusesOtherEntityType(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []FieldError{{Pointer: "/steps/c/policy/entity_type", Rule: RuleEntityTypeMismatch}}
-	if got := checkPolicyEntities(d); !slices.Equal(got, want) {
+	if got := checkPolicyEntities(d, namesOf([]byte(body))); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	d.Trigger.Entity = "asset"
-	if got := checkPolicyEntities(d); len(got) != 0 {
+	if got := checkPolicyEntities(d, namesOf([]byte(body))); len(got) != 0 {
 		t.Errorf("same entity type: %v", got)
 	}
 }
@@ -246,19 +246,20 @@ func TestWithIncludeOp(t *testing.T) {
 // ADR-024 D12, D14: both values of PublishResultAndOnRejected. When it is off,
 // there is one entry for each place, by step key.
 func TestResultAndOnRejectedBehindTheConstant(t *testing.T) {
-	d, err := def.Parse([]byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"close_it","steps":[
+	body := []byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"close_it","steps":[
 		{"key":"close_it","type":"update_record","set":{"status":"closed"},"next":"done","on_rejected":"flag"},
 		{"key":"flag","type":"update_record","set":{"flagged":true},"next":"refused"},
 		{"key":"done","type":"end"},
-		{"key":"refused","type":"end","result":"refused"}]}`))
+		{"key":"refused","type":"end","result":"refused"}]}`)
+	d, err := def.Parse(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := checkAvailable(d, registry.All(), true); len(got) != 0 {
+	if got := checkAvailable(d, namesOf(body), registry.All(), true); len(got) != 0 {
 		t.Errorf("on: %v", got)
 	}
 	want := []FieldError{{"/steps/close_it/on_rejected", RuleNotAvailable}, {"/steps/refused/result", RuleNotAvailable}}
-	if got := checkAvailable(d, registry.All(), false); !slices.Equal(got, want) {
+	if got := checkAvailable(d, namesOf(body), registry.All(), false); !slices.Equal(got, want) {
 		t.Errorf("off: %v, want %v", got, want)
 	}
 	if !PublishResultAndOnRejected {
@@ -323,7 +324,7 @@ func TestThousandsOfMalformedStepsGiveOneHundredProblems(t *testing.T) {
 		in = append(in, condition.Problem{Pointer: fmt.Sprintf("/steps/%d/type", i), Rule: def.RuleRequired})
 	}
 	b.WriteString(`]}`)
-	got := nameSteps([]byte(b.String()), in)
+	got := nameSteps(namesOf([]byte(b.String())), in)
 	if len(got) != maxFieldErrors {
 		t.Fatalf("%d problems named, want %d", len(got), maxFieldErrors)
 	}

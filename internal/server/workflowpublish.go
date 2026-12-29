@@ -31,8 +31,11 @@ const checkDraftPattern = "POST " + baseURL + "/api/v1/workflow-definitions/{key
 
 // publishDraftPattern is the mux pattern of publishWorkflowDefinitionDraft. Its
 // If-Match names what is published, so it is part of the Idempotency-Key's
-// request.
+// request; so is that of deleteDraftPattern.
 const publishDraftPattern = "POST " + baseURL + "/api/v1/workflow-definitions/{key}/draft:publish"
+
+// deleteDraftPattern is the mux pattern of deleteWorkflowDefinitionDraft.
+const deleteDraftPattern = "DELETE " + baseURL + "/api/v1/workflow-definitions/{key}/draft"
 
 func (r *jsonResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
 	return r.write(w)

@@ -39,6 +39,7 @@ const (
 // needs from the database when there are none.
 type checked struct {
 	d        *def.Definition
+	names    stepNames
 	fields   []FieldError
 	entityID uuid.UUID
 	// defID and current are of the workflow the body is for: uuid.Nil and 0
@@ -52,18 +53,17 @@ type checked struct {
 // of Publish, PublishDraft and CheckDraft, and writes nothing. toPublish says
 // that a write follows: a date.due trigger then holds the record type's row.
 func (s Store) check(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, body []byte, includeDue, toPublish bool) (*checked, error) {
-	d, bad, err := s.checkBody(body, includeDue)
+	c, bad, err := s.checkBody(body, includeDue)
 	if err != nil {
 		return nil, err
 	}
-	c := &checked{d: d}
 	var defEntity uuid.UUID
 	if err := tx.QueryRow(ctx, `
 SELECT id, entity_definition_id, current_version FROM workflow_definitions WHERE tenant_id = $1 AND key = $2`,
 		tenantID, key).Scan(&c.defID, &defEntity, &c.current); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("workflowdefs: read definition: %w", err)
 	}
-	if d.Trigger.Entity != "" {
+	if c.d.Trigger.Entity != "" {
 		more, err := c.checkRecordType(ctx, tx, tenantID, defEntity, toPublish)
 		if err != nil {
 			return nil, err
@@ -84,19 +84,20 @@ func (s Store) PublishableTypes() []steptype.Type {
 	return slices.DeleteFunc(types(), func(t steptype.Type) bool { return !t.Publishable })
 }
 
-// checkBody finds the problems that need nothing but the body.
-func (s Store) checkBody(body []byte, includeDue bool) (*def.Definition, []FieldError, error) {
+// checkBody reads the body and finds the problems that need nothing else.
+func (s Store) checkBody(body []byte, includeDue bool) (*checked, []FieldError, error) {
 	d, problems, err := def.Check(body)
 	if err != nil {
 		return nil, nil, err
 	}
-	bad := nameSteps(body, problems)
-	bad = append(bad, checkAvailable(d, s.PublishableTypes(), PublishResultAndOnRejected)...)
-	bad = append(bad, checkPolicyEntities(d)...)
+	names := namesOf(body)
+	bad := nameSteps(names, problems)
+	bad = append(bad, checkAvailable(d, names, s.PublishableTypes(), PublishResultAndOnRejected)...)
+	bad = append(bad, checkPolicyEntities(d, names)...)
 	if includeDue && d.Trigger.On != "" && d.Trigger.On != def.OnDateDue {
 		bad = append(bad, FieldError{Pointer: "/trigger/on", Rule: RuleInvalid})
 	}
-	return d, firstOfEach(bad), nil
+	return &checked{d: d, names: names}, firstOfEach(bad), nil
 }
 
 // checkRecordType finds the problems that need the tenant's record types.
@@ -124,7 +125,7 @@ func (c *checked) checkRecordType(ctx context.Context, tx pgx.Tx, tenantID, work
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: read trigger entity: %w", err)
 	}
-	bad := append(checkSets(c.d, compiled.PropertyTypes()), checkTrigger(c.d, compiled)...)
+	bad := append(checkSets(c.d, c.names, compiled.PropertyTypes()), checkTrigger(c.d, compiled)...)
 	if workflowEntity != uuid.Nil && workflowEntity != c.entityID {
 		// A definition belongs to one entity type for life (its trigger index
 		// and the sink read it so); a new type is a new definition.
@@ -145,18 +146,9 @@ func firstOfEach(bad []FieldError) []FieldError {
 	return bad[:min(len(bad), maxFieldErrors)]
 }
 
-// stepPointer names a step in a pointer: by its key or, if an earlier step has
-// the key too, by its position.
-func stepPointer(d *def.Definition, s *def.Step) string {
-	if first, ok := d.Step(s.Key); ok && first != s {
-		return "/steps/" + strconv.Itoa(s.Position())
-	}
-	return "/steps/" + s.Key
-}
-
 // checkSets reports every update_record.set field the trigger entity's schema
 // has no top-level property for.
-func checkSets(d *def.Definition, props map[string]string) []FieldError {
+func checkSets(d *def.Definition, names stepNames, props map[string]string) []FieldError {
 	var bad []FieldError
 	for i := range d.Steps {
 		s := &d.Steps[i]
@@ -170,7 +162,7 @@ func checkSets(d *def.Definition, props map[string]string) []FieldError {
 		slices.Sort(fields)
 		for _, f := range fields {
 			if _, ok := props[f]; !ok {
-				bad = append(bad, FieldError{Pointer: stepPointer(d, s) + "/set/" + escape(f), Rule: RuleUnknownField})
+				bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + "/set/" + escape(f), Rule: RuleUnknownField})
 			}
 		}
 	}
@@ -202,12 +194,12 @@ func checkTrigger(d *def.Definition, compiled *metadata.Compiled) []FieldError {
 // results is set, an end step's result and an update_record step's
 // on_rejected. Only publish refuses them: a stored version that has them loads
 // and runs.
-func checkAvailable(d *def.Definition, types []steptype.Type, results bool) []FieldError {
+func checkAvailable(d *def.Definition, names stepNames, types []steptype.Type, results bool) []FieldError {
 	var bad []FieldError
 	for i := range d.Steps {
 		s := &d.Steps[i]
 		fail := func(field string) {
-			bad = append(bad, FieldError{Pointer: stepPointer(d, s) + field, Rule: RuleNotAvailable})
+			bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + field, Rule: RuleNotAvailable})
 		}
 		if !slices.ContainsFunc(types, func(t steptype.Type) bool { return t.Name == s.Type }) {
 			fail("/type")
@@ -225,14 +217,14 @@ func checkAvailable(d *def.Definition, types []steptype.Type, results bool) []Fi
 // checkPolicyEntities refuses every condition step whose policy test names an
 // entity type other than the trigger entity. It does not look the policy up:
 // references resolve at run time (ADR-010 D9).
-func checkPolicyEntities(d *def.Definition) []FieldError {
+func checkPolicyEntities(d *def.Definition, names stepNames) []FieldError {
 	if d.Trigger.Entity == "" {
 		return nil // its own problem
 	}
 	var bad []FieldError
 	for i := range d.Steps {
 		if s := &d.Steps[i]; s.Type == def.TypeCondition && s.Policy != nil && s.Policy.EntityType != d.Trigger.Entity {
-			bad = append(bad, FieldError{Pointer: stepPointer(d, s) + "/policy/entity_type", Rule: RuleEntityTypeMismatch})
+			bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + "/policy/entity_type", Rule: RuleEntityTypeMismatch})
 		}
 	}
 	return bad
@@ -241,31 +233,58 @@ func checkPolicyEntities(d *def.Definition) []FieldError {
 // stepKeyPattern is the shape of a step key (def.validKey).
 var stepKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
-// stepKeys is the key of each submitted step, "" where it has no usable one.
-func stepKeys(body []byte) []string {
+// stepNames is how pointers name the submitted steps.
+type stepNames struct {
+	keys  []string       // the key of each step, "" where it has no usable one
+	first map[string]int // the position of the first step with each key
+}
+
+func namesOf(body []byte) stepNames {
 	var doc struct {
 		Steps []json.RawMessage `json:"steps"`
 	}
-	_ = json.Unmarshal(body, &doc) // a failure leaves no keys
-	keys := make([]string, len(doc.Steps))
+	_ = json.Unmarshal(body, &doc) // a failure leaves no steps
+	n := stepNames{keys: make([]string, len(doc.Steps)), first: map[string]int{}}
 	for i, raw := range doc.Steps {
 		var s struct {
 			Key any `json:"key"`
 		}
 		_ = json.Unmarshal(raw, &s)
-		if k, ok := s.Key.(string); ok && stepKeyPattern.MatchString(k) {
-			keys[i] = k
+		k, ok := s.Key.(string)
+		if !ok || !stepKeyPattern.MatchString(k) {
+			continue
+		}
+		n.keys[i] = k
+		if _, dup := n.first[k]; !dup {
+			n.first[k] = i
 		}
 	}
-	return keys
+	return n
 }
 
-// nameSteps turns def.Check's problems into FieldErrors, naming each step by
-// its key when it has a well-formed one that no earlier step has.
-func nameSteps(body []byte, problems []condition.Problem) []FieldError {
-	keys := stepKeys(body)
-	out := make([]FieldError, len(problems))
-	for i, p := range problems {
+// key is the key of the step at position i, "" without a usable one.
+func (n stepNames) key(i int) string {
+	if i < 0 || i >= len(n.keys) {
+		return ""
+	}
+	return n.keys[i]
+}
+
+// pointer names the step at position i: by its key or, if it has no usable one
+// or an earlier step has it too, by its position.
+func (n stepNames) pointer(i int) string {
+	if k := n.key(i); k != "" && n.first[k] == i {
+		return "/steps/" + k
+	}
+	return "/steps/" + strconv.Itoa(i)
+}
+
+// nameSteps turns def.Check's problems into FieldErrors, at most
+// maxFieldErrors, with each step named by names.
+func nameSteps(names stepNames, problems []condition.Problem) []FieldError {
+	out := make([]FieldError, min(len(problems), maxFieldErrors))
+	for i := range out {
+		p := problems[i]
 		out[i] = FieldError{Pointer: p.Pointer, Rule: p.Rule}
 		rest, ok := strings.CutPrefix(p.Pointer, "/steps/")
 		if !ok {
@@ -273,10 +292,10 @@ func nameSteps(body []byte, problems []condition.Problem) []FieldError {
 		}
 		idx, tail, _ := strings.Cut(rest, "/")
 		n, err := strconv.Atoi(idx)
-		if err != nil || n < 0 || n >= len(keys) || keys[n] == "" || slices.Index(keys, keys[n]) != n {
+		if err != nil {
 			continue
 		}
-		out[i].Pointer = "/steps/" + keys[n]
+		out[i].Pointer = names.pointer(n)
 		if tail != "" {
 			out[i].Pointer += "/" + tail
 		}
@@ -298,8 +317,7 @@ type Problem struct {
 }
 
 // problems adds the step to each of fields.
-func problems(body []byte, fields []FieldError) []Problem {
-	keys := stepKeys(body)
+func problems(names stepNames, fields []FieldError) []Problem {
 	out := make([]Problem, len(fields))
 	for i, f := range fields {
 		out[i] = Problem{Pointer: f.Pointer, Code: f.Rule}
@@ -309,10 +327,7 @@ func problems(body []byte, fields []FieldError) []Problem {
 		}
 		name, _, _ := strings.Cut(rest, "/")
 		if n, err := strconv.Atoi(name); err == nil { // a key starts with a letter
-			name = ""
-			if n >= 0 && n < len(keys) {
-				name = keys[n]
-			}
+			name = names.key(n)
 		}
 		if name != "" {
 			out[i].Step = &name
@@ -348,7 +363,7 @@ func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ke
 	if err != nil {
 		return nil, err
 	}
-	out := &DraftCheck{Problems: problems(draft.Body, c.fields), BaseVersion: draft.BaseVersion, CurrentVersion: c.current}
+	out := &DraftCheck{Problems: problems(c.names, c.fields), BaseVersion: draft.BaseVersion, CurrentVersion: c.current}
 	if len(c.fields) == 0 {
 		if out.DateTrigger, err = s.trialDateTrigger(ctx, tx, tenantID, c, masked); err != nil {
 			return nil, err

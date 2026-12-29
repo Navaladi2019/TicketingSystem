@@ -67,22 +67,30 @@ type DraftInput struct {
 	Shown
 }
 
-// getDraft reads the draft; lock holds its row until the transaction ends.
+// getDraft reads the draft; lock holds its row until the transaction ends. The
+// lock is a statement of its own: after a wait for another save, FOR UPDATE on
+// the read would see that save's row beside the principal of the one before.
 func getDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, lock bool) (*Draft, error) {
-	q := `
-SELECT w.id, w.body::text, w.layout::text, w.name, w.labels, w.result_labels, w.base_version, w.version, w.updated_by, p.display_name, w.updated_at
-FROM workflow_drafts w
-LEFT JOIN principals p ON p.tenant_id = w.tenant_id AND p.id = w.updated_by
-WHERE w.tenant_id = $1 AND w.key = $2`
 	if lock {
-		q += ` FOR UPDATE OF w`
+		var one int
+		err := tx.QueryRow(ctx, `SELECT 1 FROM workflow_drafts WHERE tenant_id = $1 AND key = $2 FOR UPDATE`, tenantID, key).Scan(&one)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		if err != nil {
+			return nil, fmt.Errorf("workflowdefs: lock draft: %w", err)
+		}
 	}
 	var (
 		d      = Draft{Key: key}
 		body   string
 		layout *string
 	)
-	err := tx.QueryRow(ctx, q, tenantID, key).Scan(&d.ID, &body, &layout, &d.Name, &d.Labels, &d.ResultLabels, &d.BaseVersion, &d.Version,
+	err := tx.QueryRow(ctx, `
+SELECT w.id, w.body::text, w.layout::text, w.name, w.labels, w.result_labels, w.base_version, w.version, w.updated_by, p.display_name, w.updated_at
+FROM workflow_drafts w
+LEFT JOIN principals p ON p.tenant_id = w.tenant_id AND p.id = w.updated_by
+WHERE w.tenant_id = $1 AND w.key = $2`, tenantID, key).Scan(&d.ID, &body, &layout, &d.Name, &d.Labels, &d.ResultLabels, &d.BaseVersion, &d.Version,
 		&d.UpdatedBy.ID, &d.UpdatedBy.DisplayName, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound

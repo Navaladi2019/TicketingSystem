@@ -314,7 +314,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		// synchronous commit (TICK-688); CreateRecord settles it.
 		m.ClaimInTx(createRecordPattern)
 		m.PassReads(evaluateAccessPattern, checkDraftPattern)
-		m.HashIfMatch(publishDraftPattern)
+		m.HashIfMatch(publishDraftPattern, deleteDraftPattern)
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
 		m.SecretRoutes(secretRoutes()...)

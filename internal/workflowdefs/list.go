@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,6 +50,7 @@ type DraftSummary struct {
 // Both halves of keys are ordered and limited before the union, so a page
 // reads at most two pages' worth of index entries. $4 is false for a caller
 // who may not read drafts: neither half then sees one, and pages stay full.
+// Only a date trigger has a field and an offset, so no other body is parsed.
 const listSQL = `
 WITH keys AS (
     SELECT key FROM (
@@ -58,7 +60,10 @@ WITH keys AS (
     ) k ORDER BY key LIMIT $3
 )
 SELECT k.key, CASE WHEN d.id IS NULL THEN w.name ELSE v.name END, e.key, coalesce(d.enabled, true), coalesce(d.current_version, 0),
-       v.published_at, v.trigger_on, v.body->'trigger'->>'field', v.body->'trigger'->>'offset', w.base_version, w.updated_at
+       v.published_at, v.trigger_on, 
+       CASE WHEN v.trigger_on = '` + def.OnDateDue + `' THEN v.body->'trigger'->>'field' END,
+       CASE WHEN v.trigger_on = '` + def.OnDateDue + `' THEN v.body->'trigger'->>'offset' END,
+       w.base_version, w.updated_at
 FROM keys k
 LEFT JOIN workflow_definitions d ON d.tenant_id = $1 AND d.key = k.key
 LEFT JOIN workflow_definition_versions v ON v.tenant_id = $1 AND v.definition_id = d.id AND v.version = d.current_version
@@ -124,11 +129,14 @@ func (Store) ListVersions(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ke
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: list versions: %w", err)
 	}
+	if before == 0 {
+		before = math.MaxInt32 // one comparison, so that any plan reads only the page
+	}
 	rows, err := tx.Query(ctx, `
 SELECT v.version, v.name, v.published_at, v.published_by, p.display_name
 FROM workflow_definition_versions v
 LEFT JOIN principals p ON p.tenant_id = v.tenant_id AND p.id = v.published_by
-WHERE v.tenant_id = $1 AND v.definition_id = $2 AND ($3::int = 0 OR v.version < $3::int)
+WHERE v.tenant_id = $1 AND v.definition_id = $2 AND v.version < $3
 ORDER BY v.version DESC LIMIT $4`, tenantID, id, before, limit)
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: list versions: %w", err)

@@ -121,8 +121,8 @@ flowchart LR
   the draft's `base_version` must be the current version (409
   `version_changed`, with who published the other one and when). After a
   refusal the draft is as it was.
-- **On `draft:publish`, `If-Match` belongs to the request an `Idempotency-Key`
-  stands for** (`idempotency.HashIfMatch`): the same key with another ETag is
+- **On `draft:publish` and on discarding a draft, `If-Match` belongs to the
+  request an `Idempotency-Key` stands for** (`idempotency.HashIfMatch`): the same key with another ETag is
   409 and does not replay the answer for an earlier draft.
 - **`draft:check` counts open runs** by version, over at most 1,000 of them;
   `open_runs_capped` says there are more.
@@ -189,18 +189,20 @@ chain, and decides what happens to dates that passed meanwhile:
 flowchart TB
   B[bytes] --> J{JSON?}
   J -- no --> E["'' invalid"]
-  J -- yes --> S["schema.json, condition.Parse:<br/>required, invalid"]
+  J -- yes --> S["schema.json, condition.Parse,<br/>values jsonb can't hold:<br/>required, invalid"]
   S --> U["durations 1s..30d:<br/>duration_out_of_range"]
   U --> K{"keys readable<br/>and unique?"}
   K -- no --> E3["duplicate_key;<br/>no check of the graph"]
   K -- yes --> G["edges and start: missing_target<br/>edges that close a loop: loop"]
-  G --> H{"every part has<br/>the right shape?"}
+  G --> H{"start and every edge<br/>are known?"}
   H -- yes --> R["steps not reached: unreachable"]
   H -- no --> O
   R --> O["sorted problems, or *Definition"]
 ```
 
 - Paths are RFC 6901 pointers into the submitted document, sorted, one problem for each; a missing or extra property points at the property (`/steps/3/timeout`). The error never carries values.
+- **Edges of a malformed step count** as far as they have the right shape: a timer without a duration still leads to its `next`. Steps are called `unreachable` only when every edge is known; a mistake in `format` or `trigger` doesn't matter for that.
+- **Values PostgreSQL's `jsonb` can't hold are `invalid`** where they stand (`storable.go`): a string with `\u0000` or half a surrogate pair, and a number outside `numeric`, such as `1e999999`. Publish reads the stored body as `jsonb`. A draft may hold them.
 - The schema is compiled per call with a loader that refuses every URL (D-3-18).
 - `update_record.set` is checked against the entity schema at publish (P3-41), not here.
 

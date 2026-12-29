@@ -88,9 +88,10 @@ type Definition struct {
 	Steps   []Step  `json:"steps"`
 
 	index map[string]int
-	// malformed holds the key and position of each step Check left out, and
-	// unsure says that a part of the document has the wrong shape. Both are
-	// unset in a definition that Parse returns.
+	// malformed holds each step Check left out, with its key, type and edges
+	// as far as they have the right shape. unsure says that one of them may
+	// have an edge that is not known. Both are unset in a definition that
+	// Parse returns.
 	malformed []Step
 	unsure    bool
 }
@@ -254,7 +255,8 @@ type Step struct {
 	Next string `json:"next,omitempty"`
 
 	waitSeconds int32
-	pos         int // position in the submitted steps
+	pos         int  // position in the submitted steps
+	malformed   bool // the schema has a problem with the step
 }
 
 // Position is the step's place in the submitted list of steps.
@@ -421,6 +423,7 @@ func Check(b []byte) (*Definition, []condition.Problem, error) {
 	}
 	// The schema's problems come first: at one pointer they win.
 	problems = append(problems, more...)
+	problems = append(problems, unstorable(b)...)
 	return d, sorted(append(problems, d.check()...)), nil
 }
 
@@ -438,7 +441,7 @@ func decode(b []byte, problems []condition.Problem) (*Definition, []condition.Pr
 			}
 		}
 	}
-	d := &Definition{unsure: len(problems) > 0}
+	d := &Definition{}
 	var doc map[string]json.RawMessage
 	if json.Unmarshal(b, &doc) != nil {
 		return d, nil, nil // no object, which is a problem already
@@ -477,13 +480,9 @@ func decode(b []byte, problems []condition.Problem) (*Definition, []condition.Pr
 	for i, raw := range steps {
 		s := Step{pos: i}
 		if refused[fmt.Sprintf("/steps/%d", i)] {
-			// Its key still counts as a target of the other steps' edges.
-			var k struct {
-				Key any `json:"key"`
-			}
-			_ = json.Unmarshal(raw, &k)
-			key, _ := k.Key.(string)
-			d.malformed = append(d.malformed, Step{Key: key, pos: i})
+			m, sure := decodeMalformed(raw, i, refused)
+			d.malformed = append(d.malformed, m)
+			d.unsure = d.unsure || !sure
 			continue
 		}
 		if err := json.Unmarshal(raw, &s); err != nil {
@@ -492,6 +491,47 @@ func decode(b []byte, problems []condition.Problem) (*Definition, []condition.Pr
 		d.Steps = append(d.Steps, s)
 	}
 	return d, more, nil
+}
+
+// decodeMalformed reads the key, the type and the edges of step i, which has
+// the wrong shape somewhere. An edge that has it is left empty. sure is false
+// if the step may have an edge that is not known.
+func decodeMalformed(raw json.RawMessage, i int, refused map[string]bool) (s Step, sure bool) {
+	s = Step{pos: i, malformed: true}
+	at := fmt.Sprintf("/steps/%d", i)
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return s, false
+	}
+	// A key of the wrong shape is read too: it is not taken for a missing one.
+	_ = json.Unmarshal(m["key"], &s.Key)
+	sure = true
+	if refused[at+"/type"] || json.Unmarshal(m["type"], &s.Type) != nil {
+		return s, false
+	}
+	for name, to := range map[string]*string{"then": &s.Then, "else": &s.Else, "default": &s.Default, "next": &s.Next,
+		"on_timeout": &s.OnTimeout, "on_rejected": &s.OnRejected} {
+		if v, ok := m[name]; ok && (refused[at+"/"+name] || json.Unmarshal(v, to) != nil) {
+			*to = ""
+			// The others are required, and seen below.
+			sure = sure && (name != "on_rejected" || s.Type != TypeUpdateRecord)
+		}
+	}
+	var cases []map[string]json.RawMessage
+	if s.Type == TypeBranch && (json.Unmarshal(m["cases"], &cases) != nil || len(cases) == 0) {
+		sure = false // a branch without a case is not finished
+	}
+	for j, c := range cases {
+		var to string
+		if refused[fmt.Sprintf("%s/cases/%d/next", at, j)] || json.Unmarshal(c["next"], &to) != nil {
+			to = ""
+		}
+		s.Cases = append(s.Cases, Case{Next: to})
+	}
+	for _, e := range s.Edges() {
+		sure = sure && e.To != ""
+	}
+	return s, sure
 }
 
 // compileSchema compiles the embedded schema with a loader that refuses every
@@ -566,9 +606,10 @@ func escape(token string) string {
 // and returns every violation.
 //
 // The graph rules need a sure key for every step, so a bad or duplicate key
-// stops them. An edge without a target is reported once and then ignored.
-// Reachability also needs every edge and a start: it is not checked while a
-// part has the wrong shape, or it would name steps that are not lost.
+// stops them. They also follow the known edges of the steps whose shape is
+// wrong. An edge without a target is reported once and then ignored.
+// Reachability needs every edge: while one is not known it is not checked, or
+// it would name steps that are not lost.
 func (d *Definition) check() []condition.Problem {
 	if len(d.Steps) > MaxSteps { // also in schema.json; kept so the Go type never trusts it
 		return []condition.Problem{{Pointer: "/steps", Rule: condition.RuleInvalid}}
@@ -595,7 +636,7 @@ func (d *Definition) check() []condition.Problem {
 	for _, s := range all {
 		switch _, dup := first[s.Key]; {
 		case !validKey(s.Key):
-			if s.Type != "" { // the schema has said it of a malformed step
+			if !s.malformed { // the schema has said it of a malformed step
 				fail(s, "/key", condition.RuleInvalid)
 			}
 			sure = false
@@ -637,45 +678,53 @@ func (d *Definition) check() []condition.Problem {
 		return bad
 	}
 
-	for i := range d.Steps {
-		s := &d.Steps[i]
+	g := graph{steps: all, index: make(map[string]int, len(all))}
+	for i, s := range all {
+		g.index[s.Key] = i
 		for _, e := range s.Edges() {
-			if _, ok := first[e.To]; !ok {
+			if _, ok := first[e.To]; !ok && (e.To != "" || !s.malformed) {
 				fail(s, e.Field, RuleMissingTarget)
 			}
 		}
 	}
-	_, started := first[d.Start]
+	start, started := g.index[d.Start]
 	if !started && d.Start != "" {
 		bad = append(bad, condition.Problem{Pointer: "/start", Rule: RuleMissingTarget})
 	}
-	bad = append(bad, d.loops()...)
+	bad = append(bad, g.loops()...)
 	if started && !d.unsure {
-		bad = append(bad, d.unreachable()...)
+		bad = append(bad, g.unreachable(start)...)
 	}
 	return bad
 }
 
+// graph is the steps of a definition, each with a key of its own, and the
+// index of each key.
+type graph struct {
+	steps []*Step
+	index map[string]int
+}
+
 // loops reports the edge that closes each loop (iterative DFS over all edge
 // fields, so 200 steps never recurse deeply).
-func (d *Definition) loops() []condition.Problem {
+func (g graph) loops() []condition.Problem {
 	const (
 		white = iota
 		grey
 		black
 	)
 	var bad []condition.Problem
-	color := make([]int, len(d.Steps))
+	color := make([]int, len(g.steps))
 	type frame struct {
 		step  int
 		edges []Edge
 		next  int
 	}
-	for root := range d.Steps {
+	for root := range g.steps {
 		if color[root] != white {
 			continue
 		}
-		stack := []frame{{step: root, edges: d.Steps[root].Edges()}}
+		stack := []frame{{step: root, edges: g.steps[root].Edges()}}
 		color[root] = grey
 		for len(stack) > 0 {
 			top := &stack[len(stack)-1]
@@ -686,31 +735,29 @@ func (d *Definition) loops() []condition.Problem {
 			}
 			e := top.edges[top.next]
 			top.next++
-			to, ok := d.index[e.To]
+			to, ok := g.index[e.To]
 			if !ok {
 				continue
 			}
 			switch color[to] {
 			case grey:
-				bad = append(bad, condition.Problem{Pointer: fmt.Sprintf("/steps/%d%s", d.Steps[top.step].pos, e.Field), Rule: RuleLoop})
+				bad = append(bad, condition.Problem{Pointer: fmt.Sprintf("/steps/%d%s", g.steps[top.step].pos, e.Field), Rule: RuleLoop})
 			case white:
 				color[to] = grey
-				stack = append(stack, frame{step: to, edges: d.Steps[to].Edges()})
+				stack = append(stack, frame{step: to, edges: g.steps[to].Edges()})
 			}
 		}
 	}
 	return bad
 }
 
-func (d *Definition) unreachable() []condition.Problem {
-	seen := make([]bool, len(d.Steps))
-	queue := []int{d.index[d.Start]}
-	seen[queue[0]] = true
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		for _, e := range d.Steps[cur].Edges() {
-			if to, ok := d.index[e.To]; ok && !seen[to] {
+// unreachable reports every step no way leads to from the step at start.
+func (g graph) unreachable(start int) []condition.Problem {
+	seen := make([]bool, len(g.steps))
+	seen[start] = true
+	for queue := []int{start}; len(queue) > 0; queue = queue[1:] {
+		for _, e := range g.steps[queue[0]].Edges() {
+			if to, ok := g.index[e.To]; ok && !seen[to] {
 				seen[to] = true
 				queue = append(queue, to)
 			}
@@ -719,7 +766,7 @@ func (d *Definition) unreachable() []condition.Problem {
 	var bad []condition.Problem
 	for i, ok := range seen {
 		if !ok {
-			bad = append(bad, condition.Problem{Pointer: fmt.Sprintf("/steps/%d", d.Steps[i].pos), Rule: RuleUnreachable})
+			bad = append(bad, condition.Problem{Pointer: fmt.Sprintf("/steps/%d", g.steps[i].pos), Rule: RuleUnreachable})
 		}
 	}
 	return bad

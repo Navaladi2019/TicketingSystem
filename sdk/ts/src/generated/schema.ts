@@ -1199,7 +1199,7 @@ export interface paths {
         post?: never;
         /**
          * Discard the draft of a workflow (tenant admin)
-         * @description Deletes the draft that `If-Match` names; without the header the answer is 428 `if_match_required`. Published versions stay. The key of a workflow that was never published is free again. No audit entry is written. `Idempotency-Key` is required.
+         * @description Deletes the draft that `If-Match` names; without the header the answer is 428 `if_match_required`. Published versions stay. The key of a workflow that was never published is free again. No audit entry is written. `Idempotency-Key` is required; `If-Match` is part of the request it stands for, so the same key with another one is 409.
          */
         delete: operations["deleteWorkflowDefinitionDraft"];
         options?: never;
