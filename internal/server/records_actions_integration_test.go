@@ -611,7 +611,9 @@ func TestActionDocumentCache(t *testing.T) {
 func TestActionDefectsWriteNothing(t *testing.T) {
 	e := newAREnv(t)
 	r := e.job(t, "")
-	req := actionrun.Request{EntityKey: "job", RecordID: uuid.MustParse(r.ID), Action: "no_hold", Versions: []int64{1}, Actor: e.a.user, Source: pipeline.SourceWorkflow}
+	req := actionrun.Request{EntityKey: "job", RecordID: uuid.MustParse(r.ID), Action: "no_hold", Versions: []int64{1}, Actor: e.a.user, Source: pipeline.SourceWorkflow,
+		// With a cause, so that only the runner refuses the source: pipeline.Write takes it.
+		Causation: outbox.Causation{OriginID: uuid.New(), Depth: 1}}
 	if _, err := e.runDirect(t, req); !errors.Is(err, pipeline.ErrInvalidCommand) {
 		t.Errorf("source workflow: %v, want ErrInvalidCommand", err)
 	}
