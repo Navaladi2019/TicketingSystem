@@ -153,8 +153,9 @@ request without `idpEntityId`: see [The two names of a SAML setup](#the-two-name
   active. It changes nothing.
 - **A setup that didn't finish** can't be resumed: [cancel it](#cancel-a-failed-setup) and set the customer up again, with the setting
   and a new `Idempotency-Key`.
-- **An active customer** keeps working, but its `idpEntityId` is empty unless someone entered it by hand. Enter it in Keycloak:
-  [Correcting a wrong sign-in server](customer-handover.md#correcting-a-wrong-sign-in-server).
+- **An active customer** can still sign in, but its `idpEntityId` is empty unless someone entered it by hand. **Do the whole
+  [handover check](customer-handover.md) at once.** If the value is empty or wrong, suspend the customer until it is corrected and the
+  check has passed: [Correcting a wrong sign-in server](customer-handover.md#correcting-a-wrong-sign-in-server).
 
 ## Steps and recovery
 

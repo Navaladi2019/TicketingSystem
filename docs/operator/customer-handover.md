@@ -125,7 +125,7 @@ The tag was exactly `UPDATE 1`; now the entry, with your own operator id in plac
 ```sql
 SET LOCAL ROLE nava_onboard;
 INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
-VALUES (gen_random_uuid(), 'update', 'tenant', :'tenant_id', 'operator:<your operator id>', 'onboarding');
+VALUES (gen_random_uuid(), 'update', 'tenant', (:'tenant_id'::uuid)::text, 'operator:<your operator id>', 'onboarding');
 RESET ROLE;
 ```
 
@@ -141,7 +141,7 @@ Any other tag:
 ROLLBACK;
 ```
 
-This marks the invitation as used. **Because the setup is finished,** nothing can use or renew it any more. Don't delete the row, so that the invitation stays on record. Write the address in the record as closed by hand: the log entry says who changed this customer and when, but not which invitation.
+This marks the invitation as used. **Because the setup is finished,** nothing can use or renew it any more. Don't delete the row, so that the invitation stays on record. Write the address in the record as closed by hand: the log entry doesn't contain it. To match them later, the invitation's `consumed_at` is exactly the entry's `occurred_at`.
 
 **Always run both readings again,** even if you removed nothing. Go on only when every administrator and every invitation left is one the customer named.
 

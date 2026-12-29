@@ -74,22 +74,33 @@ type samlAuthnRequest struct {
 	Issuer string `xml:"Issuer"`
 }
 
-// response is a signed SAML response to req from issuer. The XML is written in
-// its exclusive canonical form (sorted attributes, no self-closing tags, each
+// samlAnswer is who an answer says it is from. With outer empty the whole
+// response is signed and both issuers are issuer. With outer set only the
+// assertion is signed, as many providers do: the person signing in can then
+// write any issuer on the response around it, and outer is what they wrote.
+type samlAnswer struct{ issuer, outer string }
+
+// response is a signed SAML response to req. The XML is written in its
+// exclusive canonical form (sorted attributes, no self-closing tags, each
 // namespace declared where it is first used), so the digest is of the text itself.
-func (s samlSigner) response(t *testing.T, req samlAuthnRequest, issuer, email string) string {
+func (s samlSigner) response(t *testing.T, req samlAuthnRequest, from samlAnswer, email string) string {
 	t.Helper()
 	ts := func(d time.Duration) string { return time.Now().UTC().Add(d).Format("2006-01-02T15:04:05.000Z") }
-	id, now, until := "_"+uuid.NewString(), ts(0), ts(5*time.Minute)
+	id, assertionID, now, until := "_"+uuid.NewString(), "_"+uuid.NewString(), ts(0), ts(5*time.Minute)
+	outer := from.outer
+	if outer == "" {
+		outer = from.issuer
+	}
 	attr := func(name, value string) string {
 		return `<saml:Attribute Name="` + name + `"><saml:AttributeValue>` + value + `</saml:AttributeValue></saml:Attribute>`
 	}
 	head := `<samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" Destination="` + req.ACS + `" ID="` + id +
 		`" InResponseTo="` + req.ID + `" IssueInstant="` + now + `" Version="2.0">` +
-		`<saml:Issuer xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">` + issuer + `</saml:Issuer>`
-	tail := `<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"></samlp:StatusCode></samlp:Status>` +
-		`<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_` + uuid.NewString() + `" IssueInstant="` + now + `" Version="2.0">` +
-		`<saml:Issuer>` + issuer + `</saml:Issuer><saml:Subject>` +
+		`<saml:Issuer xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion">` + outer + `</saml:Issuer>`
+	status := `<samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"></samlp:StatusCode></samlp:Status>`
+	assertionHead := `<saml:Assertion xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="` + assertionID + `" IssueInstant="` + now + `" Version="2.0">` +
+		`<saml:Issuer>` + from.issuer + `</saml:Issuer>`
+	assertionTail := `<saml:Subject>` +
 		`<saml:NameID Format="urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress">` + email + `</saml:NameID>` +
 		`<saml:SubjectConfirmation Method="urn:oasis:names:tc:SAML:2.0:cm:bearer"><saml:SubjectConfirmationData InResponseTo="` + req.ID +
 		`" NotOnOrAfter="` + until + `" Recipient="` + req.ACS + `"></saml:SubjectConfirmationData></saml:SubjectConfirmation></saml:Subject>` +
@@ -97,9 +108,21 @@ func (s samlSigner) response(t *testing.T, req samlAuthnRequest, issuer, email s
 		`</saml:Audience></saml:AudienceRestriction></saml:Conditions>` +
 		`<saml:AuthnStatement AuthnInstant="` + now + `" SessionIndex="_` + uuid.NewString() + `"><saml:AuthnContext><saml:AuthnContextClassRef>` +
 		`urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef></saml:AuthnContext></saml:AuthnStatement>` +
-		`<saml:AttributeStatement>` + attr("email_verified", "true") + `</saml:AttributeStatement></saml:Assertion></samlp:Response>`
+		`<saml:AttributeStatement>` + attr("email_verified", "true") + `</saml:AttributeStatement></saml:Assertion>`
+	const end = `</samlp:Response>`
 
-	digest := sha256.Sum256([]byte(head + tail))
+	if from.outer != "" {
+		return head + status + assertionHead + s.signature(t, assertionID, assertionHead+assertionTail) + assertionTail + end
+	}
+	tail := status + assertionHead + assertionTail + end
+	return head + s.signature(t, id, head+tail) + tail
+}
+
+// signature is the enveloped signature of the element with the given ID, whose
+// text without the signature is signed.
+func (s samlSigner) signature(t *testing.T, id, signed string) string {
+	t.Helper()
+	digest := sha256.Sum256([]byte(signed))
 	const c14n = `Algorithm="http://www.w3.org/2001/10/xml-exc-c14n#"`
 	info := `<ds:SignedInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:CanonicalizationMethod ` + c14n + `></ds:CanonicalizationMethod>` +
 		`<ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"></ds:SignatureMethod>` +
@@ -112,8 +135,8 @@ func (s samlSigner) response(t *testing.T, req samlAuthnRequest, issuer, email s
 	if err != nil {
 		t.Fatal(err)
 	}
-	return head + `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">` + info + `<ds:SignatureValue>` +
-		base64.StdEncoding.EncodeToString(sig) + `</ds:SignatureValue></ds:Signature>` + tail
+	return `<ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#">` + info + `<ds:SignatureValue>` +
+		base64.StdEncoding.EncodeToString(sig) + `</ds:SignatureValue></ds:Signature>`
 }
 
 // scripts are the page parts that are no text for a reader.
@@ -131,8 +154,8 @@ type samlOutcome struct {
 }
 
 // samlSignIn starts nava-web's sign-in with the tenant's SAML provider hinted,
-// and answers Keycloak's request with a response from issuer for email.
-func samlSignIn(t *testing.T, idpAlias string, s samlSigner, issuer, email string) samlOutcome {
+// and answers Keycloak's request with a response from the given issuer for email.
+func samlSignIn(t *testing.T, idpAlias string, s samlSigner, from samlAnswer, email string) samlOutcome {
 	t.Helper()
 	c := newInNetClient(t)
 	var stopped *url.URL
@@ -172,7 +195,7 @@ func samlSignIn(t *testing.T, idpAlias string, s samlSigner, issuer, email strin
 		t.Fatalf("SAML request %s: %+v %v", doc, ar, err)
 	}
 	form := url.Values{
-		"SAMLResponse": {base64.StdEncoding.EncodeToString([]byte(s.response(t, ar, issuer, email)))},
+		"SAMLResponse": {base64.StdEncoding.EncodeToString([]byte(s.response(t, ar, from, email)))},
 		"RelayState":   {stopped.Query().Get("RelayState")},
 	}
 	stopped = nil
@@ -258,13 +281,24 @@ func TestSAMLAnswerFromAnotherIssuerIsRefused(t *testing.T) {
 			}
 
 			const other = "urn:example:another-company:login"
-			got := samlSignIn(t, idpAlias, signer, other, stranger)
-			if got.token != "" || got.session || kcUserByEmail(t, stranger) != "" {
-				t.Fatalf("an answer from %s signed in: token %t, session %t, user %q", other, got.token != "", got.session, kcUserByEmail(t, stranger))
+			// The second one is the stronger attack: only the assertion is signed, and
+			// the attacker has written the customer's provider on the unsigned
+			// response. Keycloak's check of the assertion's own issuer must refuse it.
+			whole, assertionOnly := samlAnswer{issuer: other}, samlAnswer{issuer: other, outer: issuer}
+			for _, from := range []samlAnswer{whole, assertionOnly} {
+				got := samlSignIn(t, idpAlias, signer, from, stranger)
+				if got.token != "" || got.session || kcUserByEmail(t, stranger) != "" {
+					t.Fatalf("answer %+v signed in: token %t, session %t, user %q", from, got.token != "", got.session, kcUserByEmail(t, stranger))
+				}
+				t.Logf("answer %+v, idpEntityId set: refused, %.200s", from, got.page)
 			}
-			t.Logf("wrong issuer, idpEntityId set: refused, %.200s", got.page)
 
-			if got := samlSignIn(t, idpAlias, signer, issuer, admin); got.token == "" || !got.session || kcUserByEmail(t, admin) == "" {
+			// The right issuer signs in, in both forms: the refusals above are not
+			// Keycloak rejecting the form of the answer.
+			if got := samlSignIn(t, idpAlias, signer, samlAnswer{issuer: issuer, outer: issuer}, admin); got.token == "" || !got.session {
+				t.Fatalf("the right issuer, only the assertion signed, did not sign in: session %t, last page %.600s", got.session, got.page)
+			}
+			if got := samlSignIn(t, idpAlias, signer, samlAnswer{issuer: issuer}, admin); got.token == "" || !got.session || kcUserByEmail(t, admin) == "" {
 				t.Fatalf("the right issuer did not sign in: session %t, last page %.600s", got.session, got.page)
 			}
 
@@ -280,7 +314,7 @@ func TestSAMLAnswerFromAnotherIssuerIsRefused(t *testing.T) {
 			if _, cfg := idpInstance(t, idpAlias); fmt.Sprint(cfg["idpEntityId"]) != "<nil>" && cfg["idpEntityId"] != "" {
 				t.Fatalf("idpEntityId is still %v", cfg["idpEntityId"])
 			}
-			if got := samlSignIn(t, idpAlias, signer, other, stranger); got.token == "" || !got.session || kcUserByEmail(t, stranger) == "" {
+			if got := samlSignIn(t, idpAlias, signer, whole, stranger); got.token == "" || !got.session || kcUserByEmail(t, stranger) == "" {
 				t.Fatalf("control: without idpEntityId the wrong issuer was refused too: session %t, last page %.600s", got.session, got.page)
 			}
 			t.Log("control: wrong issuer, no idpEntityId: signed in, account created")

@@ -63,7 +63,7 @@ Each kind of login system has settings you must give:
 | Provider | Required settings |
 |---|---|
 | `oidc` | `clientId`, `authorizationUrl`, `tokenUrl`, `jwksUrl` |
-| `saml` | `entityId`, `singleSignOnServiceUrl`, `signingCertificate` |
+| `saml` | `entityId`, `idpEntityId`, `singleSignOnServiceUrl`, `signingCertificate` |
 
 If one is missing or blank, the answer is `422 invalid_idp_config` and nothing is saved: correct it and send it again.
 
