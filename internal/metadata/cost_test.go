@@ -33,7 +33,7 @@ func longNumbers() []any {
 // comparison (TICK-1953): 2,000 zeros took 1.1 seconds, 60,000 took 33.
 func TestComparingWithLongAllowedNumbersIsCheap(t *testing.T) {
 	const zeros = 2000
-	const most = 8 << 20
+	const most = 32 << 20 // 150 MB before; the library's 48,000 anyOf errors take 20 MB of the const case
 	list := make([]any, zeros)
 	for i := range list {
 		list[i] = json.Number("0")

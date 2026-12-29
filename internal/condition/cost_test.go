@@ -33,7 +33,7 @@ func manyIn() string {
 // leaf took 9 seconds.
 func TestLongRecordNumberIsReadOnce(t *testing.T) {
 	const digits = 10_000 // more would take minutes without the fix
-	const most = 4 << 20 // decoding the 6,400 values of the leaves is about 2 MB of it
+	const most = 4 << 20  // decoding the 6,400 values of the leaves is about 2 MB of it
 	n := mustParse(t, manyIn())
 	for name, number := range map[string]string{
 		"integer":  "7" + strings.Repeat("3", digits),
