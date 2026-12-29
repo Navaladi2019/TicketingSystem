@@ -395,8 +395,8 @@ eq "step 5: one of the wrong ones gives nava-core a private key" "$(grep -c -- '
 last_run() { printf '%s\n' "$out" | grep -qF "$1" && echo yes || echo no; }
 status() { secrets nava-secrets status --expect "$(kek "$KEYS/$PAIR-public.pem")" --expect "$OTHER"; }
 live_wraps() { db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c 'COPY (SELECT tenant_id, secret_id, kek_id, secret_version, wrapped_dek FROM tenant_secret_key) TO STDOUT' | sort; }
-# check_backup <name> <yes|no>: the runbook's check before a restore. It saves the wraps
-# as they are, and says for both keys of the backup whether a holder has them.
+# check_backup <name> <pair yes|no ...>: the runbook's check before a restore. It saves the
+# wraps as they are, and says for each key of the backup whether a holder has it.
 check_backup() {
 	runbook wraps-check >"$tmp/check"
 	cat "$tmp/check"
@@ -406,7 +406,20 @@ check_backup() {
 	mv "$SAVED" "$tmp/saved-wraps"
 	SAVED=$tmp/saved-wraps
 	eq "$1: a holder has the private key of each key in the backup" \
-		"$(sed -n 's/^backup key \([a-z]*\):.*: \(.*\)$/\1 \2/p' "$tmp/check" | sed '/ no$/!s/ .*/ yes/' | tr '\n' ' ')" "inbound $2 outbound $2 "
+		"$(sed -n 's/^backup key \([a-z]*\):.*: \(.*\)$/\1 \2/p' "$tmp/check" | sed '/ no$/!s/ .*/ yes/' | tr '\n' ' ')" "$2 "
+}
+# only_missing: how many secrets of the backup have only keys that check_backup found nowhere.
+only_missing() {
+	MISSING=$(sed -n 's/^backup key \(.*\): no$/\1/p' "$tmp/check" | tr '\n' ' ')
+	runbook wraps-count >"$tmp/count"
+	sed -n '$p' "$tmp/count"
+}
+# plant: the same login adds a wrap under an invented key to one secret of tenant A.
+plant() {
+	dc exec -T -e PGPASSWORD="${NAVA_REKEY_DB_PASSWORD:-dev-only-rekey}" postgres \
+		psql -X -h 127.0.0.1 -U nava_rekey -d nava -v ON_ERROR_STOP=1 -c "INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek)
+			SELECT tenant_id, secret_id, 'inbound:local:s1:ffffffffffffffffffffffffffffffff', secret_version, wrapped_dek FROM tenant_secret_key
+			WHERE tenant_id = '$A' AND kek_id LIKE 'inbound:%' ORDER BY secret_id LIMIT 1"
 }
 # old_backup <name>: restores wraps from before.sql, which is older than both rotations.
 # 8 secrets haven't changed since; the loop replaced the other 4.
@@ -415,7 +428,7 @@ old_backup() {
 	runbook functions
 	BACKUP=$tmp/before.sql
 	runbook wraps-load
-	check_backup "$1" yes
+	check_backup "$1" "inbound yes outbound yes"
 	runbook wraps-copy
 	runbook_code wraps-status
 	eq "$1: status finds the old keys, exit code" "$code" 4
@@ -477,6 +490,7 @@ step "extra 3: every wrap is deleted, and the backup is recent"
 PAIR=inbound
 runbook functions
 BACKUP=$tmp/backup.sql
+plant # so the backup has a key that no holder has
 db pg_dump -U pgadmin nava >"$BACKUP"
 "$tmp/seed" renew -tenants "$B" -keys "$KEYS" -kind inbound_hmac # 3 replaced after the backup
 seed put -count 1                                                 # 4 stored after it
@@ -485,9 +499,11 @@ expect "extra 3: no secret opens" 0 seed open -locked 16
 runbook wraps-load
 holder_1=$OFFLINE_1 holder_2=$OFFLINE_2
 OFFLINE_1=$tmp/nobody OFFLINE_2=$tmp/nobody
-check_backup "extra 3, without the holders' folders" no
+check_backup "extra 3, without the holders' folders" "inbound no inbound no outbound no"
+eq "extra 3, without the holders' folders: secrets of the backup that nobody could open" "$(only_missing)" 12
 OFFLINE_1=$holder_1 OFFLINE_2=$holder_2
-check_backup "extra 3" yes
+check_backup "extra 3, with one invented key in the backup" "inbound yes inbound no outbound yes"
+eq "extra 3: secrets that have only the invented key, so the backup is good" "$(only_missing)" 0
 runbook wraps-copy
 runbook_code wraps-status
 eq "extra 3: status still finds the 7 secrets from after the backup, exit code" "$code $(last_run '"finding":"no_wrap","count":7')" "4 yes"
@@ -503,7 +519,7 @@ swap
 expect "extra 4: status doesn't see it" 0 status
 expect "extra 4: but no secret opens" 0 seed open -corrupt 16
 runbook wraps-load
-check_backup "extra 4" yes
+check_backup "extra 4" "inbound yes outbound yes"
 runbook wraps-copy
 expect "extra 4: the same restore repairs it" 0 seed open
 put_wraps "$SAVED" # the runbook's undo

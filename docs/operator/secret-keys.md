@@ -323,7 +323,25 @@ for id in $(db psql -X -At -v ON_ERROR_STOP=1 -U pgadmin -d wrap_restore -c 'SEL
 done
 ```
 
-**Check:** it prints `saved <number> wraps` (0 if all were deleted), and at least one `backup key` line, each with a holder's folder. **If a line ends with `no`, don't use this backup:** nobody could open the secrets it restores under that key. Run `db dropdb -U pgadmin wrap_restore` and take another backup whose keys you have, or have the customers enter their secrets again.
+**Check:** it prints `saved <number> wraps` (0 if all were deleted), and at least one `backup key` line, each with a holder's folder.
+
+**If a line ends with `no`, no holder has that key.** Either its copies were destroyed, or an attacker invented the id. Put every id with `no` in `MISSING`, separated by spaces:
+
+```sh
+MISSING='inbound:local:s1:0123456789abcdef0123456789abcdef'
+```
+
+Then count the secrets in the backup that have no other key:
+
+<!-- kit: wraps-count -->
+```sh
+db psql -X -At -v ON_ERROR_STOP=1 -U pgadmin -d wrap_restore -c "SELECT count(*) FROM (SELECT 1 FROM tenant_secret_key GROUP BY tenant_id, secret_id HAVING bool_and(kek_id = ANY (string_to_array('$MISSING', ' ')))) x"
+```
+
+- **0:** use the backup.
+- **More:** so many secrets won't open after the restore. If you have another backup, run `db dropdb -U pgadmin wrap_restore` and go on from step 2 with that one. Otherwise these customers enter their secrets again.
+
+If nobody knows the id, tell security.
 
 **4. Copy the wraps back.** For each secret that hasn't changed since the backup, the wraps of the backup replace the ones it has now, which may be garbage. Nothing else in the database changes.
 
@@ -363,7 +381,7 @@ db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d wrap_restore \
 
 **Keep the table.** It counts the secrets stored or replaced after the backup, which no backup can repair. If wraps were deleted, `status` finds them in the next step. If they were swapped, `status` doesn't: ask these customers to enter theirs again, unless you know that they work.
 
-**To undo it,** put the saved wraps back: `put_wraps "$SAVED"`. Secrets that had no wrap then keep the restored one.
+**To undo it,** put the saved wraps back: `put_wraps "$SAVED"`. Secrets that had no wrap then keep the restored one. After several tries, the oldest `wraps-before-restore-*` file has the wraps from before the first one.
 
 **5. See what is still missing.** Set `CURRENT` to the id of this pair's key in use:
 
@@ -379,4 +397,4 @@ secrets nava-secrets status --expect "$CURRENT" --expect "$OTHER" --by-tenant
 
 **6. If the wraps were swapped, make sure that the secrets open.** Nobody knows when a swap happened, so the latest backup may already hold the garbage. If a customer's connector still fails with a correct credential, load an older backup and go on from step 2. An older one covers fewer secrets: those replaced since then keep the wraps they have. Stop when the secrets open, or when no older backup is left. Then the customers who are still affected enter theirs again.
 
-**7.** Delete your working copy of the backup and the file `$SAVED`. Find out how the password got out.
+**7.** Delete your working copies of the backups and all files `$HOME/wraps-before-restore-*`: each try made one. Find out how the password got out.
