@@ -1,0 +1,80 @@
+Result  (cost=2.13..22.91 rows=1 width=524) (actual time=0.110..0.122 rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+  Buffers: shared hit=24
+  ->  Nested Loop Left Join  (cost=2.13..22.88 rows=1 width=565) (actual time=0.097..0.109 rows=1 loops=1)
+        Buffers: shared hit=24
+        ->  Nested Loop Left Join  (cost=2.11..21.82 rows=1 width=157) (actual time=0.093..0.104 rows=1 loops=1)
+              Join Filter: ((o.tenant_id = d.tenant_id) AND (o.customer_id = d.customer_id))
+              Buffers: shared hit=23
+              ->  Nested Loop Left Join  (cost=2.10..21.79 rows=1 width=173) (actual time=0.092..0.102 rows=1 loops=1)
+                    Join Filter: (n.id = i.connection_id)
+                    Buffers: shared hit=23
+                    ->  Nested Loop Left Join  (cost=2.08..21.77 rows=1 width=204) (actual time=0.089..0.099 rows=1 loops=1)
+                          Buffers: shared hit=23
+                          ->  Nested Loop Left Join  (cost=1.81..21.46 rows=1 width=203) (actual time=0.083..0.093 rows=1 loops=1)
+                                Buffers: shared hit=20
+                                ->  Nested Loop  (cost=1.79..20.41 rows=1 width=183) (actual time=0.078..0.087 rows=1 loops=1)
+                                      Buffers: shared hit=19
+                                      ->  Nested Loop  (cost=1.38..19.88 rows=1 width=174) (actual time=0.068..0.077 rows=1 loops=1)
+                                            Buffers: shared hit=15
+                                            ->  Nested Loop Left Join  (cost=1.38..17.62 rows=1 width=167) (actual time=0.061..0.064 rows=1 loops=1)
+                                                  Buffers: shared hit=14
+                                                  ->  Nested Loop  (cost=0.83..16.87 rows=1 width=134) (actual time=0.036..0.037 rows=1 loops=1)
+                                                        Buffers: shared hit=8
+                                                        ->  Index Scan using external_session_pkey on external_session s  (cost=0.41..8.43 rows=1 width=48) (actual time=0.023..0.023 rows=1 loops=1)
+                                                              Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (token_hash = '\x2181ba78e40a2c0d3776c6c469da0176655e7e953c82a2df396035155289842b'::bytea))
+                                                              Buffers: shared hit=4
+                                                        ->  Index Scan using external_identity_pkey on external_identity i  (cost=0.41..8.43 rows=1 width=102) (actual time=0.011..0.011 rows=1 loops=1)
+                                                              Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (id = s.identity_id))
+                                                              Buffers: shared hit=4
+                                                  ->  Nested Loop Left Join  (cost=0.55..0.74 rows=1 width=42) (actual time=0.024..0.025 rows=1 loops=1)
+                                                        Buffers: shared hit=6
+                                                        ->  Result  (cost=0.28..0.30 rows=1 width=41) (actual time=0.014..0.015 rows=1 loops=1)
+                                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                                              Buffers: shared hit=3
+                                                              ->  Index Scan using external_customer_domain_pkey on external_customer_domain d  (cost=0.28..0.30 rows=1 width=41) (actual time=0.012..0.013 rows=1 loops=1)
+                                                                    Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (domain = i.email_domain))
+                                                                    Buffers: shared hit=3
+                                                        ->  Result  (cost=0.28..0.43 rows=1 width=33) (actual time=0.010..0.010 rows=1 loops=1)
+                                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                                              Buffers: shared hit=3
+                                                              ->  Index Scan using external_customer_pkey on external_customer dc  (cost=0.28..0.43 rows=1 width=33) (actual time=0.008..0.008 rows=1 loops=1)
+                                                                    Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (id = d.customer_id))
+                                                                    Buffers: shared hit=3
+                                            ->  Seq Scan on tenants t  (cost=0.00..2.25 rows=1 width=23) (actual time=0.006..0.012 rows=1 loops=1)
+                                                  Filter: (id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                                  Rows Removed by Filter: 99
+                                                  Buffers: shared hit=1
+                                      ->  Index Scan using principals_pkey on principals p  (cost=0.41..0.53 rows=1 width=41) (actual time=0.009..0.009 rows=1 loops=1)
+                                            Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (id = i.principal_id))
+                                            Buffers: shared hit=4
+                                ->  Result  (cost=0.01..1.04 rows=1 width=36) (actual time=0.005..0.005 rows=1 loops=1)
+                                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                      Buffers: shared hit=1
+                                      ->  Seq Scan on portal_address a  (cost=0.01..1.04 rows=1 width=36) (actual time=0.003..0.003 rows=1 loops=1)
+                                            Filter: ((retired_at IS NULL) AND (tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (host = 'big.portal.example'::text))
+                                            Buffers: shared hit=1
+                          ->  Result  (cost=0.28..0.30 rows=1 width=33) (actual time=0.006..0.006 rows=1 loops=1)
+                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                Buffers: shared hit=3
+                                ->  Index Scan using external_customer_pkey on external_customer c  (cost=0.28..0.30 rows=1 width=33) (actual time=0.005..0.005 rows=1 loops=1)
+                                      Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (id = i.customer_id))
+                                      Buffers: shared hit=3
+                    ->  Result  (cost=0.01..0.01 rows=1 width=33) (actual time=0.002..0.002 rows=0 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                          ->  Seq Scan on external_connection n  (cost=0.01..0.01 rows=1 width=33) (actual time=0.001..0.001 rows=0 loops=1)
+                                Filter: (tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+              ->  Result  (cost=0.01..0.01 rows=1 width=48) (actual time=0.001..0.001 rows=0 loops=1)
+                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                    ->  Seq Scan on external_connection o  (cost=0.01..0.01 rows=1 width=48) (actual time=0.000..0.000 rows=0 loops=1)
+                          Filter: (enabled AND sso_only AND (tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid))
+        ->  Result  (cost=0.01..1.04 rows=1 width=424) (actual time=0.003..0.003 rows=1 loops=1)
+              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+              Buffers: shared hit=1
+              ->  Seq Scan on external_access_settings x  (cost=0.01..1.04 rows=1 width=424) (actual time=0.003..0.003 rows=1 loops=1)
+                    Filter: (tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                    Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=7
+Planning Time: 5.221 ms
+Execution Time: 0.236 ms

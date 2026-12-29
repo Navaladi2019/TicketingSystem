@@ -1,0 +1,46 @@
+{
+  "Table": [
+    [
+      "Move of a ticket",
+      "p50 / p95 ms"
+    ],
+    [
+      "as today",
+      "9.40 / 13.27"
+    ],
+    [
+      "with C's read of the states",
+      "10.72 / 17.40 (noisy)"
+    ],
+    [
+      "of that, the read alone",
+      "1.26 / 2.05 (noisy)"
+    ]
+  ],
+  "Notes": [
+    "Recorded: RFC-059 has no limit for it. 10 groups, 20 states of 50 bytes each, all different."
+  ],
+  "Cells": [
+    {
+      "N": 200,
+      "P50": 9.400605,
+      "P95": 13.268063,
+      "Max": 15.945662,
+      "Noisy": false
+    },
+    {
+      "N": 200,
+      "P50": 10.719882,
+      "P95": 17.403674,
+      "Max": 22.885367,
+      "Noisy": true
+    },
+    {
+      "N": 200,
+      "P50": 1.257133,
+      "P95": 2.045264,
+      "Max": 2.585711,
+      "Noisy": true
+    }
+  ]
+}

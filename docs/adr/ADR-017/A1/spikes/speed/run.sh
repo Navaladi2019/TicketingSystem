@@ -12,6 +12,7 @@
 #
 # CPUS (4) and MEMORY (8g) limit PostgreSQL. The harness has a container of
 # its own with 2 cores, on PostgreSQL's network, so no port proxy is timed.
+# EVERY=1 makes case 6 run every combination of its candidates.
 # OUT (./results) is where results are copied after every command.
 set -eu
 
@@ -59,7 +60,7 @@ setup)
 	fetch
 	;;
 case | sizes | statistics | all)
-	spike -runs "${RUNS:-200}" "$@"
+	spike -runs "${RUNS:-200}" ${EVERY:+-every} "$@"
 	fetch
 	;;
 report) spike report ;;

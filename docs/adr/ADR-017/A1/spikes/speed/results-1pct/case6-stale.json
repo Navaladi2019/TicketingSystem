@@ -1,0 +1,85 @@
+{
+  "Table": [
+    [
+      "Rights table",
+      "Check",
+      "p50 / p95 ms",
+      "Pages"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "RFC-059",
+      "16.40 / 39.34 (noisy)",
+      "248"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "B",
+      "15.75 / 36.92 (noisy)",
+      "248"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "C",
+      "7.90 / 20.91 (noisy)",
+      "248"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A",
+      "5.46 / 11.18 (noisy)",
+      "255"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A+C",
+      "2.84 / 5.59 (noisy)",
+      "255"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A without the guard",
+      "445.76 / 820.77 (noisy)",
+      "170368"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "RFC-059",
+      "31.67 / 67.07",
+      "114"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "B",
+      "31.26 / 66.20",
+      "114"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "C",
+      "15.79 / 25.85",
+      "114"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A",
+      "9.98 / 17.69",
+      "121"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A+C",
+      "4.24 / 13.37",
+      "121"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A without the guard",
+      "9.17 / 34.59 (noisy)",
+      "114"
+    ]
+  ],
+  "Notes": [
+    "Recorded. A person in 10 groups at the cap. The connection first ran each check 10 times while the table was empty. Autovacuum is off here, so the first half lasts; with section 6's settings it ends at the next autovacuum."
+  ]
+}
