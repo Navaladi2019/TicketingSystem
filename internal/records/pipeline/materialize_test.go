@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
@@ -77,6 +78,7 @@ func TestErrorCode(t *testing.T) {
 		authz.ErrForbidden:                                pipeline.CodeForbidden,
 		&authz.ErrFieldNotWritable{Fields: []string{"a"}}: pipeline.CodeForbidden,
 		fmt.Errorf("x: %w", outbox.ErrCascadeTooDeep):     pipeline.CodeCascadeTooDeep,
+		at(fmt.Errorf("x: %w", jsondiff.ErrTooLarge)):     pipeline.CodeChangeTooLarge,
 		fmt.Errorf("%w: x", pipeline.ErrRetryable):        pipeline.CodeRetryable,
 		errors.New("connection reset"):                    pipeline.CodeDatabaseError,
 	} {

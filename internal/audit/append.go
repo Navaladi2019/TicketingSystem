@@ -47,7 +47,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 //   - e is validated; a wrong entry returns ErrInvalidEntry before tx is used;
 //   - the full diff is walked and checked for secrets (R5, R6); a secret
 //     returns *ErrSecretInDiff, even when it sits in an op the 64 KB cut
-//     would drop;
+//     would drop, and a diff that costs too much to check
+//     jsondiff.ErrTooLarge;
 //   - an audit/erase diff must list 1 to MaxErasedIDs ids and is never cut
 //     (ADR-004-E1);
 //   - past MaxDiffBytes the diff keeps whole ops only and diff_truncated is

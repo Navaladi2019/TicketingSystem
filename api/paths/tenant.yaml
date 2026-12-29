@@ -161,7 +161,9 @@ paths:
         string or any other type is 422 on `/display_name`, never a clear. A
         value is NFC-normalised and trimmed; it must be 1 to 128 code points,
         hold no control, format, private-use or line-separator character and
-        no `@` (also in its NFKC form). A refusal never echoes the value.
+        no `@` (also in its NFKC form). A name that looks like a secret, such
+        as an access token, is 422 `config_secret_in_content` on
+        `/display_name`. A refusal never echoes the value.
         Other fields are ignored. `If-Match` is required (ADR-001 I4): missing
         or `*` is 428 `if_match_required`, a stale one is 412
         `version_conflict` with the current `ETag`; nothing is written or
