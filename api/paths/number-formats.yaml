@@ -61,7 +61,10 @@ paths:
         but the default (`{prefix}{seq:7}`, grow) answers 422
         `numbering_templates_unavailable` until the counter key has been
         migrated (M3). The check reads the catalog and is cached per process
-        for 60 seconds. A refused request writes no row and no audit entry.
+        for 60 seconds. A value in `document` that looks like a secret, such as
+        a URL with a password, answers 422 `config_secret_in_content`; the
+        error's pointer is into `document`, and the value is never echoed.
+        A refused request writes no row and no audit entry.
         The create writes one audit entry (`subject_type` `number_format`) in
         the same transaction; actor and source come from the token, never the
         request. The tenant comes from the token only. `Idempotency-Key` is
@@ -162,7 +165,8 @@ paths:
         order: authentication, admin (403), the format (404), `If-Match`
         missing (428 `if_match_required`), stale (412 `version_conflict`,
         current `ETag` in the header), then the body (422, as for create,
-        including `numbering_templates_unavailable`). A refused request writes
+        including `numbering_templates_unavailable` and
+        `config_secret_in_content`). A refused request writes
         no version and no audit entry. The publish writes one audit entry in
         the same transaction. `Idempotency-Key` is required.
       parameters:

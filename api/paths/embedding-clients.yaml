@@ -68,7 +68,10 @@ paths:
         its transaction; `created_by` is the token's principal. The 200 body
         carries the read-only `organization_alias` and `idp_hint`.
         A body that is not strict JSON (a duplicate member name, invalid UTF-8)
-        answers 422 `embedding_client_invalid`. `Idempotency-Key` is required.
+        answers 422 `embedding_client_invalid`. An origin that looks like a
+        secret, such as an access token, answers 422
+        `config_secret_in_content` with its pointer, never the value.
+        `Idempotency-Key` is required.
       parameters:
         - $ref: "#/components/parameters/ClientId"
         - name: If-Match

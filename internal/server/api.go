@@ -18,6 +18,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/export"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/embeddingclients"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
@@ -595,7 +596,8 @@ func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.Ge
 	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
 }
 
-// responseError answers a handler's problemError with its registered code and
+// responseError answers a handler's problemError with its registered code, a
+// secret that the audit entry refused with 422 config_secret_in_content, and
 // hands every other error to the shared handler.
 func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
@@ -780,6 +782,15 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				w.Header().Set("Retry-After", after)
 			}
 			h.reg.WriteError(w, r, h.log, pe.code, pe.err)
+			return
+		}
+		if secret, ok := errors.AsType[*secrets.ErrSecretInDiff](err); ok {
+			// audit.Append refused the write. A handler that knows where the
+			// value is in its request answers with a problemError instead; this
+			// pointer is into the document the audit entry compares.
+			h.log.WarnContext(r.Context(), "write refused: secret in content",
+				slog.String("code", string(problem.ConfigSecretInContent)), slog.Any("secret", secret))
+			h.reg.Write(w, r, problem.ConfigSecretInContent, invalid(string(secret.Path), "secret"))
 			return
 		}
 		a.StrictResponseError(w, r, err)
