@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -31,6 +32,7 @@ func TestMapError(t *testing.T) {
 		"missing cause":   {workerguard.ErrCauseNotFound, interp.ErrForbidden},
 		"transition":      {&pipeline.ErrIllegalTransition{}, interp.ErrIllegalTransition},
 		"validation":      {&pipeline.ErrValidation{}, interp.ErrValidation},
+		"diff too large":  {&pipeline.ErrAtVersion{Err: fmt.Errorf("x: %w", jsondiff.ErrTooLarge)}, interp.ErrValidation},
 		"invalid command": {pipeline.ErrInvalidCommand, interp.ErrValidation},
 		// ADR-013-A2 A2-5: a removed or foreign group is a fixed rejection.
 		"group removed":         {pipeline.ErrAssignmentGroupRemoved, interp.ErrValidation},

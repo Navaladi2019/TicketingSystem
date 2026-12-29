@@ -21,10 +21,21 @@ var ErrInvalidDocument = errors.New("jsondiff: invalid JSON document")
 // describes a resulting document; a create passes a nil before instead.
 var ErrNoAfter = errors.New("jsondiff: after document is required")
 
+// MaxBytes is the longest diff Diff returns. Each op has the names above its
+// value in its path, so a change of many values below long names has a diff
+// thousands of times as long as the documents. A change of every value of a
+// flat 1 MiB list stays under it.
+const MaxBytes = 32 << 20
+
+// ErrTooLarge is returned when the diff would be longer than MaxBytes. The
+// change is the caller's to refuse: there is no shorter form of the same diff.
+// secrets.Check returns it too, for a diff that costs too much to check.
+var ErrTooLarge = errors.New("jsondiff: the diff is too large")
+
 // Diff returns the RFC 6902 JSON Patch that turns before into after, as
 // compact JSON bytes that are identical for identical inputs (see the package
 // comment for the exact form). A nil before gives one add at path "".
-// Equal documents give [].
+// Equal documents give []. A diff longer than MaxBytes gives ErrTooLarge.
 func Diff(before, after json.RawMessage) (json.RawMessage, error) {
 	if len(after) == 0 {
 		return nil, ErrNoAfter
@@ -36,13 +47,16 @@ func Diff(before, after json.RawMessage) (json.RawMessage, error) {
 	w := &writer{}
 	w.buf.WriteByte('[')
 	if len(before) == 0 {
-		w.op("add", "", b, true)
+		w.op("add", b, true)
 	} else {
 		a, err := decode(before)
 		if err != nil {
 			return nil, fmt.Errorf("before: %w", err)
 		}
-		w.diff("", a, b)
+		w.diff(a, b)
+	}
+	if w.full {
+		return nil, ErrTooLarge
 	}
 	w.buf.WriteByte(']')
 	return json.RawMessage(w.buf.Bytes()), nil
@@ -65,22 +79,26 @@ func decode(doc json.RawMessage) (any, error) {
 	return v, nil
 }
 
-// writer accumulates ops into one compact JSON array.
+// writer accumulates ops into one compact JSON array. path is the pointer of
+// the value it is at. It is one buffer for the whole walk, so a value that
+// didn't change costs no copy of the names above it.
 type writer struct {
-	buf bytes.Buffer
-	n   int
+	buf  bytes.Buffer
+	path []byte
+	n    int
+	full bool // the output passed MaxBytes: write no more
 }
 
-func (w *writer) diff(path string, a, b any) {
+func (w *writer) diff(a, b any) {
 	switch av := a.(type) {
 	case map[string]any:
 		if bv, ok := b.(map[string]any); ok {
-			w.diffObject(path, av, bv)
+			w.diffObject(av, bv)
 			return
 		}
 	case []any:
 		if bv, ok := b.([]any); ok {
-			w.diffArray(path, av, bv)
+			w.diffArray(av, bv)
 			return
 		}
 	default:
@@ -88,10 +106,10 @@ func (w *writer) diff(path string, a, b any) {
 			return
 		}
 	}
-	w.op("replace", path, b, true)
+	w.op("replace", b, true)
 }
 
-func (w *writer) diffObject(path string, a, b map[string]any) {
+func (w *writer) diffObject(a, b map[string]any) {
 	keys := make([]string, 0, len(a)+len(b))
 	for k := range a {
 		keys = append(keys, k)
@@ -102,36 +120,55 @@ func (w *writer) diffObject(path string, a, b map[string]any) {
 		}
 	}
 	sortKeys(keys)
+	parent := len(w.path)
 	for _, k := range keys {
-		p := path + "/" + escapePointer(k)
+		if w.full {
+			return
+		}
+		w.path = append(append(w.path, '/'), escapePointer(k)...)
 		av, inA := a[k]
 		bv, inB := b[k]
 		switch {
 		case inA && inB:
-			w.diff(p, av, bv)
+			w.diff(av, bv)
 		case inA:
-			w.op("remove", p, nil, false)
+			w.op("remove", nil, false)
 		default:
-			w.op("add", p, bv, true)
+			w.op("add", bv, true)
 		}
+		w.path = w.path[:parent]
 	}
 }
 
-func (w *writer) diffArray(path string, a, b []any) {
-	n := min(len(a), len(b))
-	for i := range n {
-		w.diff(path+"/"+strconv.Itoa(i), a[i], b[i])
+func (w *writer) diffArray(a, b []any) {
+	parent := len(w.path)
+	at := func(i int) {
+		w.path = strconv.AppendInt(append(w.path[:parent], '/'), int64(i), 10)
 	}
-	for i := n; i < len(b); i++ {
-		w.op("add", path+"/"+strconv.Itoa(i), b[i], true)
+	n := min(len(a), len(b))
+	for i := 0; i < n && !w.full; i++ {
+		at(i)
+		w.diff(a[i], b[i])
+	}
+	for i := n; i < len(b) && !w.full; i++ {
+		at(i)
+		w.op("add", b[i], true)
 	}
 	// Highest index first, so each remove's index is still valid when applied.
-	for i := len(a) - 1; i >= n; i-- {
-		w.op("remove", path+"/"+strconv.Itoa(i), nil, false)
+	for i := len(a) - 1; i >= n && !w.full; i-- {
+		at(i)
+		w.op("remove", nil, false)
 	}
+	w.path = w.path[:parent]
 }
 
-func (w *writer) op(name, path string, value any, withValue bool) {
+// op writes one op at w.path. It checks the limit before the op, so the output
+// passes it by one op at most, and that is no longer than the document.
+func (w *writer) op(name string, value any, withValue bool) {
+	if w.buf.Len()+len(w.path) > MaxBytes {
+		w.full = true
+		return
+	}
 	if w.n > 0 {
 		w.buf.WriteByte(',')
 	}
@@ -139,12 +176,13 @@ func (w *writer) op(name, path string, value any, withValue bool) {
 	w.buf.WriteString(`{"op":"`)
 	w.buf.WriteString(name)
 	w.buf.WriteString(`","path":`)
-	writeString(&w.buf, path)
+	writeString(&w.buf, w.path)
 	if withValue {
 		w.buf.WriteString(`,"value":`)
 		writeValue(&w.buf, value)
 	}
 	w.buf.WriteByte('}')
+	w.full = w.buf.Len() >= MaxBytes // no room for the closing bracket
 }
 
 // scalarEqual reports whether two non-container values are the same JSON
@@ -211,7 +249,7 @@ const hexDigits = "0123456789abcdef"
 // U+0000..U+001F are escaped, with the short forms \b \t \n \f \r where they
 // exist and \u00xx (lowercase hex) otherwise. s is valid UTF-8 (decode
 // checked the input).
-func writeString(b *bytes.Buffer, s string) {
+func writeString[S string | []byte](b *bytes.Buffer, s S) {
 	b.WriteByte('"')
 	for i := 0; i < len(s); i++ {
 		c := s[i]
