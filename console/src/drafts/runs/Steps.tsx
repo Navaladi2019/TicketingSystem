@@ -70,7 +70,7 @@ export function Steps({ t, run }: { t: DraftTranslate; run: RunDetail }) {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-4">
               <span className="grid min-w-0 gap-0.5">
                 <span className="text-sm font-medium break-words">{step.label ?? step.key}</span>
-                <span className="text-sm text-muted-foreground">{detail(t, run, step, time)}</span>
+                <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{detail(t, run, step, time)}</span>
               </span>
               <time dateTime={step.at} className="shrink-0 text-sm text-muted-foreground">
                 {time(step.at)}

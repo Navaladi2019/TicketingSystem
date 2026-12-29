@@ -1,7 +1,7 @@
 // TICK-1947 (S89): the Workflows card and the run page with Stop run, on the sample-data client.
 import * as React from "react"
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { RunError, type Run, type RunClient } from "~/drafts/runs/client"
@@ -135,7 +135,7 @@ describe("draft: run page", () => {
     await userEvent.tab()
     expect(document.activeElement?.textContent).toBe("INC-0412")
     await userEvent.tab()
-    expect(document.activeElement?.textContent).toBe("See this run in the audit log")
+    expect(document.activeElement?.textContent).toBe("Open the audit log")
   })
 
   it.each([
@@ -284,5 +284,186 @@ describe("draft: stop run", () => {
     await inDialog("Stop run").click()
     await expect.element(page.getByRole("heading", { name: heading })).toBeVisible()
     expect(body()).not.toContain("INC-0412")
+  })
+})
+
+const stopping = () => page.getByRole("dialog").getByRole("button", { name: "Stopping…" })
+const UNCONFIRMED = "We couldn't confirm that the run stopped. Try again."
+const dialogText = () => document.querySelector('[role="dialog"]')?.textContent ?? ""
+
+/** A client whose first stop answers only when the test says so; later ones answer as the sample does. */
+function heldClient() {
+  const client = createMockRunClient()
+  const real = client.stopRun
+  const held: { answer(): void; refuse(e: Error): void } = { answer: () => {}, refuse: () => {} }
+  let first = true
+  client.stopRun = (id, key) => {
+    if (!first) return real(id, key)
+    first = false
+    client.stopKeys.push(key)
+    return new Promise((resolve, reject) => {
+      held.answer = () => void real(id, "late").then(resolve)
+      held.refuse = reject
+    })
+  }
+  return { client, held }
+}
+
+describe("draft: stop run while the request is being sent", () => {
+  it("shows Stopping on a button that keeps the focus, with Keep running disabled and Esc blocked", async () => {
+    const { client } = heldClient()
+    await open("waiting", client)
+    await stopButton().click()
+    await inDialog("Stop run").click()
+    await expect.element(stopping()).toHaveAttribute("aria-disabled", "true")
+    await expect.element(stopping()).toHaveAttribute("aria-busy", "true")
+    await expect.element(stopping()).toHaveFocus()
+    expect((stopping().element() as HTMLButtonElement).disabled).toBe(false)
+    // Full strength: white on a faded red is too faint.
+    expect(getComputedStyle(stopping().element()).opacity).toBe("1")
+    await expect.element(inDialog("Keep running")).toBeDisabled()
+    await userEvent.keyboard("{Escape}")
+    // Pressing it again sends nothing.
+    ;(stopping().element() as HTMLElement).click()
+    await expect.element(page.getByRole("dialog")).toBeVisible()
+    expect(client.stopKeys).toHaveLength(1)
+    expect(await axe()).toEqual([])
+  })
+
+  /** Presses the red button and lets `ms` of the page's timers pass. */
+  async function pressAndWait(ms: number) {
+    const button = inDialog("Stop run").element() as HTMLElement
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+    try {
+      button.click()
+      await vi.advanceTimersByTimeAsync(ms)
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it("a client that never answers: still Stopping just before 15 seconds", async () => {
+    const { client } = heldClient()
+    await open("waiting", client)
+    await stopButton().click()
+    await expect.element(inDialog("Keep running")).toHaveFocus()
+    await pressAndWait(14_900)
+    expect(dialogText()).toContain("Stopping…")
+    expect(dialogText()).not.toContain(UNCONFIRMED)
+  })
+
+  it("15 seconds without an answer shows Stop not confirmed; Try again sends the same key", async () => {
+    const { client } = heldClient()
+    await open("waiting", client)
+    await stopButton().click()
+    await expect.element(inDialog("Keep running")).toHaveFocus()
+    await pressAndWait(15_000)
+    await expect.element(page.getByText(UNCONFIRMED)).toBeVisible()
+    await expect.element(inDialog("Keep running")).toBeEnabled()
+    await inDialog("Stop run").click()
+    await expect.element(page.getByText("Run stopped.")).toBeVisible()
+    expect(client.stopKeys[1]).toBe(client.stopKeys[0])
+  })
+
+  it.each(["answer", "refusal"])("a late %s does not change the page", async (kind) => {
+    const { client, held } = heldClient()
+    await open("waiting", client)
+    await stopButton().click()
+    await expect.element(inDialog("Keep running")).toHaveFocus()
+    await pressAndWait(15_000)
+    await expect.element(page.getByText(UNCONFIRMED)).toBeVisible()
+    if (kind === "answer") held.answer()
+    else held.refuse(new RunError(404, "not_found"))
+    await new Promise((r) => setTimeout(r, 200))
+    await expect.element(page.getByText(UNCONFIRMED)).toBeVisible()
+    expect(body()).not.toContain("Run stopped.")
+    expect(body()).not.toContain("Stopped here")
+    expect(body()).not.toContain("We can't find this run")
+  })
+
+  it("run already ended, and reading it again never answers: could not load after 15 seconds", async () => {
+    const client = createMockRunClient()
+    await open("waiting", client)
+    client.fail("stopRun", new RunError(409, "run_closed"))
+    client.getRun = () => new Promise(() => {})
+    await stopButton().click()
+    await expect.element(inDialog("Keep running")).toHaveFocus()
+    await pressAndWait(15_000)
+    await expect.element(page.getByRole("heading", { name: "We couldn't load this run" })).toHaveFocus()
+  })
+
+  it("Try again hides the notice while it sends", async () => {
+    const client = createMockRunClient()
+    client.fail("stopRun", new Error("no answer"))
+    await open("waiting", client)
+    await stopButton().click()
+    await inDialog("Stop run").click()
+    await expect.element(page.getByText(UNCONFIRMED)).toBeVisible()
+    client.stopRun = () => new Promise(() => {})
+    await inDialog("Stop run").click()
+    await expect.element(stopping()).toBeVisible()
+    expect(body()).not.toContain(UNCONFIRMED)
+  })
+})
+
+describe("draft: review changes", () => {
+  it.each([
+    [403, "You don't have access to the admin console"],
+    [404, "We can't find this run"],
+  ])("a %s on Stop run moves focus to the new page's heading", async (status, heading) => {
+    const { client } = await open("waiting")
+    client.fail("stopRun", new RunError(status, "refused"))
+    await stopButton().click()
+    await inDialog("Stop run").click()
+    await expect.element(page.getByRole("heading", { name: heading })).toHaveFocus()
+  })
+
+  const KEY = "approved_with_conditions_by_the_finance1"
+  const LONG = { key: KEY, label: null }
+  const inside = (child: Element, parent: Element) => child.getBoundingClientRect().right <= parent.getBoundingClientRect().right + 0.5 && parent.scrollWidth <= parent.clientWidth
+
+  it("a 40-character result key stays inside a narrow card, under the name", async () => {
+    expect(KEY).toHaveLength(40)
+    const client = createMockRunClient({ list: [{ ...CARD_SAMPLES.finished[0]!, result: LONG }] })
+    await render(
+      <div style={{ width: 266 }}>
+        <RunsCard client={client} entity="incident" id="r-412" runPath={(id) => id} />
+      </div>,
+    )
+    const pill = page.getByText(`Finished: ${KEY}`)
+    await expect.element(pill).toBeVisible()
+    const name = page.getByText("Purchase approval").element()
+    expect(inside(pill.element(), region().element())).toBe(true)
+    expect(pill.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom)
+    // The name keeps its words: one line, not one letter per line.
+    expect(name.getBoundingClientRect().height).toBeLessThan(30)
+  })
+
+  it("a 40-character result key stays inside the run page on a phone", async () => {
+    await page.viewport(390, 800)
+    try {
+      const finished = sampleRuns().find((r) => r.id === "finished")!
+      await render(<RunPage client={{ ...createMockRunClient(), getRun: async () => ({ ...finished, result: LONG }) }} runId="finished" />)
+      await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible()
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth)
+      for (const el of document.querySelectorAll("h1, h1 + span, dd, ol li")) expect(el.getBoundingClientRect().right).toBeLessThanOrEqual(390)
+    } finally {
+      await page.viewport(1280, 800)
+    }
+  })
+
+  it.each([
+    ["bad_input", "The run was started with information it couldn't use.", "Failed: the starting information couldn't be used"],
+    ["directive_invalid", "The platform couldn't carry out this step.", "Failed: the step couldn't be carried out"],
+  ])("%s reads as the UX review wrote it", async (code, notice, row) => {
+    const failed = sampleRuns().find((r) => r.id === "failed")!
+    await render(<RunPage client={{ ...createMockRunClient(), getRun: async () => ({ ...failed, failure: { code, step: "assign", exact: true } }) }} runId="failed" />)
+    await expect.element(page.getByText(notice)).toBeVisible()
+    expect(body()).toContain(row)
+  })
+
+  it("the audit link says it opens the log", async () => {
+    await open("waiting")
+    await expect.element(page.getByRole("link", { name: "Open the audit log" })).toHaveAttribute("href", "/admin/audit")
   })
 })

@@ -32,8 +32,8 @@ export function StatusPill({ state, text, icon = false }: { state: RunState; tex
   const tone =
     state === "failed" ? "border-transparent bg-nava-danger-subtle text-nava-danger" : state === "needs_attention" ? "border-nava-warning-border bg-nava-warning-subtle text-nava-warning" : "border-transparent bg-muted text-foreground"
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${tone}`}>
-      {icon ? <Icon aria-hidden="true" className="size-3.5" /> : null}
+    <span className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-xl border px-2.5 py-0.5 text-xs font-medium [overflow-wrap:anywhere] ${tone}`}>
+      {icon ? <Icon aria-hidden="true" className="size-3.5 shrink-0" /> : null}
       {text}
     </span>
   )

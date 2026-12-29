@@ -24,6 +24,9 @@ const NETWORK = { key: "network_incident_escalation", name: "Network incident es
 const PURCHASE = { key: "purchase_approval", name: "Purchase approval", version: 2, current_version: 2 }
 const INCIDENT = { entity: "incident", id: "r-412", number: "INC-0412", title: "Laptop won't connect to office Wi-Fi" }
 
+/** 40 characters and no spaces: the longest result key the card and the page heading have to hold. */
+const LONG_RESULT = { key: "approved_with_conditions_by_the_finance1", label: null }
+
 const at = (day: number, time: string) => `2026-12-${String(day).padStart(2, "0")}T${time}:00Z`
 
 function step(key: string, label: string, type: string, status: RunStep["status"] = "done", over: Partial<RunStep> = {}): RunStep {
@@ -79,6 +82,7 @@ export function sampleRuns(): RunDetail[] {
         step("approved", "Approved", "end", "done", { at: at(9, "11:30") }),
       ],
     }),
+    run("long-result", { workflow: PURCHASE, state: "finished", result: LONG_RESULT, can_stop: false, ended_at: at(9, "11:30"), steps: [step("approved", "Approved", "end", "done", { at: at(9, "11:30") })] }),
     run("needs-attention", { state: "needs_attention", steps: [IS_NETWORK, ASSIGN, step("priority", "Set the priority", "update_record", "current")] }),
     run("on-hold", { on_hold: true }),
     run("auditor", { can_stop: false }),
@@ -109,6 +113,7 @@ export const CARD_SAMPLES = {
   attention: [listed("needs-attention", { state: "needs_attention" })],
   ended: [listed("ended", { state: "ended", can_open: false })],
   long: [listed("running", { workflow: { key: "access_review", name: "Quarterly access review for contractors and partner accounts" }, can_open: false })],
+  longResult: [listed("long-result", { workflow: PURCHASE, state: "finished", result: LONG_RESULT })],
   several: [listed("running"), listed("finished", { workflow: PURCHASE, state: "finished", result: { key: "approved", label: "Approved" } })],
 } satisfies Record<string, Run[]>
 

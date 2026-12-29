@@ -64,12 +64,13 @@ export function RunsCard({ client, entity, id, runPath }: { client: RunClient; e
       ) : runs.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("drafts.runs.card.empty")}</p>
       ) : (
-        <ul className="grid divide-y">
+        <ul className="grid grid-cols-[minmax(0,1fr)] divide-y">
           {runs.map((run) => {
             const name = run.workflow.name ?? run.workflow.key
             return (
-              <li key={run.id} className="grid justify-items-start gap-1 py-3 first:pt-0 last:pb-0">
-                <div className="flex w-full items-center justify-between gap-3">
+              <li key={run.id} className="grid grid-cols-[minmax(0,1fr)] justify-items-start gap-1 py-3 first:pt-0 last:pb-0">
+                {/* A status that does not fit beside the name goes under it. */}
+                <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <span className="min-w-0 text-sm font-medium break-words">{name}</span>
                   <StatusPill state={run.state} text={run.state === "ended" ? t("drafts.runs.card.ended") : stateName(t, run.state, run.result)} />
                 </div>

@@ -1,11 +1,12 @@
-// Admin / Workflow run (Stitch: Waiting 888402ef810c47049d6153464bb4e08f, Stop dialog, Stop not confirmed, Stopped,
+// Admin / Workflow run (Stitch: Waiting 888402ef810c47049d6153464bb4e08f, Stop dialog, Stopping
+// b44cfbffcc7f44fc996563cda93cd29b, Stop not confirmed, Stopped,
 // Failed, Failed (mobile), Failed at a hidden step, Further steps hidden, Earlier steps not recorded, Finished with
 // result, Needs attention, Auditor, Loading, Not found, Could not load). Retry and List / Diagram come with S88.
 // Runs on a RunClient; never imports the mock. Mount it with key={runId}.
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from "@nava/ui"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, HistoryIcon, InfoIcon, TriangleAlertIcon } from "lucide-react"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, HistoryIcon, InfoIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { useCapabilities, useMe } from "~/hooks/useMe"
 import { useT } from "~/i18n/i18n"
@@ -20,6 +21,15 @@ type View = RunDetail | "loading" | "notFound" | "forbidden" | "error"
 
 const refusal = (error: unknown): "notFound" | "forbidden" | null =>
   error instanceof RunError && error.status === 404 ? "notFound" : error instanceof RunError && error.status === 403 ? "forbidden" : null
+
+/** How long the dialog waits for an answer. After that the stop is not confirmed, and a later answer is ignored. */
+const ANSWER_MS = 15_000
+function answered<T>(call: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no answer")), ANSWER_MS)
+    call.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
 
 const WORKFLOWS = "/drafts/workflows"
 const link = "text-primary hover:underline"
@@ -109,8 +119,8 @@ function Details({ t, run, type }: { t: DraftTranslate; run: RunDetail; type: st
       <dl className="grid gap-3 text-sm">
         {rows.map(([name, value]) => (
           <div key={name} className="flex justify-between gap-4">
-            <dt className="text-muted-foreground">{name}</dt>
-            <dd className="text-right font-medium">{value}</dd>
+            <dt className="shrink-0 text-muted-foreground">{name}</dt>
+            <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value}</dd>
           </div>
         ))}
       </dl>
@@ -156,12 +166,14 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
   const { types } = useCapabilities(me.data?.tenant_id)
   const [view, setView] = React.useState<View>("loading")
   const [asking, setAsking] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
   const [unconfirmed, setUnconfirmed] = React.useState(false)
   const [ended, setEnded] = React.useState(false)
   const [toast, setToast] = React.useState(false)
   const keep = React.useRef<HTMLButtonElement>(null)
   const stopButton = React.useRef<HTMLButtonElement>(null)
   const heading = React.useRef<HTMLHeadingElement>(null)
+  const page = React.useRef<HTMLDivElement>(null)
   const sending = React.useRef(false)
   /** One key until the server gives a clear answer, so trying again can't stop twice (AC 8). */
   const key = React.useRef<string | null>(null)
@@ -185,10 +197,11 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
   const stop = async () => {
     if (sending.current) return
     sending.current = true
+    setBusy(true)
     setUnconfirmed(false)
     key.current ??= globalThis.crypto.randomUUID()
     try {
-      const run = await client.stopRun(runId, key.current)
+      const run = await answered(client.stopRun(runId, key.current))
       key.current = null
       setView(run)
       setToast(true)
@@ -201,14 +214,21 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
       } else if (error instanceof RunError && error.status === 409 && error.code === "run_closed") {
         key.current = null
         // Read it again before the dialog closes, so focus is not returned to a button that is about to go.
-        const next = await read()
+        const next = await answered(read()).catch((): View => "error")
         setView(next)
         setEnded(true)
         close()
       } else setUnconfirmed(true)
     } finally {
       sending.current = false
+      setBusy(false)
     }
+  }
+  /** After a 403 or 404 the button and the run's heading are gone: focus goes to the heading that replaced them. */
+  const newHeading = () => {
+    const found = page.current?.querySelector<HTMLElement>("h1, h2")
+    if (found) found.tabIndex = -1
+    return found ?? null
   }
 
   const run = typeof view === "string" ? null : view
@@ -217,7 +237,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
   const type = run ? (types.find((x) => x.key === run.record.entity)?.name ?? (run.record.entity.charAt(0).toUpperCase() + run.record.entity.slice(1)).replaceAll("_", " ")) : ""
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4 md:p-8">
+    <div ref={page} className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4 md:p-8">
       <Breadcrumb t={t} {...(run ? { run } : {})} />
       {view === "loading" ? <Loading t={t} /> : null}
       {view === "forbidden" ? <ForbiddenState admin /> : null}
@@ -252,7 +272,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
           <div className="grid gap-2 md:col-start-1 md:row-start-1">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold break-words">
+              <h1 ref={heading} tabIndex={-1} className="min-w-0 text-2xl font-semibold break-words">
                 {name}
               </h1>
               <StatusPill state={run.state} text={stateName(t, run.state, run.result)} icon />
@@ -298,7 +318,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
       </div>
       <Dialog open={asking} onOpenChange={(next) => !next && !sending.current && close()}>
         {asking && run ? (
-          <DialogContent showCloseButton={false} className="sm:max-w-md" initialFocus={() => keep.current} finalFocus={() => stopButton.current ?? heading.current}>
+          <DialogContent showCloseButton={false} className="sm:max-w-md" initialFocus={() => keep.current} finalFocus={() => stopButton.current ?? heading.current ?? newHeading()}>
             <DialogHeader>
               <DialogTitle>{t("drafts.runs.stop.title")}</DialogTitle>
               <DialogDescription>{t("drafts.runs.stop.text", { workflow: name, number: run.record.number })}</DialogDescription>
@@ -309,9 +329,26 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
               </div>
             ) : null}
             <DialogFooter>
-              <DialogClose render={<Button ref={keep} variant="outline" className="h-11" />}>{t("drafts.runs.stop.keep")}</DialogClose>
-              <Button variant="destructive-solid" className="h-11" onClick={() => void stop()}>
-                {t("drafts.runs.stop.button")}
+              <DialogClose disabled={busy} render={<Button ref={keep} variant="outline" className="h-11" />}>{t("drafts.runs.stop.keep")}</DialogClose>
+              {/* aria-disabled, not disabled: keyboard focus stays on the button while it sends. */}
+              <Button
+                variant="destructive-solid"
+                className="h-11 aria-disabled:cursor-not-allowed"
+                aria-disabled={busy}
+                aria-busy={busy}
+                onClick={(event) => {
+                  event.currentTarget.focus() // WebKit does not focus a button on click.
+                  void stop()
+                }}
+              >
+                {busy ? (
+                  <>
+                    <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                    {t("drafts.runs.stop.sending")}
+                  </>
+                ) : (
+                  t("drafts.runs.stop.button")
+                )}
               </Button>
             </DialogFooter>
           </DialogContent>
