@@ -6,7 +6,7 @@ import { BuilderPage } from "~/drafts/workflows/BuilderPage"
 import { createMockWorkflowClient, type MockWorkflowClient, type MockWorkflowOptions } from "~/drafts/workflows/mock"
 import { readBody } from "~/drafts/workflows/model"
 import { WorkflowsPage } from "~/drafts/workflows/WorkflowsPage"
-import { axeViolations, fakeApi, renderState } from "./harness"
+import { axeViolations, fakeApi, renderState, tokenColour } from "./harness"
 
 async function renderList(opts: MockWorkflowOptions = {}) {
   const client = createMockWorkflowClient(opts)
@@ -17,7 +17,8 @@ async function renderList(opts: MockWorkflowOptions = {}) {
 }
 
 async function renderBuilder(client: MockWorkflowClient, key: string, heading: string) {
-  const screen = await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={key} onBack={() => {}} />)
+  // A short pause before saving: these tests wait for the save, and the console's own pause has its own test.
+  const screen = await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={key} onBack={() => {}} timing={{ pause: 50, retries: [50] }} />)
   await expect.element(page.getByRole("heading", { name: heading, level: 1 })).toBeVisible()
   return screen
 }
@@ -52,7 +53,7 @@ const savedBody = async (client: MockWorkflowClient, steps: number) => {
 
 // Condition, then "If yes": Update record and End; "If no": End.
 const EXPECTED =
-  '{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"request"},"start":"step_1","steps":[{"key":"step_1","type":"condition","then":"step_2","else":"step_4"},{"key":"step_2","type":"update_record","set":{},"next":"step_3"},{"key":"step_3","type":"end"},{"key":"step_4","type":"end"}]}'
+  '{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"request"},"start":"step_1","steps":[{"key":"step_1","type":"condition","op":"eq","then":"step_2","else":"step_4"},{"key":"step_2","type":"update_record","set":{},"next":"step_3"},{"key":"step_3","type":"end"},{"key":"step_4","type":"end"}]}'
 
 describe("draft: workflow list", () => {
   it("lists each status, the failed runs and the last published version", async () => {
@@ -79,7 +80,11 @@ describe("draft: workflow list", () => {
     await page.getByRole("button", { name: "Actions for Network incident escalation" }).click()
     await item(/Discard draft/).click()
     await expect.element(page.getByText("Version 4 keeps running.", { exact: false })).toBeVisible()
-    await page.getByRole("button", { name: "Discard draft" }).click()
+    const confirm = page.getByRole("button", { name: "Discard draft" })
+    // Solid red, as every dialog that confirms a loss.
+    await expect.poll(() => getComputedStyle(confirm.element()).backgroundColor).toBe(tokenColour("danger"))
+    expect(await axeViolations()).toEqual([])
+    await confirm.click()
     await expect.poll(() => document.body.textContent).not.toContain("Draft not published")
   })
 
@@ -219,7 +224,7 @@ describe("draft: workflow builder", () => {
     const draft = client.draft
     client.draft = async (key) => {
       const d = await draft(key)
-      return { ...d, body: d.body.replace('"value":"network"', '"value":9007199254740993') }
+      return { ...d, draft: { ...d.draft, body: d.draft.body.replace('"value":"network"', '"value":9007199254740993') } }
     }
     await renderBuilder(client, "network_incident_escalation", "Network incident escalation")
     await page.getByRole("button", { name: "Rename workflow" }).click()
