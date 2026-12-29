@@ -131,7 +131,7 @@ gantt
 | **D-24-2** | **TICK-1589 is split in two.** With ADR-024 it had grown to the interpreter, the fence, outcomes, the write check and purge, which is more than one agent can do in one PR. The outcome and the write check are now P24-01, and go first, because the failed histories must be recorded before the interpreter changes. Both are in S36, so they ship in one release, as the ADR asks. ADR-021-E1 and the ADR say "TICK-1589 builds this"; read that as both. |
 | **D-24-3** | **Tasks of S87 to S90 are written just before each story starts** (as D-19-4). S80 to S82 change the same files first. Each story names its tasks, roles, tests and dependencies now. S36's two tasks are written in full. |
 | **D-24-4** | **`result` is read in S89 and published in S90.** S89 can then show "Finished: Approved", and an older release never meets a definition it can't read. S89's kit inserts such a definition by SQL, as S81's kit does. The empty columns `name`, `labels` and `result_labels` come with S89; without a label the key is shown. **Replaced 2026-12-27** by D-24-12: all of it is in S90. |
-| **D-24-5** | **Where two stories meet, the second one joins them up.** For S89 and S81: the hiding rules for `action` and `rules` steps, and the chain of starters. For S89 and S38: stopping AI child runs. S38 and S81 say so. Until then S89 hides every step type it doesn't know. For `on_rejected`, P24-10 declares what the step reads and P24-05 hides by it (changed 2026-12-27). |
+| **D-24-5** | **Where two stories meet, the second one joins them up.** For S89 and S81: the hiding rules for `action` and `rules` steps, and the chain of starters. For S89 and S38: stopping AI child runs. S38 and S81 say so. Until then S89 hides every step type it doesn't know. **D8-a and D8-b (ADR-012-A3):** S89 builds the rules; S81, S88, S39 and S40 test them with their real steps. For `on_rejected`, P24-10 declares what the step reads and P24-05 hides by it (changed 2026-12-27). |
 | **D-24-6** | **The engine's half of retry ships in S90,** so the route in S88 opens one release later, as the ADR requires. |
 | **D-24-7** | **"Needs attention" is set at 5 failed tries** of the same workflow task (`PendingWorkflowTask.Attempt`). The ADR leaves the number to the plan. Only runs that are an hour late are checked, so a short outage doesn't set it. A guess; it is one constant. |
 | **D-24-8** | **A run cancelled in Temporal closes itself as `stopped`,** as the hourly check would. The closing activity also gets the definition version's id, so that "no step" can become the start step's id. All its inputs stay UUIDs. |
@@ -181,7 +181,7 @@ gantt
 
 `state` is `running`, `waiting`, `finished`, `failed`, `stopped`, `not_recorded` or `unknown`.
 
-**4 · Who may see what** (P24-05 builds it; P24-06, P24-21 and P24-22 use it): one function from a definition version, the reader's mask and the run's chain of starters to "run hidden", the hidden steps, and "has a hidden choice". No other code decides this.
+**4 · Who may see what** (P24-05 builds it; P24-06, P24-21 and P24-22 use it): one function from a definition version, the reader's mask and the run's chain of starters to "run hidden", the hidden steps, the hidden choices, and "has a hidden choice". No other code decides this. **Since [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-28):** a run started by a hidden choice is hidden (D8-a), and leaving a hidden choice doesn't show (D8-b). A step is a hidden choice however many ways out it has. S39 uses the function too, for AI runs, with the copy on `agent_run` (D-13-20 in PLAN-013). **A refused change:** `on_rejected` stays visible even if the cause was a unique value on a record the reader can't see. The run page shows only the way out, never a reason, and the failure code stays `validation` (Solution Architect, 2026-12-29, TICK-1938; AR-TICK-1881-01). What each story builds: [PLAN-013](plan-adr-012.md#what-adr-012-a3-changes).
 
 ## Files, and who else changes them
 
@@ -226,8 +226,8 @@ No isolation, replay or exactly-once work is cut.
 | 3, 4 | P24-12, P24-18; changed actions: P19-31, P19-32 |
 | 5 | P24-01; the unlisted field: P24-10 |
 | 6 | P24-01 |
-| 7 | P24-13 (engine), P24-21 (route) |
-| 8 | P24-05; retried runs: P24-21; board: P24-22; a refused `update_record`: P24-05; `action` and `rules` steps: D-24-5 |
+| 7 | P24-13 (engine), P24-21 (route; for AI steps also ADR-012-A3 CI-14, if the AI tables are in `main`) |
+| 8 | P24-05; retried runs: P24-21; board: P24-22; a refused `update_record`: P24-05; `action` and `rules` steps: D-24-5; D8-a and D8-b: P24-05, on the board P24-22 |
 | 9 | P24-05, P24-06, P24-12, P24-21, P24-22 |
 | 10 | P24-17, P24-19 |
 | 11, 12 | TICK-1589 (position), P24-03 (log) |
