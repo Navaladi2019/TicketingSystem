@@ -436,7 +436,7 @@ func requiredSettings(provider string) []string {
 	case "oidc":
 		return []string{"clientId", "clientSecret", "authorizationUrl", "tokenUrl", "jwksUrl"}
 	case "saml":
-		return []string{"entityId", "singleSignOnServiceUrl", "signingCertificate"}
+		return []string{"entityId", "idpEntityId", "singleSignOnServiceUrl", "signingCertificate"}
 	}
 	return nil
 }

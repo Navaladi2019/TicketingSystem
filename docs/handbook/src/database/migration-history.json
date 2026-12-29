@@ -2179,6 +2179,10 @@
     {
       "file": "20261228080300_entity_actions_audit_checks_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261228141500_external_identity_removed_domain.sql",
+      "on_main": false
     }
   ]
 }

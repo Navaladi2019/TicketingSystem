@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
@@ -257,6 +258,8 @@ func mapError(err error) error {
 	case errors.As(err, &validation), errors.As(err, &immutable), errors.As(err, &unique), errors.As(err, &idempotency),
 		errors.Is(err, pipeline.ErrInvalidCommand), errors.Is(err, pipeline.ErrAssignmentGroupRemoved):
 		return fmt.Errorf("%w: invalid", interp.ErrValidation)
+	case errors.Is(err, jsondiff.ErrTooLarge): // the same write is as large on every retry
+		return fmt.Errorf("%w: change too large", interp.ErrValidation)
 	}
 	return fmt.Errorf("recordports: write record: %w", err)
 }

@@ -13,7 +13,7 @@ The **staff sign-in server** is the customer's own login system, through which i
 | Case | Do the check |
 |---|---|
 | New customer | When our setup work ends, **before its first real ticket** |
-| **Live customer that uses SAML** | **At once.** Don't wait for the release or the 10 working days: its `idpEntityId` is empty unless someone entered it by hand, and it can be corrected in Keycloak today (CTO, TICK-1899) |
+| **Live customer that uses SAML** | **At once.** Don't wait for the release or the 10 working days: its `idpEntityId` is empty if it was set up before setup required it (TICK-1936), unless someone entered it by hand, and it can be corrected in Keycloak today (CTO, TICK-1899) |
 | Any other customer that is already live | Within 10 working days after this release is installed. Don't wait for S91 |
 | The point about apps and keys | Within 10 working days after S91 is installed. Only this point waits for S91 |
 | The staff sign-in server was changed | The whole check again. A passed check counts only for the settings it compared |
@@ -111,7 +111,7 @@ ORDER BY i.email;
 
 **`state` must be `active`,** or `suspended` when you repeat the check. If it is `provisioning`, stop: see [When](#when). One row with an empty `email` means that there is no invitation. **No row at all** means a wrong tenant id. Expired invitations count too.
 
-**Close each one the customer didn't name.** Set the address, then run the first block. Its tag must be exactly `UPDATE 1`; only then run `COMMIT`, otherwise `ROLLBACK`. `UPDATE 0` can mean that the person has just signed in with it; the second reading below then shows them as an administrator.
+**Close each one the customer didn't name.** This takes two statements in one transaction: the invitation, then its entry in the platform's audit log. Do it once for each invitation. Set the address, then run the first block. Its tag must be exactly `UPDATE 1`; for any other tag, run `ROLLBACK;` and skip the entry. `UPDATE 0` can mean that the person has just signed in with it; the second reading below then shows them as an administrator.
 
 ```sql
 \set email 'someone@example.com'
@@ -120,11 +120,28 @@ UPDATE pending_invite SET consumed_at = now()
 WHERE tenant_id = :'tenant_id'::uuid AND email = :'email' AND consumed_at IS NULL;
 ```
 
+The tag was exactly `UPDATE 1`; now the entry, with your own operator id in place of `<your operator id>`:
+
+```sql
+SET LOCAL ROLE nava_onboard;
+INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_system, source)
+VALUES (gen_random_uuid(), 'update', 'tenant', (:'tenant_id'::uuid)::text, 'operator:<your operator id>', 'onboarding');
+RESET ROLE;
+```
+
+The tag was exactly `INSERT 0 1`:
+
 ```sql
 COMMIT;
 ```
 
-This marks the invitation as used. **Because the setup is finished,** nothing can use or renew it any more. Don't delete the row, so that the invitation stays on record. Write in the record that you closed it by hand, because the database doesn't say so.
+Any other tag:
+
+```sql
+ROLLBACK;
+```
+
+This marks the invitation as used. **Because the setup is finished,** nothing can use or renew it any more. Don't delete the row, so that the invitation stays on record. Write the address in the record as closed by hand: the log entry doesn't contain it. To match them later, the invitation's `consumed_at` is exactly the entry's `occurred_at`.
 
 **Always run both readings again,** even if you removed nothing. Go on only when every administrator and every invitation left is one the customer named.
 
@@ -161,7 +178,7 @@ If the issuer ends in `/`, don't add a second one. If this fails, ask the custom
 
 > **No SAML customer goes live, or counts as passed, while `idpEntityId` is empty or differs from the `entityID` in that file.** Empty is never accepted, not even if the provider says that it shares its key with nobody: we can't verify that. Without this setting Keycloak doesn't check who issued a sign-in. If the provider signs for several of its customers with one key, people of another one could get in.
 
-**Is the `entityID` this customer's alone?** ([ADR-007-E3](https://github.com/Navaladi2019/TicketingSystem/pull/1560), E3-3.) If the provider gives several customers the same key and the same `entityID`, `idpEntityId` matches and Keycloak still can't tell them apart. So if the answer is "shared", "don't know" or missing, **a match proves nothing:**
+**Is the `entityID` this customer's alone?** ([ADR-007-E3](../adr/ADR-007-E3-a4-saml-answer-issuer.md), E3-3.) If the provider gives several customers the same key and the same `entityID`, `idpEntityId` matches and Keycloak still can't tell them apart. So if the answer is "shared", "don't know" or missing, **a match proves nothing:**
 
 - **Send the case to the Security & Multi-Tenancy Reviewer.** Until Security has recorded what else tells the provider's customers apart, a new customer doesn't go live and a live one is suspended.
 - **What counts** is something that Keycloak checks at every sign-in, with evidence. The customer's or the provider's word alone isn't enough. Example: a second account at the same provider shows a different signing certificate.
@@ -198,7 +215,7 @@ It prints them in the file's order. Only those in a `KeyDescriptor` with `use="s
 |---|---|
 | The customer's system has a value for it | Fill it in as in [Correcting a wrong sign-in server](#correcting-a-wrong-sign-in-server), then repeat the whole check. **Only then has the customer passed** |
 | The customer's system has no value for it either | It may stay empty. Say so in the record |
-| `issuer` (OpenID Connect) or `idpEntityId` (SAML) | Never accepted. Setup can't store `idpEntityId` yet, so **every SAML customer has this finding** until a person has entered it |
+| `issuer` (OpenID Connect) or `idpEntityId` (SAML) | Never accepted. Setup requires `idpEntityId` since TICK-1936, so a new SAML customer always has one. **A SAML customer set up earlier has this finding** until a person has entered it |
 
 ### 5. The customer's other points
 

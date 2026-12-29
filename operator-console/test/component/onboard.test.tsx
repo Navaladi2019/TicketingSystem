@@ -57,18 +57,19 @@ describe("Onboard tenant", () => {
     await page.getByText("SAML", { exact: true }).click()
     expect(L("Client secret").query()).toBeNull()
     expect(document.getElementById("onboard-idpDisplayName") as HTMLInputElement).toHaveProperty("placeholder", "e.g. Acme SAML")
-    expect((L("Entity ID").element() as HTMLInputElement).placeholder).toBe("https://idp.acme.example/saml/metadata")
+    expect((L("Entity ID").element() as HTMLInputElement).placeholder).toBe("e.g. https://auth.nava.example/realms/nava")
     expect((L("Signing certificate (PEM)").element() as HTMLTextAreaElement).placeholder).toBe("-----BEGIN CERTIFICATE-----")
     await L("Email domains").fill("acme.example")
     await L("Admin email").fill("admin@acme.example")
     await L("Entity ID").fill("https://sso.acme.example/saml")
+    await L("Identity provider's entity ID").fill("urn:acme:login")
     await L("Single Sign-On Service URL").fill("https://sso.acme.example/sso")
     await L("Signing certificate (PEM)").fill("MIIC...")
     await submit()
     await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
     const body = fake.calls.find((c) => c.op === "onboard")!.args[0] as { identity_provider: { provider_id: string; config: Record<string, string> } }
     expect(body.identity_provider.provider_id).toBe("saml")
-    expect(Object.keys(body.identity_provider.config).sort()).toEqual(["entityId", "signingCertificate", "singleSignOnServiceUrl"])
+    expect(Object.keys(body.identity_provider.config).sort()).toEqual(["entityId", "idpEntityId", "signingCertificate", "singleSignOnServiceUrl"])
   })
 
   it("does not send an incomplete form, and puts focus on the first problem", async () => {
@@ -155,7 +156,7 @@ describe("Onboard tenant", () => {
     await fillOidc()
     await submit()
     await expect.element(page.getByText("The identity provider settings were refused")).toBeVisible()
-    await expect.element(page.getByText("Correct the highlighted settings and send again. A corrected form gets a new request key. If the next attempt says a domain is claimed, the failed setup may still hold it. Find that setup in Tenants by its domain and copy its tenant ID. Run nava-operator tenant abandon <tenant-id> --reason wrong_details, then send again.", { exact: true })).toBeVisible()
+    await expect.element(page.getByText("Check the identity provider settings below, correct them and send again. A corrected form gets a new request key. If the next attempt says a domain is claimed, the failed setup may still hold it. Find that setup in Tenants by its domain and copy its tenant ID. Run nava-operator tenant abandon <tenant-id> --reason wrong_details, then send again.", { exact: true })).toBeVisible()
     expect(L("Token URL").element().getAttribute("aria-invalid")).toBe("true")
     // A filled-in value the platform refused is not "required".
     await expect.element(page.getByText("The platform refused this value. Check it and send again.")).toBeVisible()
@@ -212,6 +213,7 @@ describe("Onboard tenant", () => {
     await L("Email domains").fill("acme.example")
     await L("Admin email").fill("admin@acme.example")
     await L("Entity ID").fill("https://sso.acme.example/saml")
+    await L("Identity provider's entity ID").fill("urn:acme:login")
     await L("Single Sign-On Service URL").fill("https://sso.acme.example/sso")
     await L("Signing certificate (PEM)").fill("MIIC...")
     await submit()
@@ -230,6 +232,7 @@ describe("Onboard tenant", () => {
     await L("Email domains").fill("acme.example")
     await L("Admin email").fill("admin@acme.example")
     await L("Entity ID").fill("https://sso.acme.example/saml")
+    await L("Identity provider's entity ID").fill("urn:acme:login")
     await L("Single Sign-On Service URL").fill("https://sso.acme.example/sso")
     await L("Signing certificate (PEM)").fill("MIIC...")
     await L("Single logout URL").fill("https://sso.acme.example/slo")
@@ -244,10 +247,62 @@ describe("Onboard tenant", () => {
     await L("Email domains").fill("acme.example")
     await L("Admin email").fill("admin@acme.example")
     await L("Entity ID").fill("https://sso.acme.example/saml")
+    await L("Identity provider's entity ID").fill("urn:acme:login")
     await L("Single Sign-On Service URL").fill("https://sso.acme.example/sso")
     await L("Signing certificate (PEM)").fill("MIIC...")
   }
   const samlConfig = (fake: ReturnType<typeof fakeApi>) => (fake.calls.find((c) => c.op === "onboard")!.args[0] as { identity_provider: { config: Record<string, string> } }).identity_provider.config
+
+  it("asks for the provider's own name after ours, says where it is, and does not send the form without it", async () => {
+    const fake = fakeApi()
+    await mount({ fake, path: "/onboard" })
+    expect(L("Identity provider's entity ID").query()).toBeNull() // OpenID Connect has no such setting
+    await fillSaml()
+    const field = L("Identity provider's entity ID")
+    const input = field.element() as HTMLInputElement
+    expect(input.placeholder).toBe("e.g. https://login.acme.example or urn:acme:login")
+    expect(document.getElementById("onboard-idpEntityId-help")!.textContent).toBe(
+      "The provider's own name, not ours. Entity ID above is our name. In the customer's metadata file, copy the entityID value of the EntityDescriptor element exactly as written. It can be a web address or start with urn:.",
+    )
+    const ids = [...document.querySelectorAll<HTMLElement>("form input, form textarea")].map((e) => e.id)
+    const from = ids.indexOf("onboard-entityId")
+    expect(ids.slice(from, from + 3)).toEqual(["onboard-entityId", "onboard-idpEntityId", "onboard-singleSignOnServiceUrl"])
+    for (const blank of ["", "   "]) {
+      await field.fill(blank)
+      await submit()
+      await expect.element(page.getByText("This setting is required.")).toBeVisible()
+      await expect.element(page.getByText("Fix 1 field before sending.")).toBeVisible()
+      await expect.poll(() => document.activeElement?.id).toBe("onboard-idpEntityId")
+      expect(input.getAttribute("aria-invalid")).toBe("true")
+      expect(input.getAttribute("aria-describedby")).toBe("onboard-idpEntityId-help onboard-idpEntityId-error")
+    }
+    expect(fake.calls.filter((c) => c.op === "onboard")).toHaveLength(0)
+    await expectNoAxeViolations()
+  })
+
+  it.each([
+    ["urn:Acme:Login", "urn:Acme:Login"],
+    ["  https://Login.acme.example/?a=1&b=2/  ", "https://Login.acme.example/?a=1&b=2/"],
+  ])("sends the provider's name %j as it is, without the outer spaces", async (typed, sent) => {
+    const fake = fakeApi()
+    await mount({ fake, path: "/onboard" })
+    await fillSaml()
+    await L("Identity provider's entity ID").fill(typed)
+    await submit()
+    await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
+    expect(samlConfig(fake).idpEntityId).toBe(sent)
+  })
+
+  it("keeps the values and marks no field when the platform refuses the SAML settings as a whole", async () => {
+    const fake = fakeApi({ onboard: async () => { throw problem(422, "invalid_idp_config", [{ pointer: "/identity_provider/config" }]) } })
+    await mount({ fake, path: "/onboard" })
+    await fillSaml()
+    await submit()
+    await expect.element(page.getByText("The identity provider settings were refused")).toBeVisible()
+    await expect.poll(() => document.activeElement?.id).toBe("onboard-alert")
+    expect(document.querySelectorAll("form [aria-invalid=true]")).toHaveLength(0)
+    expect((L("Identity provider's entity ID").element() as HTMLInputElement).value).toBe("urn:acme:login")
+  })
 
   it("shows the SAML additional settings per the design, with the defaults that send no key", async () => {
     const fake = fakeApi()
@@ -270,7 +325,7 @@ describe("Onboard tenant", () => {
     await expect.element(page.getByRole("group", { name: "Bindings and signatures" })).toBeVisible()
     await submit()
     await expect.element(page.getByRole("heading", { name: "Customer onboarded" })).toBeVisible()
-    expect(Object.keys(samlConfig(fake)).sort()).toEqual(["entityId", "signingCertificate", "singleSignOnServiceUrl"])
+    expect(Object.keys(samlConfig(fake)).sort()).toEqual(["entityId", "idpEntityId", "signingCertificate", "singleSignOnServiceUrl"])
   })
 
   it("sends the chosen name ID format, the attribute settings and each ticked box", async () => {
