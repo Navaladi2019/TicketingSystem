@@ -1,0 +1,344 @@
+{
+  "Table": [
+    [
+      "States a right holds",
+      "When",
+      "Groups",
+      "Today, p50 / p95 ms",
+      "With rights, p50 / p95 ms",
+      "More, p50 / p95 ms",
+      "Pages today",
+      "More pages",
+      "Page limit",
+      "Result"
+    ],
+    [
+      "5 of 9 bytes",
+      "after a vacuum",
+      "0",
+      "4.02 / 5.51",
+      "4.56 / 6.09",
+      "0.54 / 0.58",
+      "21",
+      "3",
+      "50",
+      "MISS: time"
+    ],
+    [
+      "5 of 9 bytes",
+      "after a vacuum",
+      "1",
+      "4.02 / 6.39",
+      "4.63 / 7.39",
+      "0.61 / 1.00",
+      "21",
+      "9",
+      "50",
+      "MISS: time"
+    ],
+    [
+      "5 of 9 bytes",
+      "after a vacuum",
+      "10",
+      "5.61 / 8.33",
+      "7.62 / 10.62",
+      "2.01 / 2.29",
+      "21",
+      "39",
+      "50",
+      "MISS: time"
+    ],
+    [
+      "20 of 50 bytes (the cap)",
+      "after a vacuum",
+      "0",
+      "6.17 / 12.47 (noisy)",
+      "7.10 / 14.92 (noisy)",
+      "0.93 / 2.45",
+      "21",
+      "3",
+      "130",
+      "MISS: time"
+    ],
+    [
+      "20 of 50 bytes (the cap)",
+      "after a vacuum",
+      "1",
+      "11.08 / 22.56",
+      "14.27 / 24.54",
+      "3.19 / 1.98",
+      "21",
+      "14",
+      "130",
+      "MISS: time"
+    ],
+    [
+      "20 of 50 bytes (the cap)",
+      "after a vacuum",
+      "10",
+      "6.84 / 19.66 (noisy)",
+      "16.10 / 33.83 (noisy)",
+      "9.27 / 14.17",
+      "21",
+      "90",
+      "130",
+      "MISS: time"
+    ],
+    [
+      "20 of 50 bytes (the cap)",
+      "right after an edit",
+      "0",
+      "4.84 / 7.54",
+      "5.59 / 8.11",
+      "0.75 / 0.57",
+      "21",
+      "3",
+      "130",
+      "recorded"
+    ],
+    [
+      "20 of 50 bytes (the cap)",
+      "right after an edit",
+      "1",
+      "6.25 / 11.01 (noisy)",
+      "7.71 / 11.75 (noisy)",
+      "1.45 / 0.74",
+      "21",
+      "29",
+      "130",
+      "recorded"
+    ],
+    [
+      "20 of 50 bytes (the cap)",
+      "right after an edit",
+      "10",
+      "5.05 / 6.93",
+      "12.16 / 16.12",
+      "7.11 / 9.18",
+      "21",
+      "254",
+      "130",
+      "recorded"
+    ]
+  ],
+  "Notes": [
+    "Round trip of `SELECT 1`, p50 / p95: 0.27 / 0.44 ms.",
+    "\"More\" is the check with the rights less today's check, run in turns. Limits: 0.5 ms at p50, 1 ms at p95."
+  ],
+  "Probe": {
+    "N": 300,
+    "P50": 0.270875,
+    "P95": 0.439236,
+    "Max": 9.102548,
+    "Noisy": false
+  },
+  "Cells": [
+    {
+      "Size": "5 of 9 bytes",
+      "When": "after a vacuum",
+      "Groups": 0,
+      "Today": {
+        "N": 200,
+        "P50": 4.019925,
+        "P95": 5.509638,
+        "Max": 7.132852,
+        "Noisy": false
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 4.56387,
+        "P95": 6.093948,
+        "Max": 7.172518,
+        "Noisy": false
+      },
+      "PagesToday": 21,
+      "Pages": 24,
+      "Judged": true,
+      "Pass": false
+    },
+    {
+      "Size": "5 of 9 bytes",
+      "When": "after a vacuum",
+      "Groups": 1,
+      "Today": {
+        "N": 200,
+        "P50": 4.018516,
+        "P95": 6.385079,
+        "Max": 8.325372,
+        "Noisy": false
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 4.632598,
+        "P95": 7.389148,
+        "Max": 9.184709,
+        "Noisy": false
+      },
+      "PagesToday": 21,
+      "Pages": 30,
+      "Judged": true,
+      "Pass": false
+    },
+    {
+      "Size": "5 of 9 bytes",
+      "When": "after a vacuum",
+      "Groups": 10,
+      "Today": {
+        "N": 200,
+        "P50": 5.608528,
+        "P95": 8.334206,
+        "Max": 9.169698,
+        "Noisy": false
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 7.617147,
+        "P95": 10.620929,
+        "Max": 12.566153,
+        "Noisy": false
+      },
+      "PagesToday": 21,
+      "Pages": 60,
+      "Judged": true,
+      "Pass": false
+    },
+    {
+      "Size": "20 of 50 bytes (the cap)",
+      "When": "after a vacuum",
+      "Groups": 0,
+      "Today": {
+        "N": 200,
+        "P50": 6.165409,
+        "P95": 12.469779,
+        "Max": 19.028275,
+        "Noisy": true
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 7.099722,
+        "P95": 14.924668,
+        "Max": 28.77301,
+        "Noisy": true
+      },
+      "PagesToday": 21,
+      "Pages": 24,
+      "Judged": true,
+      "Pass": false
+    },
+    {
+      "Size": "20 of 50 bytes (the cap)",
+      "When": "after a vacuum",
+      "Groups": 1,
+      "Today": {
+        "N": 200,
+        "P50": 11.08015,
+        "P95": 22.560097,
+        "Max": 46.619229,
+        "Noisy": false
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 14.274638,
+        "P95": 24.541863,
+        "Max": 51.19592,
+        "Noisy": false
+      },
+      "PagesToday": 21,
+      "Pages": 35,
+      "Judged": true,
+      "Pass": false
+    },
+    {
+      "Size": "20 of 50 bytes (the cap)",
+      "When": "after a vacuum",
+      "Groups": 10,
+      "Today": {
+        "N": 200,
+        "P50": 6.837983,
+        "P95": 19.66122,
+        "Max": 29.67275,
+        "Noisy": true
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 16.103259,
+        "P95": 33.826476,
+        "Max": 52.539238,
+        "Noisy": true
+      },
+      "PagesToday": 21,
+      "Pages": 111,
+      "Judged": true,
+      "Pass": false
+    },
+    {
+      "Size": "20 of 50 bytes (the cap)",
+      "When": "right after an edit",
+      "Groups": 0,
+      "Today": {
+        "N": 200,
+        "P50": 4.837849,
+        "P95": 7.5371,
+        "Max": 8.470672,
+        "Noisy": false
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 5.590721,
+        "P95": 8.110126,
+        "Max": 14.24596,
+        "Noisy": false
+      },
+      "PagesToday": 21,
+      "Pages": 24,
+      "Judged": false,
+      "Pass": false
+    },
+    {
+      "Size": "20 of 50 bytes (the cap)",
+      "When": "right after an edit",
+      "Groups": 1,
+      "Today": {
+        "N": 200,
+        "P50": 6.25085,
+        "P95": 11.012664,
+        "Max": 17.360036,
+        "Noisy": true
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 7.705549,
+        "P95": 11.749265,
+        "Max": 20.905272,
+        "Noisy": true
+      },
+      "PagesToday": 21,
+      "Pages": 50,
+      "Judged": false,
+      "Pass": false
+    },
+    {
+      "Size": "20 of 50 bytes (the cap)",
+      "When": "right after an edit",
+      "Groups": 10,
+      "Today": {
+        "N": 200,
+        "P50": 5.051658,
+        "P95": 6.930806,
+        "Max": 10.461083,
+        "Noisy": false
+      },
+      "WithRights": {
+        "N": 200,
+        "P50": 12.158241,
+        "P95": 16.115557,
+        "Max": 21.645834,
+        "Noisy": false
+      },
+      "PagesToday": 21,
+      "Pages": 275,
+      "Judged": false,
+      "Pass": false
+    }
+  ]
+}

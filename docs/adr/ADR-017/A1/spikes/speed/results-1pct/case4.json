@@ -1,0 +1,140 @@
+{
+  "Table": [
+    [
+      "What",
+      "Before, p50 / p95 ms",
+      "After, p50 / p95 ms",
+      "p50 more, ms (limit 1)",
+      "Statement WAL before, bytes",
+      "after",
+      "more",
+      "Whole call WAL before",
+      "after",
+      "Result"
+    ],
+    [
+      "create, not stamped",
+      "14.91 / 27.92",
+      "15.57 / 29.16",
+      "0.66",
+      "2269 (3005)",
+      "2269 (3005)",
+      "0 (0.0%)",
+      "4640",
+      "4640",
+      "pass"
+    ],
+    [
+      "create, stamped",
+      "8.50 / 19.12 (noisy)",
+      "9.57 / 22.51 (noisy)",
+      "1.07",
+      "2269 (2927)",
+      "2549 (3374)",
+      "280 (12.3%)",
+      "4640",
+      "4976",
+      "MISS: p50"
+    ],
+    [
+      "move, stamped",
+      "11.11 / 17.69 (noisy)",
+      "11.45 / 18.98 (noisy)",
+      "0.33",
+      "1263 (1790)",
+      "1527 (2221)",
+      "264 (20.9%)",
+      "3528",
+      "3776",
+      "pass"
+    ]
+  ],
+  "Notes": [
+    "Round trip of `SELECT 1`, p50 / p95: 0.24 / 0.49 ms.",
+    "Statement WAL: median of 50 `EXPLAIN (ANALYZE, WAL)` runs of the pipeline's own statement, mean in brackets. `full_page_writes` is off, so it holds no page images. Whole call: how far the server's WAL position moved, with the audit entry, the number and the key locks. Only the statement is judged."
+  ],
+  "Probe": {
+    "N": 300,
+    "P50": 0.235418,
+    "P95": 0.489719,
+    "Max": 4.623394,
+    "Noisy": false
+  },
+  "Cells": [
+    {
+      "What": "create, not stamped",
+      "Before": {
+        "N": 200,
+        "P50": 14.910241,
+        "P95": 27.917526,
+        "Max": 56.545031,
+        "Noisy": false
+      },
+      "After": {
+        "N": 200,
+        "P50": 15.566627,
+        "P95": 29.157991,
+        "Max": 68.752097,
+        "Noisy": false
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2269,
+      "MeanBefore": 3004.6800000000035,
+      "MeanNow": 3004.6800000000035,
+      "CallBefore": 4640,
+      "CallNow": 4640,
+      "Pass": true
+    },
+    {
+      "What": "create, stamped",
+      "Before": {
+        "N": 200,
+        "P50": 8.500657,
+        "P95": 19.124707,
+        "Max": 29.96038,
+        "Noisy": true
+      },
+      "After": {
+        "N": 200,
+        "P50": 9.5675,
+        "P95": 22.508044,
+        "Max": 37.888065,
+        "Noisy": true
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2549,
+      "MeanBefore": 2926.620000000002,
+      "MeanNow": 3374.460000000001,
+      "CallBefore": 4640,
+      "CallNow": 4976,
+      "Pass": false,
+      "Misses": [
+        "p50"
+      ]
+    },
+    {
+      "What": "move, stamped",
+      "Before": {
+        "N": 200,
+        "P50": 11.110984,
+        "P95": 17.689255,
+        "Max": 27.738744,
+        "Noisy": true
+      },
+      "After": {
+        "N": 200,
+        "P50": 11.445773,
+        "P95": 18.981228,
+        "Max": 28.058294,
+        "Noisy": true
+      },
+      "StatementBefore": 1263,
+      "StatementNow": 1527,
+      "MeanBefore": 1789.6999999999996,
+      "MeanNow": 2220.7999999999993,
+      "CallBefore": 3528,
+      "CallNow": 3776,
+      "Pass": true
+    }
+  ]
+}

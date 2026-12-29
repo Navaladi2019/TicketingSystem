@@ -5,7 +5,8 @@
 #
 #   ./run.sh up            check out, build, start the two containers
 #   ./run.sh setup [N]     migrate and load N tickets twice over (default 1000000)
-#   ./run.sh case 1        one case, 1 to 6; ./run.sh sizes; ./run.sh all
+#   ./run.sh case 1        one case, 1 to 6; ./run.sh sizes; ./run.sh statistics
+#   ./run.sh all           sizes, cases 1 to 6 and statistics
 #   ./run.sh report        the tables, from the saved results
 #   ./run.sh down          remove both containers and their data
 #
@@ -57,14 +58,14 @@ setup)
 	spike -tickets "${2:-1000000}" setup
 	fetch
 	;;
-case | sizes | all)
+case | sizes | statistics | all)
 	spike -runs "${RUNS:-200}" "$@"
 	fetch
 	;;
 report) spike report ;;
 down) d rm -fv "$harness" "$pg" ;;
 *)
-	sed -n '2,17p' "$0"
+	sed -n '2,18p' "$0"
 	exit 2
 	;;
 esac

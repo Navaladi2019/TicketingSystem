@@ -1,0 +1,347 @@
+{
+  "Table": [
+    [
+      "Cell",
+      "What",
+      "p50 / p95 ms",
+      "Limit",
+      "Rows or total",
+      "Buffers",
+      "Sort in a branch",
+      "Worst estimate",
+      "Indexes",
+      "Result"
+    ],
+    [
+      "case1-200000",
+      "page 1",
+      "8.83 / 16.98",
+      "50",
+      "50",
+      "260",
+      "false",
+      "",
+      "records_list_requester, records_list_shared_customer",
+      "pass"
+    ],
+    [
+      "case1-200000",
+      "page 20",
+      "9.43 / 14.79",
+      "50",
+      "50",
+      "261",
+      "false",
+      "",
+      "records_list_requester, records_list_shared_customer",
+      "pass"
+    ],
+    [
+      "case1-200000",
+      "count",
+      "6.98 / 12.47",
+      "50",
+      "capped 1000",
+      "640",
+      "false",
+      "own 12 for 50; company 1000 for 1975",
+      "records_list_requester, records_list_shared_customer",
+      "pass"
+    ],
+    [
+      "case1-10000",
+      "page 1",
+      "8.25 / 23.71 (noisy)",
+      "50",
+      "50",
+      "324",
+      "true",
+      "",
+      "records_list_requester, records_list_shared_customer_state",
+      "pass"
+    ],
+    [
+      "case1-10000",
+      "page 3",
+      "2.96 / 3.99",
+      "50",
+      "25",
+      "130",
+      "false",
+      "",
+      "records_list_requester, records_list_shared_customer",
+      "pass"
+    ],
+    [
+      "case1-10000",
+      "count",
+      "1.76 / 2.07",
+      "50",
+      "exact 125",
+      "108",
+      "false",
+      "own 12 for 50; company 6 for 75",
+      "records_list_requester, records_list_shared_customer_state",
+      "MISS: estimate of company"
+    ],
+    [
+      "case1-100",
+      "page 1",
+      "2.87 / 3.96",
+      "50",
+      "26",
+      "136",
+      "false",
+      "",
+      "records_list_requester, records_list_shared_customer",
+      "pass"
+    ],
+    [
+      "case1-100",
+      "count",
+      "1.65 / 2.72 (noisy)",
+      "50",
+      "exact 26",
+      "8",
+      "false",
+      "own 6 for 25; company 1 for 1",
+      "records_list_requester, records_list_shared_customer_state",
+      "pass"
+    ]
+  ],
+  "Notes": [
+    "Round trip of `SELECT 1`, p50 / p95: 0.63 / 1.61 ms."
+  ],
+  "Probe": {
+    "N": 300,
+    "P50": 0.631604,
+    "P95": 1.610806,
+    "Max": 10.972982,
+    "Noisy": false
+  },
+  "Cells": [
+    {
+      "Cell": "case1-200000",
+      "What": "page 1",
+      "Time": {
+        "N": 200,
+        "P50": 8.833208,
+        "P95": 16.982074,
+        "Max": 30.039978,
+        "Noisy": false
+      },
+      "Rows": 50,
+      "Total": "unknown 0",
+      "Buffers": 260,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 1000,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-200000",
+      "What": "page 20",
+      "Time": {
+        "N": 200,
+        "P50": 9.425237,
+        "P95": 14.790152,
+        "Max": 20.541669,
+        "Noisy": false
+      },
+      "Rows": 50,
+      "Total": "unknown 0",
+      "Buffers": 261,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 1000,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-200000",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 6.976596,
+        "P95": 12.467656,
+        "Max": 20.308156,
+        "Noisy": false
+      },
+      "Rows": 0,
+      "Total": "capped 1000",
+      "Buffers": 640,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 12,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 1000,
+          "Actual": 1975
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-10000",
+      "What": "page 1",
+      "Time": {
+        "N": 200,
+        "P50": 8.246328,
+        "P95": 23.713252,
+        "Max": 39.110089,
+        "Noisy": true
+      },
+      "Rows": 50,
+      "Total": "unknown 0",
+      "Buffers": 324,
+      "SortInBranch": true,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer_state"
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 1000,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-10000",
+      "What": "page 3",
+      "Time": {
+        "N": 200,
+        "P50": 2.964875,
+        "P95": 3.987077,
+        "Max": 13.754179,
+        "Noisy": false
+      },
+      "Rows": 25,
+      "Total": "unknown 0",
+      "Buffers": 130,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 1000,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-10000",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 1.757851,
+        "P95": 2.074824,
+        "Max": 2.693625,
+        "Noisy": false
+      },
+      "Rows": 0,
+      "Total": "exact 125",
+      "Buffers": 108,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer_state"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 12,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 6,
+          "Actual": 75
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": false,
+      "Misses": [
+        "estimate of company"
+      ]
+    },
+    {
+      "Cell": "case1-100",
+      "What": "page 1",
+      "Time": {
+        "N": 200,
+        "P50": 2.865699,
+        "P95": 3.955771,
+        "Max": 5.324251,
+        "Noisy": false
+      },
+      "Rows": 26,
+      "Total": "unknown 0",
+      "Buffers": 136,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 1000,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-100",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 1.647033,
+        "P95": 2.716027,
+        "Max": 5.070117,
+        "Noisy": true
+      },
+      "Rows": 0,
+      "Total": "exact 26",
+      "Buffers": 8,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer_state"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 6,
+          "Actual": 25
+        },
+        {
+          "Branch": "company",
+          "Planned": 1,
+          "Actual": 1
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    }
+  ]
+}
