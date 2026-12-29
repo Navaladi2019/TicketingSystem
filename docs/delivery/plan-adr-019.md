@@ -63,7 +63,7 @@ owner: Technical Lead
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
 | P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, worker rights (the stored way out of a step comes with S90, P24-11) | — |
-| P19-19 | S81 | `core-dev` | Both steps, as step packages (P24-10) that can't be published yet; `ApplyStep`, the three strategies; load from the two state lists | P19-18 |
+| P19-19 | S81 | `core-dev` | Both steps, as step packages (P24-10) that can't be published yet; `ApplyStep`, the three strategies; load from the two state lists. An `action` step's `Reads` names the fields of its criteria, also without `on_rejected` (ADR-012-A3, D8-a) | P19-18 |
 | P19-20 | S81 | `backend-dev` | Availability and skipped-dates routes; rule sets and the two state lists are read but refused at publish; S81 kit | P19-18, P19-19 |
 | P19-21 | S81 | Technical Lead | Handbook, S81 | P19-18 to P19-20 |
 | P19-22 | S82 | `backend-dev` | The document accepts rule sets, `finished_states` and `paused_states`; first fill of the counts | — |
