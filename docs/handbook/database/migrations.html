@@ -1423,39 +1423,39 @@ comment.</p>
 <td>-</td>
 </tr>
 <tr>
-<td><code>20261228080000</code></td>
-<td><code>20261228080000_entity_actions_audit_checks.sql</code></td>
-<td>TICK-1644 (S80 P19-11; ADR-019 D12 and annex section 3), 1 of 4: the audit values of action documents.</td>
-<td>in progress (not on main)</td>
-<td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code>; <code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
-</tr>
-<tr>
-<td><code>20261228080100</code></td>
-<td><code>20261228080100_entity_action_versions.sql</code></td>
-<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The table"), 2 of 4: the published versions of an entity type's action document.</td>
-<td>in progress (not on main)</td>
-<td>-</td>
-</tr>
-<tr>
-<td><code>20261228080200</code></td>
-<td><code>20261228080200_workflow_action_version_pin.sql</code></td>
-<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The pin"), 3 of 4: the version of the action document that a workflow version is pinned to.</td>
-<td>in progress (not on main)</td>
-<td>-</td>
-</tr>
-<tr>
-<td><code>20261228080300</code></td>
-<td><code>20261228080300_entity_actions_audit_checks_validate.sql</code></td>
-<td>TICK-1644 (S80 P19-11), 4 of 4: validates the two CHECKs on audit_log that 20261228080000 added, in a transaction of its own.</td>
-<td>in progress (not on main)</td>
-<td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
-</tr>
-<tr>
 <td><code>20261228141500</code></td>
 <td><code>20261228141500_external_identity_removed_domain.sql</code></td>
 <td>TICK-1918 (ADR-017-A1 "Order of work", RFC-059 section 4): correct once the people a removed domain left with a wrong company.</td>
 <td>in progress (not on main)</td>
 <td>-</td>
+</tr>
+<tr>
+<td><code>20261229152000</code></td>
+<td><code>20261229152000_entity_actions_audit_checks.sql</code></td>
+<td>TICK-1644 (S80 P19-11; ADR-019 D12 and annex section 3), 1 of 4: the audit values of action documents.</td>
+<td>in progress (not on main)</td>
+<td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code>; <code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
+</tr>
+<tr>
+<td><code>20261229152100</code></td>
+<td><code>20261229152100_entity_action_versions.sql</code></td>
+<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The table"), 2 of 4: the published versions of an entity type's action document.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261229152200</code></td>
+<td><code>20261229152200_workflow_action_version_pin.sql</code></td>
+<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The pin"), 3 of 4: the version of the action document that a workflow version is pinned to.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261229152300</code></td>
+<td><code>20261229152300_entity_actions_audit_checks_validate.sql</code></td>
+<td>TICK-1644 (S80 P19-11), 4 of 4: validates the two CHECKs on audit_log that 20261229152000 added, in a transaction of its own.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
 </tr>
 </tbody>
 </table>

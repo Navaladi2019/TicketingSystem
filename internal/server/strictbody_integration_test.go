@@ -22,6 +22,7 @@ import (
 // covers: createRecord 422
 // covers: patchRecord 422
 // covers: putEntityTypeAccess 422
+// covers: putEntityTypeActions 422
 // covers: publishWorkflowDefinitionVersion 422
 func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
@@ -32,6 +33,7 @@ func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 		"createRecord":                     problem.RecordInvalid,
 		"patchRecord":                      problem.RecordInvalid,
 		"putEntityTypeAccess":              problem.InvalidAccessPolicy,
+		"putEntityTypeActions":             problem.InvalidActions,
 		"publishWorkflowDefinitionVersion": problem.WorkflowDefinitionInvalid,
 	}
 	// Each variant goes in front of the body's first member.
@@ -42,6 +44,14 @@ func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 		{"duplicate", `"zz":{"k":1,"k":2},`, "/body/zz/k", "duplicate"},
 		{"lone surrogate", `"zz":"` + bs + `ud800",`, "/body/zz", "invalid_utf8"},
 		{"overlong UTF-8", "\"zz\":\"\xc0\xaf\",", "/body/zz", "invalid_utf8"},
+	}
+	// An action document is the body itself, and names the places and rules of
+	// docs/architecture/entity-actions.md: pointers into the document, and none
+	// for bytes that aren't UTF-8.
+	actionProblems := map[string]problem.FieldError{
+		"duplicate":      {Pointer: "/zz/k", Rule: "duplicate_key"},
+		"lone surrogate": {Pointer: "/zz", Rule: "invalid"},
+		"overlong UTF-8": {Pointer: "", Rule: "invalid"},
 	}
 	seen := 0
 	before := withoutIdempotencyKeys(e.rowCounts(t))
@@ -61,8 +71,12 @@ func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 			// The key must be printable ASCII without spaces (idempotency.validKey).
 			rec := e.send(t, bad, "admin-a", "strict-"+op.id+"-"+strings.ReplaceAll(v.name, " ", "-"))
 			p := wantProblem(t, rec, http.StatusUnprocessableEntity, code)
-			if len(p.Errors) != 1 || p.Errors[0].Pointer != v.pointer || p.Errors[0].Rule != v.rule {
-				t.Errorf("%s %s: errors = %+v, want %s (%s)", op.id, v.name, p.Errors, v.pointer, v.rule)
+			pointer, rule := v.pointer, v.rule
+			if op.id == "putEntityTypeActions" {
+				pointer, rule = actionProblems[v.name].Pointer, actionProblems[v.name].Rule
+			}
+			if len(p.Errors) != 1 || p.Errors[0].Pointer != pointer || p.Errors[0].Rule != rule {
+				t.Errorf("%s %s: errors = %+v, want %s (%s)", op.id, v.name, p.Errors, pointer, rule)
 			}
 		}
 	}
