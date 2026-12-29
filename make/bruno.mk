@@ -59,3 +59,11 @@ acceptance-s36:
 ## The tests behind S36's CI checks, by name (scripts/acceptance/s36-tests.sh; needs Docker).
 acceptance-s36-tests:
 	sh scripts/acceptance/s36-tests.sh
+
+.PHONY: acceptance-s90
+
+## Story S90 acceptance kit (TICK-1885) on a fresh stack: docs/acceptance/S90/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s90.sh twice and the older workflow
+## kits once). S90_OUT names the transcript. The GitHub workflow acceptance-s90 runs it.
+acceptance-s90: bruno-cli
+	sh docs/acceptance/S90/tools/run-kit.sh

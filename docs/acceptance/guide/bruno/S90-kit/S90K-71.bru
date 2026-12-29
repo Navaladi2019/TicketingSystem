@@ -1,0 +1,63 @@
+meta {
+  name: S90K.71 Check 6: tenant B's administrator replaces the draft: 404
+  type: http
+  seq: 71
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_shared_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "s90k_ticket_{{s90k_run}}",
+        "when": {
+          "field": {
+            "path": "/flow",
+            "op": "eq",
+            "value": "none"
+          }
+        }
+      },
+      "start": "write",
+      "steps": [
+        {
+          "key": "write",
+          "type": "update_record",
+          "set": {
+            "outcome": "version of somebody else"
+          },
+          "next": "done"
+        },
+        {
+          "key": "done",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 4
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+}
