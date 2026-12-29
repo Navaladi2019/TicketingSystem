@@ -136,6 +136,9 @@ func TestGoldenSessionSQL(t *testing.T) {
 	golden(t, "case6-session-C", c)
 	golden(t, "case6-session-BC-second", bc2)
 	golden(t, "case6-move-C", portalsession.SpikeMoveSQL+";\n")
+	golden(t, "case4-move-allowed", portalsession.SpikeMoveAllowedSQL+";\n")
+	golden(t, "case4-create-lock", lockSharingSQL+";\n")
+	golden(t, "case4-create-company", companySQL+";\n")
 	if bc1 != b1 {
 		t.Error("B with C has another first statement than B")
 	}

@@ -18,12 +18,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
-	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/portalsession"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
-	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -35,8 +32,8 @@ type checker struct {
 
 // checkers are today's check and the ones with the rights, planned on every
 // request and planned once (A). The first of each half is what its others are
-// compared with. B, and C without A, run only if every is set: TICK-1919 dropped
-// them after the 1% run.
+// compared with. B, D, and C without A, run only if every is set: TICK-1919
+// dropped them after the 1% runs.
 func checkers(plain, prepared *pgxpool.Pool, every bool) []checker {
 	var out []checker
 	for _, planned := range []bool{false, true} {
@@ -60,7 +57,7 @@ func checkers(plain, prepared *pgxpool.Pool, every bool) []checker {
 		if every || planned {
 			add(plus(a, "C"), portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
 		}
-		if planned {
+		if every && planned {
 			add("A+D", portalsession.PGStore{SpikeRights: true, SpikeMerged: true})
 		}
 		if every {
@@ -160,7 +157,7 @@ func (e *env) session(ctx context.Context) error {
 	var cells []sessionCell
 	r := result{Probe: probe, Notes: []string{"Round trip of `SELECT 1`, p50 / p95: " + probe.String() + " ms.",
 		"The limits, 0.5 ms at p50 and 1 ms at p95, are judged on \"more than today\", where today's check is planned as often as the row's. All checks of a cell run in turns.",
-		"A: planned once per connection, with a guard against plans made on small tables. C: the states are read by a move (case6-move). D: the rights are added up by type in SQL. B, only with -every: the rights in a second statement."},
+		"A: planned once per connection, with a guard against plans made on small tables. C: the states are read by a move (case 4). Only with -every: B, the rights in a second statement, and D, the rights added up by type in SQL."},
 		Table: [][]string{{"States a right holds", "When", "Person", "Check", "p50 / p95 ms", "More than today, planned alike", "More than today's as it is", "Pages", "More pages", "Page limit", "Result"}}}
 	for _, size := range []struct {
 		name       string
@@ -246,9 +243,6 @@ func (e *env) session(ctx context.Context) error {
 	r.Cells = cells
 	if err := e.save("case6", r); err != nil {
 		return err
-	}
-	if err := e.moveStates(ctx, super); err != nil {
-		return fmt.Errorf("the move of candidate C: %w", err)
 	}
 	return e.stalePlan(ctx, super)
 }
@@ -355,69 +349,6 @@ func (e *env) tenGroups() caller {
 		}
 	}
 	panic("no caller in 10 groups")
-}
-
-// moveStates times a move with candidate C's read in its transaction and
-// without: person 0 of company 25, in 10 groups at the cap, on their own
-// tickets, because the prototype has no company arm for a move. The read is
-// planned each time, as every statement of a move is now, or once.
-func (e *env) moveStates(ctx context.Context, super *pgx.Conn) error {
-	s, err := e.sideWith(ctx, e.platform, portalsession.SpikePrepare)
-	if err != nil {
-		return err
-	}
-	p := e.tenGroups()
-	if err := p.signIn(ctx, super); err != nil {
-		return err
-	}
-	who := identity.Principal{TenantID: e.tenant, PrincipalID: p.Person, Kind: identity.PrincipalKindExternal, ExternalMethod: externalaccess.MethodEmail}
-	kinds := []struct {
-		name  string
-		read  bool
-		store portalsession.PGStore
-	}{{name: "as today"}, {"with C's read, planned each time", true, portalsession.PGStore{}}, {"with C's read, planned once", true, portalsession.PGStore{SpikePlanned: true}}}
-	ds, reads := make([][]time.Duration, len(kinds)), make([][]time.Duration, len(kinds))
-	for i := range e.warm + e.runs {
-		for j := range kinds {
-			k := (i + j) % len(kinds)
-			made, _, err := e.create(ctx, s, who, true, i)
-			if err != nil {
-				return err
-			}
-			var read time.Duration
-			start := time.Now()
-			if err := tenancy.InTenantTx(ctx, s.pool, e.tenant, func(tx pgx.Tx) error {
-				if kinds[k].read {
-					t := time.Now()
-					states, err := kinds[k].store.SpikeMoveStates(ctx, tx, p.token(), e.def)
-					read = time.Since(t)
-					if err != nil || len(states) != 200 {
-						return fmt.Errorf("%d states, want 200: %w", len(states), err)
-					}
-				}
-				_, err := s.pipe.Write(ctx, tx, pipeline.Command{Op: pipeline.OpUpdate, EntityKey: entityKey, RecordID: made.RecordID, ExpectedVersion: made.Version,
-					Data: map[string]any{"state": "in_progress"}, Actor: who, Source: pipeline.SourceUser, Transition: true})
-				return err
-			}); err != nil {
-				return err
-			}
-			d := time.Since(start)
-			if i >= e.warm {
-				ds[k], reads[k] = append(ds[k], d), append(reads[k], read)
-			}
-		}
-	}
-	base := distOf(ds[0])
-	r := result{Table: [][]string{{"Move of a ticket", "p50 / p95 ms", "More at p50 (limit 1, case 4)", "The read alone, p50 / p95 ms", "Result"}, {kinds[0].name, base.String(), "", "", ""}},
-		Notes: []string{"10 groups, 20 states of 50 bytes each, all different. The limit is case 4's for a move, 1 ms at p50; what section 6 itself adds to a move is in case 4 and counts towards the same limit."}}
-	cells := []dist{base}
-	for k := 1; k < len(kinds); k++ {
-		d := distOf(ds[k])
-		cells = append(cells, d, distOf(reads[k]))
-		r.Table = append(r.Table, []string{kinds[k].name, d.String(), fmt.Sprintf("%.2f", d.P50-base.P50), distOf(reads[k]).String(), verdict(d.P50-base.P50 <= 1)})
-	}
-	r.Cells = cells
-	return e.save("case6-move", r)
 }
 
 // pgbouncer shows, untimed, that candidate A works through PgBouncer in

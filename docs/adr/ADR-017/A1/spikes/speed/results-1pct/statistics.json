@@ -14,67 +14,67 @@
     [
       "100",
       "200000",
-      "5.51 / 16.65 (noisy)",
+      "3.46 / 5.27",
       "640",
-      "1033",
+      "1000",
       "1975",
-      "1.9",
-      "0.4",
+      "2.0",
+      "0.3",
       "pass"
     ],
     [
       "100",
       "10000",
-      "5.56 / 16.54",
+      "2.04 / 3.39",
       "108",
-      "7",
+      "6",
       "75",
-      "10.7",
-      "0.4",
+      "12.5",
+      "0.3",
       "MISS: estimate of company"
     ],
     [
       "100",
       "100",
-      "4.60 / 13.62",
+      "1.88 / 3.06",
       "8",
       "1",
       "1",
       "1.0",
-      "0.4",
+      "0.3",
       "pass"
     ],
     [
       "200",
       "200000",
-      "8.33 / 20.56",
+      "3.64 / 4.79",
       "640",
-      "1033",
+      "1000",
       "1975",
-      "1.9",
-      "0.7",
+      "2.0",
+      "0.2",
       "pass"
     ],
     [
       "200",
       "10000",
-      "7.32 / 18.08",
+      "4.16 / 6.25",
       "108",
-      "52",
+      "50",
       "75",
-      "1.4",
-      "0.7",
+      "1.5",
+      "0.2",
       "pass"
     ],
     [
       "200",
       "100",
-      "7.44 / 19.80 (noisy)",
+      "3.05 / 4.74",
       "8",
       "1",
       "1",
       "1.0",
-      "0.7",
+      "0.2",
       "pass"
     ]
   ],
@@ -87,10 +87,10 @@
       "What": "count",
       "Time": {
         "N": 200,
-        "P50": 5.511183,
-        "P95": 16.650812,
-        "Max": 30.424395,
-        "Noisy": true
+        "P50": 3.460154,
+        "P95": 5.272824,
+        "Max": 9.664304,
+        "Noisy": false
       },
       "Rows": 0,
       "Total": "capped 1000",
@@ -103,12 +103,12 @@
       "Estimate": [
         {
           "Branch": "own",
-          "Planned": 13,
+          "Planned": 12,
           "Actual": 50
         },
         {
           "Branch": "company",
-          "Planned": 1033,
+          "Planned": 1000,
           "Actual": 1975
         }
       ],
@@ -122,9 +122,9 @@
       "What": "count",
       "Time": {
         "N": 200,
-        "P50": 5.562007,
-        "P95": 16.539525,
-        "Max": 26.639009,
+        "P50": 2.035484,
+        "P95": 3.393841,
+        "Max": 7.653827,
         "Noisy": false
       },
       "Rows": 0,
@@ -133,17 +133,17 @@
       "SortInBranch": false,
       "Indexes": [
         "records_list_requester",
-        "records_list_shared_customer"
+        "records_list_shared_customer_state"
       ],
       "Estimate": [
         {
           "Branch": "own",
-          "Planned": 13,
+          "Planned": 12,
           "Actual": 50
         },
         {
           "Branch": "company",
-          "Planned": 7,
+          "Planned": 6,
           "Actual": 75
         }
       ],
@@ -160,9 +160,9 @@
       "What": "count",
       "Time": {
         "N": 200,
-        "P50": 4.598798,
-        "P95": 13.616324,
-        "Max": 20.472334,
+        "P50": 1.880164,
+        "P95": 3.0618,
+        "Max": 6.668027,
         "Noisy": false
       },
       "Rows": 0,
@@ -171,12 +171,12 @@
       "SortInBranch": false,
       "Indexes": [
         "records_list_requester",
-        "records_list_shared_customer"
+        "records_list_shared_customer_state"
       ],
       "Estimate": [
         {
           "Branch": "own",
-          "Planned": 7,
+          "Planned": 6,
           "Actual": 25
         },
         {
@@ -195,9 +195,9 @@
       "What": "count",
       "Time": {
         "N": 200,
-        "P50": 8.326703,
-        "P95": 20.556845,
-        "Max": 35.025426,
+        "P50": 3.637717,
+        "P95": 4.792732,
+        "Max": 6.085799,
         "Noisy": false
       },
       "Rows": 0,
@@ -211,12 +211,12 @@
       "Estimate": [
         {
           "Branch": "own",
-          "Planned": 13,
+          "Planned": 12,
           "Actual": 50
         },
         {
           "Branch": "company",
-          "Planned": 1033,
+          "Planned": 1000,
           "Actual": 1975
         }
       ],
@@ -230,9 +230,9 @@
       "What": "count",
       "Time": {
         "N": 200,
-        "P50": 7.315061,
-        "P95": 18.08423,
-        "Max": 29.046912,
+        "P50": 4.156929,
+        "P95": 6.248517,
+        "Max": 21.460704,
         "Noisy": false
       },
       "Rows": 0,
@@ -241,17 +241,17 @@
       "SortInBranch": false,
       "Indexes": [
         "records_list_requester",
-        "records_list_shared_customer"
+        "records_list_shared_customer_state"
       ],
       "Estimate": [
         {
           "Branch": "own",
-          "Planned": 13,
+          "Planned": 12,
           "Actual": 50
         },
         {
           "Branch": "company",
-          "Planned": 52,
+          "Planned": 50,
           "Actual": 75
         }
       ],
@@ -265,10 +265,10 @@
       "What": "count",
       "Time": {
         "N": 200,
-        "P50": 7.437167,
-        "P95": 19.802541,
-        "Max": 49.973373,
-        "Noisy": true
+        "P50": 3.05159,
+        "P95": 4.739124,
+        "Max": 10.782894,
+        "Noisy": false
       },
       "Rows": 0,
       "Total": "exact 26",
@@ -276,12 +276,12 @@
       "SortInBranch": false,
       "Indexes": [
         "records_list_requester",
-        "records_list_shared_customer"
+        "records_list_shared_customer_state"
       ],
       "Estimate": [
         {
           "Branch": "own",
-          "Planned": 7,
+          "Planned": 6,
           "Actual": 25
         },
         {

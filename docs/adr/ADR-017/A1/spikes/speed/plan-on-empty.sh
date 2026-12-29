@@ -2,6 +2,7 @@
 # Candidate A's worst case: a connection plans the session check while every
 # table it reads but tenants is empty, then all of them grow before any vacuum.
 # Needs ./run.sh up, setup and case 6 first. Works on a copy, nava_fresh.
+# It also tries the lookup of the stamp's trigger, which case 4 lets keep its plan.
 # Usage: ./plan-on-empty.sh; prints pages and time of each check.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,6 +21,7 @@ psql -d postgres -c 'DROP DATABASE IF EXISTS nava_fresh' -c 'CREATE DATABASE nav
 	for t in $tables; do echo "VACUUM (ANALYZE) $t;"; done
 	echo "SELECT set_config('app.tenant_id', spike_id('tenant0')::text, false) \\g /dev/null"
 	echo "SELECT 'EXECUTE %s(' || quote_literal(spike_id('tenant0')) || ', ' || quote_literal(sha256(('session' || spike_id('identity25/0'))::bytea)) || ', ''big.portal.example'')' AS call \\gset"
+	echo "SELECT 'EXECUTE %s(' || quote_literal(spike_id('tenant0')) || ', ' || quote_literal(spike_id('person25/0')) || ')' AS lookup \\gset"
 	echo 'SET ROLE nava_app; SET plan_cache_mode = force_generic_plan;'
 	for how in guarded unguarded; do
 		[ $how = guarded ] && echo 'SET enable_seqscan = off;' || echo 'SET enable_seqscan = on;'
@@ -29,15 +31,19 @@ psql -d postgres -c 'DROP DATABASE IF EXISTS nava_fresh' -c 'CREATE DATABASE nav
 			echo "SELECT format(:'call', '$n') AS c \\gset"
 			echo ':c \g /dev/null'
 		done
+		echo "PREPARE ${how}_lookup(uuid, uuid) AS"; cat "$golden/case4-create-company.sql"; echo
+		echo "SELECT format(:'lookup', '${how}_lookup') AS c \\gset"
+		echo ':c \g /dev/null'
 	done
 	echo 'RESET ROLE;'
 	for t in $tables; do echo "INSERT INTO $t SELECT * FROM keep.$t;"; done
 	for when in 'grown from empty' 'after VACUUM without ANALYZE'; do
 		[ "$when" = 'grown from empty' ] || { for t in $tables; do echo "VACUUM $t;"; done; }
 		echo 'SET ROLE nava_app;'
-		for n in guarded_today guarded_withrights guarded_A guarded_AC guarded_AD unguarded_today unguarded_withrights; do
+		for n in guarded_today guarded_withrights guarded_A guarded_AC guarded_AD unguarded_today unguarded_withrights guarded_lookup unguarded_lookup; do
 			case $n in guarded*) echo 'SET enable_seqscan = off;' ;; *) echo 'SET enable_seqscan = on;' ;; esac
-			echo "SELECT format(:'call', '$n') AS c \\gset"
+			case $n in *lookup) call=lookup ;; *) call=call ;; esac
+			echo "SELECT format(:'$call', '$n') AS c \\gset"
 			echo "\\echo == $when: $n"
 			echo 'EXPLAIN :c;'
 			# 5 s is the end: a cancelled check prints an error and no time.
