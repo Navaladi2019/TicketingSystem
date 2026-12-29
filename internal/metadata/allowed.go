@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
@@ -110,6 +111,7 @@ func subschemas(s *jsonschema.Schema) []*jsonschema.Schema {
 // them.
 type allowedValues struct {
 	scalars    map[any]bool
+	hasNumber  bool  // whether a scalar is a number
 	containers []any // arrays and objects
 }
 
@@ -120,26 +122,68 @@ func newAllowedValues(values []any) *allowedValues {
 			a.containers = append(a.containers, comparableValue(v))
 		} else {
 			a.scalars[comparableValue(v)] = true
+			a.hasNumber = a.hasNumber || isNumber(v)
 		}
 	}
 	return a
 }
 
-// contains reads each number of v once, however many values are allowed.
+// contains reads the numbers of v only when an allowed value has v's shape,
+// and then each once, however many values are allowed.
 func (a *allowedValues) contains(v any) bool {
 	if !isContainer(v) {
-		return a.scalars[comparableValue(v)]
+		return (a.hasNumber || !isNumber(v)) && a.scalars[comparableValue(v)]
 	}
-	if len(a.containers) == 0 {
+	if !slices.ContainsFunc(a.containers, func(want any) bool { return sameShape(v, want) }) {
 		return false
 	}
 	got := comparableValue(v)
-	for _, want := range a.containers {
-		if sameValue(got, want) {
-			return true
+	return slices.ContainsFunc(a.containers, func(want any) bool { return sameValue(got, want) })
+}
+
+// sameShape reports whether v could equal want, a value comparableValue
+// returned, if every number in v had the right value. It takes no longer than
+// want is large, so a long v costs nothing.
+func sameShape(v, want any) bool {
+	switch v := v.(type) {
+	case []any:
+		want, ok := want.([]any)
+		if !ok || len(v) != len(want) {
+			return false
 		}
+		for i := range v {
+			if !sameShape(v[i], want[i]) {
+				return false
+			}
+		}
+		return true
+	case map[string]any:
+		want, ok := want.(map[string]any)
+		if !ok || len(v) != len(want) {
+			return false
+		}
+		for name, item := range v {
+			other, ok := want[name]
+			if !ok || !sameShape(item, other) {
+				return false
+			}
+		}
+		return true
+	case nil, bool, string:
+		return !isContainer(want) && v == want
+	default: // a number
+		return isNumber(want)
 	}
-	return false
+}
+
+// isNumber reports whether v, a JSON value or one comparableValue returned, is
+// a number.
+func isNumber(v any) bool {
+	switch v.(type) {
+	case nil, bool, string, []any, map[string]any:
+		return false
+	}
+	return true
 }
 
 func isContainer(v any) bool {
