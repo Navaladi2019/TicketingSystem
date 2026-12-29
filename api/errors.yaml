@@ -471,7 +471,7 @@ codes:
   - code: change_too_large
     status: 422
     title: Change too large
-    detail: The change is too large to check and record in the audit log. Split it into smaller changes, or use shorter property names. Nothing was written.
+    detail: The change is too large, or nested too deep, to check and record in the audit log. Split it into smaller changes, nest it less, or use shorter property names. Nothing was written.
   - code: adapter_version_unsupported
     status: 422
     title: Connector version not available
