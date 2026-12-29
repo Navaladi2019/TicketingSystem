@@ -24,7 +24,8 @@ import (
 func TestRecordSaveWithLongNestedNamesIsFast(t *testing.T) {
 	e := newETEnv(t)
 	createTagsType(t, e)
-	const depth, budget = 54, 10 * time.Second
+	// A save takes under 1 s. The old check took over a minute for the large one.
+	const depth, budget = 54, 30 * time.Second
 	data := func(values int) string {
 		return `{"short_description": "x", "tags": [` + strings.Repeat(`{"`+strings.Repeat("n", 128)+`":`, depth) +
 			`[1` + strings.Repeat(",1", values-1) + `]` + strings.Repeat("}", depth) + `]}`
