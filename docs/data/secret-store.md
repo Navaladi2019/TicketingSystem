@@ -4,7 +4,8 @@ Scope: ADR-023 D1, D3, D8, D10, D11, D14 and D16. Three migrations, listed in
 [Migrations](#migrations); grants in `db/grants.yaml`, gate in `internal/db/catalog/rekey.go`.
 PostgreSQL 16.10. The functions that write and read a secret are in
 `internal/secret/store.go`, the key rotation in `cmd/nava-secrets` (TICK-1665).
-The connector routes come with TICK-1667.
+The connector routes are in
+`internal/server/adapters.go`, the registry in `internal/adapter/catalog` (TICK-1667).
 
 A customer's key for an outside system is stored encrypted in `tenant_secret`.
 The key that encrypted it is stored in `tenant_secret_key`, itself locked with a
@@ -18,7 +19,7 @@ erDiagram
     tenant_secret ||--o{ tenant_secret_key : "tenant_id, id, version"
     tenant_secret {
         uuid tenant_id PK, FK
-        uuid id PK "random"
+        uuid id PK "UUIDv7, not secret"
         text kind "inbound_hmac or ai_model_key"
         int version "from 1, up on every replacement"
         bytea ciphertext "29 to 16412 bytes"
@@ -65,6 +66,12 @@ TICK-1317, `nava_worker`'s with TICK-1670 and `nava_offboard`'s with TICK-1606.
   or is named by a fifth policy. It compares real privileges with a list in the
   code, so widening `db/grants.yaml` as well doesn't get past it.
 
+**Never put secret content in `tenant_secret_key`.** `nava_rekey` can read every
+column of it, including any added later, and the gate doesn't report that: CI-K3
+pins the columns of `tenant_secret` only. A story that adds a column to
+`tenant_secret_key` also pins that table's columns in
+`internal/db/catalog/rekey.go`.
+
 ## Rules the database keeps
 
 | Rule | How |
@@ -90,6 +97,8 @@ Each works in the caller's open transaction and takes the tenant from it.
 | `Delete` | Deletes the wraps, then the secret. The row that used it goes first | `ErrIsolation`, then `ErrNotFound` |
 | `Load` | Returns the encrypted secrets in the order asked for; decrypt them after the transaction with `internal/secret/open` | `ErrNotFound` for the whole call |
 
+- `Put` makes the id, a UUIDv7. **Ids are not secret:** one shows roughly when the
+  secret was stored and gives no access. The API never returns it (ADR-023 D4).
 - An unknown id, another tenant's and one of another kind give the same
   `ErrNotFound`.
 - `ErrIsolation` means that the transaction isn't `READ COMMITTED`. Under a

@@ -144,6 +144,20 @@ The exact text is in the task that produces it; this table says who relies on it
 | **D-23-13** | **The pepper is a file** (`NAVA_INBOUND_FINGERPRINT_PEPPER_FILE`), as RFC-049 §4 says. TICK-1318 had an environment variable. It arrives in S85, because D7 needs it first. |
 | **D-23-14** | **No grooming meeting** (as D-12-9, D-22-8): three reviewers checked the design and its tests twice. The comprehension check ran on both stories (no blockers; unclear terms are now explained). The readiness check ran on P23-01 and found three blockers, all answered in its body. The other tasks get theirs before their story is released. |
 
+### Where S85 differs from RFC-049
+
+Noted on 2026-12-29, when S85 was built (TICK-1665, PR #1527). RFC-049 stays as it is.
+
+| RFC-049 | The code | Why |
+|---|---|---|
+| §5: a secret's id is a random uuid | It is a UUIDv7 | The lint rule `tools/navalint/uuidv7` (TICK-963) refuses random UUIDs outside tests. ADR-001 itself doesn't require UUIDv7 here. An id gives no access, and D4 keeps it out of the API |
+| §5 lists no such error | **Contract C3 gains `ErrNoActor`:** a write without a principal in the context is refused | Its audit entry must name one |
+| §4: `status` counts a secret without any wrap under `no_expected_wrap` too | It counts it only under `no_wrap` | `rekey` can't repair such a secret. `status` still exits with 4 |
+
+### No database connection is left after S85
+
+`nava_rekey` takes the last 2 of the 247 connections (`docs/budgets.md`, "Connection sizing"). **S34 (TICK-1317, the role `nava_inbound`) and any other story that adds a pool must make room first:** raise `max_connections` or shrink another pool, in the same PR that adds the pool. `TestConnectionBudgetFits` fails otherwise.
+
 **Open point, for the first task that removes a whole connector** (review of TICK-1667): `nava-db precheck` tells the operator to move each tenant to another version. When the connector itself is gone, there is no such version, and no route deletes the `tenant_adapter` row. That task has to answer how the rows go.
 
 ## Files
@@ -160,7 +174,7 @@ Compared on 2026-12-26 from the task texts, `main` and S71's branch. S72 is gues
 
 | Files | Changed by | How it is settled |
 |---|---|---|
-| `internal/platform/config/`, `cmd/nava-core/`, `compose.yaml`, `.env.example` | S72 (P17-17d: `nava-core` reads the guest code key), S85 (P23-04: key files; P23-06: mounts) | P17-17d's settings part goes into `main` first, as TICK-1726 PR 1. After that S72 doesn't touch these files |
+| `internal/platform/config/`, `cmd/nava-core/`, `compose.yaml`, `.env.example` | S72 (P17-17d: `nava-core` reads the guest code key), S85 (P23-04: key files; P23-06: mounts; P23-02: the password of `nava_rekey` in the `db-roles` service of `compose.yaml`) | P17-17d's settings part goes into `main` first, as TICK-1726 PR 1. After that S72 doesn't touch these files |
 | `internal/server/api.go`, outside route registration | S72 (P17-17d: the claim limit), S85 (P23-04: the idempotency middleware) | P23-04 goes into `main` as a standalone PR, before P17-17d's second PR starts. After that S85 only registers routes there |
 | `internal/records/pipeline/pipeline.go` | S72 (P17-17b: `rowOf`), S36 (P24-01: `AfterLock`) | `AfterLock` goes into `main` first, as TICK-1676 PR 1, before P17-17b starts |
 | `internal/db/catalog/policy.go` | S85 adds four entries for `nava_rekey`; S36 (TICK-1589) **changes three existing ones**: `outbox_purge`, `outbox_purge_select`, `workflow_ref_purge_select` | Allowed by the CTO (2026-12-26, TICK-1661), on the conditions below |

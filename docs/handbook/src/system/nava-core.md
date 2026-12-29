@@ -2,11 +2,13 @@
 title: "nava-core"
 section: system
 status: delivered
-sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml, internal/platform/portalsession/portalsession.go, internal/platform/config/portal.go, internal/server/externalaccess.go, docs/architecture/portal-session.md]
-adrs: [ADR-001, ADR-004-A1, ADR-013, ADR-017]
+sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml, internal/platform/portalsession/portalsession.go, internal/platform/config/portal.go, internal/server/externalaccess.go, docs/architecture/portal-session.md, cmd/nava-core/secrets.go, internal/server/adapters.go]
+adrs: [ADR-001, ADR-004-A1, ADR-013, ADR-017, ADR-023]
 packages: [cmd/nava-core, internal/server, internal/consolebundle, internal/platform/portalsession]
 invariants: [I2]
-tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour]
+tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour, TestNavaCoreGetsPublicKeysOnly]
+stories: [S85]
+operations: [listAdapters, putAdapter]
 ---
 
 The core API service: every tenant-facing `/api/v1` route. Its port is published on the host; the other platform service with one is [nava-onboard](nava-onboard.md).
@@ -47,6 +49,23 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 - **It also serves the administrator's routes** for settings, customer companies, invitations and people (TICK-1537). They work without a portal domain.
 
 `nava.portal.requests` counts requests by `result`. Settings: [Run the support page](../operations/support-portal.md#once-per-installation).
+
+## Connectors and stored secrets (S85)
+
+[S85](../stories/s85.md) (TICK-1666, TICK-1667).
+
+- **Connectors.** `nava-core` serves `GET /api/v1/adapters` and `PUT /api/v1/adapters/{key}` for a tenant's administrators. It checks the built-in list at start-up and doesn't start if the list is wrong ([Connectors](connectors.md)).
+- **Secrets.** It can lock a customer's secret, never unlock one ([Stored secrets](../security/15-stored-secrets.md)). No route stores one yet.
+
+| Setting | File |
+|---|---|
+| `NAVA_SECRETS_INBOUND_PUBLIC_FILE` | Public key of the `inbound` pair |
+| `NAVA_SECRETS_OUTBOUND_PUBLIC_FILE` | Public key of the `outbound` pair |
+| `NAVA_INBOUND_FINGERPRINT_PEPPER_FILE` | A random value of at least 32 bytes, for the hashes of requests that carry a secret |
+
+- **Not set:** `nava-core` starts, but can't store that kind of secret. **Set but unusable:** it doesn't start, and the error names the setting.
+- **Read once, at start-up.** After changing a file, recreate the container.
+- **Which key is in use:** the gauge `nava.secrets.sealing_key` (Prometheus: `nava_secrets_sealing_key`) is 1, with the labels `pair` and `kek_id`, one line per loaded key.
 
 ## Boundary it enforces
 
