@@ -1,0 +1,27 @@
+Output format is unaligned.
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+SET
+CREATE TABLE
+INSERT 0 1
+PREPARE
+PREPARE
+email
+email
+ALTER TABLE
+== after varchar(10) became text: without the cast, then with it
+ERROR:  cached plan must not change result type
+SQLSTATE 0A000
+email
+CREATE TABLE
+CREATE INDEX
+ANALYZE
+PREPARE
+INSERT 0 50000
+== plan made on the empty table, 50,000 rows later
+Seq Scan on g
+  Filter: (grp = $1)
+ANALYZE
+== after ANALYZE
+Index Scan using g_grp on g
+  Index Cond: (grp = $1)
+plans made: generic 3, custom 0
