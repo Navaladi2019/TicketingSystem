@@ -239,7 +239,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.LinkTargetNotFound: true, problem.LinkExists: true,
 		problem.SecondApprovalRequired: true, problem.NotWidening: true, problem.ApproverIsRequester: true, problem.ApproverNotSeparate: true,
 		problem.RequesterNotUser: true, problem.RequestExpired: true, problem.RequestStale: true, problem.RequestDecided: true,
-		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true,
+		problem.EmbeddingClientNotRegistered: true, problem.UnknownField: true, problem.ActionCriteriaFailed: true,
 		problem.ClientNotEnabled: true, problem.OriginNotAllowed: true, problem.EmbeddingClientExists: true, problem.TenantProvisioning: true,
 		problem.TenantAbandoned: true, problem.TenantNotAbandonable: true, problem.TenantBusy: true, problem.AbandonConflict: true, problem.AbandonIncomplete: true,
 		// nava-portal only (TICK-1536): it writes these itself.

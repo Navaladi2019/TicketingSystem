@@ -30,77 +30,6 @@ flowchart TB
 **Running an action calls `Parse`, never `Check`.** A stored document must keep
 parsing for good, so a check added later goes into `Check`, never into `Parse`.
 
-## Running an action (TICK-1646)
-
-`POST /api/v1/records/{entity}/{id}/actions/{key}` runs one action of the
-type's newest document on one record. Code: `internal/records/actionrun` (all
-checks and the run, no HTTP), `internal/server/records_actions.go` (the route)
-and `internal/records/pipeline/actionrun.go` (the audit entry).
-
-Everything happens in one transaction. A refusal rolls it back, so it leaves no
-record change, audit entry, workflow start or idempotency key.
-
-```mermaid
-flowchart TB
-  K["Key already used?<br/>stored answer or 409"] --> N["Record, type and action exist<br/>and the caller may read the record<br/>404"]
-  N --> V["If-Match<br/>428, 412"] --> A["May write the record<br/>and every field the edits name<br/>403"]
-  A --> I["Inputs<br/>422 action_inputs_invalid"] --> C["Criteria<br/>422 action_criteria_failed"]
-  C --> S["One pipeline.Write<br/>its refusals as for PATCH"] --> W[Start the workflows] --> E[action_run entry] --> D[Complete the key]
-```
-
-**Why this order**
-
-- **404 before 428 and 412:** a caller who can't read the record doesn't learn that it exists.
-- **403 before the inputs:** it counts every field the edits name, also when the
-  input for it isn't given, so a refusal never depends on the inputs. A field
-  that is masked for the caller counts as not writable.
-- **Criteria last:** a criterion that reads a field hidden from the caller
-  refuses, whatever the field holds. The answer is the same as for a criterion
-  that doesn't hold, and names no field.
-- **403 from the save:** a caller who may not write the record *as it would
-  become* gets 403 too, not the pointers that `PATCH` gives.
-
-**Input problems come in two rounds.** First everything the input schema
-refuses. When that passes, ids that are unknown, removed or another tenant's
-(`unknown_reference`) and values the audit log takes for a secret
-(`audit_secret_in_diff`), together. No answer repeats a value.
-
-**One save.** The edits are one merge patch, saved on the version the criteria
-were checked on, so a save in between gives 412. An action with only side
-effects saves as well: the version goes up by one.
-
-**Workflows.** Each `start_workflow` starts the workflow's current version,
-whatever the workflow's own trigger and `when` say.
-
-- The start is claimed with `cascade.ClaimStart`, for the cause of the save. So
-  each workflow runs at most once on a record for one cause, and an action and a
-  workflow that call each other stop.
-- **A refused start doesn't fail the action.** It gives one `cascade_cycle`
-  entry, and the workflow's key is in `refused`. This also happens when the save
-  itself already started the workflow through its trigger.
-- **A workflow that doesn't exist** is a defect, as publishing checks it: 500,
-  and nothing is saved.
-- `currentWorkflowSQL` is the one place that picks the version.
-
-**The `action_run` entry** has the same record versions and cause as the save's
-own `record` entry. Its diff:
-
-```json
-[
-  { "op": "add", "path": "/action_run", "value": { "action": "assign_to_person", "document_version": 3, "outcome": "ran", "started": [], "refused": [], "inputs": {} } },
-  { "op": "add", "path": "/action_run/inputs/person", "value": { "value": "0192…", "fields": ["assignee"] } }
-]
-```
-
-`fields` are the record fields the input sets, so a reader's masks can be
-applied without the old document. Each input is an op of its own: when the log
-cuts a long diff, only inputs are lost. **Until TICK-1647, the audit list and
-export show inputs without masks.**
-
-**The document cache** keeps parsed documents per process, up to 64 MiB, by
-tenant, type and version. A version never changes. Which one is the newest is
-read on every run, so a publish counts at once.
-
 ## Format
 
 ```json
@@ -245,3 +174,74 @@ that field. A problem in an `in` list points to the one value.
 `items`. `\u0000` in a string is `format`, at any depth; in a member name it is
 `format` at the object that holds the name. That and a number over the limit
 (`range`) are reported alone, as in `Parse`.
+
+## Running an action
+
+`POST /api/v1/records/{entity}/{id}/actions/{key}` runs one action of the
+type's newest document on one record. Code: `internal/records/actionrun` (all
+checks and the run, no HTTP), `internal/server/records_actions.go` (the route)
+and `internal/records/pipeline/actionrun.go` (the audit entry).
+
+Everything happens in one transaction. A refusal rolls it back, so it leaves no
+record change, audit entry, workflow start or idempotency key.
+
+```mermaid
+flowchart TB
+  K["Key already used?<br/>stored answer or 409"] --> N["Record, type and action exist<br/>and the caller may read the record<br/>404"]
+  N --> V["If-Match<br/>428, 412"] --> A["May write the record<br/>and every field the edits name<br/>403"]
+  A --> I["Inputs<br/>422 action_inputs_invalid"] --> C["Criteria<br/>422 action_criteria_failed"]
+  C --> S["One pipeline.Write<br/>its refusals as for PATCH"] --> W[Start the workflows] --> E[action_run entry] --> D[Complete the key]
+```
+
+**Why this order**
+
+- **404 before 428 and 412:** a caller who can't read the record doesn't learn that it exists.
+- **403 before the inputs:** it counts every field the edits name, also when the
+  input for it isn't given, so a refusal never depends on the inputs. A field
+  that is masked for the caller counts as not writable.
+- **Criteria last:** a criterion that reads a field hidden from the caller
+  refuses, whatever the field holds. The answer is the same as for a criterion
+  that doesn't hold, and names no field.
+- **403 from the save:** a caller who may not write the record *as it would
+  become* gets 403 too, not the pointers that `PATCH` gives.
+
+**Input problems come in two rounds.** First everything the input schema
+refuses. When that passes, ids that are unknown, removed or another tenant's
+(`unknown_reference`) and values the audit log takes for a secret
+(`audit_secret_in_diff`), together. No answer repeats a value.
+
+**One save.** The edits are one merge patch, saved on the version the criteria
+were checked on, so a save in between gives 412. An action with only side
+effects saves as well: the version goes up by one.
+
+**Workflows.** Each `start_workflow` starts the workflow's current version,
+whatever the workflow's own trigger and `when` say.
+
+- The start is claimed with `cascade.ClaimStart`, for the cause of the save. So
+  each workflow runs at most once on a record for one cause, and an action and a
+  workflow that call each other stop.
+- **A refused start doesn't fail the action.** It gives one `cascade_cycle`
+  entry, and the workflow's key is in `refused`. This also happens when the save
+  itself already started the workflow through its trigger.
+- **A workflow that doesn't exist** is a defect, as publishing checks it: 500,
+  and nothing is saved.
+- `currentWorkflowSQL` is the one place that picks the version.
+
+**The `action_run` entry** has the same record versions and cause as the save's
+own `record` entry. Its diff:
+
+```json
+[
+  { "op": "add", "path": "/action_run", "value": { "action": "assign_to_person", "document_version": 3, "outcome": "ran", "started": [], "refused": [], "inputs": {} } },
+  { "op": "add", "path": "/action_run/inputs/person", "value": { "value": "0192…", "fields": ["assignee"] } }
+]
+```
+
+`fields` are the record fields the input sets, so a reader's masks can be
+applied without the old document. Each input is an op of its own: when the log
+cuts a long diff, only inputs are lost. **Until TICK-1647, the audit list and
+export show inputs without masks.**
+
+**The document cache** keeps parsed documents per process, up to 64 MiB, by
+tenant, type and version. A version never changes. Which one is the newest is
+read on every run, so a publish counts at once.
