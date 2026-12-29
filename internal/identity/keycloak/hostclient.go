@@ -76,7 +76,7 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 		},
 		DefaultClientScopes: hostDefaultScopes, OptionalClientScopes: hostOptionalScopes,
 	}
-	_, err := d.registerClient(ctx, want)
+	err := d.registerClient(ctx, want)
 	if err == nil {
 		return nil
 	}
@@ -123,26 +123,26 @@ const registrationRoute = "/realms/{realm}/clients-registrations/default"
 // registerClient creates c through the client registration service as the
 // onboarding account. A clientId that exists answers 400 there, not 409: it is
 // reported as identity.ErrAlreadyExists when Keycloak's message says so.
-func (d *Directory) registerClient(ctx context.Context, c kcClient) ([]byte, error) {
+func (d *Directory) registerClient(ctx context.Context, c kcClient) error {
 	payload, err := json.Marshal(c)
 	if err != nil {
-		return nil, errors.New("keycloak admin: encode body")
+		return errors.New("keycloak admin: encode body")
 	}
 	for attempt := 0; ; attempt++ {
 		tok, err := d.api.bearer(ctx, d.onboarding)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		req, err := http.NewRequestWithContext(telemetry.WithRoute(ctx, registrationRoute), http.MethodPost,
 			d.api.base+"/realms/"+url.PathEscape(d.api.realm)+"/clients-registrations/default", bytes.NewReader(payload))
 		if err != nil {
-			return nil, errors.New("keycloak admin: build request")
+			return errors.New("keycloak admin: build request")
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("Content-Type", "application/json")
 		r, err := d.api.send(req)
 		if err != nil {
-			return nil, fmt.Errorf("keycloak admin: POST %s: %w", registrationRoute, err)
+			return fmt.Errorf("keycloak admin: POST %s: %w", registrationRoute, err)
 		}
 		if r.status == http.StatusUnauthorized && attempt == 0 {
 			d.onboarding.mu.Lock()
@@ -151,16 +151,16 @@ func (d *Directory) registerClient(ctx context.Context, c kcClient) ([]byte, err
 			continue
 		}
 		if r.status == http.StatusCreated {
-			return r.body, nil
+			return nil
 		}
 		msg := registrationMessage(r.body)
 		se := &statusError{method: http.MethodPost, route: registrationRoute, status: r.status, message: msg}
 		if r.status == http.StatusBadRequest && inUseRE.MatchString(msg) {
-			return nil, fmt.Errorf("%w: %w", identity.ErrAlreadyExists, se)
+			return fmt.Errorf("%w: %w", identity.ErrAlreadyExists, se)
 		}
 		// Keycloak's own words, bounded, so the next surprise reads straight
 		// from the log: the registration service names no client secret.
-		return nil, fmt.Errorf("%w: %s", se, msg)
+		return fmt.Errorf("%w: %s", se, msg)
 	}
 }
 

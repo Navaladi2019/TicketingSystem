@@ -2177,14 +2177,41 @@
     },
     {
       "file": "20261228150000_secret_store_audit_check.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "dbcd0d8fc",
+      "date": "2026-12-29",
+      "pr": "1575",
+      "story": "",
+      "tickets": [
+        "TICK-1661",
+        "TICK-1937"
+      ]
     },
     {
       "file": "20261228150100_secret_store.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "dbcd0d8fc",
+      "date": "2026-12-29",
+      "pr": "1575",
+      "story": "",
+      "tickets": [
+        "TICK-1661"
+      ]
     },
     {
       "file": "20261228150200_secret_store_validate.sql",
+      "on_main": true,
+      "commit": "dbcd0d8fc",
+      "date": "2026-12-29",
+      "pr": "1575",
+      "story": "",
+      "tickets": [
+        "TICK-1661",
+        "TICK-1937"
+      ]
+    },
+    {
+      "file": "20261229174000_retire_integration_clients.sql",
       "on_main": false
     }
   ]

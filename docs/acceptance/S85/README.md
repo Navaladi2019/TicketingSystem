@@ -18,13 +18,13 @@ make acceptance-s85
 
 This deletes the stack's volumes, brings up a fresh stack and runs `scripts/acceptance/s85.sh` on it, about 30 minutes with the image build. You should see `PASS` on every line and a closing `s85-kit: PASS`. The GitHub workflow `acceptance-s85` runs the same target and uploads the transcript as the artifact `s85-acceptance-transcript`.
 
-The kit signs in as `admin@tenant-a.test`, `alice@tenant-a.test` (not an admin), `admin@tenant-b.test`, and the app `kit-backend` of the tenant Kit A.
+The kit signs in as `admin@tenant-a.test`, `alice@tenant-a.test` (not an admin) and `admin@tenant-b.test`. Until TICK-1898 it also signed in as an app, `kit-backend`. Such an account can't be registered any more (ADR-007-A3), so that part is gone from the kit; the transcript above still shows it.
 
 ## The checks
 
 | # | Check | What you see |
 |---|---|---|
-| 1 | A's admin finds `webhook.generic`, off, and switches version 1 on. B's list still shows it off. Alice and the app can neither list nor change | `[true,1,1]` for A, `[false,1,0]` for B, `403 forbidden` four times |
+| 1 | A's admin finds `webhook.generic`, off, and switches version 1 on. B's list still shows it off. Alice can neither list nor change | `[true,1,1]` for A, `[false,1,0]` for B, `403 forbidden` twice |
 | 2 | An unknown connector, a version this release lacks, a configuration that doesn't fit and an outdated `If-Match` are refused and write nothing | `404 not_found`, `422 adapter_version_unsupported`, `422 adapter_config_invalid`, `412 version_conflict`, and the same rows and audit entries as before |
 | 3 | An operator follows the seven steps of `docs/operator/secret-keys.md` for the inbound pair while every secret is read ten times a second and one in three is replaced twice a second. Then the same for the outbound pair | `loop: … 0 failed`, at least 4 wraps added and 4 deleted per pair, `status` ends with 0, and after the first rotation the outbound pair has its old key |
 | 4 | A database dump from before the rotation opens with the old private keys and not with the new ones. The stored values are nowhere in the dump, the logs of all services, the command log or the audit exports of A and B | `12 opened`, then `0 opened, 12 refused`; `marker found in 0 of 5 forms` for each file. A file that does have a marker is found first |
