@@ -110,6 +110,11 @@ type noRefs struct{}
 
 func (noRefs) OpenWorkflowIDs(context.Context, uuid.UUID) ([]string, error) { return nil, nil }
 
+// openRefs is the workflow_ref rows with no closed_at.
+type openRefs []string
+
+func (r openRefs) OpenWorkflowIDs(context.Context, uuid.UUID) ([]string, error) { return r, nil }
+
 func offboardRuns(t *testing.T) *temporalruns.Runs {
 	t.Helper()
 	runs, err := temporalruns.Dial(address(), clientTLS(t, pairOf(t, offboardCN)), slog.New(slog.DiscardHandler))
@@ -120,8 +125,8 @@ func offboardRuns(t *testing.T) *temporalruns.Runs {
 	return runs
 }
 
-func TestCI12_EndAllRunsEndsOneTenantOnly(t *testing.T) {
-	ctx := ci6Context(t)
+func startOffboardWorker(t *testing.T) {
+	t.Helper()
 	wc := dial(t, "nava-worker", func(o *client.Options) {
 		o.ContextPropagators = []workflow.ContextPropagator{tenantPropagator{}}
 	})
@@ -130,7 +135,35 @@ func TestCI12_EndAllRunsEndsOneTenantOnly(t *testing.T) {
 		w.RegisterWorkflowWithOptions(body, workflow.RegisterOptions{Name: name})
 	}
 	startPlatformWorker(t, w)
+}
 
+// awaitListed waits until the list of tenant's open runs is want, which is
+// sorted: visibility is written after the run.
+func awaitListed(ctx context.Context, t *testing.T, runs *temporalruns.Runs, tenant uuid.UUID, want []string) {
+	t.Helper()
+	awaitTrue(ctx, t, fmt.Sprintf("the list shows %v", want), func() bool {
+		got, err := runs.ListOpen(ctx, tenant)
+		slices.Sort(got)
+		return err == nil && slices.Equal(got, want)
+	})
+}
+
+// checkEnded reports every run of ids that EndAllRuns did not leave terminated.
+func checkEnded(ctx context.Context, t *testing.T, core client.Client, ids []string) {
+	t.Helper()
+	for _, id := range ids {
+		desc, err := core.DescribeWorkflowExecution(ctx, id, "")
+		if err != nil {
+			t.Errorf("describe %s: %v", id, err)
+		} else if st := desc.GetWorkflowExecutionInfo().GetStatus(); st != enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED {
+			t.Errorf("%s: status %v, want TERMINATED", id, st)
+		}
+	}
+}
+
+func TestCI12_EndAllRunsEndsOneTenantOnly(t *testing.T) {
+	ctx := ci6Context(t)
+	startOffboardWorker(t)
 	relay, core, runs := dial(t, "nava-relay"), dial(t, "nava-core"), offboardRuns(t)
 	tenantA, idsA := offboardTenant(ctx, t, relay, core)
 	tenantB, idsB := offboardTenant(ctx, t, relay, core)
@@ -142,14 +175,8 @@ func TestCI12_EndAllRunsEndsOneTenantOnly(t *testing.T) {
 			t.Errorf("cleanup of tenant B: %v", err)
 		}
 	})
-	// Visibility is written after the run, so wait for the full list.
-	for tenant, want := range map[uuid.UUID][]string{tenantA: idsA, tenantB: idsB} {
-		awaitTrue(ctx, t, fmt.Sprintf("the list shows %v", want), func() bool {
-			got, err := runs.ListOpen(ctx, tenant)
-			slices.Sort(got)
-			return err == nil && slices.Equal(got, want)
-		})
-	}
+	awaitListed(ctx, t, runs, tenantA, idsA)
+	awaitListed(ctx, t, runs, tenantB, idsB)
 
 	before := time.Now()
 	ended, last, err := offboard.EndAllRuns(ctx, runs, noRefs{}, tenantA, offboard.SystemClock{})
@@ -164,14 +191,7 @@ func TestCI12_EndAllRunsEndsOneTenantOnly(t *testing.T) {
 	if open, err := runs.ListOpen(ctx, tenantA); err != nil || len(open) != 0 {
 		t.Errorf("tenant A still has %v open, %v", open, err)
 	}
-	for _, id := range idsA {
-		desc, err := core.DescribeWorkflowExecution(ctx, id, "")
-		if err != nil {
-			t.Errorf("describe %s: %v", id, err)
-		} else if st := desc.GetWorkflowExecutionInfo().GetStatus(); st != enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED {
-			t.Errorf("%s: status %v, want TERMINATED", id, st)
-		}
-	}
+	checkEnded(ctx, t, core, idsA)
 	for _, id := range idsB {
 		desc, err := core.DescribeWorkflowExecution(ctx, id, "")
 		if err != nil {
@@ -188,6 +208,40 @@ func TestCI12_EndAllRunsEndsOneTenantOnly(t *testing.T) {
 	if ended, _, err := offboard.EndAllRuns(ctx, runs, noRefs{}, tenantA, offboard.SystemClock{}); err != nil || ended != 0 {
 		t.Errorf("second EndAllRuns: ended = %d, %v; want 0", ended, err)
 	}
+}
+
+// TICK-1944: the child ends first and its parent fails before its own turn.
+func TestCI12_EndAllRunsAfterTheCoordinatorFailed(t *testing.T) {
+	ctx := ci6Context(t)
+	startOffboardWorker(t)
+	relay, core, runs := dial(t, "nava-relay"), dial(t, "nava-core"), offboardRuns(t)
+	tenant, ids := offboardTenant(ctx, t, relay, core)
+	coordinator := offboard.WorkflowIDPrefix(tenant) + coordinatorType
+	child := offboard.WorkflowIDPrefix(tenant) + backfillRunType + ":1"
+
+	if err := runs.Terminate(ctx, tenant, child, offboard.TerminateReason); err != nil {
+		t.Fatalf("end the child: %v", err)
+	}
+	awaitTrue(ctx, t, coordinator+" has failed", func() bool {
+		desc, err := core.DescribeWorkflowExecution(ctx, coordinator, "")
+		return err == nil && desc.GetWorkflowExecutionInfo().GetStatus() == enumspb.WORKFLOW_EXECUTION_STATUS_FAILED
+	})
+	open := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == coordinator || id == child })
+	awaitListed(ctx, t, runs, tenant, open)
+
+	// The list no longer shows the coordinator. Its workflow_ref row makes
+	// EndAllRuns end it all the same, which must be no error on a closed run.
+	ended, last, err := offboard.EndAllRuns(ctx, runs, openRefs{coordinator}, tenant, offboard.SystemClock{})
+	if err != nil {
+		t.Fatalf("EndAllRuns with the coordinator already closed: %v", err)
+	}
+	if ended != len(open) || last.IsZero() {
+		t.Errorf("ended = %d, lastTerminate = %v; want %d and a time", ended, last, len(open))
+	}
+	if left, err := runs.ListOpen(ctx, tenant); err != nil || len(left) != 0 {
+		t.Errorf("the tenant still has %v open, %v", left, err)
+	}
+	checkEnded(ctx, t, core, ids)
 }
 
 func TestCI12_OffboardCertificateLimitedToItsTwoCalls(t *testing.T) {
