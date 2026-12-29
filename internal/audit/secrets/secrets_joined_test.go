@@ -48,7 +48,7 @@ func TestScanJoinedFindsWhatAScanOfTheWholePointerFinds(t *testing.T) {
 		"%2f", "%5C", "%2", "f", "@", "@", "@", "u", "p", "h", "?", "#", "~", "~1", " ", "-", ".", "é", "ſ",
 		"AKIAABCDEFGHIJKLMNOP", "ghp_", strings.Repeat("a", 36),
 	}
-	rng := rand.New(rand.NewPCG(1645, 1)) //nolint:gosec // a fixed seed, so a failure repeats
+	rng := rand.New(rand.NewPCG(1645, 1)) // a fixed seed, so a failure repeats
 	schemes := []string{"https", "HTTP", "h\ttps", "ws", "file", "s3", "mailto", "1", "\n", "x"}
 	slash := []string{"/", "//", `\`, "\t", "\r", "%2f", "%5C", "%\n2F", "%2"}
 	// some joins up to most of from.
