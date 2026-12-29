@@ -30,7 +30,7 @@ const PublishResultAndOnRejected = true
 
 const (
 	// maxFieldErrors caps the problems one check reports.
-	maxFieldErrors = 100
+	maxFieldErrors = condition.MaxProblems
 	// maxOpenRuns is the most open runs a check of a draft counts.
 	maxOpenRuns = 1000
 )
@@ -146,8 +146,8 @@ func firstOfEach(bad []FieldError) []FieldError {
 	return bad[:min(len(bad), maxFieldErrors)]
 }
 
-// checkSets reports every update_record.set field the trigger entity's schema
-// has no top-level property for.
+// checkSets reports the update_record.set fields the trigger entity's schema
+// has no top-level property for, the first maxFieldErrors of them.
 func checkSets(d *def.Definition, names stepNames, props map[string]string) []FieldError {
 	var bad []FieldError
 	for i := range d.Steps {
@@ -163,6 +163,9 @@ func checkSets(d *def.Definition, names stepNames, props map[string]string) []Fi
 		for _, f := range fields {
 			if _, ok := props[f]; !ok {
 				bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + "/set/" + escape(f), Rule: RuleUnknownField})
+				if len(bad) == maxFieldErrors {
+					return bad
+				}
 			}
 		}
 	}

@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 )
 
 // base is a valid definition; each rejection case mutates one part of it.
@@ -274,7 +276,9 @@ func TestStepUnknownKey(t *testing.T) {
 // refused with the same pointers.
 func TestCheckKeyRulesWithoutSchema(t *testing.T) {
 	tooMany := &Definition{Steps: make([]Step, MaxSteps+1)}
-	if got := tooMany.check(); len(got) != 1 || got[0].Pointer != "/steps" {
+	var problems condition.Problems
+	tooMany.check(&problems)
+	if got := problems.List(); len(got) != 1 || got[0].Pointer != "/steps" {
 		t.Errorf("check(%d steps) = %v, want [/steps]", MaxSteps+1, got)
 	}
 
@@ -286,7 +290,9 @@ func TestCheckKeyRulesWithoutSchema(t *testing.T) {
 		{Key: "", Type: TypeEnd, pos: 4},
 	}}
 	want := []string{"/steps/0/key", "/steps/2/key", "/steps/3/key", "/steps/4/key"}
-	if got := refused(bad.check()).Paths; !reflect.DeepEqual(got, want) {
+	problems = condition.Problems{}
+	bad.check(&problems)
+	if got := refused(problems.List()).Paths; !reflect.DeepEqual(got, want) {
 		t.Errorf("check = %v, want %v", got, want)
 	}
 }

@@ -95,6 +95,10 @@ flowchart LR
 
 - **Every check that can run runs**, on the parts that have the right shape.
   An answer has one problem for each pointer and at most 100, in a fixed order.
+- **A very long path is shortened to its nearest parent.** If the path to a
+  problem is longer than 1,024 bytes, the problem is `invalid` at the nearest
+  parent whose path isn't. Several such problems under one parent are one
+  problem.
 - **Pointers name a step by its key** (`/steps/wait/next`). The second step
   with a key is named by its position (`/steps/2/key`).
 
@@ -182,8 +186,8 @@ chain, and decides what happens to dates that passed meanwhile:
 
 ## Parse
 
-`def.Check` returns every problem and the parts that have the right shape;
-`def.Parse` is `Check` that accepts no problem.
+`def.Check` returns the first 100 problems, sorted by path, and the parts that
+have the right shape; `def.Parse` is `Check` that accepts no problem.
 
 ```mermaid
 flowchart TB
@@ -203,6 +207,7 @@ flowchart TB
 - Paths are RFC 6901 pointers into the submitted document, sorted, one problem for each; a missing or extra property points at the property (`/steps/3/timeout`). The error never carries values.
 - **Edges of a malformed step count** as far as they have the right shape: a timer without a duration still leads to its `next`. Steps are called `unreachable` only when every edge is known; a mistake in `format` or `trigger` doesn't matter for that.
 - **Values PostgreSQL's `jsonb` can't hold are `invalid`** where they stand (`storable.go`): a string with `\u0000` or half a surrogate pair, and a number outside `numeric`, such as `1e999999`. Publish reads the stored body as `jsonb`. A draft may hold them.
+- **Memory stays small for any body.** `condition.Problems` holds the limits on the number of problems and the length of a path while they are collected. Of a list with more than 200 steps, or more than 50 cases, only the first 201 or 51 items are checked against the schema; the list itself is `invalid`. A step with more than 50 cases counts as having an unknown edge.
 - The schema is compiled per call with a loader that refuses every URL (D-3-18).
 - `update_record.set` is checked against the entity schema at publish (P3-41), not here.
 

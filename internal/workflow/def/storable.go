@@ -10,33 +10,34 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 )
 
-// unstorable reports every value of b that PostgreSQL's jsonb cannot hold,
+// unstorable adds to bad every value of b that PostgreSQL's jsonb cannot hold,
 // and every member with such a name: a string with a NUL character or half of
 // a surrogate pair, and a number outside numeric. A version is stored as the
 // sent bytes, but its publish reads it as jsonb. b is walked once and without
 // recursion; the walk ends where b is no JSON.
-func unstorable(b []byte) []condition.Problem {
+func unstorable(b []byte, bad *condition.Problems) {
 	type level struct {
 		array bool
 		index int    // of the next element
 		name  string // of the current member
 		value bool   // the next token is the member's value
 	}
-	var (
-		levels []level
-		bad    []condition.Problem
-	)
-	at := func() string {
+	var levels []level
+	// fail stops building a pointer that is too long: Add only cuts it.
+	fail := func() {
 		var sb strings.Builder
 		for _, l := range levels {
+			if sb.Len() > condition.MaxPointer {
+				break
+			}
 			sb.WriteByte('/')
 			if l.array {
 				sb.WriteString(strconv.Itoa(l.index))
 			} else {
-				sb.WriteString(escape(l.name))
+				sb.WriteString(escape(l.name[:min(len(l.name), condition.MaxPointer)]))
 			}
 		}
-		return sb.String()
+		bad.Add(sb.String(), condition.RuleInvalid)
 	}
 	// done moves on from a value.
 	done := func() {
@@ -53,7 +54,7 @@ func unstorable(b []byte) []condition.Problem {
 		start := dec.InputOffset()
 		tok, err := dec.Token()
 		if err != nil {
-			return bad
+			return
 		}
 		ok := true
 		switch v := tok.(type) {
@@ -72,7 +73,7 @@ func unstorable(b []byte) []condition.Problem {
 			if n := len(levels); n > 0 && !levels[n-1].array && !levels[n-1].value {
 				levels[n-1].name, levels[n-1].value = v, true
 				if !ok {
-					bad = append(bad, condition.Problem{Pointer: at(), Rule: condition.RuleInvalid})
+					fail()
 				}
 				continue
 			}
@@ -80,7 +81,7 @@ func unstorable(b []byte) []condition.Problem {
 			ok = numberFits(v.String())
 		}
 		if !ok {
-			bad = append(bad, condition.Problem{Pointer: at(), Rule: condition.RuleInvalid})
+			fail()
 		}
 		done()
 	}
