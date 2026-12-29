@@ -278,6 +278,7 @@ or a session, so nobody can stretch a limit or a session
 personal invitation, and moves them back to <code>pending</code>. Accepting it again
 brings nobody back
 (<a href="../../../docs/delivery/decisions/2026-12-11-s70-registration-domains-puzzle.md">decision</a>).</li>
+<li><strong>It also clears <code>external_identity.customer_id</code></strong> for the company's people at that domain, unless a personal invitation names the company. Adding the domain again doesn't bring it back. The migration <code>20261228141500_external_identity_removed_domain.sql</code> did the same once, for domains removed before that release (<a href="../adr/adr-017-a1.html">ADR-017-A1</a>, TICK-1918).</li>
 <li><strong><code>nava-core</code> may change three columns of an outside user:</strong> <code>enabled</code>, <code>email</code>
 and <code>display_name</code> (<code>principals_external_update</code>), and never of staff
 (<code>TestTICK1534AppUpdatesOutsideUsersOnly</code>).</li>
@@ -1369,7 +1370,7 @@ audit entries are never rewritten (<code>TestTICK1639Down</code>).</li>
 <p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app INSERT; nava_app DELETE; nava_portal SELECT.</p>
 <h4 id="externalidentity"><code>external_identity</code></h4>
 <p>Kind: table. Row-level security: enabled true, forced true. Primary key: <code>tenant_id</code>, <code>id</code>.</p>
-<p>Audit: exempt from the audit log: Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2).</p>
+<p>Audit: exempt from the audit log: Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2), and a domain removal, which also clears the company, counts the people in the company's external_customer entry (TICK-1918, ADR-017-A1).</p>
 <table>
 <thead>
 <tr>
@@ -1557,7 +1558,7 @@ audit entries are never rewritten (<code>TestTICK1639Down</code>).</li>
 </tr>
 </tbody>
 </table>
-<p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app UPDATE (state); nava_erasure SELECT (tenant_id, id, principal_id); nava_erasure DELETE; nava_onboard SELECT (tenant_id, connection_id); nava_portal SELECT; nava_portal INSERT; nava_portal UPDATE (email_domain).</p>
+<p>Grants (<code>db/grants.yaml</code>, <a href="../database/roles-and-grants.html">roles and grants</a>): nava_app SELECT; nava_app UPDATE (state, customer_id); nava_erasure SELECT (tenant_id, id, principal_id); nava_erasure DELETE; nava_onboard SELECT (tenant_id, connection_id); nava_portal SELECT; nava_portal INSERT; nava_portal UPDATE (email_domain).</p>
 <h4 id="externalinvitation"><code>external_invitation</code></h4>
 <p>Kind: table. Row-level security: enabled true, forced true. Primary key: <code>tenant_id</code>, <code>id</code>.</p>
 <p>Audit: exempt from the audit log: nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2).</p>
@@ -3302,7 +3303,7 @@ audit entries are never rewritten (<code>TestTICK1639Down</code>).</li>
 <h3>ADR ADR-017-E3</h3><ul><li><a href="../adr/adr-007-a4.html">ADR-007-A4: a customer approves the sign-in addresses our staff set up</a></li><li><a href="../adr/adr-017-e3.html">ADR-017-E3: the steps of company sign-in</a></li><li><a href="../adr/adr-017-e5.html">ADR-017-E5: the mail domain a person uses now</a></li><li><a href="../adr/adr-017.html">ADR-017: outside users</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/roles-and-grants.html">Roles and grants</a></li><li><a href="../operations/outside-users-upgrade.html">Upgrade: outside users</a></li><li><a href="../operations/support-portal.html">Run the support page</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/14-outside-user-sign-in.html">14. Outside-user sign-in: address, code, company and session</a></li><li><a href="../stories/s71.html">S71: Customers sign in through their own company</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li><li><a href="../system/nava-portal.html">nava-portal</a></li></ul>
 <h3>ADR ADR-017-E5</h3><ul><li><a href="../adr/adr-017-a1.html">ADR-017-A1: customer groups see and answer their company&#x27;s tickets</a></li><li><a href="../adr/adr-017-e5.html">ADR-017-E5: the mail domain a person uses now</a></li><li><a href="../operations/outside-users-upgrade.html">Upgrade: outside users</a></li><li><a href="../operations/support-portal.html">Run the support page</a></li><li><a href="../security/14-outside-user-sign-in.html">14. Outside-user sign-in: address, code, company and session</a></li><li><a href="../stories/s71.html">S71: Customers sign in through their own company</a></li><li><a href="../system/nava-portal.html">nava-portal</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 2be745278901 (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 4c3eb8136427 (2026-12-29)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

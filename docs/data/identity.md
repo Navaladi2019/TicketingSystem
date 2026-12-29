@@ -906,9 +906,11 @@ update must change exactly one row, or the sign-in fails with 500.
   personal invitation names that company
   (`internal/externalaccess/customers.go`).
   `20261228141500_external_identity_removed_domain.sql` did the same once for
-  domains removed earlier. It holds `ACCESS EXCLUSIVE` on
-  `external_customer_domain`, `external_identity`, `external_invitation` and
-  `principals` until it commits (`lock_timeout` 5 s). Its Down changes no data.
+  domains removed earlier. It takes `ACCESS EXCLUSIVE` on
+  `external_identity`, `principals`, `external_invitation` and
+  `external_customer_domain`, in that order, and holds them until it commits.
+  `lock_timeout` is 200 ms, so it gives up before a deadlock and is tried again
+  (`TestTICK1918NeverDeadlocksWithRequests`). Its Down changes no data.
 - **Clean-up.** `nava-purge` deletes challenges 24 hours after `created_at`,
   and bot proofs, sessions and sign-ins under way at `expires_at`. Each has a plain index on that
   column (`external_challenge_purge_created`, `external_bot_proof_purge_expires`,

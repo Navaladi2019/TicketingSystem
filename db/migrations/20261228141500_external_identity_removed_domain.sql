@@ -15,21 +15,26 @@
 -- migration stops when any of the four tables still hides rows, instead of
 -- clearing nobody without a word.
 --
--- Locks: each ALTER takes ACCESS EXCLUSIVE until commit. The domains come
--- first, as in a domain removal, and principals, which every request reads,
--- last. Reads and writes of the four tables wait for one UPDATE over the
--- outside users. lock_timeout makes a blocked run fail and be tried again.
+-- Locks: each ALTER takes ACCESS EXCLUSIVE until commit. The order is that of
+-- the session check on every outside user's request (checkSQL in
+-- internal/platform/portalsession/store.go), so the two never deadlock.
+-- Administrators' requests, such as a domain removal, lock the other way
+-- round. For them, lock_timeout keeps four waits under PostgreSQL's
+-- deadlock_timeout (1 s): a blocked run gives up first, and the migrator tries
+-- it again (it does so only after a lock timeout, never after a deadlock).
+-- Once it has all four locks, reads and writes of these tables, principals
+-- included, wait for one UPDATE over the outside users.
 --
 -- No audit entry: nobody took this action. The notice gives the number.
 
 -- +goose Up
 
-SET LOCAL lock_timeout = '5s';
+SET LOCAL lock_timeout = '200ms';
 
-ALTER TABLE external_customer_domain NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE external_identity NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE external_invitation NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE principals NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE external_invitation NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE external_customer_domain NO FORCE ROW LEVEL SECURITY;
 
 -- +goose StatementBegin
 DO $$
@@ -64,10 +69,10 @@ END
 $$;
 -- +goose StatementEnd
 
-ALTER TABLE principals FORCE ROW LEVEL SECURITY;
-ALTER TABLE external_invitation FORCE ROW LEVEL SECURITY;
-ALTER TABLE external_identity FORCE ROW LEVEL SECURITY;
 ALTER TABLE external_customer_domain FORCE ROW LEVEL SECURITY;
+ALTER TABLE external_invitation FORCE ROW LEVEL SECURITY;
+ALTER TABLE principals FORCE ROW LEVEL SECURITY;
+ALTER TABLE external_identity FORCE ROW LEVEL SECURITY;
 
 -- +goose Down
 
