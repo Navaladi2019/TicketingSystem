@@ -80,6 +80,15 @@ func tenantCalls() []call {
 		{"DeleteWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
 			return h.DeleteWorkflowDefinitionDraft(ctx, api.DeleteWorkflowDefinitionDraftRequestObject{Key: "triage"})
 		}},
+		{"ListWorkflowStepTypes", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListWorkflowStepTypes(ctx, api.ListWorkflowStepTypesRequestObject{})
+		}},
+		{"CheckWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.CheckWorkflowDefinitionDraft(ctx, api.CheckWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"PublishWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PublishWorkflowDefinitionDraft(ctx, api.PublishWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
 		{"PutWorkflowDefinitionState", func(ctx context.Context, h *handlers) (any, error) {
 			return h.PutWorkflowDefinitionState(ctx, api.PutWorkflowDefinitionStateRequestObject{Key: "triage"})
 		}},

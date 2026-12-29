@@ -460,6 +460,10 @@ codes:
     status: 422
     title: Draft too large
     detail: A part of the draft is over its limit. See errors for the part. Nothing was written.
+  - code: version_changed
+    status: 409
+    title: Another version was published
+    detail: Someone published another version since this draft was made. The draft is unchanged.
   - code: too_many_drafts
     status: 422
     title: Too many drafts

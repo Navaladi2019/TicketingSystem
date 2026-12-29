@@ -142,8 +142,14 @@ paths:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1versions~1{n}"
   /api/v1/workflow-definitions/{key}/draft:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft"
+  /api/v1/workflow-definitions/{key}/draft:check:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:check"
+  /api/v1/workflow-definitions/{key}/draft:publish:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:publish"
   /api/v1/workflow-definitions/{key}/state:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1state"
+  /api/v1/workflow-step-types:
+    $ref: "paths/workflow-step-types.yaml#/paths/~1api~1v1~1workflow-step-types"
   /api/v1/workflows/date-sweep:restart:
     $ref: "paths/workflows.yaml#/paths/~1api~1v1~1workflows~1date-sweep:restart"
   /api/v1/access/explain:

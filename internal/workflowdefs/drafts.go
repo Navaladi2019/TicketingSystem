@@ -131,18 +131,9 @@ func (Store) SaveDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Dr
 	if err := checkBaseVersion(ctx, tx, tenantID, in.Key, in.BaseVersion); err != nil {
 		return nil, err
 	}
-	labels, err := json.Marshal(nonNil(in.Labels))
+	labels, results, layout, err := in.columns()
 	if err != nil {
-		return nil, fmt.Errorf("workflowdefs: encode labels: %w", err)
-	}
-	results, err := json.Marshal(nonNil(in.ResultLabels))
-	if err != nil {
-		return nil, fmt.Errorf("workflowdefs: encode result labels: %w", err)
-	}
-	var layout *string
-	if in.Layout != nil {
-		s := string(in.Layout)
-		layout = &s
+		return nil, err
 	}
 	if create {
 		var n int
@@ -159,14 +150,14 @@ func (Store) SaveDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Dr
 		if _, err := tx.Exec(ctx, `
 INSERT INTO workflow_drafts (tenant_id, key, id, body, layout, name, labels, result_labels, base_version, created_by, updated_by)
 VALUES ($1, $2, $3, $4::json, $5::json, $6, $7::jsonb, $8::jsonb, $9, $10, $10)`,
-			tenantID, in.Key, id, string(in.Body), layout, in.Name, string(labels), string(results), in.BaseVersion, in.SavedBy); err != nil {
+			tenantID, in.Key, id, string(in.Body), layout, in.Name, labels, results, in.BaseVersion, in.SavedBy); err != nil {
 			return nil, fmt.Errorf("workflowdefs: create draft: %w", err)
 		}
 	} else if _, err := tx.Exec(ctx, `
 UPDATE workflow_drafts SET body = $3::json, layout = $4::json, name = $5, labels = $6::jsonb, result_labels = $7::jsonb, base_version = $8,
        version = version + 1, updated_by = $9, updated_at = now()
 WHERE tenant_id = $1 AND key = $2`,
-		tenantID, in.Key, string(in.Body), layout, in.Name, string(labels), string(results), in.BaseVersion, in.SavedBy); err != nil {
+		tenantID, in.Key, string(in.Body), layout, in.Name, labels, results, in.BaseVersion, in.SavedBy); err != nil {
 		return nil, fmt.Errorf("workflowdefs: replace draft: %w", err)
 	}
 	return getDraft(ctx, tx, tenantID, in.Key, false)
@@ -186,6 +177,91 @@ func (Store) DeleteDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key
 		return fmt.Errorf("workflowdefs: discard draft: %w", err)
 	}
 	return nil
+}
+
+// PublishDraftInput is one publish of a draft.
+type PublishDraftInput struct {
+	Key         string
+	PublishedBy uuid.UUID
+	// IfMatch is the ETags the caller accepts.
+	IfMatch []string
+	// IncludeAlreadyDue and FieldMasked are those of PublishInput.
+	IncludeAlreadyDue bool
+	FieldMasked       FieldMasked
+}
+
+// VersionChangedError means that another version than the draft's base version
+// is current. Version is that one; it is 0, without a time, for a workflow
+// that does not exist.
+type VersionChangedError struct {
+	Version     int
+	PublishedBy *Person
+	PublishedAt *time.Time
+}
+
+func (e *VersionChangedError) Error() string {
+	return "workflowdefs: version " + strconv.Itoa(e.Version) + " was published since"
+}
+
+// versionChanged is the *VersionChangedError for the current version.
+func versionChanged(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, current int) error {
+	e := &VersionChangedError{Version: current}
+	if current == 0 {
+		return e
+	}
+	var (
+		by   *uuid.UUID
+		name *string
+	)
+	if err := tx.QueryRow(ctx, `
+SELECT v.published_at, v.published_by, p.display_name
+FROM workflow_definition_versions v
+LEFT JOIN principals p ON p.tenant_id = v.tenant_id AND p.id = v.published_by
+WHERE v.tenant_id = $1 AND v.definition_id = $2 AND v.version = $3`, tenantID, defID, current).Scan(&e.PublishedAt, &by, &name); err != nil {
+		return fmt.Errorf("workflowdefs: read current version: %w", err)
+	}
+	if by != nil {
+		e.PublishedBy = &Person{ID: *by, DisplayName: name}
+	}
+	return e
+}
+
+// PublishDraft publishes the draft an ETag of IfMatch names as Publish does,
+// with the draft's name, layout and labels, and deletes the draft. Labels of
+// steps and results the body does not have are left out.
+//
+// It returns ErrNoPublisher, ErrNotFound, *DraftConflictError, *InvalidError
+// or *VersionChangedError, looked for in this order. The draft's row is locked
+// first, so two publishes of one draft make one version, and a save or discard
+// of it waits. The caller's transaction must not commit after an error.
+func (s Store) PublishDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishDraftInput) (*Version, error) {
+	if in.PublishedBy == uuid.Nil {
+		return nil, ErrNoPublisher
+	}
+	draft, err := getDraft(ctx, tx, tenantID, in.Key, true)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(in.IfMatch, draft.ETag()) {
+		return nil, &DraftConflictError{draft}
+	}
+	c, err := s.check(ctx, tx, tenantID, in.Key, draft.Body, in.IncludeAlreadyDue, true)
+	if err != nil {
+		return nil, err
+	}
+	if len(c.fields) > 0 {
+		return nil, &InvalidError{Fields: c.fields}
+	}
+	v, err := s.write(ctx, tx, tenantID, PublishInput{
+		Key: in.Key, PublishedBy: in.PublishedBy, Body: draft.Body, IncludeAlreadyDue: in.IncludeAlreadyDue, FieldMasked: in.FieldMasked,
+	}, c, draft)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM workflow_drafts WHERE tenant_id = $1 AND key = $2`, tenantID, in.Key); err != nil {
+		return nil, fmt.Errorf("workflowdefs: delete published draft: %w", err)
+	}
+	return v, nil
 }
 
 // checkBaseVersion accepts 0 and the published versions of the tenant's key.

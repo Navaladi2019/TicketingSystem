@@ -38,6 +38,12 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 	def := fmt.Sprintf(`"definition": {"schema": %s,
   "fixed_columns": {"state": "state", "group": "assignment_group_id", "assignee": "assignee_id", "requester": "requester_id"},
   "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}}`, recSchema)
+	// The draft that is checked and published below: a row and not an operation,
+	// because there is one operation of each kind in the list.
+	if _, err := e.super.Exec(context.Background(), `INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by)
+		VALUES ($1, 'refused_publish', gen_random_uuid(), $2::text::json, 0, $3, $3)`, e.a.id, wfBody("ticket", "short_description"), e.a.admin.PrincipalID); err != nil {
+		panic(err)
+	}
 	return []refusalOp{
 		{id: "listEntityTypes", method: http.MethodGet, path: "/api/v1/entity-types", want: http.StatusOK},
 		{id: "createEntityType", method: http.MethodPost, path: "/api/v1/entity-types", write: true, want: http.StatusCreated,
@@ -80,6 +86,11 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "getWorkflowDefinitionDraft", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_draft/draft", want: http.StatusOK},
 		{id: "deleteWorkflowDefinitionDraft", method: http.MethodDelete, path: "/api/v1/workflow-definitions/refused_draft/draft", write: true,
 			want: http.StatusNoContent, header: func() (string, string) { return "If-Match", e.draftETag("refused_draft") }},
+		{id: "listWorkflowStepTypes", method: http.MethodGet, path: "/api/v1/workflow-step-types", want: http.StatusOK},
+		// A check writes nothing and takes no key.
+		{id: "checkWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:check", want: http.StatusOK},
+		{id: "publishWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:publish", write: true,
+			want: http.StatusCreated, body: `{"include_already_due": false}`, header: func() (string, string) { return "If-Match", e.draftETag("refused_publish") }},
 	}
 }
 
@@ -211,6 +222,9 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: getWorkflowDefinitionDraft 401
 // covers: deleteWorkflowDefinitionDraft 401
 // covers: putWorkflowDefinitionState 401
+// covers: listWorkflowStepTypes 401
+// covers: checkWorkflowDefinitionDraft 401
+// covers: publishWorkflowDefinitionDraft 401
 func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	checkRefusals(t, e, http.StatusUnauthorized, problem.InvalidToken, "", func() {}, func() {})
@@ -240,6 +254,9 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: getWorkflowDefinitionDraft 429
 // covers: deleteWorkflowDefinitionDraft 429
 // covers: putWorkflowDefinitionState 429
+// covers: listWorkflowStepTypes 429
+// covers: checkWorkflowDefinitionDraft 429
+// covers: publishWorkflowDefinitionDraft 429
 func TestEveryTenantOperationOverTheLimitIs429AndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	checkRefusals(t, e, http.StatusTooManyRequests, problem.RateLimited, "admin-a",
@@ -281,6 +298,9 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: getWorkflowDefinitionDraft 500
 // covers: deleteWorkflowDefinitionDraft 500
 // covers: putWorkflowDefinitionState 500
+// covers: listWorkflowStepTypes 500
+// covers: checkWorkflowDefinitionDraft 500
+// covers: publishWorkflowDefinitionDraft 500
 func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.T) {
 	// The table each operation reads or writes first in its own store;
 	// renaming it is a database failure in the middle of the request.
@@ -311,6 +331,9 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"putWorkflowDefinitionDraft":       "workflow_drafts",
 		"getWorkflowDefinitionDraft":       "workflow_drafts",
 		"deleteWorkflowDefinitionDraft":    "workflow_drafts",
+		"listWorkflowStepTypes":            "tenant_admin_group",
+		"checkWorkflowDefinitionDraft":     "workflow_drafts",
+		"publishWorkflowDefinitionDraft":   "workflow_drafts",
 	}
 	e := newRecEnv(t)
 	r := e.mustCreateRec(t, "user-a", "ticket", "seed", `{"short_description": "seed"}`)

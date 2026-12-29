@@ -45,7 +45,9 @@ func TestProblemCodes(t *testing.T) {
 		{"a duration with an empty time part", func(d map[string]any) { step(d, 0)["duration"] = "P1DT" }, []p{{Pointer: "/steps/0/duration", Rule: condition.RuleInvalid}}},
 		{"required", func(d map[string]any) { delete(step(d, 0), "duration") }, []p{{Pointer: "/steps/0/duration", Rule: RuleRequired}}},
 		{"required at the top", func(d map[string]any) { delete(d, "start") }, []p{{Pointer: "/start", Rule: RuleRequired}}},
-		{"required in the trigger", func(d map[string]any) { d["trigger"] = map[string]any{"on": "date.due", "entity": "ticket", "field": "due"} },
+		{"required in the trigger", func(d map[string]any) {
+			d["trigger"] = map[string]any{"on": "date.due", "entity": "ticket", "field": "due"}
+		},
 			[]p{{Pointer: "/trigger/offset", Rule: RuleRequired}}},
 		{"invalid for the rest", func(d map[string]any) { step(d, 1)["op"] = "gt" }, []p{{Pointer: "/steps/1/op", Rule: condition.RuleInvalid}}},
 

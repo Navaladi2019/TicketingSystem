@@ -1880,6 +1880,9 @@ type PublishEntityTypeVersionRequest = json.RawMessage
 // PublishNumberFormatRequest Deliberately unconstrained here, like CreateNumberFormatRequest.
 type PublishNumberFormatRequest = json.RawMessage
 
+// PublishWorkflowDefinitionDraftRequest `{include_already_due?: boolean}`, false when it is left out. Deliberately unconstrained here: the server checks it after the admin check.
+type PublishWorkflowDefinitionDraftRequest = json.RawMessage
+
 // PublishWorkflowDefinitionRequest A workflow definition, format `nava.workflow/v1`. Deliberately unconstrained here: the server checks every field after the admin check, and keeps the request bytes so the body is stored byte for byte.
 type PublishWorkflowDefinitionRequest = json.RawMessage
 
@@ -2374,6 +2377,37 @@ type WorkflowDefinitionVersionSummary struct {
 	Version int `json:"version"`
 }
 
+// WorkflowDraftCheck defines model for WorkflowDraftCheck.
+type WorkflowDraftCheck struct {
+	// BaseVersion The published version the draft was made from; 0 if there was none.
+	BaseVersion int `json:"base_version"`
+
+	// CurrentVersion 0 for a workflow that was never published.
+	CurrentVersion int `json:"current_version"`
+
+	// DateTrigger What a publish, or a trial run, says about a `date.due` trigger; null for another trigger.
+	DateTrigger DateTriggerOutcome `json:"date_trigger"`
+	OpenRuns    []struct {
+		Count   int `json:"count"`
+		Version int `json:"version"`
+	} `json:"open_runs"`
+	OpenRunsCapped bool `json:"open_runs_capped"`
+	Problems       []struct {
+		Code string `json:"code"`
+
+		// Pointer A JSON Pointer into the body that names a step by its key, or by its position when it has no valid key or an earlier step has the same one.
+		Pointer string `json:"pointer"`
+
+		// Step The key of the step it is in; null outside a step, and for a step without a valid key.
+		Step string `json:"step"`
+	} `json:"problems"`
+
+	// Warnings Empty for now.
+	Warnings []struct {
+		Code string `json:"code"`
+	} `json:"warnings"`
+}
+
 // WorkflowDraftConflictProblem A Problem (`version_conflict`) that says who saved the current draft, and when. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read.
 type WorkflowDraftConflictProblem struct {
 	Code      string                   `json:"code"`
@@ -2384,6 +2418,86 @@ type WorkflowDraftConflictProblem struct {
 	Type      string                   `json:"type"`
 	UpdatedAt time.Time                `json:"updated_at"`
 	UpdatedBy WorkflowDefinitionPerson `json:"updated_by"`
+}
+
+// WorkflowStepFormControl One control of a step's form. Which of the optional members it has depends on `control`.
+type WorkflowStepFormControl struct {
+	AddLabel *string `json:"add_label,omitempty"`
+
+	// Control `record_field`, `record_value`, `field_values`, `choice`, `duration`, `key`, `result`, `step` or `list`; more may follow.
+	Control string `json:"control"`
+
+	// FieldPath Where the step names the field whose value this control edits.
+	FieldPath *string                    `json:"field_path,omitempty"`
+	Help      *string                    `json:"help,omitempty"`
+	ItemLabel *string                    `json:"item_label,omitempty"`
+	Items     *[]WorkflowStepFormControl `json:"items,omitempty"`
+	Label     string                     `json:"label"`
+
+	// ManyIf The control edits a list of values while the value at `path` equals `equals`.
+	ManyIf *struct {
+		Equals string `json:"equals"`
+		Path   string `json:"path"`
+	} `json:"many_if,omitempty"`
+	Max        *int `json:"max,omitempty"`
+	MaxSeconds *int `json:"max_seconds,omitempty"`
+	Min        *int `json:"min,omitempty"`
+	MinSeconds *int `json:"min_seconds,omitempty"`
+	Options    *[]struct {
+		Label string `json:"label"`
+		Value string `json:"value"`
+	} `json:"options,omitempty"`
+
+	// Path A JSON Pointer into the step or, in `items`, into the item.
+	Path     string  `json:"path"`
+	Pattern  *string `json:"pattern,omitempty"`
+	Required *bool   `json:"required,omitempty"`
+}
+
+// WorkflowStepType defines model for WorkflowStepType.
+type WorkflowStepType struct {
+	// Defaults What a new step starts with.
+	Defaults    map[string]interface{}    `json:"defaults"`
+	Description string                    `json:"description"`
+	Form        []WorkflowStepFormControl `json:"form"`
+	Label       string                    `json:"label"`
+
+	// ReadOnlyIf Pointers into the step. A step that has one of them is shown read-only and kept as it is.
+	ReadOnlyIf []string `json:"read_only_if"`
+
+	// Schema The JSON Schema (2020-12) of a step of this type.
+	Schema  map[string]interface{} `json:"schema"`
+	Type    string                 `json:"type"`
+	WaysOut []struct {
+		// Exit The word a run view uses for this way out.
+		Exit  string `json:"exit"`
+		Label string `json:"label"`
+
+		// Path The pointer of the edge in the step, with `*` for every item of a list.
+		Path     string `json:"path"`
+		Required *bool  `json:"required,omitempty"`
+	} `json:"ways_out"`
+}
+
+// WorkflowStepTypeList defines model for WorkflowStepTypeList.
+type WorkflowStepTypeList struct {
+	StepTypes []WorkflowStepType `json:"step_types"`
+}
+
+// WorkflowVersionChangedProblem A Problem (`version_changed`) that says which version is current, who published it (null for one nobody published), and when. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read.
+type WorkflowVersionChangedProblem struct {
+	Code           string     `json:"code"`
+	CurrentVersion *int       `json:"current_version,omitempty"`
+	Detail         string     `json:"detail"`
+	Instance       string     `json:"instance"`
+	PublishedAt    *time.Time `json:"published_at,omitempty"`
+	PublishedBy    *struct {
+		DisplayName string             `json:"display_name"`
+		Id          openapi_types.UUID `json:"id"`
+	} `json:"published_by,omitempty"`
+	Status int    `json:"status"`
+	Title  string `json:"title"`
+	Type   string `json:"type"`
 }
 
 // ChangeRequestID defines model for ChangeRequestID.
@@ -2856,6 +2970,13 @@ type PutWorkflowDefinitionDraftParams struct {
 	IdempotencyKey string  `json:"Idempotency-Key"`
 }
 
+// PublishWorkflowDefinitionDraftParams defines parameters for PublishWorkflowDefinitionDraft.
+type PublishWorkflowDefinitionDraftParams struct {
+	// IfMatch The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
 // PutWorkflowDefinitionStateParams defines parameters for PutWorkflowDefinitionState.
 type PutWorkflowDefinitionStateParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -2989,6 +3110,9 @@ type PutTenantTimeZoneJSONRequestBody = PutTenantTimeZoneRequest
 
 // PutWorkflowDefinitionDraftJSONRequestBody defines body for PutWorkflowDefinitionDraft for application/json ContentType.
 type PutWorkflowDefinitionDraftJSONRequestBody = PutWorkflowDefinitionDraftRequest
+
+// PublishWorkflowDefinitionDraftJSONRequestBody defines body for PublishWorkflowDefinitionDraft for application/json ContentType.
+type PublishWorkflowDefinitionDraftJSONRequestBody = PublishWorkflowDefinitionDraftRequest
 
 // PutWorkflowDefinitionStateJSONRequestBody defines body for PutWorkflowDefinitionState for application/json ContentType.
 type PutWorkflowDefinitionStateJSONRequestBody = PutWorkflowDefinitionStateRequest
@@ -3262,6 +3386,12 @@ type ServerInterface interface {
 	// PutWorkflowDefinitionDraft Save the draft of a workflow (tenant admin)
 	// (PUT /api/v1/workflow-definitions/{key}/draft)
 	PutWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params PutWorkflowDefinitionDraftParams)
+	// CheckWorkflowDefinitionDraft What publishing the draft would say (tenant admin)
+	// (POST /api/v1/workflow-definitions/{key}/draft:check)
+	CheckWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey)
+	// PublishWorkflowDefinitionDraft Publish the draft of a workflow (tenant admin)
+	// (POST /api/v1/workflow-definitions/{key}/draft:publish)
+	PublishWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params PublishWorkflowDefinitionDraftParams)
 	// PutWorkflowDefinitionState Switch a workflow on or off (tenant admin)
 	// (PUT /api/v1/workflow-definitions/{key}/state)
 	PutWorkflowDefinitionState(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params PutWorkflowDefinitionStateParams)
@@ -3274,6 +3404,9 @@ type ServerInterface interface {
 	// GetWorkflowDefinitionVersion One published version of a workflow (tenant admin or auditor)
 	// (GET /api/v1/workflow-definitions/{key}/versions/{n})
 	GetWorkflowDefinitionVersion(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, n int32)
+	// ListWorkflowStepTypes The step types a workflow can have (tenant admin or auditor)
+	// (GET /api/v1/workflow-step-types)
+	ListWorkflowStepTypes(w http.ResponseWriter, r *http.Request)
 	// RestartDateSweep Restart a stopped date sweep (tenant admin)
 	// (POST /api/v1/workflows/date-sweep:restart)
 	RestartDateSweep(w http.ResponseWriter, r *http.Request, params RestartDateSweepParams)
@@ -7594,6 +7727,105 @@ func (siw *ServerInterfaceWrapper) PutWorkflowDefinitionDraft(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// CheckWorkflowDefinitionDraft operation middleware
+func (siw *ServerInterfaceWrapper) CheckWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key WorkflowDefinitionKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckWorkflowDefinitionDraft(w, r, key)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublishWorkflowDefinitionDraft operation middleware
+func (siw *ServerInterfaceWrapper) PublishWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key WorkflowDefinitionKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublishWorkflowDefinitionDraftParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishWorkflowDefinitionDraft(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PutWorkflowDefinitionState operation middleware
 func (siw *ServerInterfaceWrapper) PutWorkflowDefinitionState(w http.ResponseWriter, r *http.Request) {
 
@@ -7809,6 +8041,20 @@ func (siw *ServerInterfaceWrapper) GetWorkflowDefinitionVersion(w http.ResponseW
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetWorkflowDefinitionVersion(w, r, key, n)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWorkflowStepTypes operation middleware
+func (siw *ServerInterfaceWrapper) ListWorkflowStepTypes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWorkflowStepTypes(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8059,7 +8305,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft", wrapper.DeleteWorkflowDefinitionDraft)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft", wrapper.GetWorkflowDefinitionDraft)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft", wrapper.PutWorkflowDefinitionDraft)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft:check", wrapper.CheckWorkflowDefinitionDraft)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft:publish", wrapper.PublishWorkflowDefinitionDraft)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/state", wrapper.PutWorkflowDefinitionState)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-step-types", wrapper.ListWorkflowStepTypes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflows/date-sweep:restart", wrapper.RestartDateSweep)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/access/explain", wrapper.ExplainAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/audit/entries", wrapper.ListAuditEntries)
@@ -20544,6 +20793,306 @@ func (response PutWorkflowDefinitionDraft501ApplicationProblemPlusJSONResponse) 
 	return err
 }
 
+type CheckWorkflowDefinitionDraftRequestObject struct {
+	Key WorkflowDefinitionKey `json:"key"`
+}
+
+type CheckWorkflowDefinitionDraftResponseObject interface {
+	VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error
+}
+
+type CheckWorkflowDefinitionDraft200JSONResponse WorkflowDraftCheck
+
+func (response CheckWorkflowDefinitionDraft200JSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkflowDefinitionDraft401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CheckWorkflowDefinitionDraft401ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkflowDefinitionDraft403ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkflowDefinitionDraft403ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkflowDefinitionDraft404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response CheckWorkflowDefinitionDraft404ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkflowDefinitionDraft500ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkflowDefinitionDraft500ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckWorkflowDefinitionDraft501ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkflowDefinitionDraft501ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraftRequestObject struct {
+	Key    WorkflowDefinitionKey `json:"key"`
+	Params PublishWorkflowDefinitionDraftParams
+	Body   *PublishWorkflowDefinitionDraftJSONRequestBody
+}
+
+type PublishWorkflowDefinitionDraftResponseObject interface {
+	VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error
+}
+
+type PublishWorkflowDefinitionDraft201JSONResponse PublishedWorkflowDefinitionVersion
+
+func (response PublishWorkflowDefinitionDraft201JSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PublishWorkflowDefinitionDraft400ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft401ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft401ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft403ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft403ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response PublishWorkflowDefinitionDraft404ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft409ApplicationProblemPlusJSONResponse WorkflowVersionChangedProblem
+
+func (response PublishWorkflowDefinitionDraft409ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft412ResponseHeaders struct {
+	ETag string
+}
+
+type PublishWorkflowDefinitionDraft412ApplicationProblemPlusJSONResponse struct {
+	Body    WorkflowDraftConflictProblem
+	Headers PublishWorkflowDefinitionDraft412ResponseHeaders
+}
+
+func (response PublishWorkflowDefinitionDraft412ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft422ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft422ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft428ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft428ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft500ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft500ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishWorkflowDefinitionDraft501ApplicationProblemPlusJSONResponse Problem
+
+func (response PublishWorkflowDefinitionDraft501ApplicationProblemPlusJSONResponse) VisitPublishWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PutWorkflowDefinitionStateRequestObject struct {
 	Key    WorkflowDefinitionKey `json:"key"`
 	Params PutWorkflowDefinitionStateParams
@@ -21086,6 +21635,99 @@ func (response GetWorkflowDefinitionVersion501ApplicationProblemPlusJSONResponse
 	return err
 }
 
+type ListWorkflowStepTypesRequestObject struct {
+}
+
+type ListWorkflowStepTypesResponseObject interface {
+	VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error
+}
+
+type ListWorkflowStepTypes200JSONResponse WorkflowStepTypeList
+
+func (response ListWorkflowStepTypes200JSONResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowStepTypes401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListWorkflowStepTypes401ApplicationProblemPlusJSONResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowStepTypes403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkflowStepTypes403ApplicationProblemPlusJSONResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowStepTypes429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkflowStepTypes429ApplicationProblemPlusJSONResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowStepTypes500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkflowStepTypes500ApplicationProblemPlusJSONResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWorkflowStepTypes501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListWorkflowStepTypes501ApplicationProblemPlusJSONResponse) VisitListWorkflowStepTypesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RestartDateSweepRequestObject struct {
 	Params RestartDateSweepParams
 }
@@ -21474,6 +22116,12 @@ type StrictServerInterface interface {
 	// PutWorkflowDefinitionDraft Save the draft of a workflow (tenant admin)
 	// (PUT /api/v1/workflow-definitions/{key}/draft)
 	PutWorkflowDefinitionDraft(ctx context.Context, request PutWorkflowDefinitionDraftRequestObject) (PutWorkflowDefinitionDraftResponseObject, error)
+	// CheckWorkflowDefinitionDraft What publishing the draft would say (tenant admin)
+	// (POST /api/v1/workflow-definitions/{key}/draft:check)
+	CheckWorkflowDefinitionDraft(ctx context.Context, request CheckWorkflowDefinitionDraftRequestObject) (CheckWorkflowDefinitionDraftResponseObject, error)
+	// PublishWorkflowDefinitionDraft Publish the draft of a workflow (tenant admin)
+	// (POST /api/v1/workflow-definitions/{key}/draft:publish)
+	PublishWorkflowDefinitionDraft(ctx context.Context, request PublishWorkflowDefinitionDraftRequestObject) (PublishWorkflowDefinitionDraftResponseObject, error)
 	// PutWorkflowDefinitionState Switch a workflow on or off (tenant admin)
 	// (PUT /api/v1/workflow-definitions/{key}/state)
 	PutWorkflowDefinitionState(ctx context.Context, request PutWorkflowDefinitionStateRequestObject) (PutWorkflowDefinitionStateResponseObject, error)
@@ -21486,6 +22134,9 @@ type StrictServerInterface interface {
 	// GetWorkflowDefinitionVersion One published version of a workflow (tenant admin or auditor)
 	// (GET /api/v1/workflow-definitions/{key}/versions/{n})
 	GetWorkflowDefinitionVersion(ctx context.Context, request GetWorkflowDefinitionVersionRequestObject) (GetWorkflowDefinitionVersionResponseObject, error)
+	// ListWorkflowStepTypes The step types a workflow can have (tenant admin or auditor)
+	// (GET /api/v1/workflow-step-types)
+	ListWorkflowStepTypes(ctx context.Context, request ListWorkflowStepTypesRequestObject) (ListWorkflowStepTypesResponseObject, error)
 	// RestartDateSweep Restart a stopped date sweep (tenant admin)
 	// (POST /api/v1/workflows/date-sweep:restart)
 	RestartDateSweep(ctx context.Context, request RestartDateSweepRequestObject) (RestartDateSweepResponseObject, error)
@@ -24100,6 +24751,66 @@ func (sh *strictHandler) PutWorkflowDefinitionDraft(w http.ResponseWriter, r *ht
 	}
 }
 
+// CheckWorkflowDefinitionDraft operation middleware
+func (sh *strictHandler) CheckWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey) {
+	var request CheckWorkflowDefinitionDraftRequestObject
+
+	request.Key = key
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckWorkflowDefinitionDraft(ctx, request.(CheckWorkflowDefinitionDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckWorkflowDefinitionDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckWorkflowDefinitionDraftResponseObject); ok {
+		if err := validResponse.VisitCheckWorkflowDefinitionDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublishWorkflowDefinitionDraft operation middleware
+func (sh *strictHandler) PublishWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params PublishWorkflowDefinitionDraftParams) {
+	var request PublishWorkflowDefinitionDraftRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	var body PublishWorkflowDefinitionDraftJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PublishWorkflowDefinitionDraft(ctx, request.(PublishWorkflowDefinitionDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishWorkflowDefinitionDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishWorkflowDefinitionDraftResponseObject); ok {
+		if err := validResponse.VisitPublishWorkflowDefinitionDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PutWorkflowDefinitionState operation middleware
 func (sh *strictHandler) PutWorkflowDefinitionState(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params PutWorkflowDefinitionStateParams) {
 	var request PutWorkflowDefinitionStateRequestObject
@@ -24215,6 +24926,30 @@ func (sh *strictHandler) GetWorkflowDefinitionVersion(w http.ResponseWriter, r *
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkflowDefinitionVersionResponseObject); ok {
 		if err := validResponse.VisitGetWorkflowDefinitionVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWorkflowStepTypes operation middleware
+func (sh *strictHandler) ListWorkflowStepTypes(w http.ResponseWriter, r *http.Request) {
+	var request ListWorkflowStepTypesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListWorkflowStepTypes(ctx, request.(ListWorkflowStepTypesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWorkflowStepTypes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWorkflowStepTypesResponseObject); ok {
+		if err := validResponse.VisitListWorkflowStepTypesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
 // Person is who saved a draft or published a version. DisplayName is nil for
@@ -169,17 +171,56 @@ func (Store) GetVersion(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key 
 	if err != nil {
 		return nil, nil, err
 	}
+	s, err := versionShown(ctx, tx, tenantID, v.ID)
+	return v, s, err
+}
+
+// versionShown reads what the builder shows of the version with this id.
+func versionShown(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID) (*Shown, error) {
 	var (
 		s      Shown
 		layout *string
 	)
 	if err := tx.QueryRow(ctx, `
 SELECT name, coalesce(labels, '{}'), coalesce(result_labels, '{}'), layout::text FROM workflow_definition_versions WHERE tenant_id = $1 AND id = $2`,
-		tenantID, v.ID).Scan(&s.Name, &s.Labels, &s.ResultLabels, &layout); err != nil {
-		return nil, nil, fmt.Errorf("workflowdefs: read version: %w", err)
+		tenantID, id).Scan(&s.Name, &s.Labels, &s.ResultLabels, &layout); err != nil {
+		return nil, fmt.Errorf("workflowdefs: read version: %w", err)
 	}
 	if layout != nil {
 		s.Layout = json.RawMessage(*layout)
 	}
-	return v, &s, nil
+	return &s, nil
+}
+
+// keptBy is s without the labels of steps and results that d does not have.
+func (s Shown) keptBy(d *def.Definition) Shown {
+	steps, results := map[string]string{}, map[string]string{}
+	for i := range d.Steps {
+		if l, ok := s.Labels[d.Steps[i].Key]; ok {
+			steps[d.Steps[i].Key] = l
+		}
+		if l, ok := s.ResultLabels[d.Steps[i].Result]; ok && d.Steps[i].Result != "" {
+			results[d.Steps[i].Result] = l
+		}
+	}
+	s.Labels, s.ResultLabels = steps, results
+	return s
+}
+
+// columns encodes the labels and the layout for the database, nil without a
+// layout.
+func (s Shown) columns() (labels, resultLabels string, layout *string, err error) {
+	l, err := json.Marshal(nonNil(s.Labels))
+	if err != nil {
+		return "", "", nil, fmt.Errorf("workflowdefs: encode labels: %w", err)
+	}
+	r, err := json.Marshal(nonNil(s.ResultLabels))
+	if err != nil {
+		return "", "", nil, fmt.Errorf("workflowdefs: encode result labels: %w", err)
+	}
+	if s.Layout != nil {
+		text := string(s.Layout)
+		layout = &text
+	}
+	return string(l), string(r), layout, nil
 }

@@ -25,6 +25,7 @@ import (
 // covers: publishWorkflowDefinitionVersion 422
 // covers: putWorkflowDefinitionDraft 422
 // covers: putWorkflowDefinitionState 422
+// covers: publishWorkflowDefinitionDraft 422
 func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	r := e.mustCreateRec(t, "user-a", "ticket", "seed", `{"short_description": "seed"}`)
@@ -37,6 +38,7 @@ func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 		"publishWorkflowDefinitionVersion": problem.WorkflowDefinitionInvalid,
 		"putWorkflowDefinitionDraft":       problem.WorkflowDefinitionInvalid,
 		"putWorkflowDefinitionState":       problem.WorkflowDefinitionInvalid,
+		"publishWorkflowDefinitionDraft":   problem.WorkflowDefinitionInvalid,
 	}
 	// Each variant goes in front of the body's first member.
 	bs := `\`
@@ -48,8 +50,9 @@ func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 		{"overlong UTF-8", "\"zz\":\"\xc0\xaf\",", "/body/zz", "invalid_utf8"},
 	}
 	seen := 0
+	ops := refusalOps(e, r.ID)
 	before := withoutIdempotencyKeys(e.rowCounts(t))
-	for _, op := range refusalOps(e, r.ID) {
+	for _, op := range ops {
 		code, ok := codes[op.id]
 		if !op.write || op.method == http.MethodDelete { // a DELETE has no body to be strict about
 			continue

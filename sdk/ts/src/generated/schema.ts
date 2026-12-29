@@ -1144,9 +1144,11 @@ export interface paths {
         put?: never;
         /**
          * Publish the next version of a workflow definition (tenant admin)
-         * @description Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. `Idempotency-Key` is required.
+         * @description Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. A second step with a key is named by its position. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. The new version keeps the `name` and `layout` of the previous one, and the labels of the steps and results it still has. `Idempotency-Key` is required.
          *
-         *     A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
+         *     `errors[].rule` says what is wrong, the same words as `problems[].code` of `draft:check`: `loop` at the edge that closes a loop, `unreachable` at the step, `missing_target` at the edge or `/start`, `duration_out_of_range` (a wait under 1 second or over 30 days), `duplicate_key` at the second step's `/key`, `required` at the missing property, `unknown_entity`, `unknown_field`, `entity_change`, `entity_type_mismatch`, `date_field_required`, `not_available`, `key`, and `invalid` for the rest. Every check that can run runs, so one answer holds the problems of all of them.
+         *
+         *     A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `not_available` at `/trigger/when/...` (`linked`, which can't be used yet), `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
          *
          *     `dry_run=true` runs every check and the count and writes nothing, not even the idempotency record: it answers 200 `{date_trigger}` and may be sent again with the same key. `include_already_due=true` makes the first sweep of a new or changed date trigger start the records that are already due; without it only dates due after today start. It is part of the request fingerprint, so the same key with another value is 409, and `include_already_due=false` and leaving the parameter out are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep state alone and `include_already_due` has no effect. Both answers carry `date_trigger`: for a date trigger `already_due` (the records due today or earlier that have not fired for this definition, whether or not `when` holds, counted up to 10,000, `null` while the field's index is not readable, or the field is masked from the caller) and `included` (true only if this publish really set the state to include them); null for another trigger.
          */
@@ -1205,6 +1207,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow-definitions/{key}/draft:check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What publishing the draft would say (tenant admin)
+         * @description Runs every check of a publish on the saved draft and **writes nothing**. A draft with problems, or whose body is no workflow at all, is still a 200. `problems[].code` is the `errors[].rule` of `publishWorkflowDefinitionVersion`, at most 100, and the same for the same draft. `date_trigger` is what a trial publish answers; it is null for another trigger and while there are problems. When `base_version` and `current_version` differ, publishing would answer 409 `version_changed`.
+         *
+         *     `open_runs` counts the open runs of this workflow by version, newest first, of at most 1,000 runs: with more, `open_runs_capped` is true and the counts are those of the runs read. Runs on records the caller can't read are counted too. A run whose version is not saved yet is left out. `warnings` is empty for now.
+         *
+         *     Without a draft the answer is 404. **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
+         */
+        post: operations["checkWorkflowDefinitionDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/draft:publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the draft of a workflow (tenant admin)
+         * @description Publishes the draft that `If-Match` names as the next version, with its `name`, `layout` and labels, and deletes the draft in the same transaction. Labels of steps and results the body does not have are left out. The version, its checks and its audit entry are those of `publishWorkflowDefinitionVersion`; `include_already_due` is its query parameter.
+         *
+         *     Check order: admin (403), key (422), body (400), `If-Match` missing (428 `if_match_required`), draft (404), old `If-Match` (412), the checks (422 `workflow_definition_invalid`), then 409 `version_changed`: another version than the draft's `base_version` is current, or `base_version` is 0 and the workflow exists. The problem says which version, who published it, and when. After any refusal the draft is as it was. Save the draft with the current version as its `base_version` to publish it all the same. `Idempotency-Key` is required; `If-Match` is part of the request it stands for, so the same key with another one is 409.
+         */
+        post: operations["publishWorkflowDefinitionDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-definitions/{key}/state": {
         parameters: {
             query?: never;
@@ -1218,6 +1266,26 @@ export interface paths {
          * @description A workflow that is off starts nothing new, from a save or from a due date; its open runs go on, and it can still be read and published, and stays off. A change writes one audit entry (`enable` or `disable`) in the same transaction; asking for the state it has writes nothing. A `date.due` workflow that is switched on again does not start the records that came due while it was off, unless it was switched off earlier the same day in the tenant's time zone, or a publish with `include_already_due` has not been swept yet. A key that was never published, an unknown key and another tenant's key are the same 404; a malformed key is 422. `Idempotency-Key` is required.
          */
         put: operations["putWorkflowDefinitionState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-step-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The step types a workflow can have (tenant admin or auditor)
+         * @description What the builder needs to know about each step type that can be published, in the order it shows them: the texts of its menu, the JSON Schema of a step, what a new step starts with, its ways out and its form. A client that meets a control, or a member in `read_only_if`, that it does not know shows the step read-only and keeps it as it is.
+         */
+        get: operations["listWorkflowStepTypes"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2878,6 +2946,100 @@ export interface components {
             updated_by: components["schemas"]["WorkflowDefinitionPerson"];
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description `{include_already_due?: boolean}`, false when it is left out. Deliberately unconstrained here: the server checks it after the admin check. */
+        PublishWorkflowDefinitionDraftRequest: Record<string, never>;
+        /** @description A Problem (`version_changed`) that says which version is current, who published it (null for one nobody published), and when. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
+        WorkflowVersionChangedProblem: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+            instance: string;
+            current_version?: number;
+            published_by?: {
+                /** Format: uuid */
+                id: string;
+                display_name: string | null;
+            } | null;
+            /** Format: date-time */
+            published_at?: string | null;
+        };
+        WorkflowDraftCheck: {
+            problems: {
+                /** @description The key of the step it is in; null outside a step, and for a step without a valid key. */
+                step: string | null;
+                /** @description A JSON Pointer into the body that names a step by its key, or by its position when it has no valid key or an earlier step has the same one. */
+                pointer: string;
+                code: string;
+            }[];
+            /** @description Empty for now. */
+            warnings: {
+                code: string;
+            }[];
+            date_trigger: components["schemas"]["DateTriggerOutcome"];
+            /** @description The published version the draft was made from; 0 if there was none. */
+            base_version: number;
+            /** @description 0 for a workflow that was never published. */
+            current_version: number;
+            open_runs: {
+                version: number;
+                count: number;
+            }[];
+            open_runs_capped: boolean;
+        };
+        WorkflowStepTypeList: {
+            step_types: components["schemas"]["WorkflowStepType"][];
+        };
+        WorkflowStepType: {
+            type: string;
+            label: string;
+            description: string;
+            /** @description The JSON Schema (2020-12) of a step of this type. */
+            schema: Record<string, never>;
+            /** @description What a new step starts with. */
+            defaults: Record<string, never>;
+            ways_out: {
+                /** @description The pointer of the edge in the step, with `*` for every item of a list. */
+                path: string;
+                /** @description The word a run view uses for this way out. */
+                exit: string;
+                label: string;
+                required?: boolean;
+            }[];
+            form: components["schemas"]["WorkflowStepFormControl"][];
+            /** @description Pointers into the step. A step that has one of them is shown read-only and kept as it is. */
+            read_only_if: string[];
+        };
+        /** @description One control of a step's form. Which of the optional members it has depends on `control`. */
+        WorkflowStepFormControl: {
+            /** @description `record_field`, `record_value`, `field_values`, `choice`, `duration`, `key`, `result`, `step` or `list`; more may follow. */
+            control: string;
+            /** @description A JSON Pointer into the step or, in `items`, into the item. */
+            path: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            options?: {
+                value: string;
+                label: string;
+            }[];
+            /** @description Where the step names the field whose value this control edits. */
+            field_path?: string;
+            /** @description The control edits a list of values while the value at `path` equals `equals`. */
+            many_if?: {
+                path: string;
+                equals: string;
+            };
+            pattern?: string;
+            min_seconds?: number;
+            max_seconds?: number;
+            item_label?: string;
+            add_label?: string;
+            min?: number;
+            max?: number;
+            items?: components["schemas"]["WorkflowStepFormControl"][];
         };
         DateSweepRestart: {
             /**
@@ -5700,6 +5862,94 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    checkWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft's problems, and what publishing it would meet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDraftCheck"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    publishWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishWorkflowDefinitionDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version, now current. The draft is gone. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedWorkflowDefinitionVersion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description `version_changed`: another version was published since the draft was made; the problem says which, by whom and when. Or a 409 of the `Idempotency-Key`, without those members. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowVersionChangedProblem"];
+                };
+            };
+            /** @description The draft is not the one `If-Match` names. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowDraftConflictProblem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     putWorkflowDefinitionState: {
         parameters: {
             query?: never;
@@ -5732,6 +5982,31 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listWorkflowStepTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The step types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowStepTypeList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

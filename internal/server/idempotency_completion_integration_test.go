@@ -119,6 +119,10 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			etag := e.mustDraft(t, "admin-a", "k487_discard", draftOf(`{}`, 0))
 			return e.hdr(t, http.MethodDelete, "/api/v1/workflow-definitions/k487_discard/draft", "admin-a", key, "", map[string]string{"If-Match": etag})
 		},
+		"POST /api/v1/workflow-definitions/{key}/draft:publish": func(key string) *httptest.ResponseRecorder {
+			etag := e.mustDraft(t, "admin-a", "k487_publish", draftOf(wfBody("incident", "short_description"), 0))
+			return e.publishDraft(t, "admin-a", "k487_publish", key, etag, `{}`)
+		},
 		"PUT /api/v1/workflow-definitions/{key}/state": func(key string) *httptest.ResponseRecorder {
 			mustPublishID(t, e, "admin-a", "k487_state", wfBody("incident", "short_description"))
 			return e.putState(t, "admin-a", "k487_state", key, `{"enabled": false}`)

@@ -183,6 +183,9 @@ const (
 	// limit on drafts.
 	DraftTooLarge Code = "draft_too_large"
 	TooManyDrafts Code = "too_many_drafts"
+	// VersionChanged is the 409 of publishing a workflow draft when another
+	// version was published since it was made (ADR-024 D1).
+	VersionChanged Code = "version_changed"
 )
 
 // Codes lists every Code constant.
@@ -207,7 +210,7 @@ func Codes() []Code {
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
 		SecretStoreNotAvailable,
-		DraftTooLarge, TooManyDrafts,
+		DraftTooLarge, TooManyDrafts, VersionChanged,
 	}
 }
 

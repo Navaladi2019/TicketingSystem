@@ -593,6 +593,8 @@ func TestWorkflowDraftConcurrentSaves(t *testing.T) {
 // covers: putWorkflowDefinitionDraft 403
 // covers: deleteWorkflowDefinitionDraft 403
 // covers: putWorkflowDefinitionState 403
+// covers: checkWorkflowDefinitionDraft 403
+// covers: publishWorkflowDefinitionDraft 403
 func TestWorkflowBuilderRoutesAreForAdmins(t *testing.T) {
 	e := newWFEnv(t)
 	e.addAuditor(t)
@@ -614,6 +616,9 @@ func TestWorkflowBuilderRoutesAreForAdmins(t *testing.T) {
 		{http.MethodDelete, "/triage/draft", "", false},
 		{http.MethodPut, "/triage/state", `{"enabled": false}`, false},
 		{http.MethodPut, "/triage/state", `{"enabled": 7}`, false},
+		{http.MethodPost, "/triage/draft:check", "", false},
+		{http.MethodPost, "/triage/draft:publish", `{}`, false},
+		{http.MethodPost, "/Bad-Key/draft:publish", `{"x": 1}`, false},
 	} {
 		for _, token := range []string{"user-a", "lookalike-a", "auditor-a", "outside-a"} {
 			idem := ""
@@ -644,6 +649,8 @@ func TestWorkflowBuilderRoutesAreForAdmins(t *testing.T) {
 // exist, and nothing of A's changes.
 // covers: getWorkflowDefinitionDraft 404
 // covers: putWorkflowDefinitionState 404
+// covers: checkWorkflowDefinitionDraft 404
+// covers: publishWorkflowDefinitionDraft 404
 func TestWorkflowBuilderRoutesAreTenantScoped(t *testing.T) {
 	e := newWFEnv(t)
 	mustPublishID(t, e, "admin-a", "triage", wfBody("incident", "short_description"))
@@ -652,6 +659,7 @@ func TestWorkflowBuilderRoutesAreTenantScoped(t *testing.T) {
 	for _, op := range []struct{ method, tail, body string }{
 		{http.MethodGet, "", ""}, {http.MethodGet, "/versions", ""}, {http.MethodGet, "/versions/1", ""}, {http.MethodGet, "/draft", ""},
 		{http.MethodPut, "/draft", draftOf(`{}`, 0)}, {http.MethodDelete, "/draft", ""}, {http.MethodPut, "/state", `{"enabled": false}`},
+		{http.MethodPost, "/draft:check", ""}, {http.MethodPost, "/draft:publish", `{}`},
 	} {
 		send := func(key string) *httptest.ResponseRecorder {
 			idem := ""
