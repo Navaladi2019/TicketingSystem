@@ -4,7 +4,8 @@ Scope: TICK-146, the non-blocking item 2 of the review on PR #51 (T13,
 TICK-68). Migration `db/migrations/00005_purge_indexes.sql`. The statements
 are in `internal/purge/purge.go`. Benchmark: `docs/data/purge-bench/`
 (`sh docs/data/purge-bench/run.sh`). `db/grants.yaml` and every policy are
-unchanged.
+unchanged there; TICK-1589 changed the statements, policies and grants of
+`outbox` and `workflow_ref` ([below](#signals-and-their-runs-tick-1589)).
 
 ## Decision
 
@@ -209,6 +210,32 @@ statement as `nava_purge`, with `enable_seqscan` off, and fails if the plan
 has a Seq Scan or lacks its index. If a statement or policy change leaves a
 predicate that no index serves, this test fails. The test does not measure
 performance; that is what the benchmark above is for.
+
+## Signals and their runs (TICK-1589)
+
+A signal to an interpreter run (kind `nava.interpreter.signal`, `target_key`
+`nava.interpreter:<run>`) is deleted 7 days after dispatch only if its run is
+closed or `target_seq <= signal_taken_seq` (ADR-021). A closed run is deleted
+only once purge sees no signal of its own. No index was added.
+
+| Batch | Finds its rows by | Then, for each |
+| --- | --- | --- |
+| `outbox` | `BitmapOr` of `outbox_purge_dead` and `outbox_purge_dispatched`, as before | signal: one lookup of its run in `workflow_ref_pkey` by `tenant_id` and `outbox_id` |
+| `workflow_ref` | `workflow_ref_purge_closed`, as before | run: one lookup of its signals in `outbox_interpreter_target_seq` by `tenant_id` and `target_key` |
+
+- **The rule runs up to three times for one row:** in the statement and in the
+  SELECT and DELETE policies. Each is a primary-key lookup.
+- **The subqueries are scalar, not `EXISTS`.** PostgreSQL may turn an `EXISTS`
+  into a hashed subplan, which reads the whole other table.
+- **`target_key LIKE 'nava.interpreter:%'`** repeats the predicate of the partial
+  index. Without it the planner cannot use that index.
+- **A kept signal is looked at again by every batch,** because it stays in
+  `outbox_purge_dispatched`. One open run can hold several, and a signal with no
+  run or a malformed key stays for good (AR-TICK-1589-01).
+
+`TestT146PurgeStatementsUseTheirIndexes` checks these plans over 2,000 runs and
+fails on a Seq Scan, a hashed subplan, or a lookup without `tenant_id`. Nothing
+has been timed at volume.
 
 ## record_counters (P6-10, TICK-675)
 

@@ -1,8 +1,7 @@
 # Secret store and connector registry (TICK-1664)
 
-Scope: ADR-023 D1, D3, D8, D10, D11, D14 and D16. Migrations
-`20261227224500_secret_store.sql` and `20261227224600_secret_store_validate.sql`,
-grants in `db/grants.yaml`, gate in `internal/db/catalog/rekey.go`.
+Scope: ADR-023 D1, D3, D8, D10, D11, D14 and D16. Three migrations, listed in
+[Migrations](#migrations); grants in `db/grants.yaml`, gate in `internal/db/catalog/rekey.go`.
 PostgreSQL 16.10. The functions that write and read a secret are in
 `internal/secret/store.go`, the key rotation in `cmd/nava-secrets` (TICK-1665).
 The connector routes come with TICK-1667.
@@ -154,6 +153,26 @@ The primary keys serve the lookup of one secret, its wraps and one connector,
 and the rotation's paging over all secrets (`TestTICK1664Indexes` checks the
 plans, as `nava_app` and `nava_rekey` with row-level security on). A write of a
 secret and one wrap maintains three index entries.
+
+## Migrations
+
+Three files, one transaction each (TICK-1937).
+
+| Migration | What it does | Locks until it commits | Down refuses |
+| --- | --- | --- | --- |
+| `20261228150000_secret_store_audit_check.sql` | Adds the audit subject types `tenant_secret` and `tenant_adapter`, `NOT VALID` | `ACCESS EXCLUSIVE` on `audit_log`; no scan | while an audit entry of one of them exists |
+| `20261228150100_secret_store.sql` | Creates the three tables, their policies and triggers | `SHARE ROW EXCLUSIVE` on `tenants`; no scan | while a secret or a connector row exists |
+| `20261228150200_secret_store_validate.sql` | Validates the check | `SHARE UPDATE EXCLUSIVE` on `audit_log` during the scan; writes go on | never: nothing to undo |
+
+- **Why the first two are apart:** a change to a customer's settings or state
+  writes `tenants` first and `audit_log` last. One transaction that locks
+  `audit_log` and then `tenants` deadlocks with it, and PostgreSQL cancels one
+  of the two. `TestTICK1937MigrateBesideASettingsChange` runs each migration,
+  up and down, beside such a change.
+- **A wait for a lock** ends after 5 s (`lock_timeout`), and the migrate job
+  tries again.
+- **A refused Down** stops at the file that refuses. The files after it are
+  rolled back by then, which loses no data; run the migrate job to restore them.
 
 ## Adding a kind
 

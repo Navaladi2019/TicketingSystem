@@ -3,10 +3,10 @@ title: "Workflow state"
 section: database
 status: delivered
 tables: [workflow_definitions, workflow_definition_versions, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
-adrs: [ADR-001, ADR-001-A5, ADR-019]
-stories: [S11b, S77, S78]
-sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go]
-tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans]
+adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024]
+stories: [S11b, S36, S77, S78]
+sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql]
+tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp]
 ---
 
 Workflow definitions, and the small tables that track workflow starts:
@@ -24,7 +24,9 @@ Workflow definitions, and the small tables that track workflow starts:
   `workflow_definition` subject type.
 - **`workflow_ref`**: one row per start queued in the outbox, linking the
   outbox row to its record. The final activity sets `closed_at`, and
-  `nava_purge` deletes rows closed more than 30 days ago. While a run waits on
+  `nava_purge` deletes rows closed more than 30 days ago, once none of the
+  run's own signals is due for purge. Since S36 the row also holds the run's signal counter, its
+  position and [how it ended](#where-a-run-is-and-how-it-ended-s36). While a run waits on
   its record's `record_changed` signal, `record_changed_signal_id` holds that
   signal's id (S11b). The event sink signals only those runs, found through
   the index `workflow_ref_waiting`.
@@ -43,6 +45,50 @@ Workflow definitions, and the small tables that track workflow starts:
 
 `workflow_ref`, `workflow_cause` and `cascade_start` are exempt from the audit
 log, because the write that queued the start is audited.
+
+## Where a run is and how it ended (S36)
+
+[S36](../stories/s36.md) adds these columns to `workflow_ref`
+(ADR-012 D11, ADR-021, ADR-024 D6 and D7; PRs #1518, #1529 and #1540). What
+writes them is on
+[the interpreter page](../workflows/nava-interpreter.md#the-saved-position-s36).
+
+| Columns | Hold | Written |
+|---|---|---|
+| `signal_seq` | the number of the last signal booked for the run | by whoever [signals the run](../workflows/outbox-relay-worker.md#signal-numbers-s36) |
+| `step_id`, `cause`, `definition_version_id` | the step the run is at, the delivery that brought it there, its version | by each `NextStep` |
+| `wait_until` | when the wait ends; empty for a step that doesn't wait | by `NextStep`, when the step changes |
+| `signal_taken_seq` | the number of the last signal the run used or dropped | by `NextStep`; never goes down |
+| `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved the position. **Don't show the last two or read them as the newest attempt** ([ADR-024-E2](../adr/adr-024-e2.md)) | by `NextStep` |
+| `definition_id` | the workflow definition | at the start; a run open at the upgrade gets it from its next `NextStep` |
+| `position_tracked` | `true` if the run started on this release, so that every signal it took is recorded | at the start, never updated |
+| `outcome` | `completed`, `failed` or `stopped`; only on a closed row | by the close |
+| `failed_step_id`, `failure_code` | the step and a [fixed word](../workflows/nava-interpreter.md#how-a-run-ends-s36); only with `failed`, and either may be empty | by the close |
+
+To see where the open runs are, and why others failed (as a role that may read
+the tenant's rows):
+
+```sql
+SELECT record_id, step_id, wait_until, signal_taken_seq, signal_seq,
+       closed_at, outcome, failed_step_id, failure_code
+  FROM workflow_ref ORDER BY created_at DESC LIMIT 10;
+```
+
+- **A closed row without an outcome** means "result not recorded": the run
+  closed before S36. It never means `completed`.
+- **Two CHECKs** enforce the rules for the three outcome columns
+  (`TestTICK1676OutcomeChecks`). They don't list the failure codes, so a new
+  word needs no migration.
+- **No foreign keys** on the new columns: what the ids name can be purged first.
+- **Grants.** `nava_app` may update `signal_seq` only, through the policy
+  `workflow_ref_update_app` (`TestTICK1345SignalSeqGrants`). `nava_worker` may
+  update every new column but `position_tracked`.
+- **`fillfactor` is 80** on pages written from now on, to leave room for the
+  position updates.
+- **Migrations:** `20261227110000` (counter; open runs start at their record's
+  version), `20261227120000` and `20261227120100` (outcome, then its CHECKs
+  validated), `20261227190000` (position). Locks and plans:
+  `docs/data/platform-tables.md`.
 
 ## Date triggers (S77)
 

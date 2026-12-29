@@ -2,7 +2,7 @@
 
 Story TICK-1801 · task TICK-1804 (P27-02) · ADR-027 D5 to D7.
 
-**Result: PASS** on a fresh stack on 2026-12-27, images built from `d432bf71`. The transcript is `fresh-stack-run.txt`.
+**Result: PASS** on a fresh stack on 2026-12-28, images built from `main` at `9083fe66`. The transcript is `fresh-stack-run.txt`.
 
 ## What you can now do
 

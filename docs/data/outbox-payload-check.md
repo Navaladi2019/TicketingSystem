@@ -21,7 +21,7 @@ either case) left up to two free characters per value. TICK-240 closes both.
 
 ```mermaid
 erDiagram
-    records ||--o{ outbox : "target_seq from records.version"
+    workflow_ref ||--o{ outbox : "target_seq from workflow_ref.signal_seq"
     outbox {
         uuid tenant_id PK
         uuid id PK
@@ -30,10 +30,10 @@ erDiagram
         bigint target_seq
         jsonb payload "CHECK outbox_payload_check"
     }
-    records {
+    workflow_ref {
         uuid tenant_id PK
-        uuid id PK
-        bigint version
+        uuid outbox_id PK
+        bigint signal_seq
     }
 ```
 

@@ -1,7 +1,8 @@
--- TICK-1664 (S85 P23-02; ADR-023 D1, D3, D8, D10, D11, D14, D16; RFC-049 §5):
--- the store for customers' secrets, the registry of built-in connectors, and
--- the policies of nava_rekey, the key rotation's role. Every grant is in
--- db/grants.yaml; docs/data/secret-store.md has the diagram and the reasons.
+-- TICK-1664, TICK-1937 (S85 P23-02, P23-13; ADR-023 D1, D3, D8, D10, D11, D14,
+-- D16; RFC-049 §5), 2 of 3: the store for customers' secrets, the registry of
+-- built-in connectors, and the policies of nava_rekey, the key rotation's role.
+-- Every grant is in db/grants.yaml; docs/data/secret-store.md has the diagram
+-- and the reasons.
 --
 --   * tenant_secret: one encrypted value. Replace keeps the id and raises
 --     version. ciphertext is a value of 1 byte to 16 KiB plus 28 bytes. A new
@@ -20,28 +21,23 @@
 --     of tenant_secret it may read (internal/db/catalog/rekey.go).
 --   * Audit (db/audited-tables.yaml): tenant_secret and tenant_adapter need an
 --     audit_log entry at COMMIT; tenant_secret_key is exempt.
---     audit_log_subject_type_check mirrors internal/audit/subjects.
 --
--- Locks, held to COMMIT; lock_timeout bounds each wait: ACCESS EXCLUSIVE on
--- audit_log for the CHECK, which is NOT VALID here and validated by the next
--- migration, and SHARE ROW EXCLUSIVE on tenants for two foreign keys of empty
--- tables. Neither scans a table.
+-- Its own transaction, apart from the audit CHECK: see 20261228150000.
 --
--- Down refuses while an audit entry of a new subject type exists, which is as
--- long as any secret or adapter row was ever written. It lifts FORCE ROW LEVEL
--- SECURITY on audit_log for that read and restores it in the same transaction.
+-- Locks, held to COMMIT; lock_timeout bounds each wait for one:
+--   * Up: SHARE ROW EXCLUSIVE on tenants, for two foreign keys of empty tables.
+--     Writes of tenants wait, reads go on. No table is scanned.
+--   * Down: ACCESS EXCLUSIVE on the three tables, and by DROP TABLE on tenants
+--     too, because the foreign keys' triggers there go. Reads of tenants wait
+--     as well, so a request that uses tenants and one of the three can deadlock
+--     with a rollback; PostgreSQL then cancels one of them.
+--
+-- Down refuses while a secret or an adapter row exists (a wrap needs its
+-- secret). It lifts FORCE ROW LEVEL SECURITY for that read.
 
 -- +goose Up
 
 SET LOCAL lock_timeout = '5s';
-
-ALTER TABLE audit_log DROP CONSTRAINT audit_log_subject_type_check;
-ALTER TABLE audit_log ADD CONSTRAINT audit_log_subject_type_check CHECK (subject_type IN (
-    'record', 'cascade_key', 'entity_definition', 'acl_policy', 'workflow_definition', 'number_format',
-    'tenant_setting', 'tenant_limits', 'comment', 'record_link', 'embedding_client', 'audit_export',
-    'audit_chain', 'erasure_request', 'access_change_request', 'date_sweep', 'external_access_settings',
-    'external_customer', 'external_user', 'external_invitation', 'external_connection',
-    'tenant_secret', 'tenant_adapter')) NOT VALID;
 
 CREATE TABLE tenant_secret (
     tenant_id   uuid        NOT NULL,
@@ -135,13 +131,14 @@ CREATE CONSTRAINT TRIGGER tenant_adapter_audit_commit_check
 
 SET LOCAL lock_timeout = '5s';
 
-ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE tenant_secret NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE tenant_adapter NO FORCE ROW LEVEL SECURITY;
 
 -- +goose StatementBegin
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM audit_log WHERE subject_type IN ('tenant_secret', 'tenant_adapter')) THEN
-        RAISE EXCEPTION 'audit_log has tenant_secret or tenant_adapter rows: the older CHECK cannot be restored, and audit rows are never rewritten'
+    IF EXISTS (SELECT 1 FROM tenant_secret) OR EXISTS (SELECT 1 FROM tenant_adapter) THEN
+        RAISE EXCEPTION 'tenant_secret or tenant_adapter has rows: customers'' secrets and connector settings are never dropped'
             USING ERRCODE = 'object_in_use',
                   HINT = 'Fix forward with a new migration.';
     END IF;
@@ -149,13 +146,4 @@ END
 $$;
 -- +goose StatementEnd
 
-ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
-
 DROP TABLE tenant_adapter, tenant_secret_key, tenant_secret;
-
-ALTER TABLE audit_log DROP CONSTRAINT audit_log_subject_type_check;
-ALTER TABLE audit_log ADD CONSTRAINT audit_log_subject_type_check CHECK (subject_type IN (
-    'record', 'cascade_key', 'entity_definition', 'acl_policy', 'workflow_definition', 'number_format',
-    'tenant_setting', 'tenant_limits', 'comment', 'record_link', 'embedding_client', 'audit_export',
-    'audit_chain', 'erasure_request', 'access_change_request', 'date_sweep', 'external_access_settings',
-    'external_customer', 'external_user', 'external_invitation', 'external_connection')) NOT VALID;

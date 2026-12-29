@@ -20,7 +20,7 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 ```
 
 - `make dev-ca` writes the dev certificate authority and the Temporal mTLS certificates to `deploy/compose/certs/` (git-ignored). It keeps existing certificates; `FORCE=1 make dev-ca` reissues them.
-- `task stack:up` starts the `operator` profile too: the Temporal UI, OpenObserve and Prometheus. Plain `docker compose up -d` leaves those three out.
+- `task stack:up` starts the `operator` profile too: the Temporal UI, OpenObserve, Prometheus and Alertmanager. Plain `docker compose up -d` leaves those four out.
 - First boot takes a few minutes: Keycloak imports its realm, and the one-shot jobs (`db-roles`, `migrate`, `temporal-schema`) must finish before the services that depend on them start. `docker compose up --wait` blocks until everything is healthy.
 - To keep every trace instead of the default 10 %, start with `OTEL_TAIL_SAMPLE_PERCENT=100 task stack:up`. Errors and requests slower than 500 ms are always kept.
 
@@ -46,6 +46,7 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 | `otel-collector` | Receives OTLP traces and logs, tail-samples, forwards to OpenObserve | `internal` | No |
 | `openobserve` | Trace and log search, profile `operator` | `internal`, `operator` | UI on `127.0.0.1:5080` (`OPENOBSERVE_PORT`) |
 | `prometheus` | Scrapes every admin `/metrics`, evaluates alert rules, profile `operator` | `internal`, `operator` | UI on `127.0.0.1:9091` (`PROMETHEUS_PORT`) |
+| `alertmanager` | Emails firing alerts to two test addresses, profile `operator` (S103) | `internal`, `operator` | UI on `127.0.0.1:9093` (`ALERTMANAGER_PORT`) |
 | `nava-core` | The public API | `default`, `internal` | `127.0.0.1:18080` (`NAVA_CORE_PORT`) |
 | `nava-worker`, `nava-relay`, `nava-purge`, `nava-groupsync` | Workflow worker, outbox relay, retention and seal checks, Keycloak group sync | `internal` | No |
 | `nava-onboard` | Operators' web app and API on `:8081` | `internal`, `operator-edge` | `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`) |
@@ -57,7 +58,7 @@ Every published port binds `127.0.0.1` only. Each component has its own page in 
 
 - **Ports taken.** Set `NAVA_CORE_PORT`, `KEYCLOAK_PORT` and `KEYCLOAK_PUBLIC_URL=http://localhost:<KEYCLOAK_PORT>` in `.env` together. A token's issuer must match `KEYCLOAK_PUBLIC_URL`, or every call answers 401.
 - **No egress.** `docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d` makes every network internal. Published ports stop working; use `docker compose exec`.
-- **The support page.** `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build` adds a proxy on `127.0.0.1:18083` and a mail catcher on `127.0.0.1:18084`, and gives `nava-core` and `nava-onboard` the portal domain. It also lets `nava-portal` reach the stand-in company, the Keycloak realm `standin-company`, whose people register themselves; [S71's kit](../stories/s71.md#how-to-try-it) connects it (`NAVA_PORTAL_DEV_IDP_HOSTS`, development only). Without it, `nava-portal` runs but nothing reaches it ([more](support-portal.md#on-a-developers-machine)). `task stack:down` doesn't know the overlay; to stop it and delete all data, run `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml --profile operator down -v`.
+- **The support page.** `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml up -d --build` adds a proxy on `127.0.0.1:18083` and a mail catcher on `127.0.0.1:18084` (it also shows [Alertmanager](../system/alertmanager.md)'s emails when the `operator` profile runs), and gives `nava-core` and `nava-onboard` the portal domain. It also lets `nava-portal` reach the stand-in company, the Keycloak realm `standin-company`, whose people register themselves; [S71's kit](../stories/s71.md#how-to-try-it) connects it (`NAVA_PORTAL_DEV_IDP_HOSTS`, development only). Without it, `nava-portal` runs but nothing reaches it ([more](support-portal.md#on-a-developers-machine)). `task stack:down` doesn't know the overlay; to stop it and delete all data, run `docker compose -f compose.yaml -f deploy/compose/compose.portal.yaml --profile operator down -v`.
 - **A second stack on the same host** (`COMPOSE_PROJECT_NAME`, `NAVA_IMAGE_TAG` and the port variables) is what the isolated CI runs use; see `docs/quality/ci-pipeline.md`.
 - **Group sync on demand:** `docker compose run --rm --no-deps nava-groupsync --once` runs one cycle instead of waiting for `NAVA_GROUPSYNC_INTERVAL` (default 5 minutes).
 

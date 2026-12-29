@@ -4,7 +4,7 @@
 # scripts/acceptance/s85.sh on it, with the commands of docs/operator/secret-keys.md.
 #
 # Triggers: a pull request into the S85 story branch or into main that touches the kit, the runbook,
-# the key rotation or this file (the run is of the PR's merge result), and a manual run
+# the key rotation, the secret store's migrations or this file (the run is of the PR's merge result), and a manual run
 # (workflow_dispatch, once this file is on the default branch).
 #
 # The transcript (no tokens, no keys) is uploaded as artifact s85-acceptance-transcript.
@@ -21,6 +21,7 @@ on:
       - 'deploy/compose/nava-secrets/**'
       - 'cmd/nava-secrets/**'
       - 'internal/secret/**'
+      - 'db/migrations/*_secret_store*.sql'
       - '.github/workflows/acceptance-s85.yml'
   workflow_dispatch:
 

@@ -1,0 +1,52 @@
+//go:build integration
+
+package workerguard
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+)
+
+// Two attempts of one walk save at once and saw different branches: one saves,
+// the other is told what was saved (RFC-061 spike).
+func TestTICK1892_TwoAttemptsAtOnce(t *testing.T) {
+	conn, pool := migrated(t)
+	w := WaitTracker{Pool: pool}
+	ctx := ContextWithTenant(context.Background(), tenantA)
+	first := map[int]int{}
+	for range 50 {
+		id, ref := seedRef(t, conn, tenantA, outbox.InterpreterKind)
+		from, check, low, high := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+		if err := w.save(ctx, id, tenantA, uuid.New(), timerAt(nil, from, from, 1, 1)); err != nil {
+			t.Fatal(err)
+		}
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		for i, to := range []uuid.UUID{low, high} {
+			wg.Go(func() { errs[i] = w.save(ctx, id, tenantA, uuid.New(), timerAt(&from, check, to, 10, i+1)) })
+		}
+		wg.Wait()
+		saved := rowOf(t, conn, tenantA, ref)["step_id"]
+		wrote := 0
+		for i, err := range errs {
+			var already *AlreadySavedError
+			switch {
+			case err == nil:
+				wrote++
+				first[i+1]++
+			case !errors.As(err, &already) || already.Step.String() != saved:
+				t.Errorf("attempt %d: %v, saved step %v", i+1, err, saved)
+			}
+		}
+		if wrote != 1 {
+			t.Errorf("%d attempts wrote, want 1", wrote)
+		}
+	}
+	t.Logf("RESULT 50 pairs; the attempt that saved first: %v", first)
+}

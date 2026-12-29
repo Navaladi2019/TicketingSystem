@@ -8,6 +8,12 @@ the operator routes `501 not_implemented`.
 
 **Upgrading from before S23:** Keycloak imports `realm-nava.json` only into a new realm, so run `read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD` (or read it from your secret store; never put the password inline, where it lands in shell history), then `KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs` once after upgrading; without it `POST /api/v1/operator/embedding-clients` answers 500. Use `https://` for any remote `KEYCLOAK_URL`; plain HTTP only for the local default `127.0.0.1`. It is safe to run again, and on a fresh stack it prints `no changes`. It also resets: a client-registration policy changed locally goes back to the shipped value, so check its output and apply your local changes again.
 
+**Three more pages for operators:**
+
+- [customer-handover.md](customer-handover.md): the check with the customer that must pass **before its first real ticket**.
+- [retire-integration-accounts.md](retire-integration-accounts.md): the upgrade step that switches off the sign-ins our staff once registered for customers' programs. We register no new ones: a customer installs an app.
+- [support-app-keys.md](support-app-keys.md): never ask a customer for an app key, and what to do if one arrives.
+
 The route takes an operator token only (realm role `nava-operator`, audience
 `nava-operator-api`, and the `(iss, sub)` on `NAVA_OPERATORS`). A tenant token gets
 403, a missing or invalid token 401.
@@ -26,6 +32,7 @@ nava-operator tenant create
 - **Input.** Flags `--admin-email`, `--domain` (repeatable), `--display-name`, `--provider oidc|saml`, `--setting KEY=VALUE` (provider settings such as `clientId`, `tokenUrl`), or `--file request.json` (`-` is standard input): the file is exactly the request body below, never a password or token, and cannot be combined with the detail flags (usage error). Anything required and missing is asked for on a terminal; with no terminal it is a usage error (exit 2).
 - **Secrets are never flags.** The identity provider's `clientSecret` is typed with no echo, or read from `NAVA_IDP_CLIENT_SECRET` or the `--file` body. A secret passed as `--setting` is refused. Nothing secret is printed or logged, not even with `--verbose`.
 - **Idempotency.** `--idempotency-key`; without one the command generates a key and prints it **before** the call. If the run fails, run it again with the same key and the same input to resume. `201` prints `created`; `200` prints `already done, nothing new created`.
+- **Afterwards, write the key and your operator id on the setup's issue.** See [Record who did the setup](#record-who-did-the-setup).
 - **URLs.** `--api-url`, `--issuer-url` (or the variables above). Plain `http` is refused unless the host is loopback. Redirects are not followed, so the token never goes to another address.
 - **Errors.** The title, the code and the field pointer, in words, for `domain_claimed`, `onboarding_conflict`, `idempotency_key_reuse`, `invalid_idp_config`, 401, 403 and 429. `--output json` prints one JSON object on standard output for scripts.
 - **Exit codes.** `0` success; `1` refused by the server or the sign-in, any other 4xx, or any redirect (never followed); `2` usage; `3` network error, 5xx or 429 (shows `Retry-After`), safe to retry with the same key; the command never retries by itself. `nava-operator --help` lists them.
@@ -33,6 +40,15 @@ nava-operator tenant create
 On the compose stack `nava-onboard` publishes its listener on `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`), for the operator web app (ADR-016 D11): use `--api-url http://127.0.0.1:18082`. It is bound to loopback only, so `http` is allowed. Elsewhere, reach `nava-onboard` through your own tunnel or private network over TLS; never expose it to the customers' network ([operators-realm.md](operators-realm.md)).
 
 Acceptance kit: [`docs/acceptance/S62/`](../acceptance/S62/README.md).
+
+### Record who did the setup
+
+Write two things on the issue the setup was ordered on:
+
+- **the `Idempotency-Key` of the setup that succeeded.** In the operator web app, copy it from the form **before you send it**: the page that follows doesn't show it. It changes whenever you change a field.
+- **your operator id:** the id of your account in the realm `nava-operators`, the part after `|` in your entry of `NAVA_OPERATORS`.
+
+Nothing else we store names you, and the [handover check](customer-handover.md#who-set-the-customer-up) needs it: without both, someone who had no operator access at the time must do that check. The key is no secret: another operator who uses it gets another tenant.
 
 ## Request
 
@@ -49,11 +65,20 @@ Headers: `Authorization: Bearer <operator token>`, `Idempotency-Key: <1..255 cha
       "clientId": "...", "clientSecret": "...", "useJwksUrl": "true",
       "authorizationUrl": "https://sso.acme.example/auth",
       "tokenUrl": "https://sso.acme.example/token",
-      "jwksUrl": "https://sso.acme.example/jwks"
+      "jwksUrl": "https://sso.acme.example/jwks",
+      "issuer": "https://sso.acme.example",
+      "userInfoUrl": "https://sso.acme.example/userinfo",
+      "logoutUrl": "https://sso.acme.example/logout",
+      "metadataDescriptorUrl": "https://sso.acme.example/.well-known/openid-configuration"
     }
   }
 }
 ```
+
+**Always enter `issuer`, and every other setting of the [handover check](customer-handover.md#4-compare-each-setting-character-by-character) that the
+customer's system has a value for.** The server accepts a request without them (see "Validation"), but the
+customer then fails the check, and a person has to add them in Keycloak. For SAML, setup can't store
+`idpEntityId` yet, so a person always adds that one.
 
 - `201` with `{"tenant_id", "state":"active"}` when the tenant was created, `200`
   for a replay of a completed request.

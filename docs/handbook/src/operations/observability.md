@@ -2,7 +2,9 @@
 title: "Traces, logs and metrics"
 section: operations
 status: delivered
-sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go]
+sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go, deploy/compose/prometheus/rules/relay.yml, deploy/compose/alertmanager/alertmanager.yml, docs/operator/temporal-outage.md]
+adrs: [ADR-027]
+stories: [S103]
 ---
 
 Every nava service emits three signals. Locally, all of them land in two browser UIs that `task stack:up` starts (profile `operator`).
@@ -20,6 +22,8 @@ flowchart LR
   svc[nava services] -- OTLP traces and logs --> col[otel-collector]
   col -- tail-sampled --> oo[OpenObserve :5080]
   prom[Prometheus :9091] -- scrape :9090/metrics over internal --> svc
+  prom -- firing alerts --> am[Alertmanager :9093]
+  am -- email --> you
   you([You]) --> oo
   you --> prom
 ```
@@ -56,7 +60,8 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 - **Targets.** Prometheus, Status > Targets, job `nava`: the admin listeners of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge, nava-onboard and nava-portal. A target that is down means the service is down or its admin listener is unreachable.
 - **Labels are bounded.** Metrics carry the HTTP method, status, route pattern (never the raw path), scheme, protocol and `error.type`. Tenant and user ids are never labels: to find the tenant, follow the log line.
-- **Alert rules** live in `deploy/compose/prometheus/rules/`. There is no Alertmanager locally, so a firing alert shows on Prometheus's Alerts page.
+- **Alert rules** live in `deploy/compose/prometheus/rules/`. A firing alert shows on Prometheus's Alerts page and goes to [Alertmanager](../system/alertmanager.md) (`http://127.0.0.1:9093`), which emails two test addresses. The emails arrive only when the stack runs with the mail catcher of `deploy/compose/compose.portal.yaml`.
+- **Workflows can't run?** Those eight alerts have [their own table](#outage-alerts-s103) and a runbook.
 
 | Alert | Fires when | Where to look |
 |---|---|---|
@@ -89,6 +94,25 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 | `groupsync_org_units_live_max` | nava-groupsync | Largest live-unit count of any tenant in the cycle |
 | `groupsync_org_closure_unrooted_units` | nava-groupsync | Live units with no closure self row, so outside every region. Alert: `GroupsyncOrgUnitsUnrooted`, on the counter. The WARN line repeats every cycle |
 | `groupsync_org_closure_drift_repairs` | nava-groupsync | Times the stored closure differed from the live tree and was repaired (not a first import, not a delta). No tenant label. Alert: `GroupsyncOrgClosureDriftRepaired` |
+
+### Outage alerts (S103)
+
+They say that workflows can't run ([S103](../stories/s103.md), ADR-027 D7). All eight are critical, and each email names the runbook, [`docs/operator/temporal-outage.md`](../../../operator/temporal-outage.md): **start there**. It has the steps for each alert and the time left before work is lost.
+
+| Alert | Fires when | Look first at |
+|---|---|---|
+| `TemporalUnreachable` | No relay in the pod has reached Temporal for 5 minutes | Temporal, then PostgreSQL |
+| `RelayLoopStalled` | The relay's last poll returned over 3 minutes ago, for 2 more minutes | Save the relay's log, then restart it |
+| `RelayCheckDown` | For 5 minutes the pod has no relay, or the relay can't read the outbox. The other alerts may not see this pod meanwhile | nava-relay, then PostgreSQL |
+| `RelayNotSending` | The oldest due row is over 30 minutes late and nothing was sent for 30 minutes, for 5 minutes | `outbox relay poll failed` in the relay's log; a lock on `outbox` |
+| `OutboxRedeliveryLate` | A row that failed at least once is over 2 hours old, for 5 minutes | `outbox dispatch failed; row backed off` in the relay's log; Temporal's own database |
+| `OutboxRedeliveryUrgent` | The same row is over 12 hours old | Decide whether the repair will be done before the row is 20 hours old |
+| `OutboxOverdue` | The oldest due row is over 12 hours late, even if others go out | A very large import, or one tenant's stuck rows |
+| `OutboxRowsDead` | A row was thrown away at 24 hours: the count of dead rows rose in the last 15 minutes, or a relay came back after more than 15 minutes with rows already dead | Count the dead rows; restart sealing and date sweeps |
+
+- `AlertEmailTest` (severity `test`) is true on the 1st of each month from 08:00 to 08:59 UTC. Both people reply to its email.
+- `OutboxRowsDead` can repeat an earlier loss once if Prometheus itself was down for over 15 minutes.
+- The metrics behind them are on [nava-relay](../system/nava-relay.md#what-it-reports-s103). Rule tests: `deploy/compose/prometheus/tests/relay_test.yml`, run by `lineage.TestAlertRules`.
 
 ### Field index (S21, story branch)
 
