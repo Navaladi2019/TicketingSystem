@@ -560,7 +560,7 @@
           - page: stories/s23.md
             label: "Host apps call the API"
           - page: stories/s24.md
-            label: "Host backends as integration principals"
+            label: "Host backends as integration principals (withdrawn)"
           - page: stories/s26.md
             label: "Records on another company's page"
           - page: stories/s29.md
@@ -664,7 +664,7 @@
     - page: operations/host-apps.md
       label: "Registering a host app"
     - page: operations/host-backends.md
-      label: "Registering a host backend"
+      label: "Retiring host backends"
     - page: operations/embedding.md
       label: "Embedding records in your app"
     - page: operations/requester-widget.md

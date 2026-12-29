@@ -322,8 +322,7 @@ carries it as `TenantDetail.display_name`. See
 
 Since S46 (PR #1173) `nava-onboard` **refuses to start without
 `NAVA_FIRST_PARTY_CLIENTS`**. It uses the list to refuse registering a host
-app or an integration client under a platform client's id (`409
-embedding_client_exists`). The value must be **identical** on `nava-core` and
+app under a platform client's id (`409 embedding_client_exists`). The value must be **identical** on `nava-core` and
 `nava-onboard`: they read it separately, so an id missing from
 `nava-onboard`'s list could be registered as a host app and would then pass
 `nava-core`'s first-party gate with no tenant opt-in. See

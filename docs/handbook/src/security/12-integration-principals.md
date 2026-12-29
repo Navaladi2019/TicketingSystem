@@ -1,83 +1,94 @@
 ---
-title: "12. Integration principals: a host backend acts as itself in one tenant"
+title: "12. Integration principals: closed, and what keeps them closed"
 section: security
 status: delivered
-sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007/spikes/s2-service-account-org.md, docs/data/identity.md, internal/groupsync/groupsync.go, internal/platform/clientgate/clientgate.go, internal/tenancy/isolation/ci_e5_integration_principal_isolation_test.go, db/grants.yaml, docs/security/accepted-risks.md]
+sources: [docs/adr/ADR-007-A3-operators-create-no-ticket-sign-in.md, docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/data/identity.md, db/migrations/20261229174000_retire_integration_clients.sql, internal/server/operator_embedding.go, internal/groupsync/groupsync.go, internal/platform/clientgate/clientgate.go, internal/tenancy/isolation/ci_e5_integration_principal_isolation_test.go, api/operator_credential_test.go, tools/realm-upgrade/realm-upgrade.mjs, db/grants.yaml, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/S24/README.md]
-adrs: [ADR-007, ADR-001]
-invariants: [I1, I2]
+adrs: [ADR-007, ADR-007-A3, ADR-001]
+invariants: [I1, I2, I3]
 stories: [S24]
-tables: [principals, embedding_client_registry, embedding_client]
+tables: [principals, embedding_client_registry, embedding_client, platform_audit_log]
+operations: [registerEmbeddingClient]
 packages: [internal/groupsync, internal/platform/clientgate, internal/tenancy/isolation]
-tests: [TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath, TestCIE5IntegrationPrincipalACLAndMasks, TestCIE5NoHeaderOrParameterActsAsAnotherPrincipal, TestCIE5IntegrationWritesAreAuditedAsItself, TestCIE5TenantBEnablingAsClientStaysInert, TestRegistryChangeAppliesWithUnchangedSnapshot, TestServiceAccountTokenCannotActInAnyTenant]
+tests: [TestRegisterIntegrationClientIsRefusedAndWritesNothing, TestRegisterEmbeddingClientRefusesIntegrationFirst, TestRegisterRetiredIntegrationIDAsBrowserIs409, TestRetiredIntegrationAccountReadsNoTicket, TestTICK1898RetireIntegrationClients, TestTICK1898RetireWithNoIntegrationClient, TestTICK1898NoRoleActivatesAnIntegrationClient, TestClientGateRefusesARetiredIntegrationClient, TestIntegrationRefusal, TestRetiredServiceAccountIsNotRecorded, TestRegisteredServiceAccountIsRefused, TestRecordedIntegrationPrincipalIsClosed, TestServiceAccountRecordedAsPersonIsClosed, TestRegistryChangeAppliesWithUnchangedSnapshot, TestIntegrationPrincipalSync, TestServiceAccountUsernameSquat, TestServiceAccountTokenCannotActInAnyTenant, TestCheckIntegrationClientsUntilTheLastIsDeleted, TestNoOperatorOperationHandsOutACredential, TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath, TestCIE5IntegrationPrincipalACLAndMasks, TestCIE5NoHeaderOrParameterActsAsAnotherPrincipal, TestCIE5IntegrationWritesAreAuditedAsItself, TestCIE5TenantBEnablingAsClientStaysInert]
 ---
 
-**Staff can no longer register a program's sign-in ([ADR-007-A3](../adr/adr-007-a3.md)).**
+**This way in is closed ([ADR-007-A3](../adr/adr-007-a3.md), TICK-1898).** An **integration account** was a sign-in for a customer's own server, registered by our staff ([S24](../stories/s24.md)). Whoever registered it saw its password. Once the customer switched the account on, that person could read the customer's tickets without approval, end time or log.
 
-Delivered by [S24](../stories/s24.md).
+**On `main`, not yet on every installation.** The accounts of an installation are closed once the migration has run there, and gone once the [retirement runbook](../../../operator/retire-integration-accounts.md) has passed its last step.
 
 ## Boundary
 
-A **host backend** (a host app's server, no user present) reaches tenant data only as **its own integration principal**, in **exactly one tenant**, with **exactly its own groups' rights**. It can never act as a person, never name the tenant itself, and never reach a second tenant. It is a principal like any other after sign-in: the same tenant resolution (I2), the same RLS (I1), the same record ACL and masks, the same client gate as a browser host app.
+- **No new account.** No operator route, and no database role, can add an active integration account or revive a retired one.
+- **An old account reads and writes nothing,** also when someone still has its password and its client is still in Keycloak.
+- **Accounts that aren't people still can't cross tenants.** The kind `integration` stays in `principals` for closed accounts and their history, and CI-E5 still runs against such an account.
 
-## How the one tenant is enforced
+## What keeps the old accounts closed
 
-There is no new branch in tenant resolution (spike S2). The tenant still comes only from the token's signed `organization` claim through `tenant_identity_binding` ([tenant resolution](02-tenant-resolution.md)). What S24 adds keeps that claim to one organization and keeps the principal row honest:
+| Guard | What it does |
+|---|---|
+| **The API** | `POST /api/v1/operator/embedding-clients` answers `kind: integration` with 422 `invalid_embedding_client`, pointer `/kind`, rule `not_available`. It calls no Keycloak and writes nothing |
+| **The database check** | `embedding_client_registry_integration_retired_check`: `kind <> 'integration' OR state = 'retired'`. It binds every role, the table's owner included, so a bug in `nava-onboard` or a takeover of it can't get past it |
+| **The client gate** | Reads the registry on every request. A retired client gets 403 `client_not_enabled`, even with a token issued before, and even if the customer had enabled it ([host apps](11-host-apps.md)) |
+| **Enabling** | `GET` and `PUT /api/v1/embedding-clients/{client_id}` answer 404 for a retired account, so the customer's administrator can't switch it on again |
+| **Group sync** | Its next cycle closes the account's `principals` row and drops its groups. From then on a token gets 401 `tenant_unresolved`. It never records the account as a person, because the retired registry row says whose it is. It logs a warning and counts the refusal in `groupsync_integration_principals_refused` |
+| **The upgrade check** | `realm-upgrade.mjs --check-integration-clients` fails while one of these clients is left in Keycloak |
 
-1. **Registration binds one tenant, before any membership.** `POST /api/v1/operator/embedding-clients` with `kind: integration` (operator token only) writes the Keycloak client, then the registry row, then the service account's organization and group memberships. A read-only check runs first: a service account already in another tenant's organization or `/t/` group is 409 and adds nothing (no registry row, no audit entry naming the other tenant). The same `client_id` for a second tenant is 409 before any membership write.
-2. **Keycloak issues one organization or none.** A `client_credentials` token carries the `organization` claim only when the service account is in exactly one organization. In two, or when it asks for another tenant's `organization:<alias>`, the token has no claim and the API answers 401 `tenant_unresolved`, naming no tenant (kit S24.25, S24.33).
-3. **Group sync records the principal only when everything agrees.** A user named `service-account-<clientId>` is a claim, not proof (Keycloak 26.8.1 sends no service-account marker). Sync confirms it against `embedding_client_registry` and records `kind = 'integration'`, `federated_links = []`, no email, only when the client is an active `integration` client, the account is in exactly one organization, that organization is bound to the tenant, and it is in no other tenant's `/t/` group. Otherwise it records nothing, tombstones an earlier row, warns with tenant and client id, and adds to `groupsync_integration_principals_refused`. A changed registry (a client retired) forces an apply on the next cycle.
-4. **`kind` never changes.** `nava_groupsync` writes `principals.kind` on INSERT only (no UPDATE grant; its INSERT policy refuses the third kind, [`external`](../database/identity.md#outside-users-s69)). A row recorded with the other kind is tombstoned, never rewritten. `nava_groupsync` may read only `client_id, kind, state` of the registry.
-5. **The tenant still opts in.** The client gate needs an `enabled` `embedding_client` row of the principal's tenant, exactly as for a browser host app ([host apps](11-host-apps.md)). A server sends no `Origin`, so `allowed_origins = []` and there is no origin check (AR-TICK-792-03). A disable is read on the next request, so even a token issued while enabled is refused.
-6. **It acts as itself.** The audit actor is the integration principal and `via_client_id` is its client id. No header or parameter makes it act as another principal (CI-E5).
+**So never delete a retired registry row.** It is how group sync knows that `service-account-<clientId>` belongs to a program. Keycloak 26.8.1 doesn't say so itself.
 
 ```mermaid
 flowchart TD
-  op["operator POST kind=integration, tenant_id A"] --> pre{"service account already in<br/>another tenant? same id for B?"}
-  pre -- yes --> r409["409, nothing written"]
-  pre -- no --> w["KC client -> registry row -> org A + groups"]
-  w --> sync{"group sync: active integration client,<br/>one org bound to A, no other /t/ group?"}
-  sync -- no --> ref["no row / tombstone, warn, counter"]
-  sync -- yes --> p["principals: kind=integration, links []"]
-  p --> tok{"client_credentials token:<br/>exactly one organization?"}
-  tok -- no --> x401["401 tenant_unresolved"]
-  tok -- yes --> gate{"client gate: A enabled it?"}
-  gate -- no --> x403["403 client_not_enabled"]
-  gate -- yes --> h["handler as the integration principal:<br/>RLS, ACL, masks; audit via_client_id"]
+  op["operator: POST kind=integration"] --> r422["422 at /kind, nothing written"]
+  sql["any database role:<br/>active integration row"] --> chk["refused by the database"]
+  old["old account signs in at Keycloak<br/>(client not deleted yet)"] --> closed{"group sync has<br/>closed the account?"}
+  closed -- yes --> x401["401 tenant_unresolved"]
+  closed -- not yet --> gate["client gate: registry row is retired"]
+  gate --> x403["403 client_not_enabled"]
 ```
+
+## No other staff route may open the same door
+
+ADR-007-A3 also sets a general rule: no staff route may hand out a credential that reads a customer's tickets, except support access that the customer approved. Every operation under `/api/v1/operator/` says so in the API definition, with `x-nava-operator-credential`. `TestNoOperatorOperationHandsOutACredential` (CI-N6) fails when the mark is missing, or when an answer can hold something that looks like a secret.
+
+**Three operations are still marked open:** `registerEmbeddingClient` (for `kind: browser`), `createExternalConnection` and `putExternalConnection`. Through them an operator can set a sign-in address of their own. [ADR-007-A4](../adr/adr-007-a4.md) decides how that closes; it isn't built yet (AR-TICK-1835-03).
 
 ## Proving tests
 
+| Attack or mistake | Test |
+|---|---|
+| CI-N1: registering an account: complete, without a tenant, with another tenant's group, and repeated with the same key | `TestRegisterIntegrationClientIsRefusedAndWritesNothing`, `TestRegisterEmbeddingClientRefusesIntegrationFirst` |
+| CI-N2: a database role adds an active account or revives a retired one | `TestTICK1898NoRoleActivatesAnIntegrationClient` |
+| CI-N3: the upgrade misses an account, logs it twice or leaves a migration policy behind | `TestTICK1898RetireIntegrationClients`, `TestTICK1898RetireWithNoIntegrationClient` |
+| CI-N3: a token issued before the upgrade; the account comes back as a person | `TestIntegrationPrincipalSync` (real Keycloak), `TestRetiredServiceAccountIsNotRecorded`, `TestRecordedIntegrationPrincipalIsClosed` |
+| CI-N3: a client is left in Keycloak | `TestCheckIntegrationClientsUntilTheLastIsDeleted` (real Keycloak) |
+| CI-N4: a retired account in the admins group reads a ticket, also after an administrator tries to enable it | `TestRetiredIntegrationAccountReadsNoTicket` |
+| CI-N5: a retired id comes back as a host app | `TestRegisterRetiredIntegrationIDAsBrowserIs409` |
+| A retired client on every operation, with and without an `Origin` | `TestClientGateRefusesARetiredIntegrationClient` |
+| Group sync records a registered service account, whatever Keycloak says about it | `TestRegisteredServiceAccountIsRefused`, `TestIntegrationRefusal`, `TestServiceAccountRecordedAsPersonIsClosed` |
+| The registry changes while Keycloak doesn't | `TestRegistryChangeAppliesWithUnchangedSnapshot` |
+| A person whose username looks like a service account | `TestServiceAccountUsernameSquat` (real Keycloak) |
+| A platform service account (`nava-platform`, `nava-onboarding`) acts in a tenant | `TestServiceAccountTokenCannotActInAnyTenant` (real Keycloak) |
+
+**CI-E5 keeps running** (`internal/tenancy/isolation`). It proves that an account that isn't a person can't reach a second tenant. Its client is now registered as `browser`; the account under test is still of kind `integration`.
+
 | Attack | Test |
 |---|---|
-| The integration principal of A on every registered cross-tenant HTTP path | `TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath` (CI-E5, `internal/tenancy/isolation`) |
-| Reading a record its groups have no access to, or a masked field | `TestCIE5IntegrationPrincipalACLAndMasks`: 404 like any principal, the field left out |
+| The account of tenant A on every registered cross-tenant HTTP path | `TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath` |
+| Reading a record its groups have no access to, or a masked field | `TestCIE5IntegrationPrincipalACLAndMasks` |
 | A header or parameter that names another principal or tenant | `TestCIE5NoHeaderOrParameterActsAsAnotherPrincipal` |
 | A write audited as a person, or without the client | `TestCIE5IntegrationWritesAreAuditedAsItself` |
-| Tenant B enables the same `client_id` | `TestCIE5TenantBEnablingAsClientStaysInert`: B's row grants A's principal nothing |
-| The service account in a second organization or another tenant's group | `TestServiceAccountNotInExactlyOneTenantIsRefused`, `TestServiceAccountJoiningSecondOrganizationIsTombstoned`, `TestRefusedIntegrationPrincipalRevives` |
-| A person whose username looks like a service account; a kind flip | `TestServiceAccountUsernameSquat` (CI-5, real Keycloak), `TestServiceAccountKindMismatchIsTombstoned` |
-| Retiring the client while Keycloak is unchanged | `TestRegistryChangeAppliesWithUnchangedSnapshot` |
-| Registering a client whose account is already in another tenant; the same id for a second tenant | `TestRegisterIntegrationClientRefusesForeignMembershipAndAddsNothing`, `TestRegisterIntegrationClientForSecondTenantIs409AndAddsNoMembership` |
-| Two identical concurrent registrations lose or duplicate the secret | `TestRegisterIntegrationClientConcurrentIdenticalRequestsReturnTheSecretOnce` |
-| Keycloak membership writes and checks against a real Keycloak | `TestIntegrationClientBindingAgainstKeycloak` (`internal/identitystack`, full CI only: label `ci:full`) |
-| A platform service account (`nava-platform`, `nava-onboarding`) acting in a tenant | `TestServiceAccountTokenCannotActInAnyTenant`: they are in no organization, so no claim |
-
-The kit samples the same attacks on a real stack ([S24 kit](../../../acceptance/S24/README.md), criterion 4 and the isolation check).
-
-## The secret
-
-The one-time `client_secret` is returned only by the call that created the Keycloak client, with `Cache-Control: no-store`, and never stored or logged by the platform. A replay gets `secret_note` instead. Rotation is a Keycloak runbook step ([rotate the secret](../operations/host-backends.md#3-rotate-the-secret)); it changes no membership. A leaked secret gives the holder exactly this principal's rights in its one tenant until it is rotated and the tenant admin disables the client.
+| Tenant B enables the same `client_id` | `TestCIE5TenantBEnablingAsClientStaysInert` |
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-030,AR-038,AR-TICK-792-03 -->
+<!-- gen:accepted-risks ids=AR-TICK-1733-01,AR-TICK-792-02,AR-TICK-1835-01,AR-TICK-1835-02,AR-TICK-1835-03,AR-030,AR-038,AR-TICK-792-03 -->
 
-In short: the onboarding account now holds `manage-users` (needed to add an organization member), which a stolen onboarding secret could misuse against an allow-listed operator (AR-030); group sync reads organizations realm-wide (AR-038); and a server caller has no origin check (AR-TICK-792-03).
+**AR-TICK-1733-01 and AR-TICK-792-02 stay open on each installation** until the migration has run there. We can't tell whether an old password was misused: these accounts' changes are in the audit log, but their reads weren't logged.
+
+`nava-onboarding` keeps `manage-users` (AR-030). It came in for these accounts, and removing a cancelled customer's users still needs it ([cancel a failed setup](../operations/cancel-setup.md)).
 
 ## Related
 
-- [Host apps: client gate and origin check](11-host-apps.md), the gate a backend passes too.
-- [Identity boundary](07-identity-boundary.md), how sync tombstones and revives principals.
-- [Registering a host backend](../operations/host-backends.md).
-- Sync rules in full: [`docs/data/identity.md`](../../../data/identity.md#integration-principals-tick-821). [ADR-007](../adr/adr-007.md) D4, D13.
+- [Retiring host backends](../operations/host-backends.md), with the three runbooks.
+- [Identity boundary](07-identity-boundary.md), how group sync closes accounts.
+- Sync rules in full: [`docs/data/identity.md`](../../../data/identity.md#integration-principals-tick-821).
