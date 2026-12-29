@@ -220,6 +220,12 @@ func TestWorkflowCheckAndPublishSayTheSame(t *testing.T) {
 			[]string{"a /steps/a/else missing_target", "b /steps/b/duration duration_out_of_range", "lost /steps/lost unreachable"}},
 		{"the record type is checked beside a step of the wrong shape", "", stepsBody(`{"key": "a", "type": "update_record", "set": {"ghost": 1}, "next": "b"}, {"key": "b", "type": "timer", "next": "z"}, ` + endStep),
 			[]string{"b /steps/b/duration required", "a /steps/a/set/ghost unknown_field"}},
+		{"text jsonb cannot hold", "", stepsBody(`{"key": "a", "type": "update_record", "set": {"short_description": "x\u0000y"}, "next": "z"}, ` + endStep),
+			[]string{"a /steps/a/set/short_description invalid"}},
+		{"a number jsonb cannot hold", "", stepsBody(`{"key": "a", "type": "update_record", "set": {"short_description": 1e999999}, "next": "z"}, ` + endStep),
+			[]string{"a /steps/a/set/short_description invalid"}},
+		{"two steps with one key, the first of the wrong shape", "", stepsBody(`{"key": "a", "type": "timer", "next": "z"}, {"key": "a", "type": "update_record", "set": {"ghost": 1}, "next": "z"}, ` + endStep),
+			[]string{"a /steps/a/duration required", "a /steps/1/key duplicate_key", "a /steps/1/set/ghost unknown_field"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			key, base := tc.key, 1
@@ -669,4 +675,36 @@ func TestWorkflowSwitchedOffStillLoadsForAnOpenRun(t *testing.T) {
 	if err != nil || v.Definition == nil || len(v.StepIDs) != 3 {
 		t.Errorf("loaded %+v, %v", v, err)
 	}
+}
+
+// The values the check refuses because jsonb cannot hold them are those
+// PostgreSQL refuses.
+func TestWorkflowBodyValuesFitJSONB(t *testing.T) {
+	e := newWFEnv(t)
+	raw, err := os.ReadFile("../workflow/def/testdata/jsonb-values.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range decodeValues(t, raw) {
+		var holds bool
+		if err := e.super.QueryRow(t.Context(), `SELECT pg_input_is_valid($1, 'jsonb')`, v.Value).Scan(&holds); err != nil {
+			t.Fatal(err)
+		}
+		if holds != v.Holds {
+			t.Errorf("%s: PostgreSQL says %v, the file %v", v.Value, holds, v.Holds)
+		}
+	}
+}
+
+type jsonbValue struct {
+	Value string `json:"value"`
+	Holds bool   `json:"holds"`
+}
+
+func decodeValues(t *testing.T, raw []byte) (out []jsonbValue) {
+	t.Helper()
+	if err := json.Unmarshal(raw, &out); err != nil || len(out) == 0 {
+		t.Fatalf("%d values, %v", len(out), err)
+	}
+	return out
 }

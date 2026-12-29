@@ -73,6 +73,38 @@ func TestProblemCodes(t *testing.T) {
 			delete(step(d, 2), "default")
 			d["trigger"] = map[string]any{"on": "date.due", "entity": "ticket", "field": "due", "offset": "P9999D"}
 		}, []p{{Pointer: "/steps/2/default", Rule: RuleRequired}, {Pointer: "/trigger/offset", Rule: condition.RuleInvalid}}},
+
+		{"a mistake in the trigger does not hide an unreachable step", func(d map[string]any) {
+			d["steps"] = append(d["steps"].([]any), map[string]any{"key": "orphan", "type": "end"})
+			d["trigger"] = map[string]any{"on": "record.created"}
+		}, []p{{Pointer: "/steps/6", Rule: RuleUnreachable}, {Pointer: "/trigger/entity", Rule: RuleRequired}}},
+		{"nor does one in format", func(d map[string]any) {
+			d["steps"] = append(d["steps"].([]any), map[string]any{"key": "orphan", "type": "end"})
+			d["format"] = "nava.workflow/v0"
+		}, []p{{Pointer: "/format", Rule: condition.RuleInvalid}, {Pointer: "/steps/6", Rule: RuleUnreachable}}},
+		{"nor does a step of the wrong shape whose edges are known", func(d map[string]any) {
+			delete(step(d, 0), "duration")
+			step(d, 2)["cases"].([]any)[0].(map[string]any)["op"] = "gt"
+			d["steps"] = append(d["steps"].([]any), map[string]any{"key": "orphan", "type": "timer", "next": "done"})
+		}, []p{{Pointer: "/steps/0/duration", Rule: RuleRequired}, {Pointer: "/steps/2/cases/0/op", Rule: condition.RuleInvalid},
+			{Pointer: "/steps/6", Rule: RuleUnreachable}, {Pointer: "/steps/6/duration", Rule: RuleRequired}}},
+		{"the edges of a step of the wrong shape are checked", func(d map[string]any) {
+			delete(step(d, 0), "duration")
+			step(d, 0)["next"] = "nowhere"
+			delete(step(d, 3), "timeout")
+			step(d, 3)["next"] = "check"
+		}, []p{{Pointer: "/steps/0/duration", Rule: RuleRequired}, {Pointer: "/steps/0/next", Rule: RuleMissingTarget},
+			{Pointer: "/steps/1", Rule: RuleUnreachable}, {Pointer: "/steps/2", Rule: RuleUnreachable}, {Pointer: "/steps/3", Rule: RuleUnreachable},
+			{Pointer: "/steps/3/next", Rule: RuleLoop}, {Pointer: "/steps/3/timeout", Rule: RuleRequired},
+			{Pointer: "/steps/4", Rule: RuleUnreachable}, {Pointer: "/steps/5", Rule: RuleUnreachable}}},
+		{"an unknown edge may lead to any step", func(d map[string]any) {
+			step(d, 1)["else"] = 7
+			d["steps"] = append(d["steps"].([]any), map[string]any{"key": "orphan", "type": "end"})
+		}, []p{{Pointer: "/steps/1/else", Rule: condition.RuleInvalid}}},
+		{"and so may a step of an unknown type", func(d map[string]any) {
+			step(d, 0)["type"] = "nap"
+			d["steps"] = append(d["steps"].([]any), map[string]any{"key": "orphan", "type": "end"})
+		}, []p{{Pointer: "/steps/0/type", Rule: condition.RuleInvalid}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := base()

@@ -7,6 +7,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -580,6 +582,95 @@ func TestWorkflowDraftConcurrentSaves(t *testing.T) {
 	d := decodeInto[wfDraft](t, e.do(t, http.MethodGet, wfPath+"/race/draft", "admin-a", "", ""), http.StatusOK)
 	if d.Version != 2 {
 		t.Errorf("version = %d, want 2", d.Version)
+	}
+}
+
+// A request that waits for another user's save of the draft gets a 412 that
+// names that user, on every route that locks the draft.
+// covers: putWorkflowDefinitionDraft 412
+// covers: deleteWorkflowDefinitionDraft 412
+// covers: publishWorkflowDefinitionDraft 412
+func TestWorkflowDraftConflictAfterAWaitNamesTheOtherUser(t *testing.T) {
+	e := newWFEnv(t)
+	ctx := t.Context()
+	for id, name := range map[uuid.UUID]string{e.a.admin.PrincipalID: "Ada", e.a.user.PrincipalID: "Bob"} {
+		if _, err := e.super.Exec(ctx, `UPDATE principals SET display_name = $2 WHERE id = $1`, id, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, send := range map[string]func(key, etag string) *httptest.ResponseRecorder{
+		"put": func(key, etag string) *httptest.ResponseRecorder {
+			return e.saveDraft(t, "admin-a", key, etag, draftOf(`{"n":2}`, 0))
+		},
+		"delete": func(key, etag string) *httptest.ResponseRecorder {
+			return e.hdr(t, http.MethodDelete, wfPath+"/"+key+"/draft", "admin-a", uuid.NewString(), "", map[string]string{"If-Match": etag})
+		},
+		"publish": func(key, etag string) *httptest.ResponseRecorder {
+			return e.publishDraft(t, "admin-a", key, "", etag, `{}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			etag := e.mustDraft(t, "admin-a", name, draftOf(`{"n":1}`, 0))
+			tx, err := e.super.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+			var holder int
+			if err := tx.QueryRow(ctx, `UPDATE workflow_drafts SET version = version + 1, updated_by = $3 WHERE tenant_id = $1 AND key = $2 RETURNING pg_backend_pid()`,
+				e.a.id, name, e.a.user.PrincipalID).Scan(&holder); err != nil {
+				t.Fatal(err)
+			}
+			answer := make(chan *httptest.ResponseRecorder, 1)
+			go func() { answer <- send(name, etag) }()
+			for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				var waits bool
+				if err := e.super.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid)))`, holder).Scan(&waits); err != nil {
+					t.Fatal(err)
+				}
+				if waits {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("the request does not wait for the save")
+				}
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			rec := <-answer
+			var p struct {
+				UpdatedBy wfPerson `json:"updated_by"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || rec.Code != http.StatusPreconditionFailed {
+				t.Fatalf("status %d, %v: %s", rec.Code, err, rec.Body)
+			}
+			if p.UpdatedBy.ID != e.a.user.PrincipalID || p.UpdatedBy.DisplayName == nil || *p.UpdatedBy.DisplayName != "Bob" {
+				t.Errorf("the 412 names %s, want Bob", rec.Body)
+			}
+		})
+	}
+}
+
+// The same Idempotency-Key with another If-Match is another discard: it is not
+// answered with the 204 of the first one while the newer draft stays.
+// covers: deleteWorkflowDefinitionDraft 204 409
+func TestWorkflowDraftDiscardKeyBelongsToItsIfMatch(t *testing.T) {
+	e := newWFEnv(t)
+	discard := func(etag string) *httptest.ResponseRecorder {
+		return e.hdr(t, http.MethodDelete, wfPath+"/triage/draft", "admin-a", "same", "", map[string]string{"If-Match": etag})
+	}
+	first := e.mustDraft(t, "admin-a", "triage", draftOf(`{"n":1}`, 0))
+	if rec := discard(first); rec.Code != http.StatusNoContent {
+		t.Fatalf("discard = %d: %s", rec.Code, rec.Body)
+	}
+	second := e.mustDraft(t, "admin-a", "triage", draftOf(`{"n":2}`, 0))
+	wantProblem(t, discard(second), http.StatusConflict, problem.IdempotencyKeyReuse)
+	if rec := discard(first); rec.Code != http.StatusNoContent {
+		t.Errorf("a repeat of the first discard = %d: %s", rec.Code, rec.Body)
+	}
+	if got := e.do(t, http.MethodGet, wfPath+"/triage/draft", "admin-a", "", "").Header().Get("ETag"); got != second {
+		t.Errorf("the draft is %q, want %q", got, second)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -294,6 +295,47 @@ func TestCheckBodyReportsEveryStage(t *testing.T) {
 	}
 	if _, got, err := (Store{}).checkBody([]byte(body), false); err != nil || !slices.Equal(got, want) {
 		t.Errorf("problems %v, %v; want %v", got, err, want)
+	}
+}
+
+// Two steps have the key a and the first has the wrong shape: a problem of the
+// second is not put on the first.
+func TestAProblemNamesTheRightStepOfTwoWithOneKey(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"a","steps":[
+{"key":"a","type":"timer","next":"d"},
+{"key":"a","type":"condition","policy":{"entity_type":"asset","name":"p"},"who":"requester","op":"read","then":"d","else":"d"},
+{"key":"d","type":"end"}]}`
+	want := []FieldError{{"/steps/a/duration", def.RuleRequired}, {"/steps/1/key", def.RuleDuplicateKey}, {"/steps/1/policy/entity_type", RuleEntityTypeMismatch}}
+	if _, got, err := (Store{}).checkBody([]byte(body), false); err != nil || !slices.Equal(got, want) {
+		t.Errorf("problems %v, %v; want %v", got, err, want)
+	}
+}
+
+// A body of the largest size with nothing but malformed steps: the problems
+// are cut before they are named, and each names its own step.
+func TestThousandsOfMalformedStepsGiveOneHundredProblems(t *testing.T) {
+	const n = 45000
+	var b strings.Builder
+	b.WriteString(`{"steps":[{"key":"s0"}`)
+	in := []condition.Problem{{Pointer: "/steps/0/type", Rule: def.RuleRequired}}
+	for i := 1; i < n; i++ {
+		fmt.Fprintf(&b, `,{"key":"s%d"}`, i/2)
+		in = append(in, condition.Problem{Pointer: fmt.Sprintf("/steps/%d/type", i), Rule: def.RuleRequired})
+	}
+	b.WriteString(`]}`)
+	got := nameSteps([]byte(b.String()), in)
+	if len(got) != maxFieldErrors {
+		t.Fatalf("%d problems named, want %d", len(got), maxFieldErrors)
+	}
+	for i, f := range got {
+		// s0 is the key of steps 0 and 1, s1 of 2 and 3, and so on.
+		want := fmt.Sprintf("/steps/%d/type", i)
+		if i%2 == 0 {
+			want = fmt.Sprintf("/steps/s%d/type", i/2)
+		}
+		if f.Pointer != want {
+			t.Errorf("problem %d at %s, want %s", i, f.Pointer, want)
+		}
 	}
 }
 
