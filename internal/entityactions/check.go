@@ -73,7 +73,7 @@ func (d *Document) References(t *metadata.Compiled) References {
 // person, or one that the enum of an x-nava-ref input allows.
 type comparedLiteral struct {
 	at     string // pointer in the action
-	column string // of the field compared with; "" for an input
+	column string // of the field compared with, or that the input sets if it is the state; else ""
 	kind   RefKind
 	value  json.RawMessage
 }
@@ -100,6 +100,9 @@ func (a *Action) compared(columns map[string]string) []comparedLiteral {
 				if kind := a.input(leaf.Param.Name).Ref; kind != "" {
 					add(at, "", kind, leaf.Param.Op, leaf.Param.Value)
 				}
+				if a.setsState(leaf.Param.Name, columns) {
+					add(at, metadata.ColumnState, "", leaf.Param.Op, leaf.Param.Value)
+				}
 			}
 		})
 	}
@@ -112,6 +115,14 @@ func (a *Action) compared(columns map[string]string) []comparedLiteral {
 		}
 	}
 	return out
+}
+
+// setsState reports whether an edit sets the state from the input. What the
+// input is compared with must then be a state: "to is not closd" is always true.
+func (a *Action) setsState(input string, columns map[string]string) bool {
+	return slices.ContainsFunc(a.Edits, func(e Edit) bool {
+		return e.Param == input && columns[e.Field] == metadata.ColumnState
+	})
 }
 
 // literals are the values a leaf compares with, by pointer below its "value":

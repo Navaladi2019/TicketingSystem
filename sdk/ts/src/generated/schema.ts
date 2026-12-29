@@ -488,6 +488,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entity-types/{key}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The record type's published actions (tenant admin)
+         * @description Tenant admins only, own tenant only (ADR-019-A3). Returns the newest published action document as it was stored, with `ETag: W/"<version>"`. `published_by` is null for a version no principal published. 404 when the key is unknown, is another tenant's, or has no published document; the body is the same in each case.
+         */
+        get: operations["getEntityTypeActions"];
+        /**
+         * Publish the next version of the record type's actions (tenant admin)
+         * @description Publishes immutable version N+1 of the type's actions (ADR-019-A3). The body is the document itself, format `nava.actions/v1`, and is stored byte for byte. Every accepted publish makes a new version, also when the document did not change, and writes one audit entry. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. `Idempotency-Key` is required.
+         *
+         *     Check order: authentication; a missing key or a body that is not a JSON object (400); the idempotency key (a replay, or 409 `idempotency_key_reuse` or `idempotency_in_flight` with `Retry-After: 2`); admin (403); entity type (404); `If-Match` missing (428 `if_match_required`) or stale (412 `version_conflict`, current `ETag` in the header); then the document. A document that is not accepted is 422 `invalid_actions` with `errors[].pointer` (into the document) and `rule`, never a value, at most 100 of them; over 262,144 bytes the rule is `limit_exceeded`. A value that looks like a secret is 422 `config_secret_in_content`. A change of so many values, or with such long member names around them, that it costs too much to check and record is 422 `change_too_large`, also in a trial run; send it as several smaller publishes. A refused request writes nothing. A body with a duplicate member name or invalid UTF-8 is refused as `invalid_actions` before the key is looked up.
+         *
+         *     `warnings` holds `criterion_field_masked` once for each action whose criteria read a field that the type's current access rules hide from someone: the action is refused for a caller the field is hidden from. `report` lists the workflow versions with a step that uses an action this publish changes or removes: current versions first, then by key, newest version first, at most 200; `total` counts them all.
+         *
+         *     `dry_run=true` runs every check and answers the same body, where `version` is the number a publish would get, without an `ETag`. It writes nothing, not even the idempotency record, so the same key may be used for the real publish.
+         */
+        put: operations["putEntityTypeActions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{key}/actions/versions/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One published version of the record type's actions (tenant admin)
+         * @description Tenant admins only, own tenant only. 404 when the type is unknown or another tenant's, or has no version `n`; `n` that is not a positive number is a 404 too.
+         */
+        get: operations["getEntityTypeActionsVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entity-types/{key}/access": {
         parameters: {
             query?: never;
@@ -1692,6 +1742,43 @@ export interface components {
         AccessHiddenCount: {
             /** @description Users who may not read (or write) the field. */
             hidden_from: number;
+        };
+        /** @description An action document, format `nava.actions/v1`. Deliberately unconstrained here: the server checks it after the admin check, and stores the request bytes. */
+        PutEntityTypeActionsRequest: Record<string, never>;
+        EntityTypeActions: {
+            version: number;
+            /** @description The action document, format `nava.actions/v1`, as stored. */
+            document: Record<string, never>;
+            /**
+             * Format: uuid
+             * @description The principal that published the version; null when none did.
+             */
+            published_by: string | null;
+            /** Format: date-time */
+            published_at: string;
+        };
+        EntityTypeActionsPublished: {
+            version: number;
+            report: {
+                workflows: {
+                    /** @description The workflow's key. */
+                    key: string;
+                    version: number;
+                    /** @description Whether this is the workflow's current version. */
+                    current: boolean;
+                    /** @description The version of the actions the workflow version was published with. */
+                    action_version: number;
+                    /** @description The keys of the steps that use a changed or removed action. */
+                    steps: string[];
+                }[];
+                /** @description How many workflow versions there are, listed or not. */
+                total: number;
+            };
+            warnings: {
+                /** @description JSON pointer into the document. */
+                pointer: string;
+                rule: string;
+            }[];
         };
         AccessPolicy: {
             version: number;
@@ -3711,6 +3798,125 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getEntityTypeActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest version. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTypeActions"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putEntityTypeActions: {
+        parameters: {
+            query?: {
+                /** @description `true` checks and reports, and writes nothing; default `false`. */
+                dry_run?: boolean;
+            };
+            header: {
+                /** @description The `ETag` of the version the publish is based on. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutEntityTypeActionsRequest"];
+            };
+        };
+        responses: {
+            /** @description The published version, or with `dry_run=true` what a publish would answer. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. Not sent for a trial run. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTypeActionsPublished"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description `version_conflict`: `If-Match` is not the current version. */
+            412: {
+                headers: {
+                    /** @description Weak ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getEntityTypeActionsVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+                /** @description The version number. */
+                n: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTypeActions"];
+                };
+            };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];

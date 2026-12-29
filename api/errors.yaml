@@ -184,6 +184,10 @@ codes:
     status: 422
     title: Invalid access policy
     detail: The access policy is not accepted. Nothing was published. See errors for the failing fields.
+  - code: invalid_actions
+    status: 422
+    title: Invalid actions
+    detail: The action document is not accepted. Nothing was published. See errors for the failing places.
   - code: export_in_progress
     status: 409
     title: Export in progress

@@ -169,6 +169,13 @@ func TestCheck(t *testing.T) {
 	from := func(name, schema string) string {
 		return doc(`"params":` + params(`"to":`+schema, ``) + `,"edits":[{"set":{"field":"` + name + `","param":"to"}}]`)
 	}
+	// toState sets the state from the input "to" and the title from "why", and
+	// compares one of them with a literal.
+	toState := func(name, op, value string) string {
+		return doc(`"params":` + params(`"to":{"type":"string"},"why":{"type":"string"}`, `"to"`) +
+			`,"edits":[{"set":{"field":"title","param":"why"}},{"set":{"field":"state","param":"to"}}],` +
+			`"criteria":{"param":{"name":"` + name + `","op":"` + op + `","value":` + value + `}}`)
+	}
 	const (
 		inField  = a + "/criteria/field/value"
 		inParam  = a + "/criteria/param/value"
@@ -256,6 +263,12 @@ func TestCheck(t *testing.T) {
 		{"person from an unmarked id", from("assignee", `{"type":"string","format":"uuid"}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
 		{"requester from a team", from("requester", group+`}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
 		{"team from a person", from("assignment_group", person+`}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
+
+		{"input that sets the state, real states", toState("to", "in", `["new","closed"]`), nil},
+		{"input that sets the state, misspelt", toState("to", "ne", `"closd"`), []Problem{{inParam, RuleUnknownState}}},
+		{"input that sets the state, null", toState("to", "ne", `null`), []Problem{{inParam, RuleUnknownState}}},
+		{"input that sets the state, one misspelt in a list", toState("to", "in", `["new","closd","closed"]`), []Problem{{inParam + "/1", RuleUnknownState}}},
+		{"input that doesn't set the state", toState("why", "ne", `"closd"`), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := mustParse(t, tc.doc).Check(incident(t), known); !slices.Equal(got, tc.want) {

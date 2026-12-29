@@ -11,6 +11,7 @@
 package server_test
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,8 @@ import (
 type refusalOp struct {
 	id, method, path, body string
 	write                  bool
-	want                   int // status once the request is allowed
+	ifMatch                string // of a PUT; "" is W/"1", the one ACL version the test ACL published
+	want                   int    // status once the request is allowed
 }
 
 // refusalOps returns every tenant operation of the bundle against tenant A's
@@ -60,6 +62,11 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "putEntityTypeAccess", method: http.MethodPut, path: "/api/v1/entity-types/ticket/access", write: true, want: http.StatusOK,
 			body: `{"rules": [{"id": "refusal-allow", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` +
 				e.a.user.PrincipalID.String() + `", "` + e.a.lookalike.PrincipalID.String() + `"]}}]}`},
+		// The publish comes first: a read is 200 only once a version exists.
+		{id: "putEntityTypeActions", method: http.MethodPut, path: "/api/v1/entity-types/ticket/actions", write: true, ifMatch: `W/"0"`,
+			want: http.StatusOK, body: `{"format": "nava.actions/v1", "actions": {}}`},
+		{id: "getEntityTypeActions", method: http.MethodGet, path: "/api/v1/entity-types/ticket/actions", want: http.StatusOK},
+		{id: "getEntityTypeActionsVersion", method: http.MethodGet, path: "/api/v1/entity-types/ticket/actions/versions/1", want: http.StatusOK},
 		{id: "explainAccess", method: http.MethodGet, want: http.StatusOK,
 			path: "/api/v1/access/explain?entity=ticket&record=" + id + "&user=" + e.a.user.PrincipalID.String()},
 		// The publish comes first: the read is 200 only once a version exists.
@@ -82,9 +89,9 @@ func (e *etEnv) send(t *testing.T, op refusalOp, token, idemKey string) *httptes
 	case op.method == http.MethodPatch:
 		req.Header.Set("Content-Type", "application/merge-patch+json")
 		req.Header.Set("If-Match", `W/"1"`)
-	case op.method == http.MethodPut: // the ACL of a type that has the one version the test ACL published
+	case op.method == http.MethodPut:
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("If-Match", `W/"1"`)
+		req.Header.Set("If-Match", cmp.Or(op.ifMatch, `W/"1"`))
 	case op.body != "":
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -171,6 +178,9 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: getEntityTypeAccess 401
 // covers: listEntityTypeBackfillFailures 401
 // covers: putEntityTypeAccess 401
+// covers: putEntityTypeActions 401
+// covers: getEntityTypeActions 401
+// covers: getEntityTypeActionsVersion 401
 // covers: explainAccess 401
 // covers: evaluateEntityTypeAccess 401
 // covers: publishWorkflowDefinitionVersion 401
@@ -193,6 +203,9 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: getEntityTypeAccess 429
 // covers: listEntityTypeBackfillFailures 429
 // covers: putEntityTypeAccess 429
+// covers: putEntityTypeActions 429
+// covers: getEntityTypeActions 429
+// covers: getEntityTypeActionsVersion 429
 // covers: explainAccess 429
 // covers: evaluateEntityTypeAccess 429
 // covers: publishWorkflowDefinitionVersion 429
@@ -227,6 +240,9 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: getEntityTypeAccess 500
 // covers: listEntityTypeBackfillFailures 500
 // covers: putEntityTypeAccess 500
+// covers: putEntityTypeActions 500
+// covers: getEntityTypeActions 500
+// covers: getEntityTypeActionsVersion 500
 // covers: explainAccess 500
 // covers: evaluateEntityTypeAccess 500
 // covers: publishWorkflowDefinitionVersion 500
@@ -246,11 +262,14 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"getRecordHistory":         "audit_log",
 		"listAuditEntries":         "audit_log",
 		"getEntityTypeAccess":      "acl_versions",
+		"putEntityTypeActions":     "entity_action_versions",
+		"getEntityTypeActions":     "entity_action_versions",
 		"evaluateEntityTypeAccess": "acl_versions",
 
 		"listEntityTypeBackfillFailures": "entity_definitions",
 		"putEntityTypeAccess":            "entity_definitions",
 		"explainAccess":                  "records",
+		"getEntityTypeActionsVersion":    "entity_action_versions",
 
 		"publishWorkflowDefinitionVersion": "workflow_definitions",
 		"getWorkflowDefinition":            "workflow_definitions",

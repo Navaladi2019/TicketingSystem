@@ -104,10 +104,11 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
 		},
-		"POST " + baseURL + "/api/v1/entity-types":                              invalidDefinition,
-		"POST " + baseURL + "/api/v1/entity-types/{key}/versions":               invalidDefinition,
-		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":                  invalidAccessPolicy,
-		evaluateAccessPattern:                                                   invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/entity-types":                invalidDefinition,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/versions": invalidDefinition,
+		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":    invalidAccessPolicy,
+		putActionsPattern:     refuseActionsBody(reg),
+		evaluateAccessPattern: invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
 		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
@@ -283,7 +284,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			BaseURL: baseURL,
 			// The contract's {id}:approve paths (ADR-012-A1).
 			BaseRouter:       apihttp.NewActionMux(mux, reg),
-			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware()},
+			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware(), withActionsBody},
 			ErrorHandlerFunc: a.ErrorHandler,
 		},
 	)
@@ -313,6 +314,8 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		m.PassReads(evaluateAccessPattern)
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
+		m.ClaimInTx(putActionsPattern)
+		m.PassTrials(putActionsPattern, isWorkflowTrial)
 		m.SecretRoutes(secretRoutes()...)
 		if opts.pepper != nil {
 			if err := m.SetPepper(opts.pepper); err != nil {
@@ -707,6 +710,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidAccessPolicy:
 					h.reg.Write(w, r, problem.InvalidAccessPolicy, pe.fields...)
+					return
+				case problem.InvalidActions:
+					h.reg.Write(w, r, problem.InvalidActions, pe.fields...)
 					return
 				case problem.FilterableFieldNotTopLevel:
 					h.reg.Write(w, r, problem.FilterableFieldNotTopLevel, pe.fields...)

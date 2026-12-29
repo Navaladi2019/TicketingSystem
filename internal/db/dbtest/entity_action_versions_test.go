@@ -26,11 +26,11 @@ import (
 // the audit values entity_actions, action_run and run.
 
 const (
-	// The four migrations are 20261228080000 to 20261228080300, one
+	// The four migrations are 20261229152000 to 20261229152300, one
 	// transaction each: the audit checks, the table, the pin, the validation.
-	actionChecksMigration         = "20261228080000_entity_actions_audit_checks.sql"
-	actionVersionsMigration       = "20261228080100_entity_action_versions.sql"
-	actionChecksValidateMigration = "20261228080300_entity_actions_audit_checks_validate.sql"
+	actionChecksMigration         = "20261229152000_entity_actions_audit_checks.sql"
+	actionVersionsMigration       = "20261229152100_entity_action_versions.sql"
+	actionChecksValidateMigration = "20261229152300_entity_actions_audit_checks_validate.sql"
 
 	// avOtherType is a second entity type of tenant A.
 	avOtherType = "0a000000-0000-4000-8000-0000000030a1"
@@ -357,17 +357,17 @@ func TestTICK1644UpDownUp(t *testing.T) {
 
 	exec(t, super, insertActionVersion, tenantA, tenantA, 1, avDoc, schemaSum(avDoc), tenantA)
 	exec(t, super, pinnedWorkflowVersion(), tenantA, uuid.NewString(), wfDefA, 2, wfBody, schemaSum(wfBody), tenantA, tenantA, 1)
-	refused("a pin", 20261228080200, "workflow_definition_versions has pinned rows")
+	refused("a pin", 20261229152200, "workflow_definition_versions has pinned rows")
 	exec(t, super, "SET session_replication_role = replica")
 	exec(t, super, "DELETE FROM workflow_definition_versions WHERE action_version IS NOT NULL")
-	refused("a document version", 20261228080100, "entity_action_versions has rows")
+	refused("a document version", 20261229152100, "entity_action_versions has rows")
 	exec(t, super, "DELETE FROM entity_action_versions")
-	refused("an entity_actions entry", 20261228080000, "audit_log has entity_actions, action_run or run rows")
+	refused("an entity_actions entry", 20261229152000, "audit_log has entity_actions, action_run or run rows")
 	exec(t, super, "DELETE FROM audit_log WHERE subject_type = 'entity_actions'")
 	for _, c := range [][2]string{{"run", "record"}, {"update", "action_run"}} {
 		exec(t, super, `INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, actor_system, source, content_sha256)
 			VALUES ($1, gen_random_uuid(), 'record', $2, $3, $1, 'x', 'system', sha256('x'))`, tenantA, c[0], c[1])
-		refused(c[0]+" on "+c[1], 20261228080000, "audit_log has entity_actions, action_run or run rows")
+		refused(c[0]+" on "+c[1], 20261229152000, "audit_log has entity_actions, action_run or run rows")
 		exec(t, super, "DELETE FROM audit_log WHERE subject_type = 'action_run' OR action = 'run'")
 	}
 	exec(t, super, "RESET session_replication_role")
