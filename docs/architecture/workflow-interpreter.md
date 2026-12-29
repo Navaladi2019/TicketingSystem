@@ -8,7 +8,7 @@ Workflow code holds the definition version id, the record id, the current step i
 
 | Value in history | Shape | Guard rule |
 |---|---|---|
-| Start input | `outbox.Delivery`, payload `{definition_version_id, record_id}` | `deliveryOK` |
+| Start input | `outbox.Delivery`, payload `{definition_version_id, record_id}`. Of a retried run: `RunInput` with the same payload and `Refs{step}` ([The start of a retried run](#the-start-of-a-retried-run-adr-024-d9-tick-1884)) | `deliveryOK`, `runInputOK` |
 | `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?, cause, taken?, from_step_id?, from_exit?}` (an unset field is omitted, never null; `step` nil = start). The last three are for `NextStep` only ([The saved position](#the-saved-position-adr-021-tick-1589)) | generic: UUID-only object |
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
 | `ApplyStep` result | none for `update_record`; `ApplyResult{next, exit}`, two UUIDs, for `apply` | generic: UUID-only object, or none |
@@ -92,7 +92,47 @@ sequenceDiagram
 - **The lookup comes first,** before the stale-cause check, for both instructions.
 - **Two attempts at once:** the unique key lets one in. The other rolls back, reads the stored row in a new transaction and answers the same. It also looks there after a version conflict, because the other attempt may have finished before the record moved. It is an error only if the row belongs to another record.
 - **Lock order** stays the record, then the run's row. For a `no_write` row the record's lock is `FOR KEY SHARE`, the one the foreign key takes anyway, so it never waits for a write to the record.
+- **The refused version:** a `no_write` row is stored only while the record is still at the version that was refused. If a user's change was committed in between, nothing is stored: the attempt ends with a version conflict and the next one judges the new version.
 - **Before a rollback to an older worker:** an older worker fails a run whose instruction is `apply`. No version can have `on_rejected` while publish refuses it.
+
+## The start of a retried run (ADR-024 D9, TICK-1884)
+
+A retry of a failed run is a new run on the same record and version. It begins at the failed step, and that step's write uses the write key of the first run that tried it. So a change that run did save is not saved twice. Nothing creates such a start yet: S88 adds `ClaimRetryStart` and the route.
+
+| Where | Value |
+|---|---|
+| `outbox` row | a `nava.interpreter` start with a third payload key: `{definition_version_id, record_id, start_step}` |
+| `workflow_ref` row | `retry_of`, `write_key_run_id` and `start_step_id`, all set; `start_step_id` equals `start_step` |
+
+```mermaid
+sequenceDiagram
+  participant O as outbox row
+  participant L as relay
+  participant I as interpreter
+  participant A as ApplyStep transaction
+  participant W as workflow_ref row
+  O->>L: payload with start_step
+  L->>I: RunInput: payload of two keys, Refs{step: start_step}
+  I->>I: NextStep from that step, saves its position
+  I->>A: the step, if it is an update_record
+  A->>W: write_key_run_id, if this step is start_step_id
+  alt it is
+    A->>A: key wf:t:tenant:nava.interpreter:write_key_run_id:step
+  else any later step, or no retry
+    A->>A: the run's own key
+  end
+  A->>A: look the key up, then write as always
+```
+
+- **The tenant in a borrowed key** is the one the guard verified, never a stored one. A `write_key_run_id` that names another tenant's run finds nothing of that tenant. Code: `workerguard.BorrowedKeyWorkflow`, called by `recordports.Writer`.
+- **Read from `workflow_ref`, in the write's transaction, without a lock:** the three columns never change. The outbox row may be purged by then, for example after a long suspension.
+- **What the first run left:** a saved change or a `no_write` row means the retry writes nothing and follows the stored way out. A saved change without a way out means `next`.
+- **Retry of a retry:** `write_key_run_id` is still the first run that tried the step, not the direct predecessor.
+- **A late attempt of the failed run** finds its run closed (`run_closed`), or, if the retry has saved already, answers what the retry stored. The unique key and the record's lock leave one write.
+- **A run without a row** is refused as `run_closed` before the key lookup, also when it repeats a saved step.
+- **A `start_step` that is no step of the version** fails the run with `not_found`.
+
+**Upgrade: no such row may exist until every relay and every worker runs this release.** An old relay marks the row dead. An old worker writes the first step under the new run's own key, so a change that was saved already is saved again. The route that creates these rows (S88) therefore opens one release later. **Rollback:** before an older relay or worker starts, no retried run may be open and no start row with `start_step` may be waiting.
 
 ## How a run ends (ADR-024 D7, TICK-1676)
 
@@ -137,7 +177,7 @@ sequenceDiagram
 
 - The tenant is the one the guard verified and the run comes from the workflow id, never from the activity's input.
 - **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SavePosition` use the same order.
-- A step that was saved before the run closed still answers success when it is retried: the saved key is checked first.
+- A step that was saved before the run closed still answers success when it is retried: the saved key is checked first. If the row is gone, the answer is `run_closed`.
 
 ### Upgrade and rollback
 

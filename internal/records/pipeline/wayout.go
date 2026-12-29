@@ -66,8 +66,10 @@ func storedKeyOf(ctx context.Context, tx pgx.Tx, actor identity.Principal, key s
 // NoWrite is a workflow step that finished and changed nothing.
 type NoWrite struct {
 	// Actor is the step's writer, as in the Command that was refused.
-	Actor          identity.Principal
-	RecordID       uuid.UUID
+	Actor    identity.Principal
+	RecordID uuid.UUID
+	// Version is the record's version the change was refused at.
+	Version        int64
 	IdempotencyKey string
 	// WayOut is the way out the step took.
 	WayOut string
@@ -78,19 +80,25 @@ type NoWrite struct {
 
 // noWriteRecordSQL reads what a no_write row says about its record and takes
 // the lock the row's foreign key takes anyway. It lets another write to the
-// record go ahead: a no_write row depends on nothing in it.
+// record go ahead: the row says what was refused, at version $3, and a write that
+// commits later does not change that. One that committed before leaves no row.
 const noWriteRecordSQL = `SELECT entity_definition_id, number, version, schema_version
-FROM records WHERE tenant_id = $1 AND id = $2 FOR KEY SHARE`
+FROM records WHERE tenant_id = $1 AND id = $2 AND version = $3 FOR KEY SHARE`
+
+// recordExistsSQL tells a record that moved on from none, in a statement after
+// noWriteRecordSQL.
+const recordExistsSQL = `SELECT EXISTS (SELECT 1 FROM records WHERE tenant_id = $1 AND id = $2)`
 
 // StoreNoWrite claims the step's idempotency key for a step that changed
 // nothing, so a repeat finds its way out (StoredWayOut). It writes that one row:
 // no audit entry, no event. If the change was tried in tx, the caller has rolled
 // it back to a savepoint. A key another attempt holds is a concurrent
-// *ErrIdempotencyConflict, and tx is unusable then; a record the tenant does not
-// have is ErrNotFound.
+// *ErrIdempotencyConflict, and tx is unusable then. A record that is no longer at
+// n.Version is ErrVersionConflict, and the step judges the change again; one the
+// tenant does not have is ErrNotFound.
 func StoreNoWrite(ctx context.Context, tx pgx.Tx, n NoWrite) error {
-	if n.IdempotencyKey == "" || n.RecordID == uuid.Nil || n.WayOut == "" || n.AfterLock == nil {
-		return fmt.Errorf("%w: a step that changed nothing names its record, key, way out and after-lock hook", ErrInvalidCommand)
+	if n.IdempotencyKey == "" || n.RecordID == uuid.Nil || n.Version < 1 || n.WayOut == "" || n.AfterLock == nil {
+		return fmt.Errorf("%w: a step that changed nothing names its record, version, key, way out and after-lock hook", ErrInvalidCommand)
 	}
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
@@ -102,8 +110,15 @@ func StoreNoWrite(ctx context.Context, tx pgx.Tx, n NoWrite) error {
 	k := store.WriteKey{TenantID: tenant, IdempotencyKey: n.IdempotencyKey, Action: actionNoWrite, RecordID: n.RecordID,
 		ActorPrincipalID: optional(n.Actor.PrincipalID), WayOut: n.WayOut}
 	// The record first, then the hook's row: the order every step takes them in.
-	err = tx.QueryRow(ctx, noWriteRecordSQL, tenant, n.RecordID).Scan(&k.DefinitionID, &k.Number, &k.Version, &k.SchemaVersion)
+	err = tx.QueryRow(ctx, noWriteRecordSQL, tenant, n.RecordID, n.Version).Scan(&k.DefinitionID, &k.Number, &k.Version, &k.SchemaVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
+		var exists bool
+		if err := tx.QueryRow(ctx, recordExistsSQL, tenant, n.RecordID).Scan(&exists); err != nil {
+			return fmt.Errorf("pipeline: look for record: %w", err)
+		}
+		if exists {
+			return ErrVersionConflict
+		}
 		return ErrNotFound
 	}
 	if err != nil {

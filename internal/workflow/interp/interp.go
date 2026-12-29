@@ -132,6 +132,10 @@ type RecordReader interface {
 // record wraps ErrNotFound; a run that is closed when the write would happen
 // wraps ErrRunClosed.
 //
+// idempotencyKey is the run's own key for stepID. At the start step of a retried
+// run the adapter uses the key of the first run that tried the step instead
+// (ADR-024 D9), which only the database knows.
+//
 // Apply is Write for a step with on_rejected (ADR-024 D14). It returns the way
 // out the run takes: ExitNext if the change was saved, ExitOnRejected if the
 // record's own rules refused it. The way out is stored with the key, so a second
