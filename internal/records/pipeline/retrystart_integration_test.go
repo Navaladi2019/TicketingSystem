@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -391,10 +392,11 @@ func TestLateAttemptOfTheFailedRun(t *testing.T) {
 }
 
 // CI-7, both at once and unheld: at most one write and no deadlock. The run is
-// closed while its attempt is under way, and the retry starts right after.
+// closed a little later each time, so that either attempt comes first, and the
+// retry starts right after.
 func TestLateAttemptAndRetryAtOnce(t *testing.T) {
 	x := newRetryFixture(t)
-	for i := range 10 {
+	for i := range 12 {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			first := x.firstRun(t)
 			first.open(t)
@@ -413,12 +415,14 @@ func TestLateAttemptAndRetryAtOnce(t *testing.T) {
 				lateErr error
 			)
 			wg.Go(func() { lateErr = attempts(first) })
+			time.Sleep(time.Duration(i) * 10 * time.Millisecond)
 			first.fail(t, "close")
 			retryErr := attempts(first.retry(t, "close", first.run))
 			wg.Wait()
 			if retryErr != nil {
 				t.Errorf("the retry = %v", retryErr)
 			}
+			t.Logf("the late attempt = %v", lateErr)
 			if lateErr != nil {
 				wantRejection(t, "the late attempt", lateErr, workerguard.RejectRunClosed)
 			}
@@ -460,13 +464,15 @@ func TestRetryAfterALongSuspension(t *testing.T) {
 // A run whose row is gone may not write, and is refused before the key lookup.
 func TestStepOfARunWithoutARowIsRefused(t *testing.T) {
 	x := newRetryFixture(t)
-	first := x.firstRun(t)
-	first.wantStep(t, "apply", "")
-	first.fail(t, "apply")
-	retry := first.retry(t, "apply", first.run)
-	mustExec(t, x.e.super, `DELETE FROM workflow_ref WHERE outbox_id = $1`, retry.run)
-	_, err := retry.step(t, x.w, "apply")
-	wantRejection(t, "ApplyStep", err, workerguard.RejectRunClosed)
+	r := x.firstRun(t)
+	r.wantStep(t, "apply", "")
+	saved := r.footprint(t)
+	mustExec(t, x.e.super, `DELETE FROM workflow_ref WHERE outbox_id = $1`, r.run)
+	_, err := r.step(t, x.w, "apply")
+	wantRejection(t, "a repeat of a saved step", err, workerguard.RejectRunClosed)
+	if got := r.footprint(t); got != saved {
+		t.Errorf("after the repeat %+v, want %+v", got, saved)
+	}
 }
 
 // Isolation: a retry's row names tenant B's run as the one whose key it uses.
