@@ -105,6 +105,15 @@ of its 20 inputs. Without this limit, many small properties under long nested
 names took 105 seconds to parse and 188 MB. The compiled input schema keeps the
 path of every schema inside it, so the limit is checked before compiling.
 
+**A number in an `enum`, `minimum` or `maximum`** may have 32 characters, as
+written, and an exponent from -32 to 32. A 64-bit float needs at most 24. For
+every comparison with an `enum` value, the schema library reads both numbers
+again as exact fractions, and long ones made one run take 57 seconds.
+
+**An `enum` holds strings, numbers, booleans and `null`,** no lists or objects.
+Otherwise each level of nesting would compare the same input values again. To
+limit what a list may hold, put the `enum` on its `items`.
+
 **An edit is a merge patch** (RFC 7396), as `PATCH` is: an object value is
 merged into the stored object, and a list replaces the stored list.
 
@@ -164,7 +173,7 @@ until then are returned, sorted. A place that is wrong twice counts twice.
 | `unknown_condition` | A criteria key that is no condition | That key |
 | `duplicate_key` | A JSON object repeats a member | The repeated member |
 | `nul_character` | `\u0000` in a string or a name | The string, or the object that holds the name |
-| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params` (its paths), `params/properties`, `edits` or `side_effects`. For the inputs of a run: `/inputs` |
+| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params` (its paths), `params/properties`, `edits` or `side_effects`, or a number of an `enum`, `minimum` or `maximum`. For the inputs of a run: `/inputs` |
 | `empty` | No edit and no side effect | The action |
 | `duplicate_field`, `duplicate_workflow` | The second use | The second `field` or `workflow` |
 | `input_default` | A `default` | The `default` |
@@ -180,7 +189,8 @@ are reported alone. The rest is checked once they are gone.
 
 **Numbers** must be within the range of a float64, with an exponent from -308 to
 308 and at most 1,000 characters. This limit is ours, so that Go compares them
-safely. PostgreSQL's `jsonb` holds larger ones.
+safely. PostgreSQL's `jsonb` holds larger ones. The numbers of an `enum`,
+`minimum` or `maximum` have the smaller limits above.
 
 `Document.Check` compares with the record type and with what the caller looked up:
 
@@ -241,11 +251,15 @@ flowchart TB
 - **403 from the save:** a caller who may not write the record *as it would
   become* gets 403 too, not the pointers that `PATCH` gives.
 
-**The paths of all given inputs may be 1 MiB (1,048,576 bytes) long together,**
-counted from `/inputs` on. That is room for a list of about 60,000 values. More
-is `limit_exceeded` at `/inputs`, and nothing else is checked. Without the
-limit, a body of 1 MB with one very long name over a long list kept a core busy
-for 140 seconds, because each refused value is reported with its whole path.
+**Two limits on the inputs** keep checking them cheap for the other tenants on
+the server. They can be raised without breaking a published document.
+
+- **The paths of all given inputs may be 65,536 bytes long together,** counted
+  from `/inputs` on. That is room for a list of about 4,700 values. More is
+  `limit_exceeded` at `/inputs`, and nothing else is checked. Without it, 1 MB
+  with one very long name over a long list took 140 seconds.
+- **A number may have 32 characters and an exponent from -32 to 32,** as in an
+  `enum`. Any other is `range` at that number.
 
 **Input problems come in two rounds.** First everything the input schema
 refuses. When that passes, ids that are unknown, removed or another tenant's

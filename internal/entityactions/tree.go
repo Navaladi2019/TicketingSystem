@@ -219,6 +219,20 @@ func (r *reader) str() (s, rule string) {
 	return s, rule
 }
 
+// smallNumber reports whether a JSON number is within MaxNumber and
+// MaxExponent. Such a number is a comparableNumber too.
+func smallNumber(number string) bool {
+	if len(number) > MaxNumber {
+		return false
+	}
+	i := strings.IndexAny(number, "eE")
+	if i < 0 {
+		return true
+	}
+	exp, err := strconv.Atoi(number[i+1:])
+	return err == nil && exp >= -MaxExponent && exp <= MaxExponent
+}
+
 // comparableNumber reports whether Go compares the number safely and cheaply: it is
 // within the range of a float64, with an exponent of at most 308 either way,
 // and at most 1,000 characters. The limit is ours: jsonb holds larger ones.

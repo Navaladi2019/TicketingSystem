@@ -129,6 +129,7 @@ func TestActionRefusalsWriteNothing(t *testing.T) {
 		"duplicate member": {`{"inputs": {"text": "a", "text": "b"}}`, []string{"/body/inputs/text duplicate"}},
 		"long paths": {`{"inputs": {"text": "a", "` + strings.Repeat("k", 32<<10) + `": [` + strings.Repeat("0,", 40) + `0]}}`,
 			[]string{"/inputs limit_exceeded"}},
+		"a long number": {`{"inputs": {"text": "a", "note": 0.` + strings.Repeat("1", 31) + `}}`, []string{"/inputs/note range"}},
 		"a secret": {`{"inputs": {"text": "https://u:s3cr3t-value@example.test/", "reason": "https://u:s3cr3t-value@example.test/"}}`,
 			[]string{"/inputs/reason audit_secret_in_diff", "/inputs/text audit_secret_in_diff"}},
 	} {

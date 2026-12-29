@@ -24,8 +24,8 @@ func allocated(f func()) uint64 {
 
 const maxAllocated = 64 << 20
 
-// Anyone who may run an action chooses the inputs, up to 1 MiB of them. With
-// 1 MiB in the first shape one request took 140 seconds and 127 GB.
+// Anyone who may run an action chooses the inputs, in a body of up to 1 MiB.
+// With 1 MiB in the first shape one request took 140 seconds and 127 GB.
 func TestInputsAreCheapToRefuse(t *testing.T) {
 	name := strings.Repeat("k", MaxName)
 	schema, open, end := `{"type":"array","items":{"type":"string"}}`, "", ""
@@ -59,7 +59,7 @@ func TestInputsAreCheapToRefuse(t *testing.T) {
 // 60,000 of them this took 30 seconds, 26 of them on problems that sort after
 // the last one reported.
 func TestManyMissingMembersAreCheapToRefuse(t *testing.T) {
-	const names, objects = 500, 4000
+	const names, objects = 500, 2000
 	item := params(repeat(names, func(i int) string { return fmt.Sprintf(`"%d":{"type":"array"}`, i) }),
 		repeat(names, func(i int) string { return fmt.Sprintf(`"%d"`, i) }))
 	a := parseAction(t, input(`{"type":"array","items":`+item+`}`), "a")

@@ -53,8 +53,15 @@ const (
 	// before it, so this limits the memory and the time a document takes.
 	MaxParamsPointers = 65_536
 	// MaxInputPointers is the same for the values given as a run's inputs, each
-	// pointer from "/inputs" on. A refusal builds the pointer of each value.
-	MaxInputPointers = 1 << 20
+	// pointer from "/inputs" on. It limits how many values are compared with
+	// an enum, and the pointers that a refusal builds.
+	MaxInputPointers = 65_536
+	// MaxNumber is the most characters, and MaxExponent the largest exponent
+	// either way, of a number in an enum, minimum or maximum and of one given
+	// as an input. For each comparison the schema library reads both numbers
+	// again as exact fractions. A float64 needs at most 24 characters.
+	MaxNumber   = 32
+	MaxExponent = 32
 	// MaxProblems is the most problems one call returns.
 	MaxProblems = 100
 )
