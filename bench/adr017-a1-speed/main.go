@@ -46,7 +46,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, dsn, out string, runs, warm, tickets int) error {
-	const usage = "usage: adr017-a1-speed [flags] setup | case 1..6 | sizes | all | report"
+	const usage = "usage: adr017-a1-speed [flags] setup | case 1..6 | sizes | statistics | all | report"
 	if len(args) == 0 {
 		return fmt.Errorf("%s", usage)
 	}
@@ -78,14 +78,14 @@ func run(ctx context.Context, args []string, dsn, out string, runs, warm, ticket
 	}
 	cases := map[string]func(context.Context) error{
 		"1": func(ctx context.Context) error { return e.lists(ctx, 1) }, "2": func(ctx context.Context) error { return e.lists(ctx, 2) },
-		"3": func(ctx context.Context) error { return e.lists(ctx, 3) }, "4": e.writes, "5": e.readers, "6": e.session, "sizes": e.sizes,
+		"3": func(ctx context.Context) error { return e.lists(ctx, 3) }, "4": e.writes, "5": e.readers, "6": e.session, "sizes": e.sizes, "statistics": e.statistics,
 	}
 	var todo []string
 	switch {
 	case args[0] == "all":
-		todo = []string{"sizes", "1", "2", "3", "5", "6", "4"} // 4 writes, so it is last
-	case args[0] == "sizes":
-		todo = []string{"sizes"}
+		todo = []string{"sizes", "1", "2", "3", "5", "6", "statistics", "4"} // 4 writes, so it is last
+	case args[0] == "sizes", args[0] == "statistics":
+		todo = []string{args[0]}
 	case args[0] == "case" && len(args) == 2 && cases[args[1]] != nil:
 		todo = []string{args[1]}
 	default:
@@ -148,7 +148,7 @@ func verdict(ok bool) string {
 
 // report prints what the cases saved, as Markdown.
 func (e *env) report() error {
-	for _, name := range []string{"setup", "sizes", "case1", "case2", "case3", "case4", "case5", "case6"} {
+	for _, name := range []string{"setup", "sizes", "case1", "case2", "case3", "case4", "case5", "case6", "statistics"} {
 		b, err := os.ReadFile(filepath.Join(e.out, name+".json"))
 		if err != nil {
 			fmt.Printf("\n### %s\n\nNot run.\n", name)

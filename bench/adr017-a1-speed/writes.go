@@ -272,9 +272,16 @@ func (e *env) writes(ctx context.Context) error {
 		}
 	}
 	// The UPDATE binds the id second and the expected version twelfth: the
-	// last moved ticket is now at version 2, and each run is rolled back.
-	if err := e.finish(ctx, &c, sides, ds, wal, func(s *side) stmt { return s.trace.update }, func(_ int, args []any) { args[11] = int64(2) }); err != nil {
+	// last moved ticket is now at version 2, and each run is rolled back. State
+	// (fourth) and updated_at (eighth) have to change again: the same values
+	// would make it a HOT update, which writes to no index at all.
+	if err := e.finish(ctx, &c, sides, ds, wal, func(s *side) stmt { return s.trace.update }, func(i int, args []any) {
+		args[3], args[7], args[11] = "closed", time.Now().UTC().Add(time.Duration(i)*time.Millisecond), int64(2)
+	}); err != nil {
 		return err
+	}
+	if c.StatementNow <= c.StatementBefore {
+		return fmt.Errorf("move: %.0f bytes of WAL with the two indexes, %.0f without: the replay wrote to no index", c.StatementNow, c.StatementBefore)
 	}
 	cells = append(cells, c)
 

@@ -474,10 +474,71 @@ func (e *env) sizes(ctx context.Context) error {
 	if err := c.QueryRow(ctx, "SELECT version()").Scan(&version); err != nil {
 		return err
 	}
-	if err := c.QueryRow(ctx, `SELECT string_agg(name || '=' || current_setting(name), ', ' ORDER BY name) FROM pg_settings
+	// As nava_app has them: c sets synchronous_commit for its own session.
+	pool, err := e.pool(ctx, e.platform, 1, nil)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if err := pool.QueryRow(ctx, `SELECT string_agg(name || '=' || current_setting(name), ', ' ORDER BY name) FROM pg_settings
 		WHERE name IN ('shared_buffers','work_mem','effective_cache_size','random_page_cost','max_connections','fsync','synchronous_commit','full_page_writes','jit','default_statistics_target')`).Scan(&settings); err != nil {
 		return err
 	}
 	r.Notes = []string{fmt.Sprintf("%d stamped tickets of %d in the table.", stamped, total), version + ". " + settings + "."}
 	return e.save("sizes", r)
+}
+
+// statistics is a candidate, not part of RFC-059 section 6: the row estimates
+// of case 1's counts with a larger target for the MCV statistic. At the default
+// of 100, each tenant's unstamped tickets of a type take one of its 100 places.
+// It puts the schema back to section 6 at the end.
+func (e *env) statistics(ctx context.Context) (err error) {
+	c, err := e.connect(ctx, e.platform, "")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close(ctx) }()
+	pool, err := e.pool(ctx, e.platform, 1, nil)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	set := func(target int) (time.Duration, error) {
+		if _, err := c.Exec(ctx, fmt.Sprintf("ALTER STATISTICS records_shared_customer_mcv SET STATISTICS %d", target)); err != nil {
+			return 0, err
+		}
+		start := time.Now()
+		_, err := c.Exec(ctx, "ANALYZE records")
+		return time.Since(start), err
+	}
+	defer func() {
+		if _, rerr := set(-1); err == nil {
+			err = rerr
+		}
+	}()
+	r := result{Table: [][]string{{"Statistics target", "Company with", "Company arm, rows planned", "Real rows", "Off by", "ANALYZE records, s"}},
+		Notes: []string{"Recorded, not judged. -1 is section 6 as written: the default target, 100."}}
+	for _, target := range []int{-1, 200, 1000} {
+		took, err := set(target)
+		if err != nil {
+			return err
+		}
+		for _, cell := range listCells() {
+			if cell.Case != 1 {
+				continue
+			}
+			q, err := cell.query(e.compiled, e.tenant, e.def, nil)
+			if err != nil {
+				return err
+			}
+			est, err := e.estimates(ctx, pool, q)
+			if err != nil {
+				return err
+			}
+			s := est[1]
+			r.Table = append(r.Table, []string{strconv.Itoa(target), cell.Size, fmt.Sprintf("%.0f", s.Planned), fmt.Sprintf("%.0f", s.Actual),
+				fmt.Sprintf("%.1f", s.off()), fmt.Sprintf("%.1f", took.Seconds())})
+		}
+	}
+	return e.save("statistics", r)
 }

@@ -14,7 +14,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 )
 
 func spK() uuid.UUID { return uuid.MustParse("0b000000-0000-4000-8000-0000000000e1") } // Acme, the company the caller manages
