@@ -22,14 +22,7 @@ export function SamplePage({ cards, runs, runPath }: { cards: CardSample[]; runs
         <h1 className="text-2xl font-semibold">{t("drafts.runs.sample.title")}</h1>
         <DraftTag />
       </div>
-      <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map(({ id, client }) => (
-          <div key={id} className="grid gap-2">
-            <p className="text-sm text-muted-foreground">{t(`drafts.runs.sample.${id}` as DraftMessageId)}</p>
-            <RunsCard client={client} entity="incident" id={id} runPath={runPath} />
-          </div>
-        ))}
-      </div>
+      {/* Above the cards: they grow as they load, and links under them would move away from a click. */}
       <nav aria-label={t("drafts.runs.sample.pages")} className="grid gap-1">
         <h2 className="font-semibold">{t("drafts.runs.sample.pages")}</h2>
         <ul className="flex flex-wrap gap-x-4">
@@ -42,6 +35,14 @@ export function SamplePage({ cards, runs, runPath }: { cards: CardSample[]; runs
           ))}
         </ul>
       </nav>
+      <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map(({ id, client }) => (
+          <div key={id} className="grid gap-2">
+            <p className="text-sm text-muted-foreground">{t(`drafts.runs.sample.${id}` as DraftMessageId)}</p>
+            <RunsCard client={client} entity="incident" id={id} runPath={runPath} />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

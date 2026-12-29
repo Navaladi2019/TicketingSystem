@@ -9,6 +9,7 @@ import { CARD_SAMPLES, createMockRunClient, sampleRuns, type MockRunClient } fro
 import { FAILURE_CODES } from "~/drafts/runs/parts"
 import { RunPage } from "~/drafts/runs/RunPage"
 import { RunsCard } from "~/drafts/runs/RunsCard"
+import { SamplePage } from "~/drafts/runs/SamplePage"
 import en from "~/drafts/runs/en.json"
 import { axeViolations, fakeApi, renderState, tokenColour } from "./harness"
 
@@ -465,5 +466,20 @@ describe("draft: review changes", () => {
   it("the audit link says it opens the log", async () => {
     await open("waiting")
     await expect.element(page.getByRole("link", { name: "Open the audit log" })).toHaveAttribute("href", "/admin/audit")
+  })
+})
+
+describe("draft: sample page", () => {
+  it("its run links stay put while the cards load, so a click is not lost", async () => {
+    let answer = () => {}
+    const list = new Promise<{ items: Run[] }>((resolve) => (answer = () => resolve({ items: CARD_SAMPLES.several })))
+    await render(<SamplePage cards={[{ id: "several", client: { ...createMockRunClient(), listRuns: () => list } }]} runs={["long-result"]} runPath={(id) => `/drafts/runs/${id}`} />)
+    const link = page.getByRole("link", { name: "long-result" })
+    await expect.element(link).toBeVisible()
+    const top = () => link.element().getBoundingClientRect().top
+    const before = top()
+    answer()
+    await expect.poll(() => region().element().querySelectorAll("li").length).toBe(2)
+    expect(top()).toBe(before)
   })
 })
