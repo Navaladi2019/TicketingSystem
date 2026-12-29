@@ -19,6 +19,11 @@
 //   - on DomainConfig only, a secret-shaped string (AWS access key id, GitHub
 //     token, Slack token, PEM block, JWT) in any string value or object key.
 //
+// A diff whose pointers are too much text to scan (maxPointerText,
+// maxRescanText) is refused with jsondiff.ErrTooLarge: every value under a long
+// name has that name in its pointer, so a small document can hold a great deal
+// of it.
+//
 // The error, its message and its slog value name the pointer, the op index and
 // a fixed reason, never the value. When the offending text is an object key,
 // the pointer named is the key's parent, because the key itself is the secret.
@@ -37,6 +42,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
 )
 
@@ -63,6 +69,22 @@ const (
 	ReasonSecretFrom  Reason = "copy_from_secret_path"
 	ReasonURLUserinfo Reason = "url_userinfo"
 	ReasonSecretShape Reason = "secret_shape"
+)
+
+// What one Check reads at most of the text that values share with the names
+// above them. Above either, it returns jsondiff.ErrTooLarge. The rest of its
+// work grows with the length of the diff only, which jsondiff limits.
+const (
+	// maxPointerText is the total length of the pointers of all values nested
+	// in an op's value. The walk builds each one, so it is work even where
+	// nothing is scanned. A flat list in a 1 MiB body, "[1,1,...]", has about
+	// 10 MiB.
+	maxPointerText = 64 << 20
+	// maxRescanText is the total length of the names scanned again together
+	// with a name below them (scanJoined), which costs far more for each byte:
+	// 4 MiB took 13 seconds. Only names with an "@" below a name that ends in
+	// ":" count, so ordinary data has next to none.
+	maxRescanText = 512 << 10
 )
 
 // ErrSecretInDiff is the rejection. It never holds the secret.
@@ -147,9 +169,10 @@ var secretShape = regexp.MustCompile(
 )
 
 // Check rejects diff when it carries a secret (see the package doc). It
-// returns *ErrSecretInDiff for a secret, an error wrapping
-// patchwalk.ErrMalformed for a diff it cannot walk completely, and one
-// wrapping ErrInvalidInput for a bad domain or secret path.
+// returns *ErrSecretInDiff for a secret, an error wrapping jsondiff.ErrTooLarge
+// for a diff that costs too much to check, one wrapping patchwalk.ErrMalformed
+// for a diff it cannot walk completely, and one wrapping ErrInvalidInput for a
+// bad domain or secret path.
 func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 	switch domain {
 	case DomainRecord, DomainConfig, DomainAudit:
@@ -162,21 +185,48 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 		}
 	}
 	shapes := domain == DomainConfig
+	var opPath patchwalk.Pointer // its names are scanned already
+	var passed []string          // the tokens of the path or from scanned last
+	var pointerText, rescanText int
 	return patchwalk.Walk(diff, func(op patchwalk.Op, ptr patchwalk.Pointer, v json.RawMessage) error {
 		reject := func(at patchwalk.Pointer, r Reason) error {
 			return &ErrSecretInDiff{Path: at, Op: op.Index, Reason: r}
 		}
+		joined := func(segs []string) error {
+			r, n, bad := scanJoined(segs, maxRescanText-rescanText)
+			rescanText += n
+			switch {
+			case rescanText > maxRescanText:
+				return tooLarge(op.Index)
+			case bad:
+				return reject(patchwalk.FromSegments(segs[:len(segs)-1]), r)
+			}
+			return nil
+		}
 		switch op.Field {
 		case patchwalk.FieldPath, patchwalk.FieldFrom:
-			// Every key the pointer names is client text: scan each one.
+			// Every key the pointer names is client text: scan each one, but for
+			// the leading ones it shares with the pointer checked before it.
+			// Those have passed, alone and joined. An update has one op for each
+			// value, all with the same names above.
 			segs := ptr.Segments()
-			for i, s := range segs {
-				if r, bad := scan(s, shapes); bad {
+			shared := 0
+			for shared < min(len(segs), len(passed)) && segs[shared] == passed[shared] {
+				shared++
+			}
+			for i := shared; i < len(segs); i++ {
+				if r, bad := scan(segs[i], shapes); bad {
 					return reject(patchwalk.FromSegments(segs[:i]), r)
 				}
 			}
-			if at, r, bad := scanJoined(ptr, shapes); bad {
-				return reject(at, r)
+			for i := shared; i < len(segs); i++ {
+				if err := joined(segs[:i+1]); err != nil {
+					return err
+				}
+			}
+			passed = segs
+			if op.Field == patchwalk.FieldPath {
+				opPath = ptr
 			}
 			if op.Field == patchwalk.FieldFrom {
 				for _, s := range secretPaths {
@@ -189,16 +239,21 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 			if slices.ContainsFunc(secretPaths, ptr.HasPrefix) {
 				return reject(ptr, ReasonSecretPath)
 			}
-			// A member key is the last token of its pointer; the op path's
-			// own tokens were scanned on the FieldPath visit.
-			if segs := ptr.Segments(); len(segs) > 0 {
+			// The op path's own names were scanned on its FieldPath visit. Below
+			// it, a member key is the last token of its pointer.
+			if ptr != opPath {
+				if pointerText += len(ptr); pointerText > maxPointerText {
+					return tooLarge(op.Index)
+				}
+				segs := ptr.Segments()
 				if r, bad := scan(segs[len(segs)-1], shapes); bad {
 					return reject(patchwalk.FromSegments(segs[:len(segs)-1]), r)
 				}
-			}
-			// Nested keys can spell a URL between them: {"https:":{"":{"u:p@h":1}}}.
-			if at, r, bad := scanJoined(ptr, shapes); bad {
-				return reject(at, r)
+				// Nested keys can spell a URL between them:
+				// {"https:":{"":{"u:p@h":1}}}.
+				if err := joined(segs); err != nil {
+					return err
+				}
 			}
 			if len(v) > 0 && v[0] == '"' {
 				var s string
@@ -214,45 +269,73 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 	})
 }
 
-// scanJoined scans the pointer text itself, so a URL split across tokens
-// ("/https://u:p@h" is "https:", "", "u:p@h") is caught. It scans both the
-// escaped pointer and the unescaped join of its tokens, so a key holding a
-// "/" ("https:/" then "u:p@h", escaped "/https:~1/u:p@h") is caught too.
+// tooLarge is the error for a diff that costs too much to check. It names no
+// pointer: the diff holds no secret that Check has seen.
+func tooLarge(op int) error {
+	return fmt.Errorf("secrets: op %d: too much text to check: %w", op, jsondiff.ErrTooLarge)
+}
+
+// slashes are the characters userinfoURL allows between the ":" of a scheme
+// and the userinfo, with those of "%2f" and "%5c".
+const slashes = "/\\\t\r\n%25fFcC"
+
+// scanJoined looks for a URL that is spelled across the tokens of a pointer
+// and ends in the last one, so "/https://u:p@h" ("https:", "", "u:p@h") is
+// caught. It scans both the escaped pointer and the unescaped join of its
+// tokens, so a key holding a "/" ("https:/" then "u:p@h", escaped
+// "/https:~1/u:p@h") is caught too. The caller has scanned the last token by
+// itself, and calls scanJoined for every shorter prefix of the pointer first.
 //
-// On a match it names the parent of the token where the match ends. That
-// parent never holds the userinfo: the pattern allows no "/" in the userinfo
-// (between the slashes after the scheme and the "@"), and in either text the "/" nearest before the "@" is at or after the
-// start of that token. The shapes hold no "/" either, so the same is true of
-// them.
-func scanJoined(ptr patchwalk.Pointer, shapes bool) (patchwalk.Pointer, Reason, bool) {
-	segs := ptr.Segments()
-	both := func(segs []string) (Reason, bool) {
-		if r, bad := scan(string(patchwalk.FromSegments(segs)), shapes); bad {
-			return r, true
-		}
-		if len(segs) == 0 {
-			return "", false
-		}
-		return scan("/"+strings.Join(segs, "/"), shapes)
+// It reads only the tokens such a URL can lie in, and finds what a scan of the
+// whole pointer would find:
+//   - userinfoURL ends at an "@", so the last token has one;
+//   - the userinfo holds no "/", so it starts in the last token;
+//   - before it come only slashes, then the ":" of the scheme. A scheme holds
+//     no "/" either, so it lies in one token: the last one, or the nearest
+//     that is more than slashes, and then only if that token ends in ":" and
+//     slashes.
+//
+// The secret shapes hold no "/", so the scan of each token finds them.
+//
+// The parent of the last token never holds the userinfo, so it is safe to name.
+//
+// n is the length of the tokens before the last that it has to scan. When that
+// is above budget it scans nothing.
+func scanJoined(segs []string, budget int) (r Reason, n int, bad bool) {
+	last := len(segs) - 1
+	if !strings.Contains(segs[last], "@") {
+		return "", 0, false
 	}
-	r, bad := both(segs)
-	if !bad {
-		return "", "", false
+	start := last - 1
+	for start >= 0 && strings.Trim(segs[start], slashes) == "" {
+		start--
 	}
-	for i := range len(segs) - 1 {
-		if r, bad := both(segs[:i+1]); bad {
-			return patchwalk.FromSegments(segs[:i]), r, true
+	if start < 0 || !strings.HasSuffix(strings.TrimRight(segs[start], slashes), ":") {
+		start = last // the scheme can only be in the last token
+	}
+	for _, s := range segs[start:last] {
+		n += 1 + len(s)
+	}
+	if n > budget {
+		return "", n, false
+	}
+	if start < last || strings.ContainsAny(segs[last], "/~") {
+		if r, bad := scan(string(patchwalk.FromSegments(segs[start:])), false); bad {
+			return r, n, true
 		}
 	}
-	// No shorter prefix matches, so the match ends in the last token. (segs
-	// is never empty here: an empty pointer has no text to match.)
-	return patchwalk.FromSegments(segs[:max(len(segs)-1, 0)]), r, true
+	if start == last {
+		return "", n, false // unescaped, it is the scan the caller has made
+	}
+	r, bad = scan("/"+strings.Join(segs[start:], "/"), false)
+	return r, n, bad
 }
 
 // scan is every match Check makes: on a value, a key, a pointer token and both
-// joined pointer texts.
+// joined pointer texts. Every userinfoURL match ends at an "@"; to look for one
+// first costs next to nothing.
 func scan(s string, shapes bool) (Reason, bool) {
-	if userinfoURL.MatchString(s) {
+	if strings.Contains(s, "@") && userinfoURL.MatchString(s) {
 		return ReasonURLUserinfo, true
 	}
 	if shapes && secretShape.MatchString(s) {

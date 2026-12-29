@@ -128,7 +128,7 @@ func (h *handlers) RepublishLinkedTypes(ctx context.Context, req api.RepublishLi
 	case errors.Is(err, numberformats.ErrNotFound):
 		return h.notFound(ctx), nil
 	case err != nil:
-		return nil, h.numberFormatError(err)
+		return nil, h.numberFormatError(ctx, err)
 	}
 	report := republishReport{FormatID: id, Version: target, Results: make([]republishResult, 0, len(keys))}
 	for _, key := range keys {

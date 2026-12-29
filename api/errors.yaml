@@ -155,7 +155,7 @@ codes:
   - code: config_secret_in_content
     status: 422
     title: Secret in configuration
-    detail: The definition sets a value at a secret path. See errors for the path; the value is never echoed.
+    detail: The content holds a secret, or sets a value at a secret path. See errors for the path; the value is never echoed.
   - code: definition_secret_required
     status: 422
     title: Definition requires a secret property
@@ -468,3 +468,7 @@ codes:
     status: 422
     title: Too many drafts
     detail: The tenant has the most drafts it can have. Publish or discard one first. Nothing was written.
+  - code: change_too_large
+    status: 422
+    title: Change too large
+    detail: The change is too large to check and record in the audit log. Split it into smaller changes, or use shorter property names. Nothing was written.
