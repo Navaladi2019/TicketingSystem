@@ -1,0 +1,65 @@
+meta {
+  name: S90K.14 Check 2: save a draft with two mistakes
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_check_{{s90k_run}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "s90k_ticket_{{s90k_run}}",
+        "when": {
+          "field": {
+            "path": "/flow",
+            "op": "eq",
+            "value": "corrected"
+          }
+        }
+      },
+      "start": "pause",
+      "steps": [
+        {
+          "key": "pause",
+          "type": "timer",
+          "duration": "PT0S",
+          "next": "done"
+        },
+        {
+          "key": "lost",
+          "type": "update_record",
+          "set": {
+            "outcome": "corrected"
+          },
+          "next": "done"
+        },
+        {
+          "key": "done",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 0
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90k_check_etag', N.header('ETag'));
+}

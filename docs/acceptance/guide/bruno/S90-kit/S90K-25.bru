@@ -1,0 +1,55 @@
+meta {
+  name: S90K.25 Check 3: publish version 3
+  type: http
+  seq: 25
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s90k_ticket_{{s90k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "none"
+        }
+      }
+    },
+    "start": "write",
+    "steps": [
+      {
+        "key": "write",
+        "type": "update_record",
+        "set": {
+          "outcome": "version 3"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('version 3', () => expect(N.json().version).to.eql(3));
+}
