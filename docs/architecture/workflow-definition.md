@@ -87,12 +87,13 @@ flowchart LR
     A --> E["checkSets, checkTrigger<br/>against the record type"]
   end
   K -- problems --> P["draft:check: 200 with problems<br/>the others: 422 with the same codes"]
-  K -- "ok, check or trial run" --> T["the publish's audit entry,<br/>checked and not written"]
+  K -- "ok, check or trial run" --> T["the publish's audit entry,<br/>checked and not written,<br/>then names, labels, layout"]
   T -- "secret, or too large" --> Q["422 config_secret_in_content<br/>or change_too_large"]
   T -- ok --> N["count what is already due,<br/>write nothing"]
   K -- "ok, publish" --> V{"draft: is base_version<br/>still current?"}
   V -- no --> X["409 version_changed"]
   V -- "yes, or no draft" --> W["write version, date_sweep_state,<br/>chain, audit entry; delete the draft"]
+  W -- "secret, or too large:<br/>all of it is undone" --> Q
 ```
 
 - **Every check that can run runs**, on the parts that have the right shape.
@@ -127,6 +128,16 @@ flowchart LR
   too. The answer names the same place as the publish and never the value.
   `draft:check` does this only while the draft's `base_version` is current; a
   publish answers 409 first otherwise.
+- **Names, labels and layout are checked too** (`checkShown`), after the body.
+  They are not in the audit entry, so a publish and a trial run pass them to
+  the same secret check themselves: all of what the new version stores, not
+  only what changed. The answer points to `/name`, `/labels/<step>`,
+  `/result_labels/<result>` or a place in `/layout`; for a secret in a key of
+  the layout, to its parent.
+- **`POST .../versions` can answer 422 for a place that isn't in its body**: it
+  keeps the names, labels and layout of the previous version, and a version
+  published before this check can hold a secret there. The way out is to
+  publish a draft with a corrected name, label or layout.
 - **A new version keeps** the name and layout of the previous one, and the
   labels of the steps and results it still has. `draft:publish` takes all of
   them from the draft.
@@ -174,6 +185,8 @@ sequenceDiagram
 - Label sizes are measured as PostgreSQL writes the `jsonb` (`LabelsSize`), so
   the API refuses exactly what the table's CHECK would.
 - A draft writes no audit entry: it changes nothing that runs.
+- Saving a draft doesn't look for secrets; publishing it does
+  ([AR-TICK-1883-02](../security/accepted-risks.md)).
 - Tenant admins only. The list and published versions are also for auditors,
   who see neither drafts nor keys that have only a draft.
 

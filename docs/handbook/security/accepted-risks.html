@@ -3653,6 +3653,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../internal/platform/idempotency/idempotency.go"><code>idempotency.go</code></a></td>
 </tr>
 <tr>
+<td>AR-TICK-1883-02 (a saved draft can hold a secret)</td>
+<td>🟡 Low</td>
+<td>A draft accepts a value that looks like a secret. It stays in the draft until someone replaces, discards or publishes it, and for 24 hours in the stored answer of the save. Through the API, only admins of the same tenant can read the draft, and only the person who saved it can get the stored answer again. <code>draft:check</code> finds the secret only once the draft has no problems and its base version is current. Publish refuses it.</td>
+<td>Accepted by the Technical Lead on 2026-12-29, from the security review of TICK-1883</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>Anyone but a tenant admin can read drafts, or drafts are exported or sent to an AI service</td>
+<td><a href="../../../internal/workflowdefs/drafts.go"><code>drafts.go</code></a></td>
+</tr>
+<tr>
 <td>AR-TICK-1876-01 (R1, no reminder while a suggestion waits)</td>
 <td>⚪ Info †</td>
 <td>While an AI suggestion waits for a person, the workflow can do nothing else, such as send a reminder. Not built yet (S38 to S40).</td>

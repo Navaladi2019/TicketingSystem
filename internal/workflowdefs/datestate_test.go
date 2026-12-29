@@ -208,16 +208,21 @@ func TestVersionEntryErrorPaths(t *testing.T) {
 	}
 }
 
-// A trial run fails when the previous version or the body cannot be read; it
-// does not pass the body unchecked.
+// A trial run fails when the previous version, the body or the names kept from
+// that version cannot be read; it does not pass them unchecked.
 func TestTrialAuditErrorPaths(t *testing.T) {
 	c := &checked{d: parsed(t, recordBodyJSON), defID: uuid.New()}
 	in := PublishInput{PublishedBy: uuid.New(), Body: []byte(recordBodyJSON)}
+	text := func(i int) step {
+		return step{scan: func(d []any) error { *d[i].(*string) = recordBodyJSON; return nil }}
+	}
+	previous := step{scan: func(d []any) error { *d[0].(*int) = 1; return text(3).scan(d) }}
 	for want, steps := range map[string][]step{
 		"read previous version": {fail()},
 		"read body as jsonb":    {noRows(), fail()},
+		"read version":          {previous, text(0), fail()},
 	} {
-		if err := trialAudit(context.Background(), &scripted{t: t, steps: steps}, in, c); err == nil || !strings.Contains(err.Error(), want) {
+		if err := trialAudit(context.Background(), &scripted{t: t, steps: steps}, uuid.New(), in, c, nil); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want %q", err, want)
 		}
 	}

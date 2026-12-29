@@ -219,7 +219,7 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 		return nil, &InvalidError{Fields: c.fields}
 	}
 	if in.DryRun {
-		if err := trialAudit(ctx, tx, in, c); err != nil {
+		if err := trialAudit(ctx, tx, tenantID, in, c, nil); err != nil {
 			return nil, err
 		}
 		dt, err := s.trialDateTrigger(ctx, tx, tenantID, c, in.FieldMasked)
@@ -275,17 +275,10 @@ SELECT id, entity_definition_id, current_version FROM workflow_definitions WHERE
 		return nil, err
 	}
 	number := prev.number + 1
-	var shown Shown
-	if draft != nil {
-		shown = draft.Shown
-	} else if prev.number > 0 {
-		p, err := versionShown(ctx, tx, tenantID, prev.id)
-		if err != nil {
-			return nil, err
-		}
-		shown = *p
+	shown, err := nextShown(ctx, tx, tenantID, prev, draft, d)
+	if err != nil {
+		return nil, err
 	}
-	shown = shown.keptBy(d)
 	labels, resultLabels, layout, err := shown.columns()
 	if err != nil {
 		return nil, err
@@ -321,6 +314,9 @@ UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE i
 	}
 	if _, err := audit.Append(ctx, tx, entry); err != nil {
 		return nil, fmt.Errorf("workflowdefs: audit: %w", err)
+	}
+	if err := checkShown(shown); err != nil {
+		return nil, err
 	}
 	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prev.body, in.IncludeAlreadyDue, in.FieldMasked)
 	if err != nil {
@@ -518,10 +514,11 @@ func versionEntry(ctx context.Context, tx pgx.Tx, defID uuid.UUID, prev version,
 	return e, nil
 }
 
-// trialAudit refuses what the audit entry of a publish of the checked body
-// would refuse, with the same error: *audit.ErrSecretInDiff, or one that wraps
-// jsondiff.ErrTooLarge. It writes nothing.
-func trialAudit(ctx context.Context, tx pgx.Tx, in PublishInput, c *checked) error {
+// trialAudit refuses what the audit entry and checkShown of a publish of the
+// checked body would refuse, in the same order and with the same error:
+// *audit.ErrSecretInDiff, or one that wraps jsondiff.ErrTooLarge. draft, if
+// set, is the draft the body comes from. It writes nothing.
+func trialAudit(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput, c *checked, draft *Draft) error {
 	defID := c.defID
 	var prev version
 	var err error
@@ -540,7 +537,11 @@ func trialAudit(ctx context.Context, tx pgx.Tx, in PublishInput, c *checked) err
 	if err := audit.Check(ctx, e); err != nil {
 		return fmt.Errorf("workflowdefs: audit: %w", err)
 	}
-	return nil
+	shown, err := nextShown(ctx, tx, tenantID, prev, draft, c.d)
+	if err != nil {
+		return err
+	}
+	return checkShown(shown)
 }
 
 // withIncludeOp appends {"op":"add","path":"/include_already_due","value":b}

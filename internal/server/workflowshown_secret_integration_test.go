@@ -109,7 +109,7 @@ func TestWorkflowPublishRefusesASecretKeptFromThePreviousVersion(t *testing.T) {
 			}
 			refused(body, tc.code, tc.pointer)
 			// The body comes first, in the trial as in the publish.
-			refused(strings.Replace(body, `"x"`, `"`+secret+`"`, 1), problem.ConfigSecretInContent, "/steps/0/set/short_description")
+			refused(strings.Replace(body, `"x"`, `"`+secret+`"`, 1), problem.ConfigSecretInContent, "/steps/1/set/short_description")
 
 			etag := e.mustDraft(t, "admin-a", key, fmt.Sprintf(`{"body": %s, "base_version": 1, "name": "Triage"}`, body))
 			if rec := e.publishDraft(t, "admin-a", key, "", etag, `{}`); rec.Code != http.StatusCreated {

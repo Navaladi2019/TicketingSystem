@@ -371,7 +371,7 @@ func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ke
 	out := &DraftCheck{Problems: problems(c.names, c.fields), BaseVersion: draft.BaseVersion, CurrentVersion: c.current}
 	if len(c.fields) == 0 {
 		if out.BaseVersion == out.CurrentVersion {
-			if err := trialAudit(ctx, tx, PublishInput{PublishedBy: by, Body: draft.Body}, c); err != nil {
+			if err := trialAudit(ctx, tx, tenantID, PublishInput{PublishedBy: by, Body: draft.Body}, c, draft); err != nil {
 				return nil, err
 			}
 		}
