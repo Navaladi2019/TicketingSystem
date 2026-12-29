@@ -16,7 +16,7 @@ type Provider = "oidc" | "saml"
 /** The settings per provider (docs/operator/onboarding.md, internal/onboard/idp.go): required first, then the optional ones. */
 export const IDP_FIELDS: Record<Provider, { required: string[]; optional: string[] }> = {
   oidc: { required: ["clientId", "authorizationUrl", "tokenUrl", "jwksUrl"], optional: ["logoutUrl", "userInfoUrl", "issuer", "defaultScope"] },
-  saml: { required: ["entityId", "singleSignOnServiceUrl", "signingCertificate"], optional: ["singleLogoutServiceUrl", "nameIDPolicyFormat", "principalType", "principalAttribute", "wantAssertionsSigned", "postBindingAuthnRequest", "postBindingResponse"] },
+  saml: { required: ["entityId", "idpEntityId", "singleSignOnServiceUrl", "signingCertificate"], optional: ["singleLogoutServiceUrl", "nameIDPolicyFormat", "principalType", "principalAttribute", "wantAssertionsSigned", "postBindingAuthnRequest", "postBindingResponse"] },
 }
 /** The two selects of the SAML section. The first option of each sends no key (the IdP or Keycloak default). */
 export const NAME_ID_FORMATS: Array<{ value: string; label: MessageId }> = [
@@ -34,6 +34,7 @@ export const PRINCIPAL_TYPES: Array<{ value: string; label: MessageId }> = [
 const CHECKBOXES = ["wantAssertionsSigned", "postBindingAuthnRequest", "postBindingResponse"]
 const needsAttribute = (c: Record<string, string>) => c.principalType === "ATTRIBUTE" || c.principalType === "FRIENDLY_ATTRIBUTE"
 const HELP: Record<string, MessageId> = {
+  idpEntityId: "onboard.help.idpEntityId",
   nameIDPolicyFormat: "onboard.help.nameIDPolicyFormat",
   principalType: "onboard.help.principalType",
   principalAttribute: "onboard.help.principalAttribute",
@@ -43,7 +44,7 @@ const HELP: Record<string, MessageId> = {
 }
 const URL_KEYS = new Set(["authorizationUrl", "tokenUrl", "jwksUrl", "logoutUrl", "userInfoUrl", "issuer", "singleSignOnServiceUrl", "singleLogoutServiceUrl"])
 const SECRET = "clientSecret"
-const PLACEHOLDERS: Record<string, MessageId> = { entityId: "onboard.entityIdPlaceholder", singleSignOnServiceUrl: "onboard.ssoPlaceholder", singleLogoutServiceUrl: "onboard.sloPlaceholder" }
+const PLACEHOLDERS: Record<string, MessageId> = { entityId: "onboard.entityIdPlaceholder", idpEntityId: "onboard.idpEntityIdPlaceholder", singleSignOnServiceUrl: "onboard.ssoPlaceholder", singleLogoutServiceUrl: "onboard.sloPlaceholder" }
 
 interface Form {
   displayName: string

@@ -3745,10 +3745,10 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1934-01 (E3-R1, SAML: nobody checks who issued a sign-in answer)</td>
 <td>🟠 Medium</td>
-<td>Setup can't store Keycloak's <code>idpEntityId</code>. If it is missing, Keycloak 26.8.1 doesn't check the issuer of a SAML answer. If the customer's provider signs for several customers with one key, someone at another of them can sign in as this customer's staff. Found by reading the source; not run. Until setup requires the setting, only the handover check makes sure that it is there: no SAML customer goes live without it.</td>
-<td><strong>Open, not accepted:</strong> recorded with ADR-007-E3 (ACCEPTED 2026-12-28, TICK-1934); TICK-1936 fixes it</td>
+<td>A SAML customer set up before TICK-1936 has no <code>idpEntityId</code> unless someone entered it by hand. Keycloak 26.8.1 then doesn't check the issuer of a SAML answer. If the customer's provider signs for several customers with one key, someone at another of them can sign in as this customer's staff. Proven on 2026-12-28 by the control in <code>TestSAMLAnswerFromAnotherIssuerIsRefused</code>. Setup now requires the setting.</td>
+<td>Open, not accepted: fixed for new customers by TICK-1936</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>Setup requires <code>idpEntityId</code> for SAML, or the first SAML customer</td>
+<td>The owner confirms that no SAML customer was set up earlier, or each of them has passed the handover check</td>
 <td><a href="../../../docs/adr/ADR-007-E3-a4-saml-answer-issuer.md#risks">ADR-007-E3</a></td>
 </tr>
 <tr>

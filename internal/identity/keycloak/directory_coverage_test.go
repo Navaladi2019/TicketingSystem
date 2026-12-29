@@ -179,10 +179,10 @@ var (
 
 func TestIdPConfigKeyAllowed(t *testing.T) {
 	t.Parallel()
-	if !IdPConfigKeyAllowed("oidc", "clientId") || IdPConfigKeyAllowed("oidc", "entityId") {
+	if !IdPConfigKeyAllowed("oidc", "clientId") || IdPConfigKeyAllowed("oidc", "entityId") || IdPConfigKeyAllowed("oidc", "idpEntityId") {
 		t.Fatal("oidc allow-list wrong")
 	}
-	if !IdPConfigKeyAllowed("saml", "entityId") || IdPConfigKeyAllowed("saml", "clientId") {
+	if !IdPConfigKeyAllowed("saml", "entityId") || !IdPConfigKeyAllowed("saml", "idpEntityId") || IdPConfigKeyAllowed("saml", "clientId") {
 		t.Fatal("saml allow-list wrong")
 	}
 	if IdPConfigKeyAllowed("oidc", "kc.org.broker.redirect.mode.email-matches") {
