@@ -1,0 +1,26 @@
+meta {
+  name: S80.36 runRecordAction 404: no such action
+  type: http
+  seq: 36
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_nothing
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-noaction
+  If-Match: W/"2"
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}
+
+docs {
+  The same answer as for a type without actions.
+}

@@ -53,6 +53,8 @@ const (
 	SchemaBreakingChange      Code = "schema_breaking_change"
 	InvalidLayout             Code = "invalid_layout" // ADR-014 L2
 	WorkflowDefinitionInvalid Code = "workflow_definition_invalid"
+	ActionInputsInvalid       Code = "action_inputs_invalid"
+	ActionCriteriaFailed      Code = "action_criteria_failed"
 	RecordInvalid             Code = "record_invalid"
 	IfMatchRequired           Code = "if_match_required"
 	VersionConflict           Code = "version_conflict"
@@ -190,6 +192,7 @@ func Codes() []Code {
 		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, OnboardingAbandoned, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
+		ActionInputsInvalid, ActionCriteriaFailed,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent, TriggerReference,
 		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy, InvalidActions,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,

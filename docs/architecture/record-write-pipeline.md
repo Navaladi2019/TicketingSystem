@@ -12,6 +12,13 @@ the caller commits on success and rolls back on any error, so a write leaves
 the record, its audit row and whatever the `EventSink` wrote together, or
 none of them.
 
+Its callers are the record routes, the workflow workers and, since TICK-1646,
+`internal/records/actionrun`, which runs a named action as one `Write` with
+source `user` ([entity-actions.md](entity-actions.md#running-an-action)). The
+rest of a run stays outside `Write`: `AuditActionRun` adds the `action_run`
+entry and `AuditSuppressedOnce` the `cascade_cycle` one, both in
+`internal/records/pipeline/actionrun.go`.
+
 ```mermaid
 flowchart TD
     A[check command shape] --> B[tenant = tenancy.TenantOf tx<br/>actor.TenantID must match]

@@ -2,6 +2,7 @@ package entityactions
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -477,6 +478,113 @@ func TestValidateInputs(t *testing.T) {
 	}
 	if _, bad := a.ValidateInputs(map[string]any{"s": struct{}{}}); !slices.Equal(bad, []Problem{{"/inputs/s", RuleType}}) {
 		t.Errorf("a Go value that is no JSON value: %+v", bad)
+	}
+}
+
+// The pointers of all values given are limited together, exactly: a refusal
+// builds each of them, and names chosen by the caller make them long.
+func TestValidateInputsLimitsPointers(t *testing.T) {
+	// given has pointers of this total: "/inputs", "/inputs/p", one for each
+	// value in the list, and "/inputs/" with a name that uses up the rest.
+	given := func(total int) (*Action, map[string]any) {
+		rest := total - len("/inputs") - len("/inputs/p") - len("/inputs/")
+		var list []any
+		for {
+			next := len(fmt.Sprintf("/inputs/p/%d", len(list)))
+			if rest-next < 1 {
+				break
+			}
+			list, rest = append(list, "x"), rest-next
+		}
+		name := strings.Repeat("n", rest)
+		a := parseAction(t, doc(`"params":`+params(`"p":{"type":"array","items":{"type":"string"}},"`+name+`":{"type":"boolean"}`, ``)+`,"edits":`+oneEdit), "a")
+		return a, map[string]any{"p": list, name: true}
+	}
+	a, values := given(MaxInputPointers)
+	if _, bad := a.ValidateInputs(values); len(bad) > 0 {
+		t.Errorf("at the limit: %+v", bad)
+	}
+	if n := len(values["p"].([]any)); n < 4_700 {
+		t.Errorf("a list of %d values reaches the limit, want room for 4,700", n)
+	}
+	// One byte more; nothing else is checked then.
+	a, values = given(MaxInputPointers + 1)
+	values["p"].([]any)[0] = json.Number("1e999")
+	want := []Problem{{"/inputs", RuleLimitExceeded}}
+	if _, bad := a.ValidateInputs(values); !slices.Equal(bad, want) {
+		t.Errorf("one over: %+v, want %+v", bad, want)
+	}
+	// Names count as they are written in a pointer: "~" and "/" take two.
+	for _, name := range []string{"~", "/"} {
+		n := MaxInputPointers/2 - 5 // over the limit only if each takes two
+		values := map[string]any{strings.Repeat(name, n): true}
+		if _, bad := a.ValidateInputs(values); !slices.Equal(bad, want) {
+			t.Errorf("a name of %d %q: %d problems, want %+v", n, name, len(bad), want)
+		}
+	}
+}
+
+// Numbers compared by the schema library are short and have a small exponent:
+// those in a document's enum, minimum and maximum, and every number given.
+func TestComparedNumbersAreSmall(t *testing.T) {
+	const at = "/actions/a/params/properties/p/items/"
+	items := func(schema string) string { return input(`{"type":"array","items":{"type":"number",` + schema + `}}`) }
+	keywords := map[string]struct{ before, after, pointer string }{
+		"enum":    {`"enum":[1,`, `]`, at + "enum/1"},
+		"minimum": {`"minimum":`, ``, at + "minimum"},
+		"maximum": {`"maximum":`, ``, at + "maximum"},
+	}
+	a := parseAction(t, items(`"title":"any"`), "a")
+	for number, allowed := range map[string]bool{
+		"0." + strings.Repeat("1", MaxNumber-2): true,
+		"0." + strings.Repeat("1", MaxNumber-1): false,
+		"-" + strings.Repeat("7", MaxNumber-1):  true,
+		"-" + strings.Repeat("7", MaxNumber):    false,
+		"1e32":                                  true,
+		"1E+32":                                 true,
+		"1e33":                                  false,
+		"1e-32":                                 true,
+		"1e-33":                                 false,
+		"1e308":                                 false,
+		"1e-7":                                  true,
+	} {
+		for keyword, k := range keywords {
+			var want []Problem
+			if !allowed {
+				want = []Problem{{k.pointer, RuleLimitExceeded}}
+			}
+			if _, got := Parse([]byte(items(k.before + number + k.after))); !slices.Equal(got, want) {
+				t.Errorf("%s of %s: %+v, want %+v", keyword, number, got, want)
+			}
+		}
+		var want []Problem
+		if !allowed {
+			want = []Problem{{"/inputs/p/0", RuleRange}}
+		}
+		if _, got := a.ValidateInputs(map[string]any{"p": []any{json.Number(number)}}); !slices.Equal(got, want) {
+			t.Errorf("input %s: %+v, want %+v", number, got, want)
+		}
+	}
+	// A number that isn't compared keeps the limit of comparableNumber.
+	long := "0." + strings.Repeat("1", 900)
+	mustParse(t, literal("n", long))
+	mustParse(t, criteria(`{"param":{"name":"p","op":"eq","value":`+long+`}}`))
+}
+
+// A value in an enum is a scalar: with lists, each level of nesting would
+// compare the same input values again.
+func TestEnumsHoldScalarsOnly(t *testing.T) {
+	const p = "/actions/a/params/properties/p"
+	for schema, want := range map[string][]Problem{
+		`{"type":"string","enum":["a",1,-1.5,true,false,null]}`:   nil,
+		`{"type":"array","items":{"type":"string","enum":["a"]}}`: nil,
+		`{"type":"array","enum":["a",[],{}]}`:                     {{p + "/enum/1", RuleInvalid}, {p + "/enum/2", RuleInvalid}},
+		`{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"q":{"type":"array","enum":[[1e99]]}}}}`: {
+			{p + "/items/properties/q/enum/0", RuleInvalid}},
+	} {
+		if _, got := Parse([]byte(input(schema))); !slices.Equal(got, want) {
+			t.Errorf("%s: %+v, want %+v", schema, got, want)
+		}
 	}
 }
 

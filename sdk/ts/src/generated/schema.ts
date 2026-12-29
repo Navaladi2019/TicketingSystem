@@ -1375,6 +1375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{entity}/{id}/actions/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a named action on a record
+         * @description Runs one action of the newest version of the record type's action document (ADR-019-A3): checks the inputs and the action's criteria, applies its edits in one save, writes an `action_run` audit entry beside the save's own, and starts the workflows it names, all in one transaction. Body `{"inputs": {...}}`; no body, or one without `inputs`, means that none are given, and any other member is 400 `unknown_field`. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, body, record and read permission and the action itself (the one 404 of getRecord: another tenant's record, a type with no document and an unknown action are not told apart), `If-Match` missing (428), stale (412), then 403 `forbidden` unless the caller may write the record and every field that the action edits, whether or not its input is given and also when the field is hidden. Then 422 `action_inputs_invalid`, with a pointer under `/inputs` and a rule for each refused input, never its value; when the JSON pointers of all given values are over 65,536 bytes long together, the one problem is `limit_exceeded` at `/inputs`, and a number of more than 32 characters or with an exponent outside -32 to 32 is `range`; an id of a team or a person that is unknown, removed or another tenant's is `unknown_reference`. Then 422 `action_criteria_failed` when the criteria do not hold, or name a field the caller may not read, whatever that field holds: one body for every reason, without `errors`. Last come the refusals of patchRecord, except that a caller who may not write the record as the action would leave it gets 403. A refusal writes nothing. An action with only side effects saves the record too: its version goes up by one. The 200 body never holds the record: the caller may no longer read it. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included, before any other check; the same key with another request is 409 `idempotency_key_reuse`.
+         */
+        post: operations["runRecordAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/{entity}/{id}/transitions": {
         parameters: {
             query?: never;
@@ -2481,6 +2501,27 @@ export interface components {
             to?: unknown;
             /** @description An optional public comment, 1 to 65,536 characters. */
             comment?: unknown;
+        };
+        /** @description Deliberately unconstrained here: the server answers 400 `unknown_field` for a member other than `inputs`, and checks the inputs against the action's own schema once the record, `If-Match` and the caller's rights are settled (422 `action_inputs_invalid`). */
+        RunRecordActionRequest: {
+            /** @description An object with the action's inputs by name. */
+            inputs?: unknown;
+        };
+        RecordActionRun: {
+            /** Format: uuid */
+            record_id: string;
+            /** @description The key of the action that ran. */
+            action: string;
+            /**
+             * Format: int32
+             * @description The version of the action document it ran from.
+             */
+            document_version: number;
+            /**
+             * Format: int64
+             * @description The record's new version.
+             */
+            version: number;
         };
         RecordTransition: {
             /** @description The target state. */
@@ -5957,6 +5998,75 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             /** @description retry_later. The write changed nothing and stored nothing against the Idempotency-Key; retry after the Retry-After interval. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    runRecordAction: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` the caller decided on. Optional in the contract only so that its absence is the registered 428 and not a generic 400. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+                /** @description The action's key in the document. One that cannot exist is a 404. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunRecordActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The action ran. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordActionRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The record is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description Weak ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The write changed nothing; retry after the Retry-After interval. */
             503: {
                 headers: {
                     /** @description Seconds to wait before retrying. */

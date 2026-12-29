@@ -97,6 +97,23 @@ administrator may call them. Code: `internal/server/entityactions.go` and
 **Limits.** 262,144 bytes as received and 50 actions; per action 20 inputs, 20
 edits and 5 side effects. Also 64 levels of nesting and 128 bytes per member name.
 
+**The paths in one action's `params` may be 65,536 bytes long together.** A path
+is the JSON pointer to a value (RFC 6901), counted from `params` on, such as
+`/properties/team/type`. Every value inside `params` has one. An ordinary action
+has 4,000 to 6,000 bytes of them, and about 21,000 with 25 `enum` values on each
+of its 20 inputs. Without this limit, many small properties under long nested
+names took 105 seconds to parse and 188 MB. The compiled input schema keeps the
+path of every schema inside it, so the limit is checked before compiling.
+
+**A number in an `enum`, `minimum` or `maximum`** may have 32 characters, as
+written, and an exponent from -32 to 32. A 64-bit float needs at most 24. For
+every comparison with an `enum` value, the schema library reads both numbers
+again as exact fractions, and long ones made one run take 57 seconds.
+
+**An `enum` holds strings, numbers, booleans and `null`,** no lists or objects.
+Otherwise each level of nesting would compare the same input values again. To
+limit what a list may hold, put the `enum` on its `items`.
+
 **An edit is a merge patch** (RFC 7396), as `PATCH` is: an object value is
 merged into the stored object, and a list replaces the stored list.
 
@@ -141,6 +158,9 @@ hidden field counts as hidden.
 
 A problem is an RFC 6901 pointer into the document and a rule, never a value.
 Problems are sorted by pointer, then by rule, and the first 100 are returned.
+What has no single meaning (below the table) is reported in the order of the
+document instead: reading stops at the 100th such problem, and the ones found
+until then are returned, sorted. A place that is wrong twice counts twice.
 
 `Parse` answers these:
 
@@ -153,7 +173,7 @@ Problems are sorted by pointer, then by rule, and the first 100 are returned.
 | `unknown_condition` | A criteria key that is no condition | That key |
 | `duplicate_key` | A JSON object repeats a member | The repeated member |
 | `nul_character` | `\u0000` in a string or a name | The string, or the object that holds the name |
-| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params/properties`, `edits` or `side_effects` |
+| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params` (its paths), `params/properties`, `edits` or `side_effects`, or a number of an `enum`, `minimum` or `maximum`. For the inputs of a run: `/inputs` |
 | `empty` | No edit and no side effect | The action |
 | `duplicate_field`, `duplicate_workflow` | The second use | The second `field` or `workflow` |
 | `input_default` | A `default` | The `default` |
@@ -169,7 +189,8 @@ are reported alone. The rest is checked once they are gone.
 
 **Numbers** must be within the range of a float64, with an exponent from -308 to
 308 and at most 1,000 characters. This limit is ours, so that Go compares them
-safely. PostgreSQL's `jsonb` holds larger ones.
+safely. PostgreSQL's `jsonb` holds larger ones. The numbers of an `enum`,
+`minimum` or `maximum` have the smaller limits above.
 
 `Document.Check` compares with the record type and with what the caller looked up:
 
@@ -199,3 +220,93 @@ that field. A problem in an `in` list points to the one value.
 `items`. `\u0000` in a string is `format`, at any depth; in a member name it is
 `format` at the object that holds the name. That and a number over the limit
 (`range`) are reported alone, as in `Parse`.
+
+## Running an action
+
+`POST /api/v1/records/{entity}/{id}/actions/{key}` runs one action of the
+type's newest document on one record. Code: `internal/records/actionrun` (all
+checks and the run, no HTTP), `internal/server/records_actions.go` (the route)
+and `internal/records/pipeline/actionrun.go` (the audit entry).
+
+Everything happens in one transaction. A refusal rolls it back, so it leaves no
+record change, audit entry, workflow start or idempotency key.
+
+```mermaid
+flowchart TB
+  K["Key already used?<br/>stored answer or 409"] --> N["Record, type and action exist<br/>and the caller may read the record<br/>404"]
+  N --> V["If-Match<br/>428, 412"] --> A["May write the record<br/>and every field the edits name<br/>403"]
+  A --> I["Inputs<br/>422 action_inputs_invalid"] --> C["Criteria<br/>422 action_criteria_failed"]
+  C --> S["One pipeline.Write<br/>its refusals as for PATCH"] --> W[Start the workflows] --> E[action_run entry] --> D[Complete the key]
+```
+
+**Why this order**
+
+- **404 before 428 and 412:** a caller who can't read the record doesn't learn that it exists.
+- **403 before the inputs:** it counts every field the edits name, also when the
+  input for it isn't given, so a refusal never depends on the inputs. A field
+  that is masked for the caller counts as not writable.
+- **Criteria last:** a criterion that reads a field hidden from the caller
+  refuses, whatever the field holds. The answer is the same as for a criterion
+  that doesn't hold, and names no field.
+- **403 from the save:** a caller who may not write the record *as it would
+  become* gets 403 too, not the pointers that `PATCH` gives.
+
+**Two limits on the inputs** keep checking them cheap for the other tenants on
+the server. They can be raised without breaking a published document.
+
+- **The paths of all given inputs may be 65,536 bytes long together,** counted
+  from `/inputs` on. That is room for a list of about 4,700 values. More is
+  `limit_exceeded` at `/inputs`, and nothing else is checked. Without it, 1 MB
+  with one very long name over a long list took 140 seconds.
+- **A number may have 32 characters and an exponent from -32 to 32,** as in an
+  `enum`. Any other is `range` at that number.
+
+**Input problems come in two rounds.** First everything the input schema
+refuses. When that passes, ids that are unknown, removed or another tenant's
+(`unknown_reference`) and values the audit log takes for a secret
+(`audit_secret_in_diff`), together. No answer repeats a value.
+
+**One save.** The edits are one merge patch, saved on the version the criteria
+were checked on, so a save in between gives 412. An action with only side
+effects saves as well: the version goes up by one.
+
+**Workflows.** Each `start_workflow` starts the workflow's current version,
+whatever the workflow's own trigger and `when` say.
+
+- The start is claimed with `cascade.ClaimStart`, for the cause of the save. So
+  each workflow runs at most once on a record for one cause, and an action and a
+  workflow that call each other stop.
+- **A refused start doesn't fail the action.** It gives one `cascade_cycle`
+  entry, and the workflow's key is in `refused`. This also happens when the save
+  itself already started the workflow through its trigger.
+- **A workflow that doesn't exist** is a defect, as publishing checks it: 500,
+  and nothing is saved.
+- `currentWorkflowSQL` is the one place that picks the version.
+
+**The `action_run` entry** has the same record versions and cause as the save's
+own `record` entry. Its diff:
+
+```json
+[
+  { "op": "add", "path": "/action_run", "value": { "action": "assign_to_person", "document_version": 3, "outcome": "ran", "started": [], "refused": [], "inputs": {} } },
+  { "op": "add", "path": "/action_run/inputs/person", "value": { "value": "0192…", "fields": ["assignee"] } }
+]
+```
+
+`fields` are the record fields the input sets, so a reader's masks can be
+applied without the old document. Each input is an op of its own: when the log
+cuts a long diff, only inputs are lost. **Until TICK-1647, the audit list and
+export show inputs without masks.**
+
+**The document cache** keeps parsed documents per process, by tenant, type and
+version. A version never changes. Which one is the newest is read on every run,
+so a publish counts at once.
+
+- **The limit is 64 MiB of memory,** shared by all tenants of the process. The
+  document used the longest ago goes first.
+- **Each document is charged 128 times its stored size.** The compiled input
+  schema keeps the whole path of every schema inside it. An ordinary document
+  takes 5 to 40 times its stored size. Many small properties under long nested
+  names took 87 times, the most that the limit on paths allows.
+- **So the cache holds 512 KiB of stored documents:** two of the largest size,
+  or many ordinary ones. One that was dropped is parsed again on its next run.

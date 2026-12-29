@@ -7520,7 +7520,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-# S80 (TICK-1645): docs/acceptance/guide/build/kits_s80.py.
+# S80 (TICK-1645, TICK-1646): docs/acceptance/guide/build/kits_s80.py.
 import kits_s80  # noqa: E402  (build.py puts this folder on sys.path)
 
 

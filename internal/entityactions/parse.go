@@ -173,6 +173,10 @@ func (p parser) params(a *Action, n *node) map[string]bool {
 	if !p.is(n, '{') {
 		return nil
 	}
+	if n.pointers(0) > MaxParamsPointers { // before compile, whose cost it limits
+		p.add(n.pointer(), RuleLimitExceeded)
+		return nil
+	}
 	before := p.seen
 	for _, m := range n.members {
 		switch m.token {
@@ -279,6 +283,14 @@ func (p parser) schema(n *node, top bool) {
 			if p.is(m, '[') && (len(m.items) < 1 || len(m.items) > MaxEnum) {
 				p.add(m.pointer(), RuleInvalid)
 			}
+			for _, v := range m.items {
+				if v.kind == '[' || v.kind == '{' {
+					// With these, each level of nesting would compare the
+					// same input values again.
+					p.add(v.pointer(), RuleInvalid)
+				}
+				p.compared(v)
+			}
 		case "format":
 			if p.is(m, '"') && !slices.Contains([]string{"uuid", "date", "date-time"}, m.text) {
 				p.add(m.pointer(), RuleInvalid)
@@ -288,7 +300,9 @@ func (p parser) schema(n *node, top bool) {
 				p.add(m.pointer(), RuleInvalid)
 			}
 		case "minimum", "maximum":
-			p.is(m, '0')
+			if p.is(m, '0') {
+				p.compared(m)
+			}
 		case "items":
 			p.schema(m, false)
 		case "properties":
@@ -312,6 +326,13 @@ func (p parser) schema(n *node, top bool) {
 		}
 	}
 	p.names(n.member("required"), declared, RuleInvalid)
+}
+
+// compared refuses a number that the schema library would compare slowly.
+func (p parser) compared(n *node) {
+	if n.kind == '0' && !smallNumber(string(n.raw)) {
+		p.add(n.pointer(), RuleLimitExceeded)
+	}
 }
 
 func (p parser) reference(schema, ref *node, top bool) {
