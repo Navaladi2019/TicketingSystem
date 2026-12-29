@@ -78,6 +78,7 @@ func TestWorkflowPublishRefusesASecretKeptFromThePreviousVersion(t *testing.T) {
 		{"a result's label", "result_labels", `{"approved": "` + secret + `"}`, problem.ConfigSecretInContent, "/result_labels/approved"},
 		{"layout", "layout", `{"note": "` + secret + `"}`, problem.ConfigSecretInContent, "/layout/note"},
 		{"a layout too large to check", "layout", large, problem.ChangeTooLarge, ""},
+		{"a layout nested too deep to check", "layout", `{"a": ` + nested(300) + `}`, problem.ChangeTooLarge, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			key := fmt.Sprintf("kept_%d", i)
@@ -119,5 +120,22 @@ func TestWorkflowPublishRefusesASecretKeptFromThePreviousVersion(t *testing.T) {
 				t.Errorf("publish after it = %d: %s", code, b)
 			}
 		})
+	}
+}
+
+// A layout nested too deep to check is a 422, not our error.
+// covers: checkWorkflowDefinitionDraft 422
+// covers: publishWorkflowDefinitionDraft 422
+func TestWorkflowPublishRefusesALayoutNestedTooDeep(t *testing.T) {
+	e := newWFEnv(t)
+	for i, levels := range []int{300, 9_000} {
+		key := fmt.Sprintf("deep_%d", i)
+		etag := e.mustDraft(t, "admin-a", key, fmt.Sprintf(`{"body": %s, "base_version": 0, "layout": {"a": %s}}`, wfBody("incident", "short_description"), nested(levels)))
+		before := e.wfWrites(t) + e.draftRows(t)
+		wantProblem(t, e.checkDraft(t, "admin-a", key), http.StatusUnprocessableEntity, problem.ChangeTooLarge)
+		wantProblem(t, e.publishDraft(t, "admin-a", key, "", etag, `{}`), http.StatusUnprocessableEntity, problem.ChangeTooLarge)
+		if after := e.wfWrites(t) + e.draftRows(t); after != before {
+			t.Errorf("%d levels: a refused publish wrote:\n%s\n%s", levels, before, after)
+		}
 	}
 }

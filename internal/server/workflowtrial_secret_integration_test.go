@@ -18,6 +18,9 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
+// nested is an array of n levels.
+func nested(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+
 // refusedBodies are workflows without a problem of their own that the audit
 // entry of a publish refuses. As version 2 of wfBody the entry compares them
 // with it, so the place can differ from that in version 1.
@@ -38,6 +41,8 @@ func refusedBodies() []struct {
 		{"a secret behind a new step", secret(wfBodyV2("incident", "short_description")), problem.ConfigSecretInContent},
 		{"a secret with a date trigger", secret(strings.Replace(wfBody("incident", "short_description"),
 			`"on": "record.created"`, `"on": "date.due", "field": "due", "offset": "P0D"`, 1)), problem.ConfigSecretInContent},
+		{"nested too deep to check", strings.Replace(wfBody("incident", "short_description"), `"x"`, nested(300), 1), problem.ChangeTooLarge},
+		{"nested far too deep to check", strings.Replace(wfBody("incident", "short_description"), `"x"`, nested(9_000), 1), problem.ChangeTooLarge},
 		{"too large to check", strings.Replace(wfBody("incident", "short_description"), `"x"`, large, 1), problem.ChangeTooLarge},
 	}
 }
