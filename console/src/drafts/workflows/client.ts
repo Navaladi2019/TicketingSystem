@@ -1,10 +1,97 @@
 // The swap contract for the workflow builder (TICK-1880, S87): the pages depend on this interface only, and
 // ./mock.ts implements it over sample data. The operations are those of ADR-024 and RFC-050 section 5, none of
-// which is in api/openapi.yaml yet. S90 (TICK-1678) adds them; then P24-16 writes the real client and deletes
-// the mock, and the pages do not change. Step forms (P24-10) are deliberately absent: their shape is not fixed.
+// which is in api/openapi.yaml yet. S90 (TICK-1678) adds them; then the second PR of TICK-1903 writes the real client
+// and deletes the mock, and the pages do not change. The step types' form description is the contract of TICK-1881;
+// drafts, check and publish are those of TICK-1883.
+export interface RecordField {
+  key: string
+  label: string
+  /** What a value of the field looks like. A team or person picker, and a yes/no, are a "choice". */
+  kind: "text" | "number" | "choice"
+  /** The values of a choice; a number is written into the body as a number. */
+  options?: Array<{ value: string | number | boolean; label: string }>
+}
+
+export interface Control {
+  control: string
+  /** A JSON pointer into the step; inside `items`, into the item. */
+  path: string
+  label: string
+  help?: string
+  required?: boolean
+  options?: Array<{ value: string; label: string }>
+  field_path?: string
+  many_if?: { path: string; equals: string }
+  item_label?: string
+  add_label?: string
+  min?: number
+  max?: number
+  min_seconds?: number
+  max_seconds?: number
+  pattern?: string
+  items?: Control[]
+}
+
+export interface StepType {
+  type: string
+  label: string
+  description: string
+  schema?: unknown
+  defaults: Record<string, unknown>
+  ways_out: Array<{ path: string; exit: string; label: string; required: boolean }>
+  form: Control[]
+  /** A step that has one of these pointers is shown read-only and kept as it is. */
+  read_only_if: string[]
+}
+
+export interface Person {
+  id: string
+  display_name: string
+}
+
+export interface Problem {
+  /** The step's key, or null when the problem is not at a step. */
+  step: string | null
+  pointer: string
+  code: string
+}
+
+export interface CheckResult {
+  problems: Problem[]
+  warnings: Problem[]
+  date_trigger: { already_due: { count: number; capped: boolean } | null; included: boolean } | null
+  base_version: number
+  current_version: number
+  open_runs: Array<{ version: number; count: number }>
+  open_runs_capped: boolean
+}
+
+/** A refusal of the API, as its problem document says it. Any other failure means no clear answer. */
+export class WorkflowError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly detail: {
+      /** 412: who changed the draft, and when. */
+      updated_by?: Person
+      updated_at?: string
+      /** 409 version_changed. */
+      current_version?: number
+      published_by?: Person | null
+      published_at?: string
+      /** 422. */
+      problems?: Problem[]
+    } = {},
+  ) {
+    super(code)
+    this.name = "WorkflowError"
+  }
+}
+
 export interface RecordType {
   key: string
   label: string
+  fields: RecordField[]
   /** The date fields a `date.due` trigger can name. */
   date_fields?: Array<{ key: string; label: string }>
 }
@@ -39,11 +126,18 @@ export interface WorkflowClient {
   whoami(): Promise<{ admin: boolean; time_zone: string }>
   list(): Promise<WorkflowSummary[]>
   recordTypes(): Promise<RecordType[]>
-  /** `GET /workflow-step-types`, the type keys only: what the "Add a step" menu lists. */
-  stepTypes(): Promise<string[]>
-  draft(key: string): Promise<WorkflowDraft>
-  saveDraft(key: string, draft: WorkflowDraft): Promise<{ saved_at: string }>
+  /** `GET /workflow-step-types`: what the "Add a step" menu lists and what the step forms are drawn from. */
+  stepTypes(): Promise<StepType[]>
+  /** The draft and its ETag. Without a saved draft: the live version as the start of one, with `etag` null. */
+  draft(key: string): Promise<{ draft: WorkflowDraft; etag: string | null }>
+  /** `PUT` with `If-Match`, or with `If-None-Match: *` for a null `etag`; 412 when someone else changed the draft. */
+  saveDraft(key: string, draft: WorkflowDraft, etag: string | null): Promise<{ etag: string; saved_at: string }>
   createDraft(req: { name: string; entity: string; on: string; field?: string }): Promise<{ key: string }>
+  /** The list holds no ETag, so the client reads the draft's first. */
   discardDraft(key: string): Promise<void>
+  /** `POST …/draft:check`, which writes nothing. */
+  checkDraft(key: string): Promise<CheckResult>
+  /** `POST …/draft:publish`. The same `idempotencyKey` publishes once. */
+  publishDraft(key: string, req: { etag: string; idempotencyKey: string; include_already_due: boolean }): Promise<{ version: number }>
   setEnabled(key: string, enabled: boolean): Promise<void>
 }

@@ -319,6 +319,8 @@
             label: "E1: the 3:1 check guards control outlines; border is decorative"
           - page: adr/adr-007-e2.md
             label: "E2: the contrast check covers main button text on hover"
+          - page: adr/adr-007-e3.md
+            label: "E3: the SAML check compares who issued the sign-in answer"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -371,6 +373,8 @@
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
           - page: adr/adr-012-a2.md
             label: "A2: two admins for an app that reaches records"
+          - page: adr/adr-012-a3.md
+            label: "A3: one exit from an AI step"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
           - page: adr/adr-012-e2.md
