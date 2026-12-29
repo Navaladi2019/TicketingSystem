@@ -321,7 +321,8 @@ func warnings(ctx context.Context, tx pgx.Tx, entityKey string, doc *entityactio
 }
 
 // changedActions is the set of actions of prev that next changes in any way
-// or lacks. Both are jsonb text, in which equal values have equal text.
+// or lacks. Both are jsonb text, in which equal values have equal text, but for
+// numbers: 1.0 and 1.00 keep their own, so such an action counts as changed.
 func changedActions(prev, next json.RawMessage) (map[string]bool, error) {
 	var before, after struct {
 		Actions map[string]json.RawMessage `json:"actions"`

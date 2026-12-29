@@ -228,9 +228,13 @@ func (h *handlers) PutEntityTypeActions(ctx context.Context, req api.PutEntityTy
 	case err != nil:
 		return nil, err
 	}
-	h.log.InfoContext(ctx, "actions published",
+	msg := "actions published"
+	if trial {
+		msg = "actions trial run" // nothing was published
+	}
+	h.log.InfoContext(ctx, msg,
 		slog.String("tenant_id", p.TenantID.String()), slog.String("entity_key", req.Key),
-		slog.Int("version", resp.pub.Version), slog.Bool("trial", trial), slog.Int("warnings", len(resp.pub.Warnings)))
+		slog.Int("version", resp.pub.Version), slog.Int("warnings", len(resp.pub.Warnings)))
 	return resp, nil
 }
 

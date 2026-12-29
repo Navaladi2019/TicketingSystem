@@ -399,6 +399,11 @@ func TestActionsOfATypeThatIsNotYoursAre404(t *testing.T) {
 	}
 	decodeOK[publishedBody](t, e.access(t, http.MethodPut, "/api/v1/entity-types/only_b/actions", "admin-b", "seed-b", `W/"0"`, emptyDoc))
 
+	// Both tenants have a "desk", and only A's has actions.
+	for _, suffix := range []string{"", "/versions/1"} {
+		wantProblem(t, e.access(t, http.MethodGet, actionsPath+suffix, "admin-b", "", "", ""), http.StatusNotFound, problem.NotFound)
+	}
+
 	before := e.allRows(t)
 	base := func(key string) string { return "/api/v1/entity-types/" + key + "/actions" }
 	for _, op := range []struct{ method, suffix string }{
