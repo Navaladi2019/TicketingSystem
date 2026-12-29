@@ -43,6 +43,7 @@ bad=0
 mine=0 # 1 once this run owns the login and the tunnel
 dotenv=0 # 1 once this run lets the runbook write .env
 loop_pid=
+SAVED= # the runbook's copy of the wraps, which it makes in the home folder
 where=setup
 
 dc() { MSYS_NO_PATHCONV=1 docker compose "$@"; }
@@ -127,6 +128,7 @@ finish() {
 		docker rm -f "$TUNNEL" >/dev/null 2>&1
 	fi
 	restore_dotenv || { echo "s85: could not set the password of nava_rekey back: run docker compose run --rm --no-deps db-roles" >&2; st=1; }
+	[ -z "$SAVED" ] || rm -f "$SAVED"
 	rm -rf "$tmp"
 	[ "$st" = 0 ] || echo "s85: FAIL in: $where" >&2
 	exit "$st"
@@ -392,6 +394,20 @@ eq "step 5: one of the wrong ones gives nava-core a private key" "$(grep -c -- '
 # last_run <text>: whether the last nava-secrets run printed it.
 last_run() { printf '%s\n' "$out" | grep -qF "$1" && echo yes || echo no; }
 status() { secrets nava-secrets status --expect "$(kek "$KEYS/$PAIR-public.pem")" --expect "$OTHER"; }
+live_wraps() { db psql -X -v ON_ERROR_STOP=1 -U pgadmin -d nava -c 'COPY (SELECT tenant_id, secret_id, kek_id, secret_version, wrapped_dek FROM tenant_secret_key) TO STDOUT' | sort; }
+# check_backup <name> <yes|no>: the runbook's check before a restore. It saves the wraps
+# as they are, and says for both keys of the backup whether a holder has them.
+check_backup() {
+	runbook wraps-check >"$tmp/check"
+	cat "$tmp/check"
+	eq "$1: it saved every wrap there is now" "$(grep -c "^saved $(live_wraps | grep -c .) wraps in " "$tmp/check") $(sort "$SAVED" | cksum)" "1 $(live_wraps | cksum)"
+	# On Windows the mode means nothing.
+	[ "$(uname -s)" != Linux ] || eq "$1: only the operator can open the saved wraps" "$(stat -c %a "$SAVED")" 600
+	mv "$SAVED" "$tmp/saved-wraps"
+	SAVED=$tmp/saved-wraps
+	eq "$1: a holder has the private key of each key in the backup" \
+		"$(sed -n 's/^backup key \([a-z]*\):.*: \(.*\)$/\1 \2/p' "$tmp/check" | sed '/ no$/!s/ .*/ yes/' | tr '\n' ' ')" "inbound $2 outbound $2 "
+}
 # old_backup <name>: restores wraps from before.sql, which is older than both rotations.
 # 8 secrets haven't changed since; the loop replaced the other 4.
 old_backup() {
@@ -399,6 +415,7 @@ old_backup() {
 	runbook functions
 	BACKUP=$tmp/before.sql
 	runbook wraps-load
+	check_backup "$1" yes
 	runbook wraps-copy
 	runbook_code wraps-status
 	eq "$1: status finds the old keys, exit code" "$code" 4
@@ -466,6 +483,11 @@ seed put -count 1                                                 # 4 stored aft
 attack
 expect "extra 3: no secret opens" 0 seed open -locked 16
 runbook wraps-load
+holder_1=$OFFLINE_1 holder_2=$OFFLINE_2
+OFFLINE_1=$tmp/nobody OFFLINE_2=$tmp/nobody
+check_backup "extra 3, without the holders' folders" no
+OFFLINE_1=$holder_1 OFFLINE_2=$holder_2
+check_backup "extra 3" yes
 runbook wraps-copy
 runbook_code wraps-status
 eq "extra 3: status still finds the 7 secrets from after the backup, exit code" "$code $(last_run '"finding":"no_wrap","count":7')" "4 yes"
@@ -481,8 +503,14 @@ swap
 expect "extra 4: status doesn't see it" 0 status
 expect "extra 4: but no secret opens" 0 seed open -corrupt 16
 runbook wraps-load
+check_backup "extra 4" yes
 runbook wraps-copy
 expect "extra 4: the same restore repairs it" 0 seed open
+put_wraps "$SAVED" # the runbook's undo
+eq "extra 4: the undo puts back exactly the saved wraps" "$(live_wraps | cksum)" "$(sort "$SAVED" | cksum)"
+expect "extra 4: which are the garbage, so no secret opens" 0 seed open -corrupt 16
+seed renew
+expect "extra 4: after the customers entered theirs again, every secret opens" 0 seed open
 restore_dotenv || fail "extra: could not set the stack's password back"
 
 step "last: the kit's login is gone"
