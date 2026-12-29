@@ -198,6 +198,26 @@ func SpikeMoveStates(ctx context.Context, tx pgx.Tx, tenant, person, company, de
 	return states, err
 }
 
+// spikeFixShape is the other half of candidate A's guard: OFFSET 0 keeps the
+// planner from joining the rights any other way than group by group, by both
+// key columns. Without it, a plan made while the table was empty reads all
+// rights of the tenant for each group.
+func spikeFixShape(sql string) string {
+	const agg = "array_agg(r.entity_definition_id::text || '|' || r.can_reply || '|' || "
+	i := strings.Index(sql, agg)
+	if i < 0 {
+		return sql
+	}
+	end := i + strings.Index(sql[i:], ")\n")
+	if a := i + strings.Index(sql[i:], ") AS a\n"); a > i && a < end || end < i {
+		end = a
+	}
+	expr := sql[i+len("array_agg(") : end]
+	sql = sql[:i] + "array_agg(g.a" + sql[end:]
+	return strings.Replace(sql, "JOIN external_customer_group_right r ON r.tenant_id = m.tenant_id AND r.group_id = m.group_id",
+		"CROSS JOIN LATERAL (SELECT "+expr+" AS a FROM external_customer_group_right r WHERE r.tenant_id = m.tenant_id AND r.group_id = m.group_id OFFSET 0) g", 1)
+}
+
 // SpikeSQL is the check's statements as st runs them: the second is "" but
 // for candidate B.
 func (st PGStore) SpikeSQL() (check, rights string) {
@@ -212,6 +232,9 @@ func (st PGStore) SpikeSQL() (check, rights string) {
 	if st.SpikeLateMoves {
 		check, rights = strings.Replace(check, spikeStates, "''", 1), strings.Replace(rights, spikeStates, "''", 1)
 	}
+	if st.SpikePlanned && !st.SpikeUnguarded {
+		check, rights = spikeFixShape(check), spikeFixShape(rights)
+	}
 	return check, rights
 }
 
@@ -222,7 +245,8 @@ func SpikeStatement(sql string) string {
 
 // SpikePrepare prepares every statement of candidate A on a new connection.
 func SpikePrepare(ctx context.Context, c *pgx.Conn) error {
-	for _, st := range []PGStore{{}, {SpikeRights: true}, {SpikeRights: true, SpikeSplit: true}, {SpikeRights: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true}} {
+	for _, st := range []PGStore{{}, {SpikeRights: true, SpikeUnguarded: true}, {SpikeRights: true}, {SpikeRights: true, SpikeSplit: true}, {SpikeRights: true, SpikeLateMoves: true}, {SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true}} {
+		st.SpikePlanned = true
 		a, b := st.SpikeSQL()
 		for _, sql := range []string{a, b} {
 			if sql == "" {
@@ -241,7 +265,8 @@ func SpikePrepare(ctx context.Context, c *pgx.Conn) error {
 // the check's own statement, in the same round trip. The guard: a plan made
 // while a table is nearly empty would read all of it, and is kept while the
 // table grows (ADR-004-E3 met the same). Every table of the check has an index
-// for its lookup, so the plan is made without sequential scans.
+// for its lookup, so the plan is made without sequential scans, and with the
+// join order of spikeFixShape. Either half alone isn't enough.
 const (
 	spikeGenericSQL = `SET LOCAL plan_cache_mode = force_generic_plan`
 	spikeCustomSQL  = `SET LOCAL plan_cache_mode = force_custom_plan`

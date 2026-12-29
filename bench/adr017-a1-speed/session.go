@@ -155,7 +155,7 @@ func (e *env) session(ctx context.Context) error {
 	var cells []sessionCell
 	r := result{Probe: probe, Notes: []string{"Round trip of `SELECT 1`, p50 / p95: " + probe.String() + " ms.",
 		"The limits, 0.5 ms at p50 and 1 ms at p95, are judged on \"more than today\", where today's check is planned as often as the row's. All checks of a cell run in turns.",
-		"A: planned once per connection, without sequential scans. B: the rights in a second statement, only if the company shares. C: the states are read by a move (case6-move)."},
+		"A: planned once per connection, with a guard against plans made on small tables. B: the rights in a second statement, only if the company shares. C: the states are read by a move (case6-move)."},
 		Table: [][]string{{"States a right holds", "When", "Person", "Check", "p50 / p95 ms", "More than today, planned alike", "More than today's as it is", "Pages", "More pages", "Page limit", "Result"}}}
 	for _, size := range []struct {
 		name       string

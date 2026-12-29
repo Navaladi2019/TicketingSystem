@@ -120,6 +120,13 @@ func TestGoldenSessionSQL(t *testing.T) {
 	b1, b2 := sql(portalsession.PGStore{SpikeRights: true, SpikeSplit: true})
 	c, _ := sql(portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
 	bc1, bc2 := sql(portalsession.PGStore{SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true})
+	a, _ := sql(portalsession.PGStore{SpikeRights: true, SpikePlanned: true})
+	ac, _ := sql(portalsession.PGStore{SpikeRights: true, SpikePlanned: true, SpikeLateMoves: true})
+	golden(t, "case6-session-A", a)
+	golden(t, "case6-session-AC", ac)
+	if todayA, _ := sql(portalsession.PGStore{SpikePlanned: true}); todayA != today {
+		t.Error("A changes today's check")
+	}
 	golden(t, "case6-session-today", today)
 	golden(t, "case6-session-with-rights", rights)
 	golden(t, "case6-session-B-first", b1)
