@@ -32,6 +32,10 @@ func openOperations() []string {
 	return []string{"createExternalConnection", "putExternalConnection", "registerEmbeddingClient"}
 }
 
+// approvedOperations are the only operations that may be marked approved: a
+// support access that the tenant allowed (A3-7). S100 and S101 add the first.
+func approvedOperations() []string { return nil }
+
 // notSecretFields are the reply properties with a secret's name that hold
 // none, as "<component schema>.<property>". One that matches nothing fails.
 func notSecretFields() map[string]string {
@@ -45,6 +49,7 @@ func notSecretFields() map[string]string {
 type credentialCheck struct {
 	doc        map[string]any
 	open       []string
+	approved   []string
 	exceptions map[string]string
 
 	problems []string
@@ -95,12 +100,14 @@ func (c *credentialCheck) operation(route string, op map[string]any) {
 		c.fail("%s is marked %s, but only %v may be", where, credentialOpen, c.open)
 	case mark == credentialOpen:
 		c.isOpen = append(c.isOpen, id)
+	case mark == credentialOK && !slices.Contains(c.approved, id):
+		c.fail("%s is marked %s, but only %v may be", where, credentialOK, c.approved)
 	case mark != credentialNone && mark != credentialOK:
 		c.fail("%s: %s is %v, want %s, %s or %s", where, credentialMark, mark, credentialNone, credentialOK, credentialOpen)
 	case known:
 		c.fail("%s is a known open route but is marked %v: TICK-1874 closes it", where, mark)
 	}
-	if mark == credentialOK {
+	if mark == credentialOK && slices.Contains(c.approved, id) {
 		return
 	}
 	responses := object(op["responses"])
@@ -217,7 +224,7 @@ func secretMark(s map[string]any) string {
 }
 
 // secretLikeName reports whether a property's or header's name holds one of
-// the words, or two of the words next to each other, that name a secret.
+// the words, or some of the words next to each other, that name a secret.
 func secretLikeName(name string) bool {
 	words := nameWords(name)
 	for i, w := range words {
@@ -229,8 +236,11 @@ func secretLikeName(name string) bool {
 			if i > 0 && slices.Contains([]string{"api", "app", "access", "private", "signing", "encryption", "client", "support", "session"}, words[i-1]) {
 				return true
 			}
-		case "link", "url", "code":
-			if i > 0 && slices.Contains([]string{"magic", "invite", "invitation", "login", "signin", "reset"}, words[i-1]) {
+		case "link", "links", "url", "urls", "code", "codes":
+			if i > 0 && slices.Contains([]string{"magic", "invite", "invitation", "login", "signin", "reset", "activation", "recovery", "verification"}, words[i-1]) {
+				return true
+			}
+			if i > 1 && slices.Contains([]string{"sign in", "log in", "one time"}, words[i-2]+" "+words[i-1]) {
 				return true
 			}
 		}
@@ -278,7 +288,7 @@ func TestNoOperatorOperationHandsOutACredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := credentialCheck{doc: load(t, data), open: openOperations(), exceptions: notSecretFields()}
+	c := credentialCheck{doc: load(t, data), open: openOperations(), approved: approvedOperations(), exceptions: notSecretFields()}
 	c.run()
 	for _, p := range c.problems {
 		t.Error(p)
@@ -310,6 +320,7 @@ components:
 ` + more
 	}
 	const none = `x-nava-operator-credential: none`
+	const approved = `x-nava-operator-credential: approved`
 	body := func(schema string) string {
 		return `{content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/Ref"}, ` + schema + `]}}}}`
 	}
@@ -318,7 +329,8 @@ components:
 
 	for name, tc := range map[string]struct{ doc, want string }{
 		"nothing wrong":             {def(none, fine, ""), ""},
-		"approved may hold one":     {strings.Replace(def("x-nava-operator-credential: approved", fine, ""), "id: {", "token: {", 1), ""},
+		"approved may hold one":     {strings.NewReplacer("id: {", "token: {", "listThings", "openSupport").Replace(def(approved, fine, "")), ""},
+		"approved but not listed":   {def(approved, fine, ""), "listThings) is marked approved, but only [openSupport] may be"},
 		"no marker":                 {def("summary: x", fine, ""), "listThings) has no x-nava-operator-credential"},
 		"another marker":            {def("x-nava-operator-credential: maybe", fine, ""), "is maybe, want"},
 		"open for another issue":    {def("x-nava-operator-credential: 'open:TICK-1'", fine, ""), "is open:TICK-1, want"},
@@ -360,7 +372,7 @@ components:
 			if err := yaml.Unmarshal([]byte(tc.doc), &doc); err != nil {
 				t.Fatalf("%v in\n%s", err, tc.doc)
 			}
-			c := credentialCheck{doc: doc, open: []string{"openDoor"}, exceptions: map[string]string{"Ref.secret_ref": "a name"}}
+			c := credentialCheck{doc: doc, open: []string{"openDoor"}, approved: []string{"openSupport"}, exceptions: map[string]string{"Ref.secret_ref": "a name"}}
 			c.run()
 			switch {
 			case tc.want == "" && len(c.problems) > 0:
@@ -379,6 +391,8 @@ func TestSecretLikeName(t *testing.T) {
 		"id_jwt", "JWTValue", "credential", "credentials", "otp", "bearer", "cookie", "cookies", "assertion",
 		"api_key", "X-App-Key", "accessKeys", "private_key", "signing_key", "encryptionKey", "client_key", "support_key", "session_keys", "APIKey",
 		"magic_link", "invite_url", "invitationCode", "login_link", "signin_url", "reset_code",
+		"magicLinks", "invite_urls", "recovery_codes",
+		"sign_in_url", "signInLink", "log_in_link", "logInCodes", "activation_link", "recovery_link", "verificationUrl", "one_time_code", "oneTimeLinks",
 	} {
 		if !secretLikeName(name) {
 			t.Errorf("%s isn't taken for a secret", name)
@@ -387,6 +401,7 @@ func TestSecretLikeName(t *testing.T) {
 	for _, name := range []string{
 		"key", "keys", "key_api", "number_key", "callback_url", "code", "reason_code", "link", "client_id", "secretary",
 		"tokenizer", "api_version_key", "url_reset", "keyboard", "ETag",
+		"in_url", "check_in_code", "sign_url", "time_code", "zone_time_link", "link_activation", "one_code", "links", "urls", "codes",
 	} {
 		if secretLikeName(name) {
 			t.Errorf("%s is taken for a secret", name)
