@@ -10,7 +10,6 @@ import (
 
 	"github.com/pressly/goose/v3"
 
-	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 )
 
@@ -35,6 +34,8 @@ func beforeRunOutcome(fsys fs.FS, m *grants.Manifest) *grants.Manifest {
 func TestTICK1676OutcomeUpDownUp(t *testing.T) {
 	m := freshCluster(t)
 	before := migrationsBefore(t, runOutcomeMigration)
+	// Later migrations stay out: a down of theirs may leave a check unvalidated.
+	after := migrationsThrough(t, takenSignalMigration)
 	if _, err := migrateFS(t, m, before); err != nil {
 		t.Fatalf("migrate to the previous version: %v", err)
 	}
@@ -59,7 +60,7 @@ func TestTICK1676OutcomeUpDownUp(t *testing.T) {
 			t.Errorf("%s: who may update the columns: %s", when, got)
 		}
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, after); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	applied("up")
@@ -79,7 +80,7 @@ func TestTICK1676OutcomeUpDownUp(t *testing.T) {
 	if got := publicSchema(t, super); !slices.Equal(got, old) {
 		t.Errorf("schema after down:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(old, "\n"))
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, after); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	applied("up again")

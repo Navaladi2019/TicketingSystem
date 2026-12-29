@@ -12,7 +12,8 @@ import (
 func TestDeclaration(t *testing.T) {
 	var a generic.V1
 	d := a.Descriptor()
-	if d.Key != "webhook.generic" || d.Version != 1 || d.DefaultEnabled || d.Deprecated {
+	if d.Key != "webhook.generic" || d.Version != 1 || d.DefaultEnabled || d.Deprecated ||
+		d.Name != "Webhook" || d.Description != "Receives signed messages from another system." {
 		t.Errorf("descriptor = %+v", d)
 	}
 	if s := a.Schemes(); len(s) != 2 || s[0] != webhook.SchemeHMACSHA256 || s[1] != webhook.SchemeMTLSPinned {

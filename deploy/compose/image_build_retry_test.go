@@ -151,8 +151,8 @@ toomanyrequests: Rate exceeded
 #31 CANCELED`
 
 // freshStack runs fresh-stack.sh, with the portal overlay as the S71 kit does,
-// in a copy of the files it reads, so the checkout needs no dev CA. Its bake
-// prints output and fails its first n times.
+// in a copy of the files it reads, so the checkout needs no dev CA or keys. Its
+// bake prints output and fails its first n times.
 func freshStack(t *testing.T, output, n string, env ...string) fakeRun {
 	t.Helper()
 	root, dir := filepath.Join("..", ".."), t.TempDir()
@@ -171,6 +171,9 @@ func freshStack(t *testing.T, output, n string, env ...string) fakeRun {
 		writeUnder(t, dst, string(b))
 	}
 	writeUnder(t, filepath.Join(dir, "deploy", "compose", "certs", "ca.pem"), "test\n")
+	for _, f := range []string{"inbound-public.pem", "inbound-private.pem", "outbound-public.pem", "outbound-private.pem", "fingerprint-pepper"} {
+		writeUnder(t, filepath.Join(dir, filepath.FromSlash(keyDir), f), "test\n")
+	}
 	// The last step asks the running containers, which the fake has none of.
 	writeUnder(t, filepath.Join(dir, "scripts", "acceptance", "check-images.sh"), "echo checked\n")
 	count, text, script := filepath.ToSlash(filepath.Join(dir, "n")), filepath.ToSlash(filepath.Join(dir, "text")), filepath.Join(dir, "build.sh")

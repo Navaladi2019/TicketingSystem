@@ -3,7 +3,7 @@
 Support files for the local stack defined in `/compose.yaml`.
 
 ```
-make dev-ca                         # once: dev CA and certificates in deploy/compose/certs/
+make dev-ca                         # once: dev CA and certificates in deploy/compose/certs/, and the secret store's keys
 docker compose up -d --build        # or: task stack:up
 docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   # no-egress overlay
 ```
@@ -27,6 +27,15 @@ docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   #
 | nava-onboard | built from the repo (`cmd/nava-onboard`) | Operator onboarding API on `:8081`, `internal` network only, never published; the only holder of the onboarding secret and the `nava_onboard` URL. Reach it with `docker compose exec` (`docs/operator/onboarding.md`) |
 | nava-portal | built from the repo (`cmd/nava-portal`) | Outside users' sign-in, `/portal` on `:8082`, `internal` network only, never published; the only service that logs in as `nava_portal`. Reach it through the overlay `compose.portal.yaml`: proxy on `127.0.0.1:18083`, mail catcher on `127.0.0.1:18084` (`docs/operator/support-portal.md`) |
 | nava-groupsync | built from the repo (`cmd/nava-groupsync`) | Syncs `/t/<tenant_id>/` users and groups into the identity tables every `NAVA_GROUPSYNC_INTERVAL` (default 5m); one cycle on demand: `docker compose run --rm --no-deps nava-groupsync --once` |
+| nava-secrets | built from the repo (`cmd/nava-secrets`) | Profile `secrets`, never a running service: an operator runs it with `docker compose run` to rotate a master key (`docs/operator/secret-keys.md`). Mounts no key file by itself |
+
+**Secret store keys (ADR-023 D3).** `make dev-secret-keys`, which `make dev-ca`
+runs too, writes to `deploy/compose/secret-keys/` (git-ignored) the inbound and
+the outbound key pair and the fingerprint pepper, and keeps what is there.
+`nava-core` mounts the two public files and the pepper, one by one. No running
+service has a private file; `TestPrivateKeyMounts` in this folder fails when one
+gets a file, or a folder with files, that it may not have. Secrets are lost with
+their keys: delete the folder only together with the volumes.
 
 **Temporal mTLS (T28).** `make dev-ca` writes, to `deploy/compose/certs/`
 (git-ignored): the installation CA (`ca.pem`, path length 0, signs the frontend

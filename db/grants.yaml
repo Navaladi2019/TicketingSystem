@@ -139,6 +139,14 @@ roles:
       # TICK-1639 (ADR-017-E3 E3-6, E3-8): for the session check and the
       # administrator's list. Never issuer, client_id or client_secret_ref.
       external_connection: { SELECT: [tenant_id, id, customer_id, label, listed, enabled, sso_only, admits_new_people] }
+      # TICK-1664 (ADR-023 D3, D10): a secret goes in and is never read back, so
+      # SELECT leaves out ciphertext and wrapped_dek. The UPDATE columns also
+      # carry SELECT ... FOR UPDATE, the first statement of Replace and Delete.
+      # A wrap is never changed: DELETE and INSERT.
+      tenant_secret: { SELECT: [tenant_id, id, kind, version, created_at, replaced_at], INSERT: [], UPDATE: [ciphertext, version, replaced_at], DELETE: [] }
+      tenant_secret_key: { SELECT: [tenant_id, secret_id, kek_id, secret_version], INSERT: [], DELETE: [] }
+      # TICK-1664 (ADR-023 D16): a connector is switched off, its row never deleted.
+      tenant_adapter: { SELECT: [], INSERT: [], UPDATE: [enabled, adapter_version, config, version, updated_at] }
       # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
       # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
       # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
@@ -617,6 +625,20 @@ roles:
     tables:
       tenants: { SELECT: [id, state, state_version, display_name, created_at] }
       tenant_email_domain: { SELECT: [tenant_id, domain] }
+
+  # ADR-023 D14 (TICK-1664): the one-shot key rotation, nava-secrets, for every
+  # tenant through four allow-listed policies (20261228150100). Its credential
+  # is on the operator host only. Of a secret it reads these four columns and
+  # never the value; the catalogue gate pins them whatever this file says
+  # (internal/db/catalog/rekey.go). PgBouncer caps it at pool_size=2.
+  nava_rekey:
+    attributes: [LOGIN]
+    pgbouncer_login: true
+    database: [CONNECT]
+    schemas: { public: [USAGE] }
+    tables:
+      tenant_secret: { SELECT: [tenant_id, id, kind, version] }
+      tenant_secret_key: { SELECT: [], INSERT: [], DELETE: [] }
 
   # ADR-001-A6.1 (P5-10b): the one-shot erasure job (Epic 30), one run per
   # erasure request with app.tenant_id set, under canonical policies only.

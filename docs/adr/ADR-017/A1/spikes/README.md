@@ -2,7 +2,7 @@
 
 The design follows from these tests. **Not tested yet:** the limit on moves, the scheduled check that restarts a cleanup, and the finished feature, which doesn't exist.
 
-These test behaviour, not speed. **The `Design spike` for speed (RFC-059 §7) has not been run.** It needs a CPU slot from the owner.
+These test behaviour, not speed. The `Design spike` for speed (RFC-059 §7) ran at full size on 29 December 2026. Its report, harness and results are in [`speed/`](speed/README.md).
 
 | File | What it tests | Result |
 |---|---|---|

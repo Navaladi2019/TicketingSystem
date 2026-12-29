@@ -1,0 +1,22 @@
+meta {
+  name: S85.17 listAdapters 200: tenant B's connector is off
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{core_url}}/api/v1/adapters
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const hook = N.json().items.find((i) => i.key === 'webhook.generic');
+  test('off, never changed', () => { expect(hook.enabled).to.eql(false); expect(hook.version).to.eql(0); });
+}

@@ -2,10 +2,10 @@
 title: "Roles and grants"
 section: database
 status: delivered
-sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024]
-stories: [S23, S33, S36, S63, S75, S70, S71]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes]
+sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go, internal/db/catalog/rekey.go]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023]
+stories: [S23, S33, S36, S63, S75, S70, S71, S85]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -105,6 +105,15 @@ holds the whole list.
 | `nava_app` | `UPDATE (signal_seq)` on `workflow_ref`, its own tenant's rows, to number a signal. No other column (`TestTICK1345SignalSeqGrants`) |
 | `nava_worker` | `UPDATE` on `workflow_ref` of `signal_seq`, the outcome columns and the saved position, but never `position_tracked`; `SELECT` on `target_key` and `target_seq` of `outbox` |
 | `nava_purge` | `SELECT` on `kind`, `target_key` and `target_seq` of `outbox`, and on `signal_taken_seq` of `workflow_ref`, to tell whether a run took a signal. It now sees open runs of every tenant but still can't delete them (`TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes`). Never a payload or a record id |
+
+**Secrets and connectors (S85, TICK-1664, ADR-023 D3, D14).**
+
+| Role | What it gained |
+|---|---|
+| `nava_rekey` (new) | Reads four columns of `tenant_secret` (tenant, id, kind, version), and reads, adds and deletes wraps in `tenant_secret_key`, for every tenant. Never an encrypted value. Used only by [`nava-secrets`](../system/nava-secrets.md), which an operator starts |
+| `nava_app` | Writes all three tables for its own tenant, but has no `SELECT` on `ciphertext` or `wrapped_dek`. It can't delete a connector setting |
+
+No other role holds anything there: `nava_inbound` gets its rights in S34, `nava_worker` in S86, and the job that removes a customer in S64. The check **CI-K3** pins what `nava_rekey` holds on `tenant_secret` in the code, so changing `db/grants.yaml` alone isn't enough. It doesn't cover new columns of `tenant_secret_key` ([rule](secret-store.md#rules-for-the-next-change)).
 
 ## Roles
 

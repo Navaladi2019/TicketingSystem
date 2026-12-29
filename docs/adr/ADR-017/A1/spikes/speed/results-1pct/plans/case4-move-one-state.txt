@@ -1,0 +1,69 @@
+Result  (cost=31.17..31.18 rows=1 width=1) (actual time=0.196..0.200 rows=1 loops=1)
+  Buffers: shared hit=135
+  InitPlan 1 (returns $9)
+    ->  Result  (cost=2.73..31.17 rows=1 width=0) (actual time=0.195..0.198 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = $1)
+          Buffers: shared hit=135
+          ->  Nested Loop Anti Join  (cost=2.73..31.17 rows=1 width=0) (actual time=0.193..0.195 rows=1 loops=1)
+                Buffers: shared hit=135
+                ->  Nested Loop  (cost=2.59..31.00 rows=1 width=32) (actual time=0.189..0.191 rows=1 loops=1)
+                      Buffers: shared hit=133
+                      ->  Nested Loop Left Join  (cost=2.05..26.41 rows=1 width=64) (actual time=0.050..0.130 rows=10 loops=1)
+                            Filter: (((i.method = 'oidc'::text) AND (n.customer_id = i.customer_id)) OR ((i.method = 'email'::text) AND (s.created_at > (now() - '24:00:00'::interval)) AND (d.customer_id = i.customer_id)))
+                            Buffers: shared hit=92
+                            ->  Nested Loop Left Join  (cost=1.92..26.23 rows=1 width=110) (actual time=0.046..0.112 rows=10 loops=1)
+                                  Buffers: shared hit=92
+                                  ->  Nested Loop  (cost=1.65..25.92 rows=1 width=103) (actual time=0.037..0.072 rows=10 loops=1)
+                                        Buffers: shared hit=62
+                                        ->  Nested Loop  (cost=1.52..17.76 rows=1 width=119) (actual time=0.032..0.053 rows=10 loops=1)
+                                              Buffers: shared hit=42
+                                              ->  Nested Loop  (cost=1.24..17.46 rows=1 width=135) (actual time=0.026..0.031 rows=10 loops=1)
+                                                    Buffers: shared hit=12
+                                                    ->  Nested Loop  (cost=0.83..16.87 rows=1 width=103) (actual time=0.019..0.020 rows=1 loops=1)
+                                                          Buffers: shared hit=8
+                                                          ->  Index Scan using external_session_pkey on external_session s  (cost=0.41..8.43 rows=1 width=40) (actual time=0.012..0.012 rows=1 loops=1)
+                                                                Index Cond: ((tenant_id = $1) AND (token_hash = $2))
+                                                                Buffers: shared hit=4
+                                                          ->  Index Scan using external_identity_pkey on external_identity i  (cost=0.41..8.43 rows=1 width=95) (actual time=0.006..0.006 rows=1 loops=1)
+                                                                Index Cond: ((tenant_id = $1) AND (id = s.identity_id))
+                                                                Buffers: shared hit=4
+                                                    ->  Index Scan using external_customer_group_member_person on external_customer_group_member m  (cost=0.41..0.58 rows=1 width=64) (actual time=0.006..0.008 rows=10 loops=1)
+                                                          Index Cond: ((tenant_id = $1) AND (principal_id = i.principal_id))
+                                                          Filter: (i.customer_id = customer_id)
+                                                          Buffers: shared hit=4
+                                              ->  Index Scan using external_customer_pkey on external_customer c  (cost=0.28..0.30 rows=1 width=32) (actual time=0.002..0.002 rows=1 loops=10)
+                                                    Index Cond: ((tenant_id = $1) AND (id = i.customer_id))
+                                                    Filter: (enabled AND share_tickets)
+                                                    Buffers: shared hit=30
+                                        ->  Index Scan using external_access_settings_pkey on external_access_settings x  (cost=0.13..8.15 rows=1 width=16) (actual time=0.001..0.001 rows=1 loops=10)
+                                              Index Cond: (tenant_id = $1)
+                                              Filter: ((doc ->> 'company_sharing'::text))::boolean
+                                              Buffers: shared hit=20
+                                  ->  Result  (cost=0.28..0.30 rows=1 width=41) (actual time=0.004..0.004 rows=1 loops=10)
+                                        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = $1)
+                                        Buffers: shared hit=30
+                                        ->  Index Scan using external_customer_domain_pkey on external_customer_domain d  (cost=0.28..0.30 rows=1 width=41) (actual time=0.002..0.002 rows=1 loops=10)
+                                              Index Cond: ((tenant_id = $1) AND (domain = i.email_domain))
+                                              Buffers: shared hit=30
+                            ->  Result  (cost=0.12..0.15 rows=1 width=48) (actual time=0.001..0.001 rows=0 loops=10)
+                                  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = $1)
+                                  ->  Index Scan using external_connection_pkey on external_connection n  (cost=0.12..0.15 rows=1 width=48) (actual time=0.000..0.000 rows=0 loops=10)
+                                        Index Cond: ((tenant_id = $1) AND (id = i.connection_id))
+                      ->  Result  (cost=0.54..4.58 rows=1 width=4) (actual time=0.006..0.006 rows=0 loops=10)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = m.tenant_id)
+                            Buffers: shared hit=41
+                            ->  Index Only Scan using external_customer_group_right_pkey on external_customer_group_right r  (cost=0.54..4.58 rows=1 width=0) (actual time=0.005..0.005 rows=0 loops=10)
+                                  Index Cond: ((tenant_id = m.tenant_id) AND (group_id = m.group_id) AND (entity_definition_id = $3))
+                                  Filter: ($4 = ANY (move_states))
+                                  Rows Removed by Filter: 1
+                                  Heap Fetches: 0
+                                  Buffers: shared hit=41
+                ->  Result  (cost=0.12..0.15 rows=1 width=32) (actual time=0.003..0.003 rows=0 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = $1)
+                      Buffers: shared hit=2
+                      ->  Index Only Scan using external_unshare_pkey on external_unshare u  (cost=0.12..0.15 rows=1 width=32) (actual time=0.002..0.002 rows=0 loops=1)
+                            Index Cond: ((tenant_id = $1) AND (customer_id = i.customer_id))
+                            Heap Fetches: 0
+                            Buffers: shared hit=2
+Planning Time: 0.025 ms
+Execution Time: 0.280 ms
