@@ -148,14 +148,23 @@ func awaitListed(ctx context.Context, t *testing.T, runs *temporalruns.Runs, ten
 	})
 }
 
-// checkEnded reports every run of ids that EndAllRuns did not leave terminated.
+// checkEnded reports every run of ids that is not terminated. The coordinator
+// may have failed instead: it returns its child's error, so it fails by itself
+// when the child is ended first and the worker handles that before the
+// coordinator's own turn (TICK-1944).
 func checkEnded(ctx context.Context, t *testing.T, core client.Client, ids []string) {
 	t.Helper()
 	for _, id := range ids {
 		desc, err := core.DescribeWorkflowExecution(ctx, id, "")
 		if err != nil {
 			t.Errorf("describe %s: %v", id, err)
-		} else if st := desc.GetWorkflowExecutionInfo().GetStatus(); st != enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED {
+			continue
+		}
+		st := desc.GetWorkflowExecutionInfo().GetStatus()
+		if st == enumspb.WORKFLOW_EXECUTION_STATUS_FAILED && strings.HasSuffix(id, ":"+coordinatorType) {
+			continue
+		}
+		if st != enumspb.WORKFLOW_EXECUTION_STATUS_TERMINATED {
 			t.Errorf("%s: status %v, want TERMINATED", id, st)
 		}
 	}
