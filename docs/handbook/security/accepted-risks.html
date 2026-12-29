@@ -3751,6 +3751,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>TICK-1922 repeats the correction; close this row then. Must be closed before sharing can be switched on</td>
 <td><a href="https://github.com/Navaladi2019/TicketingSystem/pull/1562">PR #1562</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1881-01 (a refused change can hint at a record the reader can't see)</td>
+<td>🟡 Low</td>
+<td>A reader who sees every field of a ticket sees that its workflow took <code>on_rejected</code>. If the cause was a unique value, that hints that another record, which they can't see, already has it. The run page never says why, and it stays within one tenant. Not built yet (S89, P24-05).</td>
+<td>Accepted by the Solution Architect (2026-12-29, TICK-1938)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A step can set a value that isn't fixed in the workflow, or a customer treats the hint as confidential</td>
+<td><a href="../../../docs/delivery/plan-adr-024.md">PLAN-024</a>, contract 4</td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
@@ -3760,7 +3769,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/14-outside-user-sign-in.html">&larr; 14. Outside-user sign-in: address, code, company and session</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 4c3eb8136427 (2026-12-29)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 51aacf513e4d (2026-12-29)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
