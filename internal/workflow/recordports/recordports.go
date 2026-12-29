@@ -174,21 +174,29 @@ var _ interp.RecordWriter = Writer{}
 // stopped meanwhile, or whose row is gone, is interp.ErrRunClosed. A repeat of
 // a write that was saved returns success before that check.
 //
+// At the start step of a retried run the write uses the key of the first run
+// that tried the step, not idempotencyKey (ADR-024 D9, borrowKey). A run with no
+// workflow_ref row is interp.ErrRunClosed there, also for a repeat.
+//
 // The way out is not stored: only a step with on_rejected has a choice (Apply).
-func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUID, idempotencyKey string, set map[string]any) error {
-	s, err := newStep(ctx, tenantID, recordID, cause, idempotencyKey, set)
+func (w Writer) Write(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) error {
+	s, err := newStep(ctx, tenantID, recordID, stepID, cause, idempotencyKey, set)
 	if err != nil {
 		return err
 	}
 	return mapError(workerguard.InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		if err := s.borrowKey(ctx, tx); err != nil {
+			return err
+		}
 		// If this step's write already committed (its completion was lost and
 		// Temporal retried), the earlier result stands and nothing is written,
 		// also when a newer delivery has made the cause stale since.
-		replayed, err := pipeline.Replayed(ctx, tx, s.actor, recordID, idempotencyKey)
+		replayed, err := pipeline.Replayed(ctx, tx, s.actor, recordID, s.key)
 		if err != nil || replayed {
 			return err
 		}
-		return w.save(ctx, tx, s, "")
+		_, err = w.save(ctx, tx, s, "")
+		return err
 	}))
 }
 
@@ -201,12 +209,12 @@ func (w Writer) Write(ctx context.Context, tenantID, recordID, _, cause uuid.UUI
 //
 // Every other refusal is an error, as from Write. Of two attempts at once the
 // unique key lets one in, and the other answers what that one stored.
-func (w Writer) Apply(ctx context.Context, tenantID, recordID, _, cause uuid.UUID, idempotencyKey string, set map[string]any) (workerguard.Exit, error) {
-	s, err := newStep(ctx, tenantID, recordID, cause, idempotencyKey, set)
+func (w Writer) Apply(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) (workerguard.Exit, error) {
+	s, err := newStep(ctx, tenantID, recordID, stepID, cause, idempotencyKey, set)
 	if err != nil {
 		return "", err
 	}
-	exit, err := w.apply(ctx, s)
+	exit, err := w.apply(ctx, &s)
 	conflict := (*pipeline.ErrIdempotencyConflict)(nil)
 	if keyHeld := errors.As(err, &conflict); keyHeld || errors.Is(err, pipeline.ErrVersionConflict) {
 		// Another attempt of this step holds the key, or the record moved and
@@ -234,15 +242,16 @@ var errKeyGone = errors.New("recordports: the write key another attempt held is 
 
 // step is one update_record step's write.
 type step struct {
-	tenant, record, ref, cause uuid.UUID
-	actor                      identity.Principal
-	key                        string
-	set                        map[string]any
+	tenant, record, ref, id, cause uuid.UUID
+	actor                          identity.Principal
+	// key is the run's own key for the step until borrowKey ran.
+	key string
+	set map[string]any
 }
 
 // newStep checks the tenant and takes the run from the activity's workflow id,
 // never from an argument.
-func newStep(ctx context.Context, tenantID, recordID, cause uuid.UUID, key string, set map[string]any) (step, error) {
+func newStep(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, key string, set map[string]any) (step, error) {
 	if err := verified(ctx, tenantID); err != nil {
 		return step{}, err
 	}
@@ -250,8 +259,22 @@ func newStep(ctx context.Context, tenantID, recordID, cause uuid.UUID, key strin
 	if err != nil {
 		return step{}, fmt.Errorf("%w: %w", interp.ErrForbidden, err)
 	}
-	return step{tenant: tenantID, record: recordID, ref: ref, cause: cause, key: key, set: set,
+	return step{tenant: tenantID, record: recordID, ref: ref, id: stepID, cause: cause, key: key, set: set,
 		actor: identity.Principal{TenantID: tenantID, Kind: identity.PrincipalKindSystem}}, nil
+}
+
+// borrowKey sets s.key to the key of the first run that tried the step, if s is
+// the start step of a retried run (ADR-024 D9). It comes before the key lookup,
+// in the write's own transaction.
+func (s *step) borrowKey(ctx context.Context, tx pgx.Tx) error {
+	workflowID, borrowed, err := workerguard.BorrowedKeyWorkflow(ctx, tx, s.id)
+	if err != nil {
+		return err
+	}
+	if borrowed {
+		s.key = interp.IdempotencyKey(workflowID, s.id)
+	}
+	return nil
 }
 
 // stored is the way out s's key holds, in a transaction of its own.
@@ -264,9 +287,13 @@ func (w Writer) stored(ctx context.Context, s step) (exit workerguard.Exit, foun
 	return exit, found, err
 }
 
-// apply is one attempt of Apply, in one transaction.
-func (w Writer) apply(ctx context.Context, s step) (exit workerguard.Exit, err error) {
+// apply is one attempt of Apply, in one transaction. It leaves in s.key the key
+// it used.
+func (w Writer) apply(ctx context.Context, s *step) (exit workerguard.Exit, err error) {
 	err = workerguard.InTenantTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		if err := s.borrowKey(ctx, tx); err != nil {
+			return err
+		}
 		out, found, err := pipeline.StoredWayOut(ctx, tx, s.actor, s.record, s.key)
 		if err != nil {
 			return err
@@ -281,7 +308,7 @@ func (w Writer) apply(ctx context.Context, s step) (exit workerguard.Exit, err e
 		if err != nil {
 			return fmt.Errorf("recordports: savepoint: %w", err)
 		}
-		err = w.save(ctx, sp, s, workerguard.ExitNext)
+		version, err := w.save(ctx, sp, *s, workerguard.ExitNext)
 		if err == nil {
 			exit = workerguard.ExitNext
 			if err := sp.Commit(ctx); err != nil {
@@ -296,21 +323,23 @@ func (w Writer) apply(ctx context.Context, s step) (exit workerguard.Exit, err e
 			return fmt.Errorf("recordports: roll back to savepoint: %w", err)
 		}
 		exit = workerguard.ExitOnRejected
-		return pipeline.StoreNoWrite(ctx, tx, pipeline.NoWrite{Actor: s.actor, RecordID: s.record, IdempotencyKey: s.key,
+		return pipeline.StoreNoWrite(ctx, tx, pipeline.NoWrite{Actor: s.actor, RecordID: s.record, Version: version, IdempotencyKey: s.key,
 			WayOut: string(exit), AfterLock: workerguard.LockOpenRun})
 	})
 	return exit, err
 }
 
 // save writes s through the pipeline in tx, with wayOut stored beside its key.
-func (w Writer) save(ctx context.Context, tx pgx.Tx, s step, wayOut workerguard.Exit) error {
+// It returns the record's version it judged the change against, also with the
+// pipeline's refusal.
+func (w Writer) save(ctx context.Context, tx pgx.Tx, s step, wayOut workerguard.Exit) (int64, error) {
 	causation, err := workerguard.ResolveCause(ctx, tx, s.cause)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	entityKey, version, _, err := readRecord(ctx, tx, s.tenant, s.record)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	_, err = w.Pipeline.Write(ctx, tx, pipeline.Command{
 		Op:              pipeline.OpUpdate,
@@ -328,7 +357,7 @@ func (w Writer) save(ctx context.Context, tx pgx.Tx, s step, wayOut workerguard.
 		// record. A repeat that was saved before never gets here.
 		AfterLock: workerguard.LockOpenRun,
 	})
-	return err
+	return version, err
 }
 
 // refusedChange reports whether err is the record's own rules refusing the

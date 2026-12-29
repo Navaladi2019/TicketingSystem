@@ -377,7 +377,7 @@ func TestNoWriteRowsAreTheirTenantsOwn(t *testing.T) {
 			t.Errorf("StoredWayOut naming tenant B's actor = %v, want ErrForbidden", err)
 		}
 		hook := func(context.Context, pgx.Tx) error { return nil }
-		n := pipeline.NoWrite{Actor: a.system(), RecordID: ofB.record, IdempotencyKey: "k", WayOut: "on_rejected", AfterLock: hook}
+		n := pipeline.NoWrite{Actor: a.system(), RecordID: ofB.record, Version: 1, IdempotencyKey: "k", WayOut: "on_rejected", AfterLock: hook}
 		if err := pipeline.StoreNoWrite(ctx, tx, n); !errors.Is(err, pipeline.ErrNotFound) {
 			t.Errorf("StoreNoWrite of tenant B's record in tenant A = %v, want ErrNotFound", err)
 		}
