@@ -1,0 +1,32 @@
+meta {
+  name: S90.8 Save without If-Match or If-None-Match: 428
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d4
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

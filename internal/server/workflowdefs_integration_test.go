@@ -103,7 +103,7 @@ func (e *etEnv) wfPublish(t *testing.T, token, key, idem, body string) (int, []b
 
 func mustPublishID(t *testing.T, e *etEnv, token, key, body string) uuid.UUID {
 	t.Helper()
-	code, b := e.wfPublish(t, token, key, "id-"+token+key, body)
+	code, b := e.wfPublish(t, token, key, uuid.NewString(), body)
 	if code != http.StatusCreated {
 		t.Fatalf("publish = %d: %s", code, b)
 	}
@@ -381,14 +381,9 @@ func TestWorkflowDefinitionFiftyConcurrentPublishesNumberGaplessly(t *testing.T)
 	}
 }
 
-// DefinitionStore.Load reads under the header tenant: another tenant's
-// version id is ErrNotFound, so is an id that does not exist, and so is a
-// tenant argument that is not the header's.
-func TestWorkflowDefinitionStoreLoadIsTenantScoped(t *testing.T) {
-	e := newWFEnv(t)
-	idA := mustPublishID(t, e, "admin-a", "triage", wfBody("incident", "short_description"))
-	idB := mustPublishID(t, e, "admin-b", "triage", wfBodyV2("incident", "short_description"))
-
+// workerReader is the worker's view of the definitions, as nava_worker.
+func (e *etEnv) workerReader(t *testing.T) workflowdefs.Reader {
+	t.Helper()
 	u, err := url.Parse(os.Getenv("NAVA_TEST_PG_URL"))
 	if err != nil {
 		t.Fatal(err)
@@ -404,7 +399,18 @@ func TestWorkflowDefinitionStoreLoadIsTenantScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(worker.Close)
-	store := workflowdefs.Reader{Pool: worker}
+	return workflowdefs.Reader{Pool: worker}
+}
+
+// DefinitionStore.Load reads under the header tenant: another tenant's
+// version id is ErrNotFound, so is an id that does not exist, and so is a
+// tenant argument that is not the header's.
+func TestWorkflowDefinitionStoreLoadIsTenantScoped(t *testing.T) {
+	e := newWFEnv(t)
+	idA := mustPublishID(t, e, "admin-a", "triage", wfBody("incident", "short_description"))
+	idB := mustPublishID(t, e, "admin-b", "triage", wfBodyV2("incident", "short_description"))
+
+	store := e.workerReader(t)
 
 	v, err := store.Load(workerguard.ContextWithTenant(t.Context(), e.a.id), e.a.id, idA)
 	if err != nil {

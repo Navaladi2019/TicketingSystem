@@ -5,14 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
 )
 
 func TestPublishRefusesBeforeTouchingTheDatabase(t *testing.T) {
@@ -31,10 +35,9 @@ func TestPublishRefusesBeforeTouchingTheDatabase(t *testing.T) {
 }
 
 func TestPublishBodyThatDoesNotParseIsInvalidAndNamesNoValue(t *testing.T) {
-	_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{Key: "triage", PublishedBy: uuid.New(), Body: []byte(`{"format":`)})
-	var inv *InvalidError
-	if !errors.As(err, &inv) || len(inv.Fields) == 0 || inv.Fields[0].Rule != RuleInvalid {
-		t.Fatalf("err = %v, want InvalidError", err)
+	_, bad, err := (Store{}).checkBody([]byte(`{"format":`), true)
+	if err != nil || !slices.Equal(bad, []FieldError{{"", RuleInvalid}}) {
+		t.Fatalf("problems %v, %v; want one at the document", bad, err)
 	}
 }
 
@@ -48,7 +51,7 @@ func TestCheckSetsNamesStepAndFieldInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := checkSets(d, map[string]string{"ok": "string"})
+	got := checkSets(d, namesOf([]byte(sample)), map[string]string{"ok": "string"})
 	want := []FieldError{
 		{Pointer: "/steps/mark/set/a_field", Rule: RuleUnknownField},
 		{Pointer: "/steps/mark/set/b_field", Rule: RuleUnknownField},
@@ -56,18 +59,28 @@ func TestCheckSetsNamesStepAndFieldInOrder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("checkSets = %v, want %v", got, want)
 	}
-	if got := checkSets(d, map[string]string{"ok": "", "b_field": "", "a_field": ""}); len(got) != 0 {
+	if got := checkSets(d, namesOf([]byte(sample)), map[string]string{"ok": "", "b_field": "", "a_field": ""}); len(got) != 0 {
 		t.Errorf("every field present: %v", got)
 	}
 }
 
-func TestParseFieldsNamesTheStepByKeyWhenItHasOne(t *testing.T) {
-	body := []byte(`{"steps":[{"key":"wait","x":1},{"key":"Bad Key!"},{"key":7},{}]}`)
-	got := parseFields(body, []string{"/steps/0/x", "/steps/1/key", "/steps/2", "/steps/3/key", "/steps/9", "/start", "", "/steps/0"})
-	want := []string{"/steps/wait/x", "/steps/1/key", "/steps/2", "/steps/3/key", "/steps/9", "/start", "", "/steps/wait"}
-	for i, f := range got {
-		if f.Pointer != want[i] || f.Rule != RuleInvalid {
-			t.Errorf("field %d = %+v, want pointer %q", i, f, want[i])
+func TestNameStepsUsesTheKeyWhenThereIsOne(t *testing.T) {
+	body := []byte(`{"steps":[{"key":"wait","x":1},{"key":"Bad Key!"},{"key":7},{},{"key":"wait"},7]}`)
+	at := []string{"/steps/0/x", "/steps/1/key", "/steps/2", "/steps/3/key", "/steps/9", "/start", "", "/steps/0", "/steps/4/key", "/steps/5"}
+	want := []string{"/steps/wait/x", "/steps/1/key", "/steps/2", "/steps/3/key", "/steps/9", "/start", "", "/steps/wait", "/steps/4/key", "/steps/5"}
+	steps := []string{"wait", "", "", "", "", "", "", "wait", "wait", ""}
+	in := make([]condition.Problem, len(at))
+	for i, p := range at {
+		in[i] = condition.Problem{Pointer: p, Rule: "loop"}
+	}
+	got := nameSteps(namesOf(body), in)
+	for i, p := range problems(namesOf(body), got) {
+		step := ""
+		if p.Step != nil {
+			step = *p.Step
+		}
+		if p.Pointer != want[i] || p.Code != "loop" || step != steps[i] {
+			t.Errorf("problem %d = %q in step %q, want %q in %q", i, p.Pointer, step, want[i], steps[i])
 		}
 	}
 }
@@ -87,19 +100,18 @@ func TestCheckPolicyEntitiesRefusesOtherEntityType(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []FieldError{{Pointer: "/steps/c/policy/entity_type", Rule: RuleEntityTypeMismatch}}
-	if got := checkPolicyEntities(d); !slices.Equal(got, want) {
+	if got := checkPolicyEntities(d, namesOf([]byte(body))); !slices.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 	d.Trigger.Entity = "asset"
-	if got := checkPolicyEntities(d); len(got) != 0 {
+	if got := checkPolicyEntities(d, namesOf([]byte(body))); len(got) != 0 {
 		t.Errorf("same entity type: %v", got)
 	}
 }
 
-// P19-07 (ADR-019 D10, D11): a malformed when or trigger is refused before any
-// database access (a nil tx would panic), as is include_already_due on a
-// trigger that is not date.due.
-func TestPublishRefusesBeforeTheDatabase(t *testing.T) {
+// P19-07 (ADR-019 D10, D11): a malformed when or trigger is refused, as is
+// include_already_due on a trigger that is not date.due.
+func TestCheckBodyOfTheTrigger(t *testing.T) {
 	body := func(trigger string) []byte {
 		return []byte(`{"format":"nava.workflow/v1","trigger":` + trigger + `,"start":"done","steps":[{"key":"done","type":"end"}]}`)
 	}
@@ -139,14 +151,9 @@ func TestPublishRefusesBeforeTheDatabase(t *testing.T) {
 			[]FieldError{{"/trigger/on", RuleInvalid}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{
-				Key: "renewal", PublishedBy: uuid.New(), Body: body(tc.trigger), IncludeAlreadyDue: tc.include})
-			inv, ok := errors.AsType[*InvalidError](err)
-			if !ok {
-				t.Fatalf("err = %v, want *InvalidError", err)
-			}
-			if !slices.Equal(inv.Fields, tc.want) {
-				t.Fatalf("Fields = %+v, want %+v", inv.Fields, tc.want)
+			_, got, err := (Store{}).checkBody(body(tc.trigger), tc.include)
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Fatalf("problems = %+v, %v; want %+v", got, err, tc.want)
 			}
 		})
 	}
@@ -202,25 +209,6 @@ func TestCheckTrigger(t *testing.T) {
 	}
 }
 
-// TICK-1574 review: one refused publish reports at most 100 problems, and the
-// same body gives the same list.
-func TestParseFieldsCapsTheList(t *testing.T) {
-	paths := make([]string, 0, 300)
-	for i := range 300 {
-		paths = append(paths, fmt.Sprintf("/trigger/when/all/%03d", i))
-	}
-	got := parseFields([]byte(`{}`), paths)
-	if len(got) != maxFieldErrors || got[0].Pointer != paths[0] || got[99].Pointer != paths[99] {
-		t.Fatalf("len = %d, first %q, last %q; want 100 starting at %q", len(got), got[0].Pointer, got[len(got)-1].Pointer, paths[0])
-	}
-	if again := parseFields([]byte(`{}`), paths); !slices.Equal(got, again) {
-		t.Fatal("a repeat gave another list")
-	}
-	if got := parseFields([]byte(`{}`), paths[:100]); len(got) != 100 {
-		t.Fatalf("exactly 100 must all be kept, got %d", len(got))
-	}
-}
-
 // A 240 KB when of empty nodes is refused with at most 100 errors, the same
 // every time (it returned 65,536).
 func TestHugeWhenGivesOneHundredErrors(t *testing.T) {
@@ -232,17 +220,13 @@ func TestHugeWhenGivesOneHundredErrors(t *testing.T) {
 	body := []byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket","when":` + when + `},"start":"done","steps":[{"key":"done","type":"end"}]}`)
 	var first []FieldError
 	for range 2 {
-		_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{Key: "renewal", PublishedBy: uuid.New(), Body: body})
-		inv, ok := errors.AsType[*InvalidError](err)
-		if !ok {
-			t.Fatalf("err = %v, want *InvalidError", err)
-		}
-		if len(inv.Fields) != maxFieldErrors {
-			t.Fatalf("%d errors, want %d", len(inv.Fields), maxFieldErrors)
+		_, got, err := (Store{}).checkBody(body, false)
+		if err != nil || len(got) != maxFieldErrors {
+			t.Fatalf("%d problems, %v; want %d", len(got), err, maxFieldErrors)
 		}
 		if first == nil {
-			first = inv.Fields
-		} else if !slices.Equal(first, inv.Fields) {
+			first = got
+		} else if !slices.Equal(first, got) {
 			t.Fatal("a repeat gave another list")
 		}
 	}
@@ -259,28 +243,113 @@ func TestWithIncludeOp(t *testing.T) {
 	}
 }
 
-// ADR-024 D12, D14: the engine runs result and on_rejected, but no version may
-// have them until their tables and screens are there. One entry for each place,
-// by step key, on a dry run too, before any database access.
-func TestPublishRefusesStepKeysThatAreNotAvailable(t *testing.T) {
+// ADR-024 D12, D14: both values of PublishResultAndOnRejected. When it is off,
+// there is one entry for each place, by step key.
+func TestResultAndOnRejectedBehindTheConstant(t *testing.T) {
 	body := []byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"close_it","steps":[
 		{"key":"close_it","type":"update_record","set":{"status":"closed"},"next":"done","on_rejected":"flag"},
 		{"key":"flag","type":"update_record","set":{"flagged":true},"next":"refused"},
 		{"key":"done","type":"end"},
 		{"key":"refused","type":"end","result":"refused"}]}`)
-	want := []FieldError{
-		{"/steps/close_it/on_rejected", RuleNotAvailable},
-		{"/steps/refused/result", RuleNotAvailable},
+	d, err := def.Parse(body)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, dry := range []bool{false, true} {
-		_, err := (Store{}).Publish(context.Background(), nil, uuid.New(), PublishInput{
-			Key: "renewal", PublishedBy: uuid.New(), Body: body, DryRun: dry})
-		inv, ok := errors.AsType[*InvalidError](err)
-		if !ok {
-			t.Fatalf("dry run %t: err = %v, want *InvalidError", dry, err)
+	if got := checkAvailable(d, namesOf(body), registry.All(), true); len(got) != 0 {
+		t.Errorf("on: %v", got)
+	}
+	want := []FieldError{{"/steps/close_it/on_rejected", RuleNotAvailable}, {"/steps/refused/result", RuleNotAvailable}}
+	if got := checkAvailable(d, namesOf(body), registry.All(), false); !slices.Equal(got, want) {
+		t.Errorf("off: %v, want %v", got, want)
+	}
+	if !PublishResultAndOnRejected {
+		t.Error("PublishResultAndOnRejected is off")
+	}
+}
+
+// A type marked not publishable is refused (ADR-024 D13).
+func TestATypeThatIsNotPublishableIsRefused(t *testing.T) {
+	s := Store{StepTypes: func() []steptype.Type {
+		types := registry.All()
+		for i := range types {
+			types[i].Publishable = types[i].Name != def.TypeTimer
 		}
-		if !slices.Equal(inv.Fields, want) {
-			t.Errorf("dry run %t: Fields = %+v, want %+v", dry, inv.Fields, want)
+		return types
+	}}
+	_, got, err := s.checkBody([]byte(sample), false)
+	if want := []FieldError{{"/steps/wait/type", RuleNotAvailable}}; err != nil || !slices.Equal(got, want) {
+		t.Errorf("problems %v, %v; want %v", got, err, want)
+	}
+}
+
+// Every check that can run runs: a step of the wrong shape, a policy of
+// another type and an unavailable part of when are reported together. A second
+// step with a key is named by its position.
+func TestCheckBodyReportsEveryStage(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket","when":{"linked":{}}},"start":"c","steps":[
+{"key":"c","type":"condition","policy":{"entity_type":"asset","name":"p"},"who":"requester","op":"read","then":"d","else":"d"},
+{"key":"w","type":"timer","next":"d"},{"key":"d","type":"end"},
+{"key":"c","type":"condition","policy":{"entity_type":"asset","name":"p"},"who":"requester","op":"read","then":"d","else":"d"}]}`
+	want := []FieldError{
+		{"/steps/w/duration", def.RuleRequired}, {"/steps/3/key", def.RuleDuplicateKey}, {"/trigger/when/linked", RuleNotAvailable},
+		{"/steps/c/policy/entity_type", RuleEntityTypeMismatch}, {"/steps/3/policy/entity_type", RuleEntityTypeMismatch},
+	}
+	if _, got, err := (Store{}).checkBody([]byte(body), false); err != nil || !slices.Equal(got, want) {
+		t.Errorf("problems %v, %v; want %v", got, err, want)
+	}
+}
+
+// Two steps have the key a and the first has the wrong shape: a problem of the
+// second is not put on the first.
+func TestAProblemNamesTheRightStepOfTwoWithOneKey(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"a","steps":[
+{"key":"a","type":"timer","next":"d"},
+{"key":"a","type":"condition","policy":{"entity_type":"asset","name":"p"},"who":"requester","op":"read","then":"d","else":"d"},
+{"key":"d","type":"end"}]}`
+	want := []FieldError{{"/steps/a/duration", def.RuleRequired}, {"/steps/1/key", def.RuleDuplicateKey}, {"/steps/1/policy/entity_type", RuleEntityTypeMismatch}}
+	if _, got, err := (Store{}).checkBody([]byte(body), false); err != nil || !slices.Equal(got, want) {
+		t.Errorf("problems %v, %v; want %v", got, err, want)
+	}
+}
+
+// A body of the largest size with nothing but malformed steps: the problems
+// are cut before they are named, and each names its own step.
+func TestThousandsOfMalformedStepsGiveOneHundredProblems(t *testing.T) {
+	const n = 45000
+	var b strings.Builder
+	b.WriteString(`{"steps":[{"key":"s0"}`)
+	in := []condition.Problem{{Pointer: "/steps/0/type", Rule: def.RuleRequired}}
+	for i := 1; i < n; i++ {
+		fmt.Fprintf(&b, `,{"key":"s%d"}`, i/2)
+		in = append(in, condition.Problem{Pointer: fmt.Sprintf("/steps/%d/type", i), Rule: def.RuleRequired})
+	}
+	b.WriteString(`]}`)
+	got := nameSteps(namesOf([]byte(b.String())), in)
+	if len(got) != maxFieldErrors {
+		t.Fatalf("%d problems named, want %d", len(got), maxFieldErrors)
+	}
+	for i, f := range got {
+		// s0 is the key of steps 0 and 1, s1 of 2 and 3, and so on.
+		want := fmt.Sprintf("/steps/%d/type", i)
+		if i%2 == 0 {
+			want = fmt.Sprintf("/steps/s%d/type", i/2)
 		}
+		if f.Pointer != want {
+			t.Errorf("problem %d at %s, want %s", i, f.Pointer, want)
+		}
+	}
+}
+
+func TestKeptByLeavesOutLabelsOfWhatIsGone(t *testing.T) {
+	d, err := def.Parse([]byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"a","steps":[
+		{"key":"a","type":"timer","duration":"PT1S","next":"b"},{"key":"b","type":"end","result":"ok"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := "Renewal"
+	got := Shown{Name: &name, Layout: json.RawMessage(`{ "x": 1 }`), Labels: map[string]string{"a": "A", "gone": "G"},
+		ResultLabels: map[string]string{"ok": "Fine", "bad": "B", "": "none"}}.keptBy(d)
+	if *got.Name != name || string(got.Layout) != `{ "x": 1 }` || !maps.Equal(got.Labels, map[string]string{"a": "A"}) || !maps.Equal(got.ResultLabels, map[string]string{"ok": "Fine"}) {
+		t.Errorf("kept %+v", got)
 	}
 }

@@ -8,7 +8,6 @@ package pipeline_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -411,43 +410,32 @@ const goesOnDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "reco
     {"key": "closed", "type": "end", "result": "closed"},
     {"key": "refused", "type": "end", "result": "refused"}]}`
 
-// Read, not publish: publish refuses a definition with on_rejected and result
-// and writes nothing, and the same definition stored as a version loads through
-// the worker's reader, and its steps run: the refused one goes on at
-// on_rejected, the next one answers nothing.
-func TestAStoredVersionWithOnRejectedRunsThoughPublishRefusesIt(t *testing.T) {
+// A definition with on_rejected and result is published, loads through the
+// worker's reader, and its steps run: the refused one goes on at on_rejected,
+// the next one answers nothing. A dry run of the publish writes nothing.
+func TestAPublishedVersionWithOnRejectedRuns(t *testing.T) {
 	e := migrated(t)
 	f := seedTenantWith(t, e, pausedDefinition())
 	w := newWorker(t, e)
 	ctx := context.Background()
 
-	for _, dry := range []bool{true, false} {
-		err := tenancy.InTenantTx(ctx, e.app, f.id, func(tx pgx.Tx) error {
-			_, err := workflowdefs.Store{}.Publish(ctx, tx, f.id, workflowdefs.PublishInput{
+	publish := func(dry bool) (v *workflowdefs.Version) {
+		t.Helper()
+		if err := tenancy.InTenantTx(ctx, e.app, f.id, func(tx pgx.Tx) (err error) {
+			v, err = workflowdefs.Store{}.Publish(ctx, tx, f.id, workflowdefs.PublishInput{
 				Key: "goes_on", PublishedBy: f.principal.PrincipalID, Body: []byte(goesOnDefinition), DryRun: dry})
 			return err
-		})
-		if inv := (*workflowdefs.InvalidError)(nil); !errors.As(err, &inv) || len(inv.Fields) != 3 || inv.Fields[0].Rule != workflowdefs.RuleNotAvailable {
-			t.Errorf("Publish (dry run %t) = %v, want three not_available entries", dry, err)
+		}); err != nil {
+			t.Fatalf("Publish (dry run %t): %v", dry, err)
 		}
+		return v
 	}
-	if n := count(t, e.super, `SELECT count(*) FROM workflow_definitions WHERE tenant_id = $1`, f.id); n != 0 {
-		t.Errorf("the refused publishes left %d definitions", n)
+	publish(true)
+	if n := count(t, e.super, `SELECT count(*) FROM workflow_definitions WHERE tenant_id = $1 AND key = 'goes_on'`, f.id); n != 0 {
+		t.Errorf("the dry run left %d definitions", n)
 	}
-
-	ids := interpVersion(t, goesOnDefinition).StepIDs
-	raw, err := json.Marshal(ids)
-	if err != nil {
-		t.Fatal(err)
-	}
-	version := uuid.New()
-	mustExec(t, e.super, `WITH v AS (INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256,
-			step_ids, trigger_on, trigger_entity_definition_id, published_by)
-			SELECT $1, $2, $3, 1, $4::text::json, sha256(convert_to($4::text, 'UTF8')), $5::text::jsonb, 'record.created', d.id, $6
-			FROM entity_definitions d WHERE d.tenant_id = $1 AND d.key = $7 RETURNING tenant_id, definition_id, version)
-		INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after, actor_system, source, content_sha256)
-		SELECT tenant_id, gen_random_uuid(), 'config', 'publish', 'workflow_definition', definition_id, version, 'system', 'system', sha256(''::bytea) FROM v`,
-		f.id, version, workflowDefinition(t, e, f), goesOnDefinition, string(raw), f.principal.PrincipalID, entityKey)
+	published := publish(false)
+	version, ids := published.ID, published.StepIDs
 
 	r := newClosingRun(t, e, f)
 	acts := &interp.Activities{Tenants: workerguard.TenantStates{Pool: w.pool}, Definitions: workflowdefs.Reader{Pool: w.pool},

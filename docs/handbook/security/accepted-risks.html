@@ -3644,6 +3644,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../../../docs/adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md#risks-and-residuals">ADR-024-E3</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1883-01 (repeated draft saves fill the shared store of answers)</td>
+<td>🟠 Medium</td>
+<td>A tenant admin can save one draft again and again, each time with a new <code>Idempotency-Key</code>. Each stored answer holds the whole draft, up to about 1 MB, and is kept for 24 hours. The limit of 500 drafts doesn't cover this; only the request rate limit slows it down. The storage is shared by all tenants. No tenant can read another's data. <code>POST /workflow-definitions/{key}/versions</code> already stores its answers this way. The fix is a limit on stored answer bytes per tenant in <code>idempotency_keys</code>, as separate work.</td>
+<td>Accepted by the Technical Lead on 2026-12-29, from the security review of TICK-1883</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td><code>idempotency_keys</code> grows abnormally for one tenant, or before the first customer goes live</td>
+<td><a href="../../../internal/platform/idempotency/idempotency.go"><code>idempotency.go</code></a></td>
+</tr>
+<tr>
 <td>AR-TICK-1876-01 (R1, no reminder while a suggestion waits)</td>
 <td>⚪ Info †</td>
 <td>While an AI suggestion waits for a person, the workflow can do nothing else, such as send a reminder. Not built yet (S38 to S40).</td>

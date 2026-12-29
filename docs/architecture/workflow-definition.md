@@ -27,7 +27,9 @@ Unknown fields are refused everywhere, so a client cannot send a step `id`, an e
 
 - **`end.result`** (ADR-024 D12) names how the run ended, for people. The interpreter ignores it.
 - **`update_record.on_rejected`** (ADR-024 D14) is the step a run goes to when the record's own rules refuse the change. Without it a refused change fails the run. See [A refused change that goes on](workflow-interpreter.md#a-refused-change-that-goes-on-adr-024-d14-tick-1881).
-- **Neither can be published yet.** `workflowdefs.Store.Publish` answers 422 `not_available` at `/steps/<key>/result` and `/steps/<key>/on_rejected`, one entry each, on a dry run too. A stored version that has them loads and runs.
+- **Both can be published** (TICK-1883). `workflowdefs.PublishResultAndOnRejected` is the switch; with `false`, publish answers 422 `not_available` at `/steps/<key>/result` and `/steps/<key>/on_rejected`.
+
+> **Deploy note.** Publish may accept `on_rejected` only once **every** worker and API process runs the code of TICK-1881. An older worker refuses such a step, and an older process can't read a `no_write` key row, so a run would fail during a rolling deploy. If a customer installation exists when this ships, the switch stays `false` for one release (PLAN-019 D-19-1).
 
 ## Step types (ADR-024 D13, TICK-1881)
 
@@ -65,39 +67,147 @@ flowchart LR
 
 - `field` is a top-level property key (`end_date`), not a pointer. `offset` matches `^[+-]?P(0\|[1-9][0-9]{0,3})D$` and lies within ±3650 days; `-P30D` is 30 days before. `Trigger.OffsetDays()` returns it, 0 for the record events.
 - `when` is a tree from `internal/condition`: one key per node, `{"all": [...]}`, `{"any": [...]}`, `{"not": {...}}` (ADR-010's shape) or a leaf `{"field": {"path", "op", "value"}}`, whose `eq`/`ne`/`in` mean exactly what a `condition` step means (`Condition.Holds` calls `condition.Field.Holds`). Limits: 1..16 children, 64 leaves, depth 8, 1..100 `in` values. `schema.json` checks only that `when` is an object; `condition.Parse` checks the rest and its pointers are reported under `/trigger/when`.
-- **Publish checks (P19-07).** `workflowdefs.Store.Publish` adds three 422s that need more than the definition: `unknown_field` inside `/trigger/when` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field` (not a filterable `format: date` property) and `invalid` at `/trigger/on` (`include_already_due` with another trigger). A malformed `when` is `invalid`. One refused publish reports at most 100 malformed places (`parseFields`). S77 read both features but refused to publish them (D14); S78 removed that refusal.
+- The checks of a trigger against its record type are in [Check and publish](#check-and-publish-adr-024-d1-d4).
+
+## Check and publish (ADR-024 D1, D4)
+
+One function, `Store.check` in `internal/workflowdefs/check.go`, finds every
+problem of a body. A check of a draft, a trial run and both ways to publish
+call it, so they give the same answer for the same body.
 
 ```mermaid
 flowchart LR
-  P[publish body] --> D["def.Parse<br/>(schema + condition.Parse)"]
-  D -- problems --> I["422 invalid"]
-  D -- ok --> A{"checkSets, checkTrigger<br/>(entity schema)"}
-  A -- problems --> N["422 unknown_field,<br/>date_field_required, ..."]
-  A -- "ok, dry_run" --> C["count already due,<br/>write nothing"]
-  A -- ok --> W["write version,<br/>date_sweep_state, chain"]
-  S[stored version] --> D2[def.Parse] --> R[interpreter]
+  C1["POST .../draft:check"] --> K
+  C2["POST .../versions?dry_run=true"] --> K
+  C3["POST .../versions"] --> K
+  C4["POST .../draft:publish"] --> K
+  subgraph K["Store.check"]
+    direction TB
+    D["def.Check<br/>shape, graph, when"] --> A["step types and features<br/>that can be published"]
+    A --> E["checkSets, checkTrigger<br/>against the record type"]
+  end
+  K -- problems --> P["draft:check: 200 with problems<br/>the others: 422 with the same codes"]
+  K -- "ok, check or trial run" --> N["count what is already due,<br/>write nothing"]
+  K -- "ok, publish" --> V{"draft: is base_version<br/>still current?"}
+  V -- no --> X["409 version_changed"]
+  V -- "yes, or no draft" --> W["write version, date_sweep_state,<br/>chain, audit entry; delete the draft"]
 ```
+
+- **Every check that can run runs**, on the parts that have the right shape.
+  An answer has one problem for each pointer and at most 100, in a fixed order.
+- **A very long path is shortened to its nearest parent.** If the path to a
+  problem is longer than 1,024 bytes, the problem is `invalid` at the nearest
+  parent whose path isn't. Several such problems under one parent are one
+  problem.
+- **Pointers name a step by its key** (`/steps/wait/next`). The second step
+  with a key is named by its position (`/steps/2/key`).
+
+| Code | Where |
+|---|---|
+| `loop` | the edge that closes a loop |
+| `unreachable` | the step nothing leads to |
+| `missing_target` | the edge, or `/start`, that names no step |
+| `duration_out_of_range` | a wait under 1 second or over 30 days |
+| `duplicate_key` | the second step's `/key` |
+| `required` | the missing property |
+| `unknown_entity`, `entity_change` | `/trigger/entity`: no such record type; not the type this workflow has |
+| `unknown_field` | a step's `set`, or `/trigger/when`: the record type has no such field |
+| `entity_type_mismatch` | a condition's `policy/entity_type`: not the trigger's record type |
+| `date_field_required` | `/trigger/field`: no filterable `format: date` property |
+| `not_available` | a step type, or `linked` in `when`, that can't be used yet |
+| `key` | the workflow's own key |
+| `invalid` | everything else |
+
+- **A new version keeps** the name and layout of the previous one, and the
+  labels of the steps and results it still has. `draft:publish` takes all of
+  them from the draft.
+- **`draft:publish` compares twice.** `If-Match` must name the draft (412), and
+  the draft's `base_version` must be the current version (409
+  `version_changed`, with who published the other one and when). After a
+  refusal the draft is as it was.
+- **On `draft:publish` and on discarding a draft, `If-Match` belongs to the
+  request an `Idempotency-Key` stands for** (`idempotency.HashIfMatch`): the same key with another ETag is
+  409 and does not replay the answer for an earlier draft.
+- **`draft:check` counts open runs** by version, over at most 1,000 of them;
+  `open_runs_capped` says there are more.
+
+`GET /workflow-step-types` serves `Type.Describe()` of every type with
+`Publishable`. Publish reads the same list, so the builder offers exactly what
+publish accepts.
+
+## Drafts (ADR-024 D1)
+
+A workflow has at most one draft, shared by the tenant's admins, in
+`workflow_drafts`. Its body is stored as sent and may be no valid definition:
+only a check and a publish parse it. `internal/workflowdefs/drafts.go` holds the rules.
+
+```mermaid
+sequenceDiagram
+    participant A as admin
+    participant S as nava-core
+    participant D as workflow_drafts
+    A->>S: PUT .../draft, If-None-Match: * or If-Match
+    S->>S: admin? key, body and sizes?
+    opt create
+        S->>D: lock the tenant's creates, count (at most 500)
+    end
+    S->>D: lock the row, compare the ETag
+    alt another draft is there
+        S-->>A: 412, current ETag, who saved it and when
+    else
+        S->>D: insert, or update with version + 1
+        S-->>A: 200, new ETag
+    end
+```
+
+- The ETag is `"<draft id>-<version>"`. The id is new for every new draft, so
+  the ETag of a discarded draft never fits a later one.
+- Label sizes are measured as PostgreSQL writes the `jsonb` (`LabelsSize`), so
+  the API refuses exactly what the table's CHECK would.
+- A draft writes no audit entry: it changes nothing that runs.
+- Tenant admins only. The list and published versions are also for auditors,
+  who see neither drafts nor keys that have only a draft.
+
+## On and off (ADR-024 D5)
+
+`PUT .../state` (`Store.SetEnabled`) sets `enabled` and `switched_off_at` and
+writes one `enable` or `disable` audit entry in the same transaction. Asking
+for the state it has writes nothing. A workflow that is off starts nothing new;
+its open runs go on, and it can be read and published, and stays off.
+
+Switching a `date.due` workflow on again makes sure the tenant has a sweep
+chain, and decides what happens to dates that passed meanwhile:
+
+| Since the switch-off | `date_sweep_state` | Records that came due while it was off |
+|---|---|---|
+| Same day in the tenant's time zone | left alone | start at the next sweep |
+| An earlier day | `sweep_from` and `swept_through` become today | do not start |
+| `include_already_due` not swept yet (`swept_through` is NULL) | left alone | start, as the publish asked |
 
 ## Parse
 
+`def.Check` returns the first 100 problems, sorted by path, and the parts that
+have the right shape; `def.Parse` is `Check` that accepts no problem.
+
 ```mermaid
-flowchart LR
+flowchart TB
   B[bytes] --> J{JSON?}
-  J -- no --> E["ErrInvalidDefinition{Paths: ['']}"]
-  J -- yes --> S{schema.json}
-  S -- fail --> E2["ErrInvalidDefinition{leaf pointers}"]
-  S -- ok --> K{keys unique}
-  K -- fail --> E3[".../key"]
-  K -- ok --> G{edges + start known,<br/>durations 1s..30d}
-  G -- fail --> E4[".../next, .../duration, /start"]
-  G -- ok --> C{acyclic}
-  C -- fail --> E5["edge closing the cycle"]
-  C -- ok --> R{all reachable<br/>from start}
-  R -- fail --> E6["/steps/i"]
-  R -- ok --> D[*Definition]
+  J -- no --> E["'' invalid"]
+  J -- yes --> S["schema.json, condition.Parse,<br/>values jsonb can't hold:<br/>required, invalid"]
+  S --> U["durations 1s..30d:<br/>duration_out_of_range"]
+  U --> K{"keys readable<br/>and unique?"}
+  K -- no --> E3["duplicate_key;<br/>no check of the graph"]
+  K -- yes --> G["edges and start: missing_target<br/>edges that close a loop: loop"]
+  G --> H{"start and every edge<br/>are known?"}
+  H -- yes --> R["steps not reached: unreachable"]
+  H -- no --> O
+  R --> O["sorted problems, or *Definition"]
 ```
 
-- Paths are RFC 6901 pointers into the submitted document, sorted, deduplicated; a missing or extra property points at the property (`/steps/3/timeout`). The error never carries values.
+- Paths are RFC 6901 pointers into the submitted document, sorted, one problem for each; a missing or extra property points at the property (`/steps/3/timeout`). The error never carries values.
+- **Edges of a malformed step count** as far as they have the right shape: a timer without a duration still leads to its `next`. Steps are called `unreachable` only when every edge is known; a mistake in `format` or `trigger` doesn't matter for that.
+- **Values PostgreSQL's `jsonb` can't hold are `invalid`** where they stand (`storable.go`): a string with `\u0000` or half a surrogate pair, and a number outside `numeric`, such as `1e999999`. Publish reads the stored body as `jsonb`. A draft may hold them.
+- **Memory stays small for any body.** `condition.Problems` holds the limits on the number of problems and the length of a path while they are collected. Of a list with more than 200 steps, or more than 50 cases, only the first 201 or 51 items are checked against the schema; the list itself is `invalid`. A step with more than 50 cases counts as having an unknown edge.
 - The schema is compiled per call with a loader that refuses every URL (D-3-18).
 - `update_record.set` is checked against the entity schema at publish (P3-41), not here.
 

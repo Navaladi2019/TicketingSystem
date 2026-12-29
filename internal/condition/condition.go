@@ -166,7 +166,8 @@ func (e *Error) Error() string {
 
 // Parse decodes and checks one node of a workflow's when. It returns every
 // problem with its pointer relative to the node ("" is the node itself),
-// sorted and without duplicates; the node is the zero Node when there is any.
+// sorted, one for each pointer and within the limits of Problems; the node is
+// the zero Node when there is any.
 //
 // Problems: anything that is not JSON, a node that is not an object or does
 // not have exactly one key (none, two, or one repeated), an unknown key
@@ -181,7 +182,8 @@ func Parse(raw json.RawMessage) (Node, []Problem) {
 }
 
 // ParseCriteria is Parse for the criteria of an action: it also accepts the
-// leaves param, member_of and in_group_param, and it uses every rule. The
+// leaves param, member_of and in_group_param, uses every rule and returns every
+// problem. The
 // caller refuses repeated members first, with its own rule; here they are
 // RuleInvalid. Whether a named input exists is the caller's check too.
 func ParseCriteria(raw json.RawMessage) (Node, []Problem) {
@@ -194,6 +196,12 @@ func parse(raw json.RawMessage, criteria bool) (Node, []Problem) {
 	if p.leaves > MaxLeaves {
 		p.fail("", RuleInvalid)
 	}
+	if !criteria {
+		if bad := p.when.List(); len(bad) > 0 {
+			return Node{}, bad
+		}
+		return n, nil
+	}
 	if len(p.bad) > 0 {
 		slices.SortFunc(p.bad, func(a, b Problem) int {
 			return cmp.Or(strings.Compare(a.Pointer, b.Pointer), strings.Compare(a.Rule, b.Rule))
@@ -205,14 +213,19 @@ func parse(raw json.RawMessage, criteria bool) (Node, []Problem) {
 
 type parser struct {
 	criteria bool
-	bad      []Problem
+	bad      []Problem // of criteria
+	when     Problems  // of a when
 	leaves   int
 }
 
 // fail records a problem. A when knows only two rules.
 func (p *parser) fail(ptr, rule string) {
-	if !p.criteria && rule != RuleNotAvailable {
-		rule = RuleInvalid
+	if !p.criteria {
+		if rule != RuleNotAvailable {
+			rule = RuleInvalid
+		}
+		p.when.Add(ptr, rule)
+		return
 	}
 	p.bad = append(p.bad, Problem{ptr, rule})
 }

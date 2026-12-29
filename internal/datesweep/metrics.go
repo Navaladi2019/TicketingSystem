@@ -138,11 +138,15 @@ func (m *Metrics) oldestSeconds() (float64, bool) {
 	return worst.Seconds(), true
 }
 
-// oldestCompletedSQL is a tenant-prefixed scan of the state's primary key.
-const oldestCompletedSQL = `SELECT min(last_completed_at) FROM date_sweep_state WHERE tenant_id = $1`
+// oldestCompletedSQL is a tenant-prefixed scan of the state's primary key. A
+// definition that is switched off is not swept (ADR-024 D5), so its state ages
+// and is left out.
+const oldestCompletedSQL = `SELECT min(s.last_completed_at) FROM date_sweep_state s
+JOIN workflow_definitions d ON d.tenant_id = s.tenant_id AND d.id = s.definition_id
+WHERE s.tenant_id = $1 AND d.enabled`
 
 // OldestCompleted returns the guard's tenant's oldest last_completed_at; ok
-// is false when it has no date trigger.
+// is false when it has no date trigger that is on.
 func OldestCompleted(ctx context.Context, pool *pgxpool.Pool) (oldest time.Time, ok bool, err error) {
 	tenant, found := workerguard.TenantFromContext(ctx)
 	if !found {

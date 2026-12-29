@@ -2325,6 +2325,210 @@ test('date_trigger is null for a record trigger', () => expect(N.json()).to.eql(
     }
 
 
+# --------------------------------------------------------------------------- S90
+def s90():
+    all_ = "{{core_url}}/api/v1/workflow-definitions"
+    flow, own, nobody, bad = all_ + "/s90_flow", all_ + "/{{s90_key}}", all_ + "/no_such_workflow", all_ + "/Bad-Key"
+    key = lambda k: {"Idempotency-Key": "tick1883-s90-{{s90_run}}-" + k}
+    create = lambda k: {**key(k), "If-None-Match": "*"}
+    match = lambda k: {**key(k), "If-Match": "{{s90_etag}}"}
+    draft = {"body": {"start": "not a finished workflow"}, "base_version": 0, "name": "Bruno draft"}
+    flow_body = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
+                 "start": "done", "steps": [{"key": "done", "type": "end"}]}
+    types = "{{core_url}}/api/v1/workflow-step-types"
+    broken = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
+              "start": "wait", "steps": [{"key": "wait", "type": "timer", "duration": "P31D", "next": "wait"}]}
+    no404 = """
+test('HTTP 404 problem+json, code not_found, no instance', () => {
+  expect(res.getStatus()).to.eql(404);
+  expect(N.header('Content-Type') || '').to.include('application/problem+json');
+  expect(N.json().code).to.eql('not_found');
+  expect(N.json()).to.not.have.property('instance');
+});
+N.status(404);"""
+    anon = "N.problem('invalid_token', 401);"
+    alice = "N.problem('forbidden', 403);"
+    n = iter(range(3, 100))
+    r = lambda name, method, url, **kw: req(f"S90.{next(n)} {name}", method, url, **kw)
+    admin = "admin_a_token"
+    return {
+        "dir": "S90", "name": "S90 workflow list, versions, drafts, publish and on/off",
+        "desc": "Story S90, TICK-1678 (ADR-024 D1, D5; TICK-1883): the list of workflows, old versions, the shared draft, the step types, checking and publishing a draft, and switching a workflow off and on. Needs `tools/seed.sh`. `s90_flow` is published once and left switched off; the draft's key is new in every pass, the draft is published near the end and that workflow is switched off, so the folder runs again on the same stack. An auditor's view, tenant B, the size limits, the 500 drafts and what a workflow that is off does not start are asserted in CI (`internal/server/workflowdrafts_integration_test.go`, `workflowstate_integration_test.go`, `internal/datesweep/onoff*_integration_test.go`).",
+        "items": [
+            token("S90.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s90_run', Math.random().toString(16).slice(2, 10));\nbru.setVar('s90_key', 's90_' + bru.getVar('s90_run'));"),
+            token("S90.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            r("Publish s90_flow: 201", "POST", flow + "/versions", auth=admin, headers={"Idempotency-Key": "tick1883-s90-flow"}, body=flow_body,
+              desc="One step, `end`. A second pass replays version 1.", tests="N.status(201);"),
+            r("Create a draft: 200 with an ETag", "PUT", own + "/draft", auth=admin, headers=create("d1"), body=draft,
+              desc="The body is saved as sent and may be no valid workflow.",
+              tests="""N.status(200);
+const b = N.json();
+test('the draft as saved', () => {
+  expect(b.version).to.eql(1);
+  expect(b.base_version).to.eql(0);
+  expect(b.name).to.eql('Bruno draft');
+  expect(b.body).to.eql({ start: 'not a finished workflow' });
+  expect(b.layout).to.eql(null);
+});
+bru.setVar('s90_old_etag', N.header('ETag'));"""),
+            r("Replace the draft: 200, version 2, a new ETag", "PUT", own + "/draft", auth=admin,
+              headers={**key("d2"), "If-Match": "{{s90_old_etag}}"}, body=draft,
+              tests="""N.status(200);
+test('version 2', () => expect(N.json().version).to.eql(2));
+test('the ETag changed', () => expect(N.header('ETag')).to.not.eql(bru.getVar('s90_old_etag')));
+bru.setVar('s90_etag', N.header('ETag'));"""),
+            r("Read the draft: 200, the same ETag", "GET", own + "/draft", auth=admin,
+              tests="""N.status(200);
+test('the ETag of the last save', () => expect(N.header('ETag')).to.eql(bru.getVar('s90_etag')));"""),
+            r("Save over a newer draft: 412 says who saved it", "PUT", own + "/draft", auth=admin,
+              headers={**key("d3"), "If-Match": "{{s90_old_etag}}"}, body=draft,
+              tests="""N.problem('version_conflict', 412);
+test('who and when', () => {
+  expect(N.json().updated_by.id).to.be.a('string');
+  expect(N.json().updated_at).to.be.a('string');
+});
+test('the current ETag', () => expect(N.header('ETag')).to.eql(bru.getVar('s90_etag')));"""),
+            r("Save without If-Match or If-None-Match: 428", "PUT", own + "/draft", auth=admin, headers=key("d4"), body=draft,
+              tests="N.problem('if_match_required', 428);"),
+            r("Save without a body member: 400", "PUT", own + "/draft", auth=admin, headers=match("d5"), body={"base_version": 0},
+              tests="N.problem('validation_failed', 400);\nN.fieldError('/body');"),
+            r("Save on a version that does not exist: 422", "PUT", own + "/draft", auth=admin, headers=match("d6"), body={**draft, "base_version": 7},
+              tests="N.problem('workflow_definition_invalid', 422);\nN.fieldError('/base_version');"),
+            r("Replace a draft nobody has: 404", "PUT", nobody + "/draft", auth=admin, headers=match("d7"), body=draft, tests=no404),
+            r("Alice saves: 403", "PUT", own + "/draft", auth="alice_token", headers=match("d8"), body=draft, tests=alice),
+            r("Save without a token: 401", "PUT", own + "/draft", headers=match("d9"), body=draft, tests=anon),
+            r("Alice reads the draft: 403", "GET", own + "/draft", auth="alice_token", tests=alice),
+            r("Read the draft without a token: 401", "GET", own + "/draft", tests=anon),
+            r("Read a draft nobody has: 404", "GET", nobody + "/draft", auth=admin, tests=no404),
+            r("The list: 200, the published workflow and the draft", "GET", all_ + "?limit=100", auth=admin,
+              desc="Reads every page: other folders leave workflows behind.",
+              tests="""N.status(200);
+let items = N.json().items, next = N.json().next_cursor;
+while (next) {
+  const p = await N.send({ url: N.url('{{core_url}}/api/v1/workflow-definitions?limit=100&cursor=') + encodeURIComponent(next), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+  const d = typeof p.data === 'string' ? JSON.parse(p.data) : p.data;
+  items = items.concat(d.items);
+  next = d.next_cursor;
+}
+const flow = items.find(i => i.key === 's90_flow'), own = items.find(i => i.key === bru.getVar('s90_key'));
+test('s90_flow is published', () => {
+  expect(flow.entity).to.eql('incident');
+  expect(flow.current_version).to.be.above(0);
+  expect(flow.trigger).to.eql({ on: 'record.created' });
+});
+test('the new key has only a draft', () => {
+  expect(own.current_version).to.eql(0);
+  expect(own.published_at).to.eql(null);
+  expect(own.name).to.eql('Bruno draft');
+  expect(own.draft.base_version).to.eql(0);
+});"""),
+            r("The list with a made-up cursor: 400", "GET", all_ + "?cursor=nonsense", auth=admin, tests="N.problem('invalid_cursor', 400);"),
+            r("Alice lists: 403", "GET", all_, auth="alice_token", tests=alice),
+            r("The list without a token: 401", "GET", all_, tests=anon),
+            r("The versions: 200, version 1", "GET", flow + "/versions", auth=admin,
+              tests="""N.status(200);
+const v = N.json().items[0];
+test('newest first, with who published it', () => {
+  expect(v.current).to.eql(true);
+  expect(v.published_by.id).to.be.a('string');
+});"""),
+            r("The versions with a made-up cursor: 400", "GET", flow + "/versions?cursor=nonsense", auth=admin, tests="N.problem('invalid_cursor', 400);"),
+            r("Alice lists the versions: 403", "GET", flow + "/versions", auth="alice_token", tests=alice),
+            r("The versions without a token: 401", "GET", flow + "/versions", tests=anon),
+            r("The versions of a key that has only a draft: 404", "GET", own + "/versions", auth=admin, tests=no404),
+            r("Version 1: 200 with its body", "GET", flow + "/versions/1", auth=admin,
+              tests="""N.status(200);
+const b = N.json();
+test('the body, and no names yet', () => {
+  expect(b.version).to.eql(1);
+  expect(b.body.format).to.eql('nava.workflow/v1');
+  expect(b.name).to.eql(null);
+  expect(b.labels).to.eql({});
+});"""),
+            r("A version that is no number: 400", "GET", flow + "/versions/one", auth=admin, tests="N.problem('validation_failed', 400);"),
+            r("Alice reads version 1: 403", "GET", flow + "/versions/1", auth="alice_token", tests=alice),
+            r("Version 1 without a token: 401", "GET", flow + "/versions/1", tests=anon),
+            r("A version that does not exist: 404", "GET", flow + "/versions/99999", auth=admin, tests=no404),
+            r("Switch the workflow on: 200", "PUT", flow + "/state", auth=admin, headers=key("s1"), body={"enabled": True},
+              tests="""N.status(200);
+test('on', () => expect(N.json()).to.eql({ key: 's90_flow', enabled: true }));"""),
+            r("Switch it off: 200", "PUT", flow + "/state", auth=admin, headers=key("s2"), body={"enabled": False},
+              desc="It starts nothing from here on; the folder leaves it off.",
+              tests="""N.status(200);
+test('off', () => expect(N.json()).to.eql({ key: 's90_flow', enabled: false }));"""),
+            r("Switch with text for true: 400", "PUT", flow + "/state", auth=admin, headers=key("s3"), body={"enabled": "true"},
+              tests="N.problem('validation_failed', 400);\nN.fieldError('/enabled');"),
+            r("Switch a malformed key: 422", "PUT", bad + "/state", auth=admin, headers=key("s4"), body={"enabled": True},
+              tests="N.problem('workflow_definition_invalid', 422);"),
+            r("Switch a key that has only a draft: 404", "PUT", own + "/state", auth=admin, headers=key("s5"), body={"enabled": True}, tests=no404),
+            r("Alice switches: 403", "PUT", flow + "/state", auth="alice_token", headers=key("s6"), body={"enabled": True}, tests=alice),
+            r("Switch without a token: 401", "PUT", flow + "/state", headers=key("s7"), body={"enabled": True}, tests=anon),
+            r("Discard without If-Match: 428", "DELETE", own + "/draft", auth=admin, headers=key("x1"), tests="N.problem('if_match_required', 428);"),
+            r("Discard without an Idempotency-Key: 400", "DELETE", own + "/draft", auth=admin, headers={"If-Match": "{{s90_etag}}"},
+              tests="N.problem('validation_failed', 400);"),
+            r("Discard with an old ETag: 412", "DELETE", own + "/draft", auth=admin, headers={**key("x2"), "If-Match": "{{s90_old_etag}}"},
+              tests="N.problem('version_conflict', 412);"),
+            r("Discard under a malformed key: 422", "DELETE", bad + "/draft", auth=admin, headers=match("x3"), tests="N.problem('workflow_definition_invalid', 422);"),
+            r("Discard a draft nobody has: 404", "DELETE", nobody + "/draft", auth=admin, headers=match("x4"), tests=no404),
+            r("Alice discards: 403", "DELETE", own + "/draft", auth="alice_token", headers=match("x5"), tests=alice),
+            r("Discard without a token: 401", "DELETE", own + "/draft", headers=match("x6"), tests=anon),
+            r("Discard the draft: 204", "DELETE", own + "/draft", auth=admin, headers=match("x7"), tests="N.status(204);"),
+            r("The step types: 200, all that can be published", "GET", types, auth=admin,
+              tests="""N.status(200);
+const t = N.json().step_types;
+test('six types, each with a form and a schema', () => {
+  expect(t.map(x => x.type)).to.include.members(['condition', 'branch', 'timer', 'wait_signal', 'update_record', 'end']);
+  t.forEach(x => { expect(x.schema).to.be.an('object'); expect(x.form).to.be.an('array'); });
+});"""),
+            r("Alice reads the step types: 403", "GET", types, auth="alice_token", tests=alice),
+            r("The step types without a token: 401", "GET", types, tests=anon),
+            r("Check a draft nobody has: 404", "POST", nobody + "/draft:check", auth=admin, tests=no404),
+            r("Create a draft with two problems: 200", "PUT", own + "/draft", auth=admin, headers=create("p1"), body={**draft, "body": broken},
+              desc="Its timer goes back to itself and waits longer than 30 days.",
+              tests="N.status(200);\nbru.setVar('s90_etag', N.header('ETag'));"),
+            r("Check the draft: 200 with both problems", "POST", own + "/draft:check", auth=admin,
+              desc="Writes nothing and takes no `Idempotency-Key`.",
+              tests="""N.status(200);
+const c = N.json();
+test('one code for each problem', () => expect(c.problems.map(p => p.code)).to.include.members(['loop', 'duration_out_of_range']));
+test('no open runs, no version', () => {
+  expect(c.open_runs).to.eql([]);
+  expect(c.current_version).to.eql(0);
+});"""),
+            r("Alice checks: 403", "POST", own + "/draft:check", auth="alice_token", tests=alice),
+            r("Check without a token: 401", "POST", own + "/draft:check", tests=anon),
+            r("Publish the broken draft: 422 with the same problems", "POST", own + "/draft:publish", auth=admin, headers=match("p2"), body={},
+              tests="""N.problem('workflow_definition_invalid', 422);
+test('the codes of the check', () => expect(N.json().errors.map(e => e.rule)).to.include.members(['loop', 'duration_out_of_range']));"""),
+            r("Correct the draft: 200", "PUT", own + "/draft", auth=admin, headers=match("p4"), body={**draft, "body": flow_body},
+              tests="N.status(200);\nbru.setVar('s90_old_etag', bru.getVar('s90_etag'));\nbru.setVar('s90_etag', N.header('ETag'));"),
+            r("Publish without If-Match: 428", "POST", own + "/draft:publish", auth=admin, headers=key("p5"), body={}, tests="N.problem('if_match_required', 428);"),
+            r("Publish with an old ETag: 412", "POST", own + "/draft:publish", auth=admin, headers={**key("p6"), "If-Match": "{{s90_old_etag}}"}, body={},
+              tests="N.problem('version_conflict', 412);"),
+            r("Publish with an unknown member: 400", "POST", own + "/draft:publish", auth=admin, headers=match("p7"), body={"version": 1},
+              tests="N.status(400);"),
+            r("Publish a draft nobody has: 404", "POST", nobody + "/draft:publish", auth=admin, headers=match("p8"), body={}, tests=no404),
+            r("Alice publishes: 403", "POST", own + "/draft:publish", auth="alice_token", headers=match("p9"), body={}, tests=alice),
+            r("Publish without a token: 401", "POST", own + "/draft:publish", headers=match("p10"), body={}, tests=anon),
+            r("Publish the draft: 201, version 1", "POST", own + "/draft:publish", auth=admin, headers=match("p11"), body={},
+              tests="""N.status(201);
+test('version 1', () => expect(N.json().version).to.eql(1));"""),
+            r("The draft is gone: 404", "GET", own + "/draft", auth=admin, tests=no404),
+            r("Create a draft that knows no version: 200", "PUT", own + "/draft", auth=admin, headers=create("p12"), body={**draft, "body": flow_body},
+              tests="N.status(200);\nbru.setVar('s90_etag', N.header('ETag'));"),
+            r("Publish it: 409 says which version is current", "POST", own + "/draft:publish", auth=admin, headers=match("p13"), body={},
+              tests="""N.problem('version_changed', 409);
+test('version 1 is current', () => expect(N.json().current_version).to.eql(1));"""),
+            r("Discard that draft: 204", "DELETE", own + "/draft", auth=admin, headers=match("p14"), tests="N.status(204);"),
+            r("Switch the published workflow off: 200", "PUT", own + "/state", auth=admin, headers=key("p15"), body={"enabled": False},
+              desc="So that nothing starts it after this folder.", tests="N.status(200);"),
+            r("The key of the discarded draft with another ETag: 409", "DELETE", own + "/draft", auth=admin, headers={**key("x7"), "If-Match": '"another"'},
+              tests="N.problem('idempotency_key_reuse', 409);"),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S59
 S59_DEF = LOAD_PRE + r"""
 // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
@@ -7520,7 +7724,7 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s90, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

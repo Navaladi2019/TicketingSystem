@@ -7,8 +7,8 @@
 // the worker side: interp.DefinitionStore over the same tables, in
 // workerguard.InTenantTx.
 //
-// Publish validates the body with def.Parse, checks every update_record.set
-// against the trigger entity's current schema, draws the step ids server-side
+// Publish, PublishDraft and CheckDraft run one check of the body (check.go).
+// The two that publish then draw the step ids server-side
 // with def.AssignStepIDs (a client never supplies one) and writes one
 // immutable version row. It locks the definition row, so concurrent
 // publishes queue and number 1..N with no gap or duplicate.
@@ -22,7 +22,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,10 +33,9 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
-	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
-	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
 )
 
 var (
@@ -51,12 +49,9 @@ var (
 // KeyPattern is the shape of a definition key (workflow_definitions_key_check).
 var KeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{1,40}$`)
 
-// stepKeyPattern is the shape of a step key (def.validKey).
-var stepKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
-
 // Rules of an InvalidError field. A fixed vocabulary: no rule carries input.
 const (
-	RuleInvalid       = "invalid"        // def.Parse refused the position
+	RuleInvalid       = "invalid"        // def.Check refused the position; it has more rules of its own
 	RuleUnknownEntity = "unknown_entity" // trigger.entity is not an entity type of the tenant
 	RuleUnknownField  = "unknown_field"  // update_record.set names a field the schema lacks
 	RuleEntityChange  = "entity_change"  // a new version names another trigger entity
@@ -68,7 +63,7 @@ const (
 	// property of the trigger entity with format: date (ADR-019 D10).
 	RuleDateFieldRequired = "date_field_required"
 	// RuleNotAvailable: trigger.when uses linked, which is not built yet
-	// (ADR-019-A3 A3-4), or a step has a key of checkAvailable.
+	// (ADR-019-A3 A3-4), or checkAvailable refused the step's type or a key.
 	RuleNotAvailable = condition.RuleNotAvailable
 )
 
@@ -100,6 +95,9 @@ type Store struct {
 	// reports before it says capped; zero is datesweep.DefaultCountLimit.
 	// Tests lower it.
 	CountLimit int
+	// StepTypes lists the step types; nil is registry.All. A test sets one
+	// that is not publishable.
+	StepTypes func() []steptype.Type
 }
 
 // PublishInput is one publish.
@@ -204,6 +202,8 @@ func (Store) GetCurrent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key 
 // publishable; nothing is written then, and the caller's transaction is
 // unusable after any error. Steps and signals keep the id the previous
 // version gave their key and a new key draws a new one (def.AssignStepIDs).
+// The version keeps what the builder shows of the previous one: its name, its
+// layout, and the labels of the steps and results it still has.
 func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput) (*Version, error) {
 	if in.PublishedBy == uuid.Nil {
 		return nil, ErrNoPublisher
@@ -211,50 +211,26 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 	if !KeyPattern.MatchString(in.Key) {
 		return nil, &InvalidError{Fields: []FieldError{{Pointer: "/key", Rule: RuleKey}}}
 	}
-	d, err := def.Parse(in.Body)
-	if err != nil {
-		if inv, ok := errors.AsType[*def.ErrInvalidDefinition](err); ok {
-			fields := parseFields(in.Body, inv.Paths)
-			for i := range fields { // one per path, in order
-				fields[i].Rule = inv.Rule(inv.Paths[i])
-			}
-			return nil, &InvalidError{Fields: fields}
-		}
-		return nil, err
-	}
-
-	if bad := append(checkAvailable(d), checkPolicyEntities(d)...); len(bad) > 0 {
-		return nil, &InvalidError{Fields: bad}
-	}
-	isDate := d.Trigger.On == def.OnDateDue
-	if in.IncludeAlreadyDue && !isDate {
-		return nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/on", Rule: RuleInvalid}}}
-	}
-
-	// A date.due trigger reads the entity type row FOR SHARE first: entity
-	// type publish locks it FOR UPDATE, so a publish of this trigger and an
-	// un-flag of its field cannot pass each other.
-	entityID, err := entityID(ctx, tx, tenantID, d.Trigger.Entity, isDate)
+	c, err := s.check(ctx, tx, tenantID, in.Key, in.Body, in.IncludeAlreadyDue, !in.DryRun)
 	if err != nil {
 		return nil, err
 	}
-	compiled, _, err := entitytypes.Store{}.Current(ctx, tx, d.Trigger.Entity)
-	if err != nil {
-		if errors.Is(err, entitytypes.ErrNotFound) {
-			return nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/entity", Rule: RuleUnknownEntity}}}
-		}
-		return nil, fmt.Errorf("workflowdefs: read trigger entity: %w", err)
+	if len(c.fields) > 0 {
+		return nil, &InvalidError{Fields: c.fields}
 	}
-	bad := checkSets(d, compiled.PropertyTypes())
-	bad = append(bad, checkTrigger(d, compiled)...)
-	if len(bad) > 0 {
-		return nil, &InvalidError{Fields: bad}
-	}
-
 	if in.DryRun {
-		return s.dryRun(ctx, tx, tenantID, in, d, entityID)
+		dt, err := s.trialDateTrigger(ctx, tx, tenantID, c, in.FieldMasked)
+		return &Version{DateTrigger: dt}, err
 	}
+	return s.write(ctx, tx, tenantID, in, c, nil)
+}
 
+// write writes the version whose body check accepted. draft, if set, is the
+// draft it comes from: *VersionChangedError if another version was published
+// since the one the draft is based on.
+func (s Store) write(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput, c *checked, draft *Draft) (*Version, error) {
+	d, entityID := c.d, c.entityID
+	isDate := d.Trigger.On == def.OnDateDue
 	// Create the definition if it is new. A concurrent first publish of the
 	// same key waits on the unique index, does nothing, and queues on the row
 	// lock below with every later publish.
@@ -262,19 +238,27 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: definition id: %w", err)
 	}
-	if _, err := tx.Exec(ctx, `
+	created, err := tx.Exec(ctx, `
 INSERT INTO workflow_definitions (tenant_id, id, key, entity_definition_id, current_version, created_by)
 VALUES ($1, $2, $3, $4, 1, $5)
-ON CONFLICT (tenant_id, key) DO NOTHING`, tenantID, newDefID, in.Key, entityID, in.PublishedBy); err != nil {
+ON CONFLICT (tenant_id, key) DO NOTHING`, tenantID, newDefID, in.Key, entityID, in.PublishedBy)
+	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: create definition: %w", err)
 	}
 	var (
 		defID    uuid.UUID
 		defEntry uuid.UUID
+		current  int
 	)
 	if err := tx.QueryRow(ctx, `
-SELECT id, entity_definition_id FROM workflow_definitions WHERE tenant_id = $1 AND key = $2 FOR UPDATE`, tenantID, in.Key).Scan(&defID, &defEntry); err != nil {
+SELECT id, entity_definition_id, current_version FROM workflow_definitions WHERE tenant_id = $1 AND key = $2 FOR UPDATE`, tenantID, in.Key).Scan(&defID, &defEntry, &current); err != nil {
 		return nil, fmt.Errorf("workflowdefs: lock definition: %w", err)
+	}
+	if created.RowsAffected() == 1 {
+		current = 0 // the row says 1 for the version that comes below
+	}
+	if draft != nil && draft.BaseVersion != current {
+		return nil, versionChanged(ctx, tx, tenantID, defID, current)
 	}
 	if defEntry != entityID {
 		// A definition belongs to one entity type for life (its trigger index
@@ -288,19 +272,38 @@ SELECT id, entity_definition_id FROM workflow_definitions WHERE tenant_id = $1 A
 		number  int
 		prevIDs map[string]uuid.UUID
 		prevRaw []byte
+		shown   Shown
 	)
+	if draft != nil {
+		shown = draft.Shown
+	}
 	if err := tx.QueryRow(ctx, `
 SELECT coalesce(max(version), 0) + 1 FROM workflow_definition_versions WHERE definition_id = $1`, defID).Scan(&number); err != nil {
 		return nil, fmt.Errorf("workflowdefs: next version: %w", err)
 	}
 	if number > 1 {
-		var prevBody string
+		var (
+			prevID   uuid.UUID
+			prevBody string
+		)
 		if err := tx.QueryRow(ctx, `
-SELECT step_ids, body::jsonb::text FROM workflow_definition_versions WHERE definition_id = $1 AND version = $2`,
-			defID, number-1).Scan(&prevIDs, &prevBody); err != nil {
+SELECT id, step_ids, body::jsonb::text FROM workflow_definition_versions WHERE definition_id = $1 AND version = $2`,
+			defID, number-1).Scan(&prevID, &prevIDs, &prevBody); err != nil {
 			return nil, fmt.Errorf("workflowdefs: read previous version: %w", err)
 		}
 		prevRaw = []byte(prevBody)
+		if draft == nil {
+			prev, err := versionShown(ctx, tx, tenantID, prevID)
+			if err != nil {
+				return nil, err
+			}
+			shown = *prev
+		}
+	}
+	shown = shown.keptBy(d)
+	labels, resultLabels, layout, err := shown.columns()
+	if err != nil {
+		return nil, err
 	}
 	stepIDs, err := def.AssignStepIDs(d, prevIDs)
 	if err != nil {
@@ -317,9 +320,11 @@ SELECT step_ids, body::jsonb::text FROM workflow_definition_versions WHERE defin
 	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO workflow_definition_versions
-  (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id, published_by)
-VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8, $9, $10)`,
-		tenantID, verID, defID, number, string(in.Body), sum[:], string(ids), d.Trigger.On, entityID, in.PublishedBy); err != nil {
+  (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id, published_by,
+   name, layout, labels, result_labels)
+VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8, $9, $10, $11, $12::json, $13::jsonb, $14::jsonb)`,
+		tenantID, verID, defID, number, string(in.Body), sum[:], string(ids), d.Trigger.On, entityID, in.PublishedBy,
+		shown.Name, layout, labels, resultLabels); err != nil {
 		return nil, fmt.Errorf("workflowdefs: insert version: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -345,27 +350,17 @@ UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE i
 	return out, nil
 }
 
-// dryRun answers a trial publish: the count a real one would report, and
-// nothing written. The definition is read, not created.
-func (s Store) dryRun(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput, d *def.Definition, entityID uuid.UUID) (*Version, error) {
-	defID := uuid.Nil
-	var defEntity uuid.UUID
-	switch err := tx.QueryRow(ctx, `
-SELECT id, entity_definition_id FROM workflow_definitions WHERE tenant_id = $1 AND key = $2`, tenantID, in.Key).Scan(&defID, &defEntity); {
-	case errors.Is(err, pgx.ErrNoRows):
-	case err != nil:
-		return nil, fmt.Errorf("workflowdefs: read definition: %w", err)
-	case defEntity != entityID:
-		return nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/entity", Rule: RuleEntityChange}}}
+// trialDateTrigger is what publishing the checked body would say about its
+// date trigger, with nothing written; nil for another trigger.
+func (s Store) trialDateTrigger(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, c *checked, masked FieldMasked) (*DateTrigger, error) {
+	if c.d.Trigger.On != def.OnDateDue {
+		return nil, nil
 	}
-	if d.Trigger.On != def.OnDateDue {
-		return &Version{}, nil
-	}
-	already, err := s.count(ctx, tx, tenantID, defID, entityID, d, in.FieldMasked)
+	already, err := s.count(ctx, tx, tenantID, c.defID, c.entityID, c.d, masked)
 	if err != nil {
 		return nil, err
 	}
-	return &Version{DateTrigger: &DateTrigger{AlreadyDue: already}}, nil
+	return &DateTrigger{AlreadyDue: already}, nil
 }
 
 // FieldMasked reports whether the caller may not read a field of an entity
@@ -460,140 +455,6 @@ SET sweep_from = EXCLUDED.sweep_from, swept_through = EXCLUDED.swept_through, la
 	}
 	dt.AlreadyDue = already
 	return dt, nil
-}
-
-// entityID is the id of the tenant's entity type key; an unknown key is a 422
-// at /trigger/entity.
-func entityID(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, share bool) (uuid.UUID, error) {
-	q := `SELECT id FROM entity_definitions WHERE tenant_id = $1 AND key = $2`
-	if share {
-		q += ` FOR SHARE`
-	}
-	var id uuid.UUID
-	err := tx.QueryRow(ctx, q, tenantID, key).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, &InvalidError{Fields: []FieldError{{Pointer: "/trigger/entity", Rule: RuleUnknownEntity}}}
-	}
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("workflowdefs: read trigger entity id: %w", err)
-	}
-	return id, nil
-}
-
-// checkSets reports every update_record.set field the trigger entity's schema
-// has no top-level property for. Positions name the step by its key.
-func checkSets(d *def.Definition, props map[string]string) []FieldError {
-	var bad []FieldError
-	for i := range d.Steps {
-		s := &d.Steps[i]
-		if s.Type != def.TypeUpdateRecord {
-			continue
-		}
-		fields := make([]string, 0, len(s.Set))
-		for f := range s.Set {
-			fields = append(fields, f)
-		}
-		slices.Sort(fields)
-		for _, f := range fields {
-			if _, ok := props[f]; !ok {
-				bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/set/" + escape(f), Rule: RuleUnknownField})
-			}
-		}
-	}
-	return bad
-}
-
-// checkTrigger reports a when leaf that names a property the trigger entity
-// lacks (/trigger/when/..., unknown_field) and a date.due field that is not a
-// filterable property with format: date (/trigger/field, date_field_required).
-// A when value of the wrong type is not checked: it is never equal, as in a
-// condition step.
-func checkTrigger(d *def.Definition, compiled *metadata.Compiled) []FieldError {
-	var bad []FieldError
-	if d.Trigger.When != nil {
-		props := compiled.PropertyTypes()
-		for _, ref := range d.Trigger.When.Properties() {
-			if _, ok := props[ref.Property]; !ok {
-				bad = append(bad, FieldError{Pointer: "/trigger/when" + ref.Pointer, Rule: RuleUnknownField})
-			}
-		}
-	}
-	if d.Trigger.On == def.OnDateDue && !compiled.DateFilterable()[d.Trigger.Field] {
-		bad = append(bad, FieldError{Pointer: "/trigger/field", Rule: RuleDateFieldRequired})
-	}
-	return bad
-}
-
-// maxFieldErrors caps the problems one refused publish reports.
-const maxFieldErrors = 100
-
-// checkAvailable refuses the step keys the engine runs but no version may have
-// yet: an end step's result and an update_record step's on_rejected (ADR-024
-// D12, D14). Only publish refuses them: a stored version that has them loads
-// and runs.
-func checkAvailable(d *def.Definition) []FieldError {
-	var bad []FieldError
-	for _, s := range d.Steps {
-		if s.OnRejected != "" {
-			bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/on_rejected", Rule: RuleNotAvailable})
-		}
-		if s.Result != "" {
-			bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/result", Rule: RuleNotAvailable})
-		}
-	}
-	return bad
-}
-
-// checkPolicyEntities refuses every condition step whose policy test names an
-// entity type other than the trigger entity. It does not look the policy up:
-// references resolve at run time (ADR-010 D9).
-func checkPolicyEntities(d *def.Definition) []FieldError {
-	var bad []FieldError
-	for _, s := range d.Steps {
-		if s.Type == def.TypeCondition && s.Policy != nil && s.Policy.EntityType != d.Trigger.Entity {
-			bad = append(bad, FieldError{Pointer: "/steps/" + s.Key + "/policy/entity_type", Rule: RuleEntityTypeMismatch})
-		}
-	}
-	return bad
-}
-
-// parseFields turns def.Parse's index pointers into FieldErrors, naming each
-// step by its key when the submitted step has a well-formed one.
-func parseFields(body []byte, paths []string) []FieldError {
-	// def.Parse sorts and de-duplicates, so the same body always keeps the
-	// same first maxFieldErrors.
-	paths = paths[:min(len(paths), maxFieldErrors)]
-	var doc struct {
-		Steps []struct {
-			Key any `json:"key"`
-		} `json:"steps"`
-	}
-	_ = json.Unmarshal(body, &doc) // Parse accepted nothing here, so a failure leaves no keys
-	out := make([]FieldError, len(paths))
-	for i, p := range paths {
-		out[i] = FieldError{Pointer: p, Rule: RuleInvalid}
-		rest, ok := strings.CutPrefix(p, "/steps/")
-		if !ok {
-			continue
-		}
-		idx, tail, _ := strings.Cut(rest, "/")
-		n, err := strconv.Atoi(idx)
-		if err != nil || n < 0 || n >= len(doc.Steps) {
-			continue
-		}
-		if k, ok := doc.Steps[n].Key.(string); ok && stepKeyPattern.MatchString(k) {
-			out[i].Pointer = "/steps/" + k
-			if tail != "" {
-				out[i].Pointer += "/" + tail
-			}
-		}
-	}
-	return out
-}
-
-// escape is RFC 6901 escaping of one token.
-func escape(token string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(token, "~", "~0"), "/", "~1")
 }
 
 // auditVersion writes the config-domain entry of the version just inserted in

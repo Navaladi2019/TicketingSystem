@@ -24,6 +24,8 @@ erDiagram
         text key "UNIQUE (tenant_id, key)"
         uuid entity_definition_id FK
         int current_version "nava_app UPDATE"
+        boolean enabled "nava_app UPDATE"
+        timestamptz switched_off_at "nava_app UPDATE"
         uuid created_by FK
         timestamptz updated_at "nava_app UPDATE"
     }
@@ -65,7 +67,7 @@ are `ENABLE` + `FORCE` RLS, with one canonical-predicate policy per command.
 
 | Role | workflow_definitions | workflow_definition_versions | workflow_cause | workflow_ref (new) |
 | --- | --- | --- | --- | --- |
-| `nava_app` | SELECT, INSERT, UPDATE (`current_version`, `updated_at`) | SELECT, INSERT | SELECT, INSERT | none |
+| `nava_app` | SELECT, INSERT, UPDATE (`current_version`, `updated_at`, `enabled`, `switched_off_at`) | SELECT, INSERT | SELECT, INSERT | none |
 | `nava_worker` | SELECT | SELECT | SELECT, INSERT | UPDATE `record_changed_signal_id` (plus the existing `closed_at`), since TICK-1676 `outcome`, `failed_step_id`, `failure_code`, and since TICK-1589 the [saved position](platform-tables.md#the-saved-position) |
 | others | none | none | none | unchanged |
 
@@ -164,7 +166,7 @@ erDiagram
 ```
 
 - **Drafts.** One per workflow key. A draft exists before its workflow does, so there is no foreign key to `workflow_definitions`. Sizes are `octet_length` of the column's text. The API sets `version` and `updated_at`. Only `nava_app` has rights: it reads, inserts and deletes, and updates every column but `tenant_id`, `key`, `id`, `created_by` and `created_at`. Drafts are not audited, because they change nothing that runs. The primary key is the only index.
-- **On/off.** `CHECK (enabled = (switched_off_at IS NULL))`. `nava_app` updates both columns, and `audit_commit_check` refuses a switch without an audit entry. **Nothing reads `enabled` yet:** P24-12 (TICK-1883) makes new starts and the date sweep obey it.
+- **On/off.** `CHECK (enabled = (switched_off_at IS NULL))`. `nava_app` updates both columns, and `audit_commit_check` refuses a switch without an audit entry. `PUT .../state` switches (TICK-1883). A save, the date sweep and the "sweep stuck" gauge leave out a workflow that is off; see [on and off](../architecture/workflow-definition.md#on-and-off-adr-024-d5).
 - **Names and layout of a version.** Written at publish, then unchangeable like the rest of the row.
 - **Retry.** All three columns are set, or none is. `workflow_ref_retry_of`, unique on `(tenant_id, retry_of)`, lets one failed run have one retry. There is no foreign key, because the failed run is purged first. `nava_app` inserts them; no role updates them. S88 writes them.
 - **Open runs.** `workflow_ref_open` on `(tenant_id, definition_id, step_id, outbox_id) WHERE closed_at IS NULL`. `draft:check` counts through it, and the board reads by step.

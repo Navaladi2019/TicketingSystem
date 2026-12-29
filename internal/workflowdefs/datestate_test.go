@@ -3,6 +3,7 @@ package workflowdefs
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,65 +125,68 @@ func TestDateStateErrorPaths(t *testing.T) {
 	}
 }
 
-func TestDryRunPaths(t *testing.T) {
-	tenant, entity := uuid.New(), uuid.New()
-	in := PublishInput{Key: "renewal", DryRun: true}
+// The database reads of check, in order: the workflow, the record type's row,
+// its schema. A failure of any is an error, not a problem of the body.
+func TestCheckDatabasePaths(t *testing.T) {
+	tenant, defID, entity := uuid.New(), uuid.New(), uuid.New()
+	workflow := step{scan: func(d []any) error {
+		*d[0].(*uuid.UUID), *d[1].(*uuid.UUID), *d[2].(*int) = defID, entity, 4
+		return nil
+	}}
 	for _, tc := range []struct {
 		name  string
-		body  string
 		steps []step
-		want  string
-		kind  string // a failure that is an InvalidError rule
+		want  string // the error, "" for none
+		rule  string // the one problem, at /trigger/entity
 	}{
-		{"definition read fails", recordBodyJSON, []step{fail()}, "read definition", ""},
-		{"another entity type", recordBodyJSON, []step{{scan: func(d []any) error { *d[0].(*uuid.UUID) = uuid.New(); *d[1].(*uuid.UUID) = uuid.New(); return nil }}}, "", RuleEntityChange},
-		{"new definition, record trigger", recordBodyJSON, []step{noRows()}, "", ""},
-		{"new definition, date trigger: the zone read fails", dueBodyJSON, []step{noRows(), fail()}, "read time zone", ""},
+		{"the workflow can't be read", []step{fail()}, "read definition", ""},
+		{"the record type can't be read", []step{noRows(), fail()}, "read trigger entity id", ""},
+		{"no such record type", []step{workflow, noRows()}, "", RuleUnknownEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tx := &scripted{t: t, steps: tc.steps}
-			v, err := (Store{}).dryRun(context.Background(), tx, tenant, in, parsed(t, tc.body), entity)
-			if tc.kind != "" {
-				inv, isInv := errors.AsType[*InvalidError](err)
-				if !isInv || inv.Fields[0].Rule != tc.kind {
-					t.Fatalf("err = %v, want InvalidError %s", err, tc.kind)
-				}
-				return
-			}
+			c, err := (Store{}).check(context.Background(), &scripted{t: t, steps: tc.steps}, tenant, "renewal", []byte(recordBodyJSON), false, true)
 			if tc.want != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.want) {
+				if err == nil || !errors.Is(err, errDB) || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("err = %v, want %q", err, tc.want)
 				}
 				return
 			}
-			if err != nil || v == nil || v.DateTrigger != nil {
-				t.Fatalf("got %+v, %v; want an empty version", v, err)
+			if err != nil || !slices.Equal(c.fields, []FieldError{{"/trigger/entity", tc.rule}}) || c.defID != defID || c.current != 4 {
+				t.Fatalf("got %+v, %v", c, err)
 			}
 		})
 	}
 }
 
-func TestEntityIDReadsShared(t *testing.T) {
-	tenant := uuid.New()
-	for _, share := range []bool{false, true} {
-		tx := &scripted{t: t, steps: []step{{scan: func(d []any) error { *d[0].(*uuid.UUID) = tenant; return nil }}}}
-		id, err := entityID(context.Background(), tx, tenant, "ticket", share)
-		if err != nil || id != tenant {
-			t.Fatalf("share=%v: %v, %v", share, id, err)
+// Only a publish of a date trigger holds the record type's row.
+func TestCheckHoldsTheRecordTypeForADatePublish(t *testing.T) {
+	for _, tc := range []struct {
+		body          string
+		publish, want bool
+	}{{dueBodyJSON, true, true}, {dueBodyJSON, false, false}, {recordBodyJSON, true, false}} {
+		tx := &scripted{t: t, steps: []step{noRows(), noRows()}}
+		if _, err := (Store{}).check(context.Background(), tx, uuid.New(), "renewal", []byte(tc.body), false, tc.publish); err != nil {
+			t.Fatal(err)
 		}
-		if got := strings.Contains(tx.sql[0], "FOR SHARE"); got != share {
-			t.Errorf("share=%v: FOR SHARE in %q is %v", share, tx.sql[0], got)
+		if got := strings.Contains(tx.sql[1], "FOR SHARE"); got != tc.want {
+			t.Errorf("publish=%v: FOR SHARE in %q is %v", tc.publish, tx.sql[1], got)
 		}
-		if !strings.Contains(tx.sql[0], "tenant_id = $1") {
-			t.Errorf("the lookup does not name the tenant: %q", tx.sql[0])
+		for _, q := range tx.sql {
+			if !strings.Contains(q, "tenant_id = $1") {
+				t.Errorf("a lookup does not name the tenant: %q", q)
+			}
 		}
 	}
-	_, err := entityID(context.Background(), &scripted{t: t, steps: []step{noRows()}}, tenant, "ghost", true)
-	if inv, ok := errors.AsType[*InvalidError](err); !ok || inv.Fields[0].Rule != RuleUnknownEntity {
-		t.Errorf("no row: %v, want unknown_entity", err)
+}
+
+func TestTrialDateTrigger(t *testing.T) {
+	dt, err := (Store{}).trialDateTrigger(context.Background(), nil, uuid.New(), &checked{d: parsed(t, recordBodyJSON)}, nil)
+	if dt != nil || err != nil {
+		t.Errorf("record trigger: %v, %v", dt, err)
 	}
-	if _, err := entityID(context.Background(), &scripted{t: t, steps: []step{fail()}}, tenant, "ghost", true); !errors.Is(err, errDB) {
-		t.Errorf("database error: %v", err)
+	_, err = (Store{}).trialDateTrigger(context.Background(), &scripted{t: t, steps: []step{fail()}}, uuid.New(), &checked{d: parsed(t, dueBodyJSON)}, nil)
+	if err == nil || !strings.Contains(err.Error(), "read time zone") {
+		t.Errorf("err = %v, want the zone read to fail", err)
 	}
 }
 

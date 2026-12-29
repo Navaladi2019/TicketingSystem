@@ -48,7 +48,7 @@ const baseURL = ""
 // fails if the generated router's pattern ever differs.
 const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 
-// evaluateAccessPattern is the mux pattern of evaluateEntityTypeAccess, the one
+// evaluateAccessPattern is the mux pattern of evaluateEntityTypeAccess, a
 // POST that writes nothing and so takes no Idempotency-Key (ADR-012-A1 A1-9).
 const evaluateAccessPattern = "POST " + baseURL + "/api/v1/entity-types/{key}/access:evaluate"
 
@@ -91,6 +91,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	invalidPortalAddress := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidPortalAddress, fe)
 	}
+	workflowDefinitionInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
 		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
@@ -110,9 +113,10 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
 		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
-		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
-			reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
-		},
+		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions":       workflowDefinitionInvalid,
+		"PUT " + baseURL + "/api/v1/workflow-definitions/{key}/draft":           workflowDefinitionInvalid,
+		publishDraftPattern: workflowDefinitionInvalid,
+		"PUT " + baseURL + "/api/v1/workflow-definitions/{key}/state":      workflowDefinitionInvalid,
 		"POST " + baseURL + "/api/v1/number-formats":                       numberFormatInvalid,
 		"PUT " + baseURL + "/api/v1/number-formats/{id}":                   numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
@@ -208,7 +212,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit, StepTypes: opts.stepTypes}}
 	h.outsideCreates = ratelimit.NewWindow[outsideCaller](outsideCreatesPerHour, time.Hour, opts.clock)
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
@@ -309,7 +313,8 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		// Record create claims its key in its own write transaction, one
 		// synchronous commit (TICK-688); CreateRecord settles it.
 		m.ClaimInTx(createRecordPattern)
-		m.PassReads(evaluateAccessPattern)
+		m.PassReads(evaluateAccessPattern, checkDraftPattern)
+		m.HashIfMatch(publishDraftPattern, deleteDraftPattern)
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
 		m.SecretRoutes(secretRoutes()...)
@@ -627,6 +632,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.WorkflowDefinitionInvalid:
 					h.reg.Write(w, r, problem.WorkflowDefinitionInvalid, pe.fields...)
+					return
+				case problem.DraftTooLarge:
+					h.reg.Write(w, r, problem.DraftTooLarge, pe.fields...)
 					return
 				case problem.IllegalTransition:
 					h.reg.Write(w, r, problem.IllegalTransition, pe.fields...)

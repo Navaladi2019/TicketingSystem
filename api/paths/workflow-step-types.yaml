@@ -1,0 +1,138 @@
+# Path group /api/v1/workflow-step-types (TICK-1883, ADR-024 D13). Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/workflow-step-types:
+    get:
+      operationId: listWorkflowStepTypes
+      summary: The step types a workflow can have (tenant admin or auditor)
+      description: >
+        What the builder needs to know about each step type that can be
+        published, in the order it shows them: the texts of its menu, the
+        JSON Schema of a step, what a new step starts with, its ways out and
+        its form. A client that meets a control, or a member in
+        `read_only_if`, that it does not know shows the step read-only and
+        keeps it as it is.
+      responses:
+        "200":
+          description: The step types.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowStepTypeList"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  schemas:
+    WorkflowStepTypeList:
+      type: object
+      required: [step_types]
+      properties:
+        step_types:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowStepType"
+    WorkflowStepType:
+      type: object
+      required: [type, label, description, schema, defaults, ways_out, form, read_only_if]
+      properties:
+        type:
+          type: string
+        label:
+          type: string
+        description:
+          type: string
+        schema:
+          type: object
+          description: The JSON Schema (2020-12) of a step of this type.
+        defaults:
+          type: object
+          description: What a new step starts with.
+        ways_out:
+          type: array
+          items:
+            type: object
+            required: [path, exit, label]
+            properties:
+              path:
+                type: string
+                description: The pointer of the edge in the step, with `*` for every item of a list.
+              exit:
+                type: string
+                description: The word a run view uses for this way out.
+              label:
+                type: string
+              required:
+                type: boolean
+        form:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowStepFormControl"
+        read_only_if:
+          type: array
+          description: Pointers into the step. A step that has one of them is shown read-only and kept as it is.
+          items:
+            type: string
+    WorkflowStepFormControl:
+      type: object
+      description: One control of a step's form. Which of the optional members it has depends on `control`.
+      required: [control, path, label]
+      properties:
+        control:
+          type: string
+          description: "`record_field`, `record_value`, `field_values`, `choice`, `duration`, `key`, `result`, `step` or `list`; more may follow."
+        path:
+          type: string
+          description: A JSON Pointer into the step or, in `items`, into the item.
+        label:
+          type: string
+        help:
+          type: string
+        required:
+          type: boolean
+        options:
+          type: array
+          items:
+            type: object
+            required: [value, label]
+            properties:
+              value:
+                type: string
+              label:
+                type: string
+        field_path:
+          type: string
+          description: Where the step names the field whose value this control edits.
+        many_if:
+          type: object
+          description: The control edits a list of values while the value at `path` equals `equals`.
+          required: [path, equals]
+          properties:
+            path:
+              type: string
+            equals:
+              type: string
+        pattern:
+          type: string
+        min_seconds:
+          type: integer
+        max_seconds:
+          type: integer
+        item_label:
+          type: string
+        add_label:
+          type: string
+        min:
+          type: integer
+        max:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowStepFormControl"
