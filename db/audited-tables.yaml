@@ -135,7 +135,7 @@ audited:
   # Attached by P3-41b (TICK-737, 20261113180000): the publish route
   # (workflowdefs.Store.Publish, P3-41) writes its entry in the same
   # transaction.
-  # enabled and switched_off_at since TICK-1882 (20261228100100).
+  # enabled and switched_off_at since TICK-1882 (20261229124100).
   workflow_definitions:
     writer_roles: [nava_app]
     audited_columns: [current_version, updated_at, enabled, switched_off_at]
@@ -324,7 +324,7 @@ exempt:
   # The portal tables (TICK-1534, ADR-017-E2 E2-2). nava_app's writable columns
   # on them are pinned by TestTICK1534PinnedWritesOnExemptTables.
   external_identity:
-    reason: "Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2)."
+    reason: "Written by nava_portal at sign-in, which also saves a changed email domain at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1); nava-core's routes write their own external_user entry for every state change (ADR-017-E2 E2-2), and a domain removal, which also clears the company, counts the people in the company's external_customer entry (TICK-1918, ADR-017-A1)."
   external_invitation:
     reason: "nava-core's routes write their own external_invitation entry for every invitation and withdrawal; nava_portal only marks one used at sign-in (ADR-017-E2 E2-2)."
   external_consent:

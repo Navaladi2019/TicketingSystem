@@ -82,7 +82,7 @@ old binary is gone. It only fills NULLs.
 
 ADR-024 D14: a workflow step stores the way out it took under its write key,
 so a repeat of the step leaves by the same edge. P24-10 (TICK-1881) writes it;
-nothing does yet. Migration `20261228100400_record_write_keys_way_out.sql`,
+nothing does yet. Migration `20261229124400_record_write_keys_way_out.sql`,
 tests in `internal/db/dbtest/workflow_drafts_test.go`.
 
 | `action` | `way_out` | `audit_entry_id` |
@@ -103,7 +103,7 @@ tests in `internal/db/dbtest/workflow_drafts_test.go`.
   reads it as a value, which is right until the first `no_write` row exists, so
   P24-10 changes it together with the writer.
 - **Locks:** `ACCESS EXCLUSIVE` for catalogue changes, with no rewrite and no
-  scan. `20261228100500` validates the three CHECKs under `SHARE UPDATE
+  scan. `20261229124500` validates the three CHECKs under `SHARE UPDATE
   EXCLUSIVE`.
 - **Down** refuses while a `no_write` row exists. Otherwise it scans the table
   under `ACCESS EXCLUSIVE`, for `NOT NULL` and the older CHECK, and record

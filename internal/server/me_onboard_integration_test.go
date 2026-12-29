@@ -913,7 +913,7 @@ func TestOnboardNotConfiguredIs501(t *testing.T) {
 
 // samlJSON is onboardJSON for a SAML provider.
 func samlJSON(domain string) string {
-	return fmt.Sprintf(`{"admin_email":"admin@%s","email_domains":[%q],"identity_provider":{"provider_id":"saml","display_name":"Acme","config":{"entityId":"https://idp.example.org/saml","singleSignOnServiceUrl":"https://idp.example.org/sso","signingCertificate":"MIIBfixture"}}}`, domain, domain)
+	return fmt.Sprintf(`{"admin_email":"admin@%s","email_domains":[%q],"identity_provider":{"provider_id":"saml","display_name":"Acme","config":{"entityId":"https://idp.example.org/saml","idpEntityId":"urn:example:idp","singleSignOnServiceUrl":"https://idp.example.org/sso","signingCertificate":"MIIBfixture"}}}`, domain, domain)
 }
 
 // withoutSetting removes one key from identity_provider.config.
@@ -945,7 +945,7 @@ func TestOnboardMissingIdPSettingIs422ThenCorrectedSameKeyWorks(t *testing.T) {
 		keys         []string
 	}{
 		{"oidc", "acme-tick1485.test", onboardJSON, []string{"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"}},
-		{"saml", "acme-tick1485-saml.test", samlJSON, []string{"entityId", "singleSignOnServiceUrl", "signingCertificate"}},
+		{"saml", "acme-tick1485-saml.test", samlJSON, []string{"entityId", "idpEntityId", "singleSignOnServiceUrl", "signingCertificate"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := newIDEnv(t, nil)
@@ -973,6 +973,44 @@ func TestOnboardMissingIdPSettingIs422ThenCorrectedSameKeyWorks(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TICK-1936: a blank idpEntityId is refused like a missing one, OpenID Connect
+// refuses the setting, and a SAML request made before the setting was required
+// answers 422 also when its tenant is active. Nothing is written and Keycloak
+// is not called.
+func TestOnboardSAMLProviderNameIsRequired(t *testing.T) {
+	v := newIDEnv(t, nil)
+	op := v.operatorToken(t)
+	const domain, key = "acme-tick1936.test", "tick1936"
+	good := samlJSON(domain)
+	refused := func(t *testing.T, key, body string) {
+		t.Helper()
+		before, creates := v.footprint(t), v.dir.createCount()
+		rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, key, body)
+		wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidIdPConfig)
+		if !strings.Contains(rec.Body.String(), `"/identity_provider/config"`) {
+			t.Errorf("no pointer to the settings: %s", rec.Body)
+		}
+		if v.dir.createCount() != creates {
+			t.Error("directory was called")
+		}
+		sameFootprint(t, before, v.footprint(t))
+	}
+	for name, value := range map[string]string{"empty": "", "spaces": "  "} {
+		t.Run(name, func(t *testing.T) {
+			refused(t, key, strings.Replace(good, `"idpEntityId":"urn:example:idp"`, `"idpEntityId":"`+value+`"`, 1))
+		})
+	}
+	t.Run("oidc", func(t *testing.T) {
+		refused(t, "tick1936-oidc", strings.Replace(onboardJSON("acme-tick1936-oidc.test"), `"config":{`, `"config":{"idpEntityId":"urn:example:idp",`, 1))
+	})
+	t.Run("old request of an active tenant", func(t *testing.T) {
+		if rec := v.call(t, http.MethodPost, "/api/v1/operator/tenants", op, key, good); rec.Code != http.StatusCreated {
+			t.Fatalf("setup = %d: %s", rec.Code, rec.Body)
+		}
+		refused(t, key, withoutSetting(t, good, "idpEntityId"))
+	})
 }
 
 // Keycloak refusing the settings (ErrInvalidInput from the directory) is a

@@ -2096,58 +2096,115 @@
     },
     {
       "file": "20261227110000_workflow_ref_signal_seq.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329"
+      ]
     },
     {
       "file": "20261227110100_outbox_interpreter_target_seq.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329"
+      ]
     },
     {
       "file": "20261227120000_workflow_ref_outcome.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1676"
+      ]
     },
     {
       "file": "20261227120100_workflow_ref_outcome_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1676"
+      ]
     },
     {
       "file": "20261227190000_workflow_ref_position.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1589"
+      ]
     },
     {
       "file": "20261227190100_outbox_purge_taken_signals.sql",
+      "on_main": true,
+      "commit": "bc0bb5941",
+      "date": "2026-12-28",
+      "pr": "1551",
+      "story": "",
+      "tickets": [
+        "TICK-1329",
+        "TICK-1589"
+      ]
+    },
+    {
+      "file": "20261228141500_external_identity_removed_domain.sql",
+      "on_main": true,
+      "commit": "664726a03",
+      "date": "2026-12-29",
+      "pr": "1562",
+      "story": "",
+      "tickets": [
+        "TICK-1918"
+      ]
+    },
+    {
+      "file": "20261229124000_workflow_drafts.sql",
       "on_main": false
     },
     {
-      "file": "20261228100000_workflow_drafts.sql",
+      "file": "20261229124100_workflow_definitions_enabled.sql",
       "on_main": false
     },
     {
-      "file": "20261228100100_workflow_definitions_enabled.sql",
+      "file": "20261229124200_workflow_definition_versions_names.sql",
       "on_main": false
     },
     {
-      "file": "20261228100200_workflow_definition_versions_names.sql",
+      "file": "20261229124300_workflow_ref_retry.sql",
       "on_main": false
     },
     {
-      "file": "20261228100300_workflow_ref_retry.sql",
+      "file": "20261229124400_record_write_keys_way_out.sql",
       "on_main": false
     },
     {
-      "file": "20261228100400_record_write_keys_way_out.sql",
+      "file": "20261229124500_workflow_drafts_checks_validate.sql",
       "on_main": false
     },
     {
-      "file": "20261228100500_workflow_drafts_checks_validate.sql",
+      "file": "20261229124600_workflow_ref_retry_of_index.sql",
       "on_main": false
     },
     {
-      "file": "20261228100600_workflow_ref_retry_of_index.sql",
-      "on_main": false
-    },
-    {
-      "file": "20261228100700_workflow_ref_open_index.sql",
+      "file": "20261229124700_workflow_ref_open_index.sql",
       "on_main": false
     }
   ]

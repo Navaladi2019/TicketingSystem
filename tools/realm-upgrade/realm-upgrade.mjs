@@ -64,6 +64,18 @@
 //      a release with the limit: the services refuse longer tokens, so nobody
 //      could sign in.
 //
+// and, for ADR-007-A3 (TICK-1899), two options that work on the customers'
+// realm (REALM, default nava), run alone and only read:
+//
+//   --check-integration-clients names every client that is left of those
+//      operators registered for a customer's program, and exits 1 while there
+//      is one or if anything could not be read. A person deletes them
+//      (docs/operator/retire-integration-accounts.md).
+//   --show-staff-sign-in <tenant id> prints what Keycloak has now for the
+//      tenant's staff sign-in server, its email domains, its administrators and
+//      a fingerprint of the settings (docs/operator/customer-handover.md). It
+//      prints everything or, with exit 1, nothing.
+//
 // It does not create the dev-only nava-test client (recreate a dev stack's
 // volumes for it) and writes no redirect URI but those step 7's file holds (the
 // production file holds none).
@@ -82,6 +94,7 @@
 // REALM (default: the file's realm), OPERATORS_REALM (default nava-operators),
 // OPERATORS_REALM_FILE (steps 7 and 8; default deploy/compose/keycloak/import/realm-nava-operators.json,
 // whose ${NAVA_OPERATOR_PORT:18082} is filled from the environment). Exit 0 on success, 1 on any failure.
+import { createHash, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const POLICY = 'org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy';
@@ -90,7 +103,12 @@ const PROFILE_SCOPE = 'nava-operator-profile';
 // The longest token the services accept: maxTokenLifetime in
 // internal/identity/keycloak/keycloak.go.
 const MAX_TOKEN_SECONDS = 900;
-const OPTIONS = ['--remove-operators', '--add-operator-web', '--lock-operator-profile', '--check-token-lifetimes'];
+const CHECK_INTEGRATIONS = '--check-integration-clients';
+const SHOW_SIGN_IN = '--show-staff-sign-in';
+// The options that only read. Each runs alone.
+const READ_ONLY = ['--check-token-lifetimes', CHECK_INTEGRATIONS, SHOW_SIGN_IN];
+const OPTIONS = ['--remove-operators', '--add-operator-web', '--lock-operator-profile', ...READ_ONLY];
+const PAGE = 100;
 
 // canon serialises with sorted keys, so two values compare by content, not by
 // the key order a Keycloak response happens to use.
@@ -419,14 +437,140 @@ async function checkTokenLifetimes(kc, name) {
   return n;
 }
 
-async function main() {
-  const unknown = process.argv.slice(2).filter((a) => !OPTIONS.includes(a));
+// readPages reads a whole list of Keycloak's, page by page.
+async function readPages(kc, path) {
+  const all = [];
+  for (;;) {
+    const page = await kc('GET', `${path}?first=${all.length}&max=${PAGE}`);
+    if (!Array.isArray(page)) throw new Error(`GET ${path}: the answer is no list`);
+    all.push(...page);
+    if (page.length < PAGE) return all;
+  }
+}
+
+// checkIntegrationClients prints the clients S24's operator route created that
+// are left, enabled or not, and returns how many. That route marked them
+// nava.registered and gave them a service account; a host application has the
+// mark but never a service account. The list is filtered here, not by Keycloak,
+// and holds the clients' secrets, so only the id is printed, quoted.
+async function checkIntegrationClients(kc) {
+  const clients = await readPages(kc, '/clients');
+  // Every realm has clients of Keycloak's own; an account that may not see them
+  // gets an empty list, or clients without their settings.
+  if (!clients.length) throw new Error('Keycloak lists no client; is this account allowed to see them?');
+  if (clients.some((c) => typeof c?.serviceAccountsEnabled !== 'boolean')) throw new Error('Keycloak lists a client without its settings; is this account allowed to see them?');
+  const left = clients.filter((c) => c.serviceAccountsEnabled && c.attributes?.['nava.registered'] === 'true');
+  for (const c of left) console.log(`realm-upgrade: integration client ${JSON.stringify(c.clientId)}`);
+  return left.length;
+}
+
+// What the customer's own system must confirm, by provider type (PLAN-007-A3,
+// "Handover check", step 4). Without idpEntityId Keycloak doesn't check who
+// issued a SAML answer.
+const MUST_MATCH = {
+  oidc: ['authorizationUrl', 'clientId', 'issuer', 'jwksUrl', 'logoutUrl', 'metadataDescriptorUrl', 'tokenUrl', 'userInfoUrl'],
+  saml: ['entityId', 'idpEntityId', 'metadataDescriptorUrl', 'principalAttribute', 'principalType', 'signingCertificate', 'singleLogoutServiceUrl', 'singleSignOnServiceUrl'],
+};
+
+// idpFingerprint is IdPSettingsFingerprint of
+// internal/identity/keycloak/idpfingerprint.go, which describes the exact form:
+// SHA-256 over the RFC 8785 canonical JSON of the provider's config without
+// clientSecret. JSON.stringify writes a string, and sort() orders keys, as that
+// RFC asks. canon() above is another form: it reorders lists.
+function idpFingerprint(config) {
+  const keys = Object.keys(config).filter((k) => k !== 'clientSecret').sort();
+  const json = '{' + keys.map((k) => JSON.stringify(k) + ':' + JSON.stringify(config[k])).join(',') + '}';
+  return createHash('sha256').update(json, 'utf8').digest('hex');
+}
+
+// Values are compared character by character, so they are printed quoted, and a
+// character that could pass for another, or for none, as \uXXXX. In a person's
+// name only the invisible ones are: letters such as "ë" belong there.
+const escapeUnits = (s) => [...Array(s.length).keys()].map((i) => '\\u' + s.charCodeAt(i).toString(16).padStart(4, '0')).join('');
+const quoteASCII = (v) => JSON.stringify(v).replace(/[^\x20-\x7e]/g, escapeUnits);
+const quoteName = (v) => JSON.stringify(v).replace(/(?! )[\p{C}\p{Z}]/gu, escapeUnits);
+
+// certificateLines gives the fingerprint of each certificate of a SAML
+// provider. Keycloak keeps them as base64, separated by commas.
+function certificateLines(value) {
+  return value.split(',').map((text, i) => {
+    const der = Buffer.from(text.replace(/-----(BEGIN|END) CERTIFICATE-----|\s/g, ''), 'base64');
+    let cert;
+    try {
+      cert = new X509Certificate(der);
+    } catch {
+      throw new Error(`signingCertificate ${i + 1} is no certificate`);
+    }
+    if (!cert.raw.equals(der)) throw new Error(`signingCertificate ${i + 1} holds more than one certificate`);
+    return `signingCertificate ${i + 1} = SHA-256 ${cert.fingerprint256}`;
+  });
+}
+
+// staffSignIn returns the lines of --show-staff-sign-in. It returns them
+// together, so that a failed read prints none of them.
+async function staffSignIn(kc, tenant) {
+  const alias = `idp-${tenant}`;
+  const org = `t-${tenant}`;
+  const path = `/t/${tenant}/admins`;
+
+  const idp = await kc('GET', `/identity-provider/instances/${alias}`);
+  const { providerId: type, config } = idp;
+  if (idp.alias !== alias || !config || Object.values(config).some((v) => typeof v !== 'string')) throw new Error(`Keycloak gave no readable settings for ${alias}`);
+  if (!Object.hasOwn(MUST_MATCH, type)) throw new Error(`${alias} has the type ${JSON.stringify(type)}, which setup never creates; tell Security`);
+  const setting = (k) => {
+    if (!config[k]) return [`${k} = (empty)`];
+    return k === 'signingCertificate' ? certificateLines(config[k]) : [`${k} = ${quoteASCII(config[k])}`];
+  };
+  const others = Object.keys(config).filter((k) => k !== 'clientSecret' && !MUST_MATCH[type].includes(k)).sort();
+
+  const found = (await kc('GET', `/organizations?search=${org}&exact=true&max=5`)).find((o) => o.alias === org);
+  if (!found) throw new Error(`organization ${org} not found`);
+  const { domains } = await kc('GET', `/organizations/${found.id}`);
+  if (!Array.isArray(domains)) throw new Error(`Keycloak gave no email domains for ${org}`);
+
+  const group = await kc('GET', `/group-by-path${path}`);
+  if (group.path !== path) throw new Error(`group ${path} not found`);
+  const members = await readPages(kc, `/groups/${group.id}/members`);
+  if (members.some((m) => typeof m?.enabled !== 'boolean')) throw new Error(`Keycloak lists a member of ${path} without its settings`);
+  const admins = members.map((m) => {
+    const name = [m.firstName, m.lastName].filter(Boolean).join(' ');
+    return `${name ? quoteName(name) : '(no name)'}, ${m.email ? quoteASCII(m.email) : '(no email)'}, ${m.enabled ? 'enabled' : 'disabled'}`;
+  });
+
+  const section = (heading, lines) => [heading, ...(lines.length ? lines : ['(none)']).map((l) => `  ${l}`)];
+  return [
+    `Identity provider ${alias}, type ${type}`,
+    ...section("Settings that must match the customer's own system:", MUST_MATCH[type].flatMap(setting)),
+    ...section('Other settings:', others.flatMap(setting)),
+    ...section('Email domains:', domains.map((d) => quoteASCII(d.name)).sort()),
+    ...section('Administrators:', admins.sort()),
+    `Fingerprint of the settings (SHA-256): ${idpFingerprint(config)}`,
+  ];
+}
+
+// readArguments refuses, before any request, an option the tool doesn't know
+// and a read-only one beside another. It returns the tenant id that follows
+// --show-staff-sign-in, if that is asked for.
+function readArguments(args) {
+  const at = args.indexOf(SHOW_SIGN_IN);
+  const hasValue = at >= 0 && at + 1 < args.length && !args[at + 1].startsWith('--');
+  const options = args.filter((_, i) => !hasValue || i !== at + 1);
+  const unknown = options.filter((a) => !OPTIONS.includes(a));
   if (unknown.length) throw new Error(`unknown option ${unknown.map((a) => JSON.stringify(a)).join(', ')}, nothing was changed; the options are ${OPTIONS.join(', ')}`);
+  const alone = READ_ONLY.find((o) => options.includes(o));
+  if (alone && options.length > 1) throw new Error(`${alone} runs alone, nothing was changed`);
+  if (at < 0) return undefined;
+  const tenant = hasValue ? args[at + 1].toLowerCase() : '';
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(tenant)) throw new Error(`${SHOW_SIGN_IN} needs a tenant id after it, nothing was changed`);
+  return tenant;
+}
+
+async function main() {
+  const tenant = readArguments(process.argv.slice(2));
   const env = process.env;
   if (!env.KEYCLOAK_ADMIN_PASSWORD) throw new Error('KEYCLOAK_ADMIN_PASSWORD is required');
   const KC = env.KEYCLOAK_URL || `http://127.0.0.1:${env.KEYCLOAK_PORT || 18081}`;
   const checkLifetimes = process.argv.includes('--check-token-lifetimes');
-  if (checkLifetimes && process.argv.length > 3) throw new Error('--check-token-lifetimes runs alone, nothing was changed');
   const operatorWeb = process.argv.includes('--add-operator-web');
   const lockProfile = process.argv.includes('--lock-operator-profile');
   if (lockProfile && (operatorWeb || process.argv.includes('--remove-operators'))) throw new Error('--lock-operator-profile runs alone, nothing was changed');
@@ -447,7 +591,12 @@ async function main() {
     const r = await fetch(base + path, { method, headers: H, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
     if (r.status >= 300) throw new Error(`${method} ${path}: HTTP ${r.status} ${text.slice(0, 200)}`);
-    return text ? JSON.parse(text) : null;
+    try {
+      return text ? JSON.parse(text) : null;
+    } catch {
+      // JSON.parse's message quotes the answer, which may hold a secret.
+      throw new Error(`${method} ${path}: the answer is not JSON`);
+    }
   };
   if (checkLifetimes) {
     const realms = [env.REALM || 'nava', env.OPERATORS_REALM || 'nava-operators'];
@@ -462,6 +611,17 @@ async function main() {
     }
     if (problems) throw new Error(`--check-token-lifetimes: ${problems} problem(s), named above; nothing was changed`);
     console.log(`realm-upgrade: no access-token lifetime above ${MAX_TOKEN_SECONDS} s in ${realms.join(' and ')}`);
+    return;
+  }
+  const customers = adminOf(`${KC}/admin/realms/${encodeURIComponent(env.REALM || 'nava')}`);
+  if (process.argv.includes(CHECK_INTEGRATIONS)) {
+    const left = await checkIntegrationClients(customers);
+    if (left) throw new Error(`${CHECK_INTEGRATIONS}: ${left} client(s) left, named above; delete them in Keycloak and run this again; nothing was changed`);
+    console.log('realm-upgrade: no integration clients left');
+    return;
+  }
+  if (tenant) {
+    console.log((await staffSignIn(customers, tenant)).join('\n'));
     return;
   }
   const kc = adminOf(R);

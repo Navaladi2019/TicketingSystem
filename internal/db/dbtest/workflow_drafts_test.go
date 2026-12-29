@@ -24,10 +24,10 @@ import (
 // index, and record_write_keys.way_out with the no_write action.
 
 const (
-	draftsMigration     = "20261228100000_workflow_drafts.sql"
-	onOffMigration      = "20261228100100_workflow_definitions_enabled.sql"
-	draftsBefore        = 20261228095959 // just before the first
-	retryColumnsVersion = 20261228100300
+	draftsMigration     = "20261229124000_workflow_drafts.sql"
+	onOffMigration      = "20261229124100_workflow_definitions_enabled.sql"
+	draftsBefore        = 20261229123959 // just before the first
+	retryColumnsVersion = 20261229124300
 	openRunsIndex       = "workflow_ref_open"
 	maxDraftBody        = 1 << 20
 	maxLayout           = 256 << 10

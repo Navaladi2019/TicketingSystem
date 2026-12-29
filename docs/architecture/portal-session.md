@@ -40,7 +40,8 @@ flowchart TD
 - Nothing is cached: disabling a person, a customer, a method or the tenant ends access at the
   next request.
 - While a customer company is switched off, nobody at one of its domains has a session, whoever
-  invited them and whichever company they are stored under (ADR-017 D13).
+  invited them and whichever company they are stored under (ADR-017 D13). Nor does anyone who
+  signed in through its connection, also after their domain was removed (TICK-1918).
 - Two switches of a company sign-in end sessions at the next request (ADR-017-E3 E3-6). A
   disabled connection ends the sessions made through it. An enabled connection with `sso_only`
   ends the emailed-code sessions at its company's domains; other domains keep theirs.

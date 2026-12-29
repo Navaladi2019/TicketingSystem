@@ -7,9 +7,9 @@
 -- drops on the re-run; a valid one is kept, so the rule is never off
 -- (TestNoTransactionMigrationsAreIdempotent).
 --
--- Down refuses while a retry exists, as 20261228100300 does, but before the
+-- Down refuses while a retry exists, as 20261229124300 does, but before the
 -- index is dropped: a refused Down must not leave the rule off. The check is
--- one DO block, so a refusal also undoes NO FORCE. 20261228100300 checks again,
+-- one DO block, so a refusal also undoes NO FORCE. 20261229124300 checks again,
 -- for a retry written in between.
 
 -- +goose NO TRANSACTION

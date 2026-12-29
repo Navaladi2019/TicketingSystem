@@ -1,7 +1,7 @@
 -- TICK-1882 (ADR-024 D1): what the builder shows of a published version: its
 -- layout, its name, a label per step and a label per result key. None of them
 -- changes what runs, and all are empty for the versions published before. The
--- limits are workflow_drafts', validated by 20261228100500.
+-- limits are workflow_drafts', validated by 20261229124500.
 --
 -- Versions stay unchangeable: no role gets an UPDATE. nava_app's INSERT and
 -- both roles' SELECT are table-wide and cover the new columns.

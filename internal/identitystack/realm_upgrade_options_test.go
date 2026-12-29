@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // TICK-1858: an option realm-upgrade doesn't know stops it before any request. Otherwise a mistyped read-only check runs the upgrade,
@@ -31,7 +33,7 @@ func TestRealmUpgradeRefusesUnknownOptionsBeforeAnyRequest(t *testing.T) {
 	}
 
 	// Control: a run without options, or with a known one, reaches the server.
-	for _, args := range [][]string{nil, {"--remove-operators"}, {"--add-operator-web"}, {lockOperatorProfile}, {checkTokenLifetimes}} {
+	for _, args := range [][]string{nil, {"--remove-operators"}, {"--add-operator-web"}, {lockOperatorProfile}, {checkTokenLifetimes}, {checkIntegrationClients}, {showStaffSignIn, uuid.NewString()}} {
 		if out := run(t, args...); requests.Load() == 0 {
 			t.Fatalf("control: %q sent no request:\n%s", args, out)
 		}
