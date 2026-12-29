@@ -46,8 +46,8 @@ func publicFile(t *testing.T, pair secret.Pair) (path, kekID string) {
 // every line of the gauge that is 1.
 func sealingKeys(t *testing.T, env map[string]string) []string {
 	t.Helper()
-	admin := freeAddr(t)
-	env["NAVA_HTTP_ADDR"], env["NAVA_ADMIN_ADDR"] = freeAddr(t), admin
+	public, admin := freeAddrs(t)
+	env["NAVA_HTTP_ADDR"], env["NAVA_ADMIN_ADDR"] = public, admin
 	ctx, cancel := context.WithCancel(t.Context())
 	var out syncBuffer
 	done := make(chan error, 1)
@@ -134,7 +134,7 @@ func TestRunRefusesUnusableSecretFiles(t *testing.T) {
 		"pepper too short":            {pepperKey, writeFile(t, content+strings.Repeat("p", 31-len(content))+"\n")},
 		"pepper padded with newlines": {pepperKey, writeFile(t, content+strings.Repeat("p", 30-len(content))+"\n\n")},
 	} {
-		public, admin := freeAddr(t), freeAddr(t)
+		public, admin := freeAddrs(t)
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second) // a run that starts ends here, with no error
 		var log syncBuffer
 		err := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, tc.key: tc.path})(ctx, &log)
