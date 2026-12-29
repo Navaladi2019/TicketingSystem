@@ -30,7 +30,7 @@ It answers whether lists, counts, saving a ticket and the session check stay wit
 | 6. **A with C** | the same | **misses for 10 groups** | passes everywhere | **miss**, then pass |
 | 6. Pages, all versions | ≤ 50 more, at the cap ≤ 130 | up to 41, 92 | up to 41, 92 | **pass** |
 
-**How it ran:** prototype `f548d02f`; 1,000,000 + 1,000,000 tickets in each of two databases; an i7-1260P laptop with 16 threads. PostgreSQL had 4 cores and 8 GB, the harness 2 cores and 1 GB. Loading took 8 minutes, run 1 took 6 and run 2 took 8. Run 2 is on the same data and has 1,000 timed runs instead of 200 for cases 4 and 6. Both are in `results-full/`.
+**How it ran:** prototype `f548d02f`; 1,000,000 + 1,000,000 tickets in each of two databases; an i7-1260P laptop with 16 threads. PostgreSQL had 4 cores and 8 GB, the harness 2 cores and 1 GB. Loading took 8 minutes, run 1 took 6 and run 2 took 8. Run 2 is on the same data plus the tickets that run 1 created (2,001,150 instead of 2,000,000, 500,920 of them stamped), and has 1,000 timed runs instead of 200 for cases 4 and 6. Both are in `results-full/`.
 
 **What else used the machine:** Go builds, linters, git and other agents, on Windows. Most of the time that was a few cores, with peaks of about 6. The two containers to be stopped no longer existed. A `SELECT 1` round trip took 0.07 to 0.18 ms at p50. In production the round trip may be longer, and then every extra statement costs more.
 
@@ -170,7 +170,9 @@ Prototype `f548d02f`, 10,000 + 10,000 tickets, on an i7-1260P laptop (16 threads
 - The guard has two parts: the plan is made without sequential scans, and the rights are looked up group by group (`OFFSET 0`). Turning off sequential scans alone made it worse: 904,215 pages.
 - A plain `VACUUM` made PostgreSQL plan again, so autovacuum should end the bad time. **The danger is many rows arriving before autovacuum runs, above all a bulk import into an empty system.** If A ships, such an import has to end with `ANALYZE` or `VACUUM`.
 
-## Case 4: where the time goes
+## Case 4: where the time goes (1% runs)
+
+**These numbers are from the 1% runs,** so they differ from the full-size ones at the top. The full-size breakdown is in `results-full/run1/case4-split.json` and `results-full/run2/case4-split.json`; the table for it in both `report.md` files is empty.
 
 **Nearly all of a stamped create's extra time is in the write code's own two statements, not in the trigger, the foreign key or the indexes.** These are the lock and the lookup of the company (RFC-059 §4), one round trip each, and the lookup is planned every time.
 
