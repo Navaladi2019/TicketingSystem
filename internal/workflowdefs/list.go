@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
@@ -198,6 +200,42 @@ SELECT name, coalesce(labels, '{}'), coalesce(result_labels, '{}'), layout::text
 		s.Layout = json.RawMessage(*layout)
 	}
 	return &s, nil
+}
+
+// nextShown is what the version after prev, with the body d, shows: that of
+// draft if set, or else of prev, without the labels d has no use for.
+func nextShown(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, prev version, draft *Draft, d *def.Definition) (Shown, error) {
+	switch {
+	case draft != nil:
+		return draft.keptBy(d), nil
+	case prev.number == 0:
+		return Shown{}.keptBy(d), nil
+	}
+	s, err := versionShown(ctx, tx, tenantID, prev.id)
+	if err != nil {
+		return Shown{}, err
+	}
+	return s.keptBy(d), nil
+}
+
+// checkShown refuses a version that shows a secret (ADR-004 R6). The audit
+// entry holds only the body, so nothing else looks here. It checks all of s,
+// not the change: a version can be older than this check. The error is
+// *audit.ErrSecretInDiff, its path the place in {name, labels, result_labels,
+// layout}, or one that wraps jsondiff.ErrTooLarge.
+func checkShown(s Shown) error {
+	doc, err := json.Marshal(map[string]any{"name": s.Name, "labels": s.Labels, "result_labels": s.ResultLabels, "layout": s.Layout})
+	if err != nil {
+		return fmt.Errorf("workflowdefs: encode names and layout: %w", err)
+	}
+	diff, err := jsondiff.Diff(nil, doc)
+	if err != nil {
+		return fmt.Errorf("workflowdefs: names and layout: %w", err)
+	}
+	if err := secrets.Check(diff, nil, secrets.DomainConfig); err != nil {
+		return fmt.Errorf("workflowdefs: names and layout: %w", err)
+	}
+	return nil
 }
 
 // keptBy is s without the labels of steps and results that d does not have.

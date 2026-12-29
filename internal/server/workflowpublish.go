@@ -109,7 +109,7 @@ func (h *handlers) CheckWorkflowDefinitionDraft(ctx context.Context, req api.Che
 		if err = authz.RequireTenantAdminTx(ctx, tx, p); err != nil {
 			return err
 		}
-		c, err = h.workflows.CheckDraft(ctx, tx, p.TenantID, req.Key, h.fieldMasked(p))
+		c, err = h.workflows.CheckDraft(ctx, tx, p.TenantID, req.Key, p.PrincipalID, h.fieldMasked(p))
 		return err
 	})
 	if errors.Is(err, workflowdefs.ErrNotFound) {

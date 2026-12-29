@@ -20875,6 +20875,20 @@ func (response CheckWorkflowDefinitionDraft404ApplicationProblemPlusJSONResponse
 	return err
 }
 
+type CheckWorkflowDefinitionDraft422ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkflowDefinitionDraft422ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse Problem
 
 func (response CheckWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
