@@ -96,6 +96,8 @@ All are in `backlog`. Issue numbers run without a gap from TICK-1840 (P24A1-01) 
 | E2-R1 goes away | TICK-1843; its PR closes AR-TICK-1891-01 |
 | A run restarted at its saved step isn't taken for a repeat | Moves have no task yet: noted in [PLAN-021](plan-adr-021.md#what-moves-must-cover-for-workflow-positions) |
 
+**For [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-29):** TICK-1843 counts an AI step on a path before the app as a choice that looks at every field. TICK-1844 keeps Retry's two refusals for AI steps in front of its table, and tests them (its CI-14).
+
 TICK-1589 doesn't change. TICK-1843 no longer waits for TICK-1892, which is done; only TICK-1842 holds it back.
 
 ## Confirmed by the Solution Architect
