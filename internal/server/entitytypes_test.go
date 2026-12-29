@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
@@ -387,5 +389,38 @@ func TestSecretPointerIsTheRequestsOwn(t *testing.T) {
 		if len(pe.fields) != 1 || pe.fields[0].Pointer != want {
 			t.Errorf("%s: fields = %+v, want %s", doc, pe.fields, want)
 		}
+	}
+}
+
+// A write that the secret check of its audit entry refuses, and whose handler
+// has no answer of its own, is a 422 that names the place, never the value.
+// The handler's own answer wins.
+func TestResponseErrorAnswersASecretInTheAuditEntry(t *testing.T) {
+	t.Parallel()
+	reg := loadTestRegistry(t)
+	var logged bytes.Buffer
+	h := &handlers{reg: reg, log: slog.New(slog.NewTextHandler(&logged, nil))}
+	respond := h.responseError(apihttp.New(nil, reg, h.log, ""))
+	secret := secrets.Check([]byte(`[{"op":"add","path":"/a/b","value":"https://u:canary@h"}]`), nil, secrets.DomainConfig)
+	for _, tc := range []struct {
+		err  error
+		code problem.Code
+	}{
+		{fmt.Errorf("store: audit: %w", secret), problem.ConfigSecretInContent},
+		{&problemError{problem.InvalidExternalConnection, []problem.FieldError{invalid("/a/b", "secret")}, secret}, problem.InvalidExternalConnection},
+	} {
+		rec := httptest.NewRecorder()
+		respond(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/", nil), tc.err)
+		body := rec.Body.String()
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(body, string(tc.code)) ||
+			!strings.Contains(body, `"errors":[{"pointer":"/a/b","rule":"secret"}]`) {
+			t.Errorf("%v = %d %s, want 422 %s at /a/b", tc.err, rec.Code, body, tc.code)
+		}
+		if strings.Contains(body+logged.String(), "canary") {
+			t.Errorf("the value is in the answer or the log: %s %s", body, logged.String())
+		}
+	}
+	if !strings.Contains(logged.String(), "secret in content") {
+		t.Errorf("the refusal was not logged: %s", logged.String())
 	}
 }

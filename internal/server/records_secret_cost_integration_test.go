@@ -133,6 +133,27 @@ func TestRecordUpdateOfAFlatOneMiBList(t *testing.T) {
 	}
 }
 
+// Attack (security review of PR #1571): memory grows with the number of changed
+// values, not only with the length of their paths. A 1 MiB list of digits holds
+// 520,000, and a few such PATCHes at once held gigabytes.
+// covers: patchRecord 422
+func TestRecordUpdateOfTooManyValuesIsRefused(t *testing.T) {
+	e := newETEnv(t)
+	createTagsType(t, e)
+	tags := func(leaf string) string { return "[" + leaf + strings.Repeat(","+leaf, 520_000-1) + "]" }
+	r := e.mustCreateRec(t, "user-a", "ticket", "create", `{"short_description": "x", "tags": `+tags("1")+`}`)
+	rows := withoutIdempotencyKeys(e.rowCounts(t))
+	rec, _ := patchTags(t, e, r.ID, tags("2"))
+	wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ChangeTooLarge)
+	if after := withoutIdempotencyKeys(e.rowCounts(t)); !slices.Equal(rows, after) {
+		t.Errorf("the refused PATCH changed rows:\nbefore %v\nafter  %v", rows, after)
+	}
+	got := e.do(t, http.MethodGet, "/api/v1/records/ticket/"+r.ID, "user-a", "", "")
+	if got.Header().Get("ETag") != `W/"1"` || strings.Contains(got.Body.String(), "2,2") {
+		t.Errorf("the refused PATCH changed the record: ETag %s", got.Header().Get("ETag"))
+	}
+}
+
 // createTagsType creates the type ticket with an untyped list, tags.
 func createTagsType(t *testing.T, e *etEnv) {
 	t.Helper()

@@ -353,11 +353,14 @@ paths:
         under `/data`, rule `immutable`, never a value), and changes nothing.
         A property the record does not hold yet, or holds as `null`, may be
         set once. This check runs after the field-mask check and before the
-        schema and state checks. A patch that changes so many values that its
-        audit entry would pass 32 MiB, or cost too much to check for secrets,
-        answers 422 `change_too_large` and changes nothing; send it as several smaller patches. The entry holds
-        the whole path of every changed value, so only very long property names
-        around very many values reach that. The 200 body is shaped by
+        schema and state checks. A patch that changes more than 200,000 values
+        answers 422 `change_too_large` and changes nothing; send it as several
+        smaller patches. Each list item that is changed, added or removed is
+        one value; a whole property that is added or removed is one, whatever
+        it holds. So does a patch whose audit entry would pass 32 MiB, or cost
+        too much to check for secrets. The entry holds the whole path of every
+        changed value, so only very long property names around very many values
+        reach those two limits. The 200 body is shaped by
         the caller's field masks as getRecord's is.
       parameters:
         - $ref: "#/components/parameters/Entity"
