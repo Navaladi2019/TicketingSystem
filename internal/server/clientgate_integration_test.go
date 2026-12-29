@@ -248,12 +248,12 @@ func TestClientGateFirstPartyIsUnaffectedAndTenantIsTheTokens(t *testing.T) {
 	}
 }
 
-// TICK-822 S1: an integration client's client_credentials token (azp = its
-// client, no Origin) passes the gate only once the tenant enables it with
-// allowed_origins = [], and the very next request after it is disabled is 403.
-func TestClientGateIntegrationClientWithNoOrigin(t *testing.T) {
+// A client with allowed_origins = [], called with no Origin, passes the gate
+// only once the tenant enables it, and the very next request after it is
+// disabled is 403.
+func TestClientGateClientWithNoOrigin(t *testing.T) {
 	e := newGateEnv(t)
-	if err := platformtest.RegisterClient(t.Context(), e.super, "host-backend", "Sample backend", "integration", "test"); err != nil {
+	if err := platformtest.RegisterClient(t.Context(), e.super, "host-backend", "Sample backend", "browser", "test"); err != nil {
 		t.Fatal(err)
 	}
 	e.tokens["backend-a"] = func() identity.Principal { p := e.a.admin; p.ClientID = "host-backend"; return p }()
@@ -265,4 +265,23 @@ func TestClientGateIntegrationClientWithNoOrigin(t *testing.T) {
 	}
 	e.exec(t, `UPDATE embedding_client SET state = 'disabled' WHERE tenant_id = $1 AND client_id = 'host-backend'`, e.a.id)
 	nfProblem(t, e.do(t, http.MethodGet, "/api/v1/me", "backend-a", ""), 403, "client_not_enabled")
+}
+
+// ADR-007-A3 A3-5: an integration client that a tenant had enabled is refused
+// on every operation once it is retired, with or without an Origin.
+func TestClientGateRefusesARetiredIntegrationClient(t *testing.T) {
+	e := newGateEnv(t)
+	if _, err := platformtest.Exec(t.Context(), e.super, subjects.PlatformEmbeddingClientRegistry, "old-backend", platformtest.Create,
+		`INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by) VALUES ('old-backend', 'x', 'integration', 'retired', 'test')`); err != nil {
+		t.Fatal(err)
+	}
+	e.enable(t, e.a, "old-backend")
+	p := e.a.admin
+	p.ClientID, p.Kind = "old-backend", identity.PrincipalKindIntegration
+	e.tokens["old-backend-a"] = p
+	for _, op := range gateOps() {
+		for _, origin := range []string{"", gateOrigin} {
+			nfProblem(t, e.do(t, op.method, op.path, "old-backend-a", origin), 403, "client_not_enabled")
+		}
+	}
 }

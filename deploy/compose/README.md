@@ -177,9 +177,9 @@ Realm decisions to know when you build on it:
   never the `dev-only-platform-secret` literal.
 - **Onboarding service account** (`nava-onboarding`) holds `manage-realm`,
   `manage-identity-providers`, `create-client`, `view-clients` and, since TICK-822,
-  `manage-users` (Keycloak 26.8.1 needs it beside `manage-realm` for
-  `POST /organizations/{id}/members`, which binds an integration service account
-  to its tenant). Never `manage-clients`. Its secret is read only by `nava-onboard`;
+  `manage-users`. It came in to bind an integration service account to its tenant,
+  which nobody does any more (ADR-007-A3); it stays because removing a cancelled
+  tenant's users needs it (ADR-018 D7). Never `manage-clients`. Its secret is read only by `nava-onboard`;
   outside compose supply it from a secret store. A production realm must grant
   exactly these five roles (floor test `TestOnboardingAccountFloor`).
 - **Group sync service account** (`nava-groupsync`) holds the four runtime roles

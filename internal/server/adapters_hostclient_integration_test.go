@@ -19,7 +19,7 @@ import (
 func TestAdapterPutThroughAHostApplicationIsRefused(t *testing.T) {
 	for _, c := range []struct{ name, client, origin string }{
 		{"browser", hostBrowser, gateOrigin},
-		{"integration", hostIntegration, ""},
+		{"no origin", hostNoOrigin, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newHostAPIEnv(t)

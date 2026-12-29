@@ -1,5 +1,7 @@
 # S24 acceptance kit: a host backend reads and writes as its own integration principal (TICK-804)
 
+> **Superseded by ADR-007-A3; replaced by S91.** Since TICK-1898 no operator can register an integration account and the existing ones are retired, so this kit no longer runs and `make acceptance-s24` and the Bruno folder `S24` are gone. The rest of this page and `evidence/` are the record of the run on 2026-12-05.
+
 Kit task TICK-824 (PLAN-008 P8-19). Design: ADR-007 D4 (machine-to-machine sign-in) and D13 (the one-time secret). The test list is RFC-017 §8 (CI-E5 for isolation). Story branch: `TICK-804/integration-principal`.
 
 **Status (2026-12-05): S24 PASSES on a fresh stack: all 5 criteria.** Fresh stack `nava-s24`, 20:58Z to 21:09Z (631 s, images built from scratch), from `d3dd5d26`, which is `TICK-804/integration-principal` after `main` was merged into it (PR #1122). Bruno S24: 35/35 requests, 88/88 tests. Every database check in `run-kit.sh` passed, including the Kit B checks (no `embedding_client` row and no audit row via kit-backend in Kit B). Evidence: `evidence/` (`result.txt`, `build.txt`, `timings.txt`, one JSON file per request). The evidence holds no credential: no token, and not kit-backend's secret (`run-kit.sh` fails if the secret appears in it). The image tag reads `-dirty` only because `evidence/` was cleared during the run.

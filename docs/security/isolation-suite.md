@@ -74,7 +74,7 @@ The cases only Keycloak can show (its broker, the organization picker, its keys 
 
 ## CI-E5: the integration principal (TICK-823)
 
-`actors.go` lists the callers that hold a valid token for tenant A (`Actors`): tenant A's user through the first-party client, and tenant A's integration principal (ADR-007 D4), a service account with `principals.kind = 'integration'` and no federated links, through its own client. That client is registered as an integration client and enabled by tenant A. Tenant B has also enabled the same client id, and tenant B holds a look-alike principal with the same Keycloak id. The integration principal's token goes through the real resolver and the real client gate, with no first-party wrapper. `ci_e5_integration_principal_isolation_test.go` has one named test per case:
+`actors.go` lists the callers that hold a valid token for tenant A (`Actors`): tenant A's user through the first-party client, and tenant A's integration principal (ADR-007 D4), a service account with `principals.kind = 'integration'` and no federated links, through its own client. That client is registered as a browser client and enabled by tenant A: since ADR-007-A3 no integration client is active, and the gate reads the state, never the kind. Tenant B has also enabled the same client id, and tenant B holds a look-alike principal with the same Keycloak id. The integration principal's token goes through the real resolver and the real client gate, with no first-party wrapper. `ci_e5_integration_principal_isolation_test.go` has one named test per case:
 
 | Test | What must hold |
 | --- | --- |
