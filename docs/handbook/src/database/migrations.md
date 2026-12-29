@@ -79,7 +79,7 @@ The upgrade itself has no such deadlock: it locks `audit_log` and `tenants` in s
 
 ## Upgrading to S90
 
-`20261229124000` to `20261229124700` change nothing that is stored, and no
+`20261229230000` to `20261229230700` change nothing that is stored, and no
 existing row can make them stop. Order: run the migrations, then replace
 **every** relay, worker and API process before anyone publishes a step with
 `on_rejected` ([why](../workflows/nava-interpreter.md#a-refused-change-that-goes-on-s90)).

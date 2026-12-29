@@ -1344,19 +1344,10 @@ type EmbeddingClientState string
 
 // EmbeddingClientRegistration defines model for EmbeddingClientRegistration.
 type EmbeddingClientRegistration struct {
-	ClientId string `json:"client_id"`
-
-	// ClientSecret One-time secret of an `integration` client, present only on the first 201. Never stored or logged.
-	ClientSecret *string                         `json:"client_secret,omitempty"`
-	DisplayName  string                          `json:"display_name"`
-	Kind         EmbeddingClientRegistrationKind `json:"kind"`
-
-	// SecretNote Present on a replay of an `integration` registration; says the secret is not repeated and must be rotated.
-	SecretNote *string                          `json:"secret_note,omitempty"`
-	State      EmbeddingClientRegistrationState `json:"state"`
-
-	// TenantId The tenant an `integration` client is bound to.
-	TenantId *openapi_types.UUID `json:"tenant_id,omitempty"`
+	ClientId    string                           `json:"client_id"`
+	DisplayName string                           `json:"display_name"`
+	Kind        EmbeddingClientRegistrationKind  `json:"kind"`
+	State       EmbeddingClientRegistrationState `json:"state"`
 }
 
 // EmbeddingClientRegistrationKind defines model for EmbeddingClientRegistration.Kind.
@@ -2109,21 +2100,23 @@ type RegisterEmbeddingClientRequest struct {
 	// DisplayName A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule.
 	DisplayName string `json:"display_name"`
 
-	// Groups `integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400.
+	// Groups Do not send. Refused for `browser`: 400, pointer `/tenant_id`, rule `integration_only`.
+	// Deprecated: always refused (ADR-007-A3)
 	Groups *[]string `json:"groups,omitempty"`
 
-	// Kind `integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty.
+	// Kind `integration` is always refused with 422 `invalid_embedding_client` at `/kind` (ADR-007-A3).
 	Kind RegisterEmbeddingClientRequestKind `json:"kind"`
 
-	// RedirectUris At least one for `browser`; empty for `integration`.
+	// RedirectUris At least one.
 	RedirectUris []string `json:"redirect_uris"`
 
-	// TenantId Required for `integration`: the one tenant the service account is bound to. Refused for `browser`.
+	// TenantId Do not send. Refused for `browser`: 400, pointer `/tenant_id`, rule `integration_only`.
+	// Deprecated: always refused (ADR-007-A3)
 	TenantId   *openapi_types.UUID `json:"tenant_id,omitempty"`
 	WebOrigins []string            `json:"web_origins"`
 }
 
-// RegisterEmbeddingClientRequestKind `integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty.
+// RegisterEmbeddingClientRequestKind `integration` is always refused with 422 `invalid_embedding_client` at `/kind` (ADR-007-A3).
 type RegisterEmbeddingClientRequestKind string
 
 // RepublishLinkedReport defines model for RepublishLinkedReport.

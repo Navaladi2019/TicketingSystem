@@ -210,7 +210,7 @@ this index, the exact count per step that a board needs: p95 27 ms for
 (<code>docs/spikes/tick1563-sp3.md</code>). The price is 280 more bytes of WAL for
 each step a run takes than without <code>step_id</code>, and almost no HOT updates of a
 position.</li>
-<li><strong>Migrations:</strong> <code>20261229124000</code> to <code>20261229124700</code>. The last two build the
+<li><strong>Migrations:</strong> <code>20261229230000</code> to <code>20261229230700</code>. The last two build the
 indexes <code>CONCURRENTLY</code>. No statement rewrites a table (<code>TestTICK1882UpDownUp</code>).</li>
 <li><strong>Down refuses</strong> while a draft, a workflow that is off, a retry or a
 <a href="../database/records.html#the-way-out-of-a-workflow-step-s90"><code>no_write</code> key</a> exists

@@ -1,7 +1,7 @@
 -- TICK-1882 (ADR-024 D5; PLAN-024 D-24-13): a workflow can be switched off.
 -- enabled is what new starts will read; switched_off_at, empty while the
 -- workflow is on, tells whether it was switched off earlier the same day.
--- Every existing workflow is on. The CHECK is validated by 20261229124500.
+-- Every existing workflow is on. The CHECK is validated by 20261229230500.
 --
 -- nava_app may update both columns (db/grants.yaml), and the switch needs an
 -- audit entry, as every change of this table: the commit-check trigger's

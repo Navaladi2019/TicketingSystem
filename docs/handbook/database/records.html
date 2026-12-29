@@ -126,7 +126,7 @@ was refused.</li>
 <li>Three CHECKs hold these rules (<code>TestTICK1882WriteKeys</code>). A <code>no_write</code> row is
 never taken for a saved change (<code>TestStoredRowsOfASavedChangeAndOfNoWrite</code>),
 and is its tenant's own (<code>TestNoWriteRowsAreTheirTenantsOwn</code>).</li>
-<li>Migration <code>20261229124400</code>. Its down refuses while a <code>no_write</code> row exists.</li>
+<li>Migration <code>20261229230400</code>. Its down refuses while a <code>no_write</code> row exists.</li>
 </ul>
 <h2 id="set-aside-values-dormantdata-s59">Set-aside values: <code>dormant_data</code> (S59)</h2>
 <p>Built by <a href="../stories/s59.html">S59</a> (<a href="../adr/adr-015.html">ADR-015</a> D5; TICK-1461, TICK-1464). <code>records.dormant_data jsonb</code>, nullable, holds the values a ticket <strong>set aside</strong> when it left a category: the category's fields the new one lacks, keyed by the category left.</p>

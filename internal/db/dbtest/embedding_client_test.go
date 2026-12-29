@@ -49,8 +49,8 @@ const (
 
 var embeddingTables = []string{"embedding_client", "embedding_client_registry"} //nolint:gochecknoglobals // read-only test fixture, set once
 
-// seedEmbedding registers clients "shared" (browser) and "only-b"
-// (integration), and enables "shared" in every given tenant, as the
+// seedEmbedding registers the browser clients "shared" and "only-b", and
+// enables "shared" in every given tenant, as the
 // superuser, created by the principal whose id is the tenant id
 // (seedPipeline).
 func seedEmbedding(t *testing.T, super *pgx.Conn, tenants ...string) {
@@ -62,7 +62,7 @@ func seedEmbedding(t *testing.T, super *pgx.Conn, tenants ...string) {
 	// TestTick815CommitCheck.
 	exec(t, super, "ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check")
 	registerClientAudited(t, super, "shared", embedding.KindBrowser)
-	registerClientAudited(t, super, "only-b", embedding.KindIntegration)
+	registerClientAudited(t, super, "only-b", embedding.KindBrowser)
 	for _, id := range tenants {
 		exec(t, super, enableClient, id, "shared", "0.50", id)
 	}
@@ -273,9 +273,9 @@ func TestTick810RegistryOperatorPath(t *testing.T) {
 		if err := platformtest.Append(context.Background(), tx, subjects.PlatformEmbeddingClientRegistry, "new-host", platformtest.Create); err != nil {
 			return err
 		}
-		return tx.QueryRow(context.Background(), registerClient+" RETURNING state || ',' || kind", "new-host", embedding.KindIntegration).Scan(&got)
-	}); err != nil || got != embedding.RegistryStateActive+","+embedding.KindIntegration {
-		t.Errorf("nava_onboard registers a client = %q, %v; want active,integration", got, err)
+		return tx.QueryRow(context.Background(), registerClient+" RETURNING state || ',' || kind", "new-host", embedding.KindBrowser).Scan(&got)
+	}); err != nil || got != embedding.RegistryStateActive+","+embedding.KindBrowser {
+		t.Errorf("nava_onboard registers a client = %q, %v; want active,browser", got, err)
 	}
 	for _, q := range []string{
 		"UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'shared'",
@@ -311,7 +311,7 @@ func TestTick810RegistryOperatorPath(t *testing.T) {
 		"SELECT display_name FROM embedding_client_registry",
 		"SELECT created_by FROM embedding_client_registry",
 		"SELECT * FROM embedding_client_registry",
-		"INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ('gs', 'x', 'integration', 'x')",
+		"INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ('gs', 'x', 'browser', 'x')",
 		"UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = 'shared'",
 		"DELETE FROM embedding_client_registry WHERE client_id = 'shared'",
 		"SELECT 1 FROM embedding_client",

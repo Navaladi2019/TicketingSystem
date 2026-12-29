@@ -2177,46 +2177,73 @@
     },
     {
       "file": "20261228150000_secret_store_audit_check.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "dbcd0d8fc",
+      "date": "2026-12-29",
+      "pr": "1575",
+      "story": "",
+      "tickets": [
+        "TICK-1661",
+        "TICK-1937"
+      ]
     },
     {
       "file": "20261228150100_secret_store.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "dbcd0d8fc",
+      "date": "2026-12-29",
+      "pr": "1575",
+      "story": "",
+      "tickets": [
+        "TICK-1661"
+      ]
     },
     {
       "file": "20261228150200_secret_store_validate.sql",
+      "on_main": true,
+      "commit": "dbcd0d8fc",
+      "date": "2026-12-29",
+      "pr": "1575",
+      "story": "",
+      "tickets": [
+        "TICK-1661",
+        "TICK-1937"
+      ]
+    },
+    {
+      "file": "20261229174000_retire_integration_clients.sql",
       "on_main": false
     },
     {
-      "file": "20261229124000_workflow_drafts.sql",
+      "file": "20261229230000_workflow_drafts.sql",
       "on_main": false
     },
     {
-      "file": "20261229124100_workflow_definitions_enabled.sql",
+      "file": "20261229230100_workflow_definitions_enabled.sql",
       "on_main": false
     },
     {
-      "file": "20261229124200_workflow_definition_versions_names.sql",
+      "file": "20261229230200_workflow_definition_versions_names.sql",
       "on_main": false
     },
     {
-      "file": "20261229124300_workflow_ref_retry.sql",
+      "file": "20261229230300_workflow_ref_retry.sql",
       "on_main": false
     },
     {
-      "file": "20261229124400_record_write_keys_way_out.sql",
+      "file": "20261229230400_record_write_keys_way_out.sql",
       "on_main": false
     },
     {
-      "file": "20261229124500_workflow_drafts_checks_validate.sql",
+      "file": "20261229230500_workflow_drafts_checks_validate.sql",
       "on_main": false
     },
     {
-      "file": "20261229124600_workflow_ref_retry_of_index.sql",
+      "file": "20261229230600_workflow_ref_retry_of_index.sql",
       "on_main": false
     },
     {
-      "file": "20261229124700_workflow_ref_open_index.sql",
+      "file": "20261229230700_workflow_ref_open_index.sql",
       "on_main": false
     }
   ]

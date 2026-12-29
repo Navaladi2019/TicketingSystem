@@ -103,7 +103,7 @@ after a repair), in the <a href="../security/accepted-risks.html">register</a>.<
 </ul>
 <p>The upgrade itself has no such deadlock: it locks <code>audit_log</code> and <code>tenants</code> in separate transactions (TICK-1937, <code>TestTICK1937MigrateBesideASettingsChange</code>).</p>
 <h2 id="upgrading-to-s90">Upgrading to S90</h2>
-<p><code>20261229124000</code> to <code>20261229124700</code> change nothing that is stored, and no
+<p><code>20261229230000</code> to <code>20261229230700</code> change nothing that is stored, and no
 existing row can make them stop. Order: run the migrations, then replace
 <strong>every</strong> relay, worker and API process before anyone publishes a step with
 <code>on_rejected</code> (<a href="../workflows/nava-interpreter.html#a-refused-change-that-goes-on-s90">why</a>).
@@ -1449,75 +1449,82 @@ comment.</p>
 <td><code>20261228150000</code></td>
 <td><code>20261228150000_secret_store_audit_check.sql</code></td>
 <td>TICK-1664, TICK-1937 (S85 P23-02, P23-13; ADR-023 D1, D8), 1 of 3: the audit subject types tenant_secret and tenant_adapter.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1661, TICK-1937, PR #1575 (2026-12-29)</td>
 <td><code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
 </tr>
 <tr>
 <td><code>20261228150100</code></td>
 <td><code>20261228150100_secret_store.sql</code></td>
 <td>TICK-1664, TICK-1937 (S85 P23-02, P23-13; ADR-023 D1, D3, D8, D10, D11, D14, D16; RFC-049 §5), 2 of 3: the store for customers' secrets, the registry of built-in connectors, and the policies of nava_rekey, the key rotation's role.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1661, PR #1575 (2026-12-29)</td>
 <td>-</td>
 </tr>
 <tr>
 <td><code>20261228150200</code></td>
 <td><code>20261228150200_secret_store_validate.sql</code></td>
 <td>TICK-1664, TICK-1937 (S85 P23-02, P23-13), 3 of 3: validates the CHECK of 20261228150000 in a transaction of its own.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1661, TICK-1937, PR #1575 (2026-12-29)</td>
 <td>VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
 </tr>
 <tr>
-<td><code>20261229124000</code></td>
-<td><code>20261229124000_workflow_drafts.sql</code></td>
+<td><code>20261229174000</code></td>
+<td><code>20261229174000_retire_integration_clients.sql</code></td>
+<td>TICK-1898 (ADR-007-A3 A3-3, A3-5; RFC-058 section 5): retires every active integration client in embedding_client_registry, and stops any role from adding or reviving one.</td>
+<td>in progress (not on main)</td>
+<td><code>embedding_client_registry_integration_retired_check</code> NOT VALID, validated in the same file</td>
+</tr>
+<tr>
+<td><code>20261229230000</code></td>
+<td><code>20261229230000_workflow_drafts.sql</code></td>
 <td>TICK-1882 (ADR-024 D1, D5): workflow_drafts, the one saved draft of a workflow.</td>
 <td>in progress (not on main)</td>
 <td>-</td>
 </tr>
 <tr>
-<td><code>20261229124100</code></td>
-<td><code>20261229124100_workflow_definitions_enabled.sql</code></td>
+<td><code>20261229230100</code></td>
+<td><code>20261229230100_workflow_definitions_enabled.sql</code></td>
 <td>TICK-1882 (ADR-024 D5; PLAN-024 D-24-13): a workflow can be switched off.</td>
 <td>in progress (not on main)</td>
-<td><code>workflow_definitions_enabled_check</code> NOT VALID, validated in <code>20261229124500</code></td>
+<td><code>workflow_definitions_enabled_check</code> NOT VALID, validated in <code>20261229230500</code></td>
 </tr>
 <tr>
-<td><code>20261229124200</code></td>
-<td><code>20261229124200_workflow_definition_versions_names.sql</code></td>
+<td><code>20261229230200</code></td>
+<td><code>20261229230200_workflow_definition_versions_names.sql</code></td>
 <td>TICK-1882 (ADR-024 D1): what the builder shows of a published version: its layout, its name, a label per step and a label per result key.</td>
 <td>in progress (not on main)</td>
-<td><code>workflow_definition_versions_labels_check</code> NOT VALID, validated in <code>20261229124500</code>; <code>workflow_definition_versions_layout_check</code> NOT VALID, validated in <code>20261229124500</code>; <code>workflow_definition_versions_name_check</code> NOT VALID, validated in <code>20261229124500</code>; <code>workflow_definition_versions_result_labels_check</code> NOT VALID, validated in <code>20261229124500</code></td>
+<td><code>workflow_definition_versions_labels_check</code> NOT VALID, validated in <code>20261229230500</code>; <code>workflow_definition_versions_layout_check</code> NOT VALID, validated in <code>20261229230500</code>; <code>workflow_definition_versions_name_check</code> NOT VALID, validated in <code>20261229230500</code>; <code>workflow_definition_versions_result_labels_check</code> NOT VALID, validated in <code>20261229230500</code></td>
 </tr>
 <tr>
-<td><code>20261229124300</code></td>
-<td><code>20261229124300_workflow_ref_retry.sql</code></td>
+<td><code>20261229230300</code></td>
+<td><code>20261229230300_workflow_ref_retry.sql</code></td>
 <td>TICK-1882 (ADR-024 D9, "Stop and retry"): what a retry of a failed run needs, on the new run's workflow_ref row.</td>
 <td>in progress (not on main)</td>
-<td><code>workflow_ref_retry_check</code> NOT VALID, validated in <code>20261229124500</code></td>
+<td><code>workflow_ref_retry_check</code> NOT VALID, validated in <code>20261229230500</code></td>
 </tr>
 <tr>
-<td><code>20261229124400</code></td>
-<td><code>20261229124400_record_write_keys_way_out.sql</code></td>
+<td><code>20261229230400</code></td>
+<td><code>20261229230400_record_write_keys_way_out.sql</code></td>
 <td>TICK-1882 (ADR-024 D14; moved here from S81's P19-18): a workflow step stores the way out it took under its write key, so a repeat of the step leaves by the same edge.</td>
 <td>in progress (not on main)</td>
-<td><code>record_write_keys_action_check</code> NOT VALID, validated in <code>20261229124500</code>; <code>record_write_keys_audit_entry_check</code> NOT VALID, validated in <code>20261229124500</code>; <code>record_write_keys_way_out_check</code> NOT VALID, validated in <code>20261229124500</code></td>
+<td><code>record_write_keys_action_check</code> NOT VALID, validated in <code>20261229230500</code>; <code>record_write_keys_audit_entry_check</code> NOT VALID, validated in <code>20261229230500</code>; <code>record_write_keys_way_out_check</code> NOT VALID, validated in <code>20261229230500</code></td>
 </tr>
 <tr>
-<td><code>20261229124500</code></td>
-<td><code>20261229124500_workflow_drafts_checks_validate.sql</code></td>
-<td>TICK-1882: validates the CHECKs that 20261229124100 to 20261229124400 added NOT VALID, in a transaction of its own.</td>
+<td><code>20261229230500</code></td>
+<td><code>20261229230500_workflow_drafts_checks_validate.sql</code></td>
+<td>TICK-1882: validates the CHECKs that 20261229230100 to 20261229230400 added NOT VALID, in a transaction of its own.</td>
 <td>in progress (not on main)</td>
-<td>VALIDATE <code>record_write_keys_action_check</code> (added in <code>20261229124400</code>); VALIDATE <code>record_write_keys_audit_entry_check</code> (added in <code>20261229124400</code>); VALIDATE <code>record_write_keys_way_out_check</code> (added in <code>20261229124400</code>); VALIDATE <code>workflow_definition_versions_labels_check</code> (added in <code>20261229124200</code>); VALIDATE <code>workflow_definition_versions_layout_check</code> (added in <code>20261229124200</code>); VALIDATE <code>workflow_definition_versions_name_check</code> (added in <code>20261229124200</code>); VALIDATE <code>workflow_definition_versions_result_labels_check</code> (added in <code>20261229124200</code>); VALIDATE <code>workflow_definitions_enabled_check</code> (added in <code>20261229124100</code>); VALIDATE <code>workflow_ref_retry_check</code> (added in <code>20261229124300</code>)</td>
+<td>VALIDATE <code>record_write_keys_action_check</code> (added in <code>20261229230400</code>); VALIDATE <code>record_write_keys_audit_entry_check</code> (added in <code>20261229230400</code>); VALIDATE <code>record_write_keys_way_out_check</code> (added in <code>20261229230400</code>); VALIDATE <code>workflow_definition_versions_labels_check</code> (added in <code>20261229230200</code>); VALIDATE <code>workflow_definition_versions_layout_check</code> (added in <code>20261229230200</code>); VALIDATE <code>workflow_definition_versions_name_check</code> (added in <code>20261229230200</code>); VALIDATE <code>workflow_definition_versions_result_labels_check</code> (added in <code>20261229230200</code>); VALIDATE <code>workflow_definitions_enabled_check</code> (added in <code>20261229230100</code>); VALIDATE <code>workflow_ref_retry_check</code> (added in <code>20261229230300</code>)</td>
 </tr>
 <tr>
-<td><code>20261229124600</code></td>
-<td><code>20261229124600_workflow_ref_retry_of_index.sql</code></td>
+<td><code>20261229230600</code></td>
+<td><code>20261229230600_workflow_ref_retry_of_index.sql</code></td>
 <td>TICK-1882 (ADR-024 D9, point 3): one retry for each failed run, even if a later change forgets the record's lock.</td>
 <td>in progress (not on main)</td>
 <td>CREATE INDEX CONCURRENTLY</td>
 </tr>
 <tr>
-<td><code>20261229124700</code></td>
-<td><code>20261229124700_workflow_ref_open_index.sql</code></td>
+<td><code>20261229230700</code></td>
+<td><code>20261229230700_workflow_ref_open_index.sql</code></td>
 <td>TICK-1882 (ADR-024 "Storage"; SP-3, TICK-1654): the open runs of one definition, for draft:check's count, and by step for the board: SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND definition_id = $2 AND closed_at IS NULL Part...</td>
 <td>in progress (not on main)</td>
 <td>CREATE INDEX CONCURRENTLY</td>

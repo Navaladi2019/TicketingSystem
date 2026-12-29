@@ -5,7 +5,7 @@ status: delivered
 tables: [workflow_definitions, workflow_definition_versions, workflow_drafts, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
 adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024]
 stories: [S11b, S36, S77, S78, S90]
-sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229124000_workflow_drafts.sql, db/migrations/20261229124100_workflow_definitions_enabled.sql, db/migrations/20261229124200_workflow_definition_versions_names.sql, db/migrations/20261229124300_workflow_ref_retry.sql, db/migrations/20261229124600_workflow_ref_retry_of_index.sql, db/migrations/20261229124700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md]
+sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md]
 tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses]
 ---
 
@@ -130,7 +130,7 @@ note: `docs/data/workflow-definitions.md`.
   (`docs/spikes/tick1563-sp3.md`). The price is 280 more bytes of WAL for
   each step a run takes than without `step_id`, and almost no HOT updates of a
   position.
-- **Migrations:** `20261229124000` to `20261229124700`. The last two build the
+- **Migrations:** `20261229230000` to `20261229230700`. The last two build the
   indexes `CONCURRENTLY`. No statement rewrites a table (`TestTICK1882UpDownUp`).
 - **Down refuses** while a draft, a workflow that is off, a retry or a
   [`no_write` key](records.md#the-way-out-of-a-workflow-step-s90) exists

@@ -5,7 +5,7 @@ status: delivered
 tables: [records, record_write_keys]
 adrs: [ADR-001, ADR-004, ADR-010, ADR-006-A1, ADR-006, ADR-006-A3, ADR-006-E3, ADR-006-E4, ADR-015, ADR-013-A2, ADR-024]
 stories: [S31, S21b, S21, S29, S21d, S59, S76, S90]
-sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go, docs/data/category-fields.md, db/migrations/20261211070200_records_dormant_data.sql, internal/records/store/store.go, internal/records/store/list.go, internal/records/pipeline/wayout.go, db/migrations/20261229124400_record_write_keys_way_out.sql]
+sources: [docs/data/org-units.md, docs/data/org-unit-closure.md, docs/data/records-list-indexes.md, docs/data/records-list-bench.md, docs/data/record-write-keys-per-principal.md, internal/server/records_list_watch.go, internal/server/records_list_backfill.go, docs/data/promoted-slots.md, internal/server/records_list.go, internal/server/records_list_index.go, docs/data/category-fields.md, db/migrations/20261211070200_records_dormant_data.sql, internal/records/store/store.go, internal/records/store/list.go, internal/records/pipeline/wayout.go, db/migrations/20261229230400_record_write_keys_way_out.sql]
 tests: [TestTICK1882WriteKeys, TestStoredRowsOfASavedChangeAndOfNoWrite, TestNoWriteRowsAreTheirTenantsOwn, TestListFilterOnADefaultFindsUnrewrittenRecordsWhilePending, TestListFilterOnADefaultIsTheSameInTheORShapeAndTheUnionShape, TestListFilterOnADefaultAfterDoneAndWithFailedRecords, TestListFilterWindowIsPerTenantAndRefusesABadValue, TestListFilterUnionShapePlanReadsTheQueueAndNoSeqScanOnRecords, TestListFilterWindowDoesNotReturnAStoredNullOrANonCoercibleValue, TestTICK1216PxGrants, TestTICK1216MigrationDownUp, TestTICK1219ForgedSlotValuesAreRecomputed, TestListSlotFilterEqualsSideFilter, TestListSlotFilterPagesOnPxListAtAndID, TestListSlotFilterPlanReadsOnlyThePage, TestListWindowOnAPromotedFieldMatchesTheSlotAndTheAbsentCase, TestListWindowOnAPromotedFieldDoesNotReturnAStoredNullOrANonCoercibleValue, TestListRecordsEmptyFilter, TestListRecordsEmptyFilterPaging, TestListRecordsEmptyGroupPlans]
 ---
 
@@ -101,7 +101,7 @@ step reads the row and leaves the same way.
 - Three CHECKs hold these rules (`TestTICK1882WriteKeys`). A `no_write` row is
   never taken for a saved change (`TestStoredRowsOfASavedChangeAndOfNoWrite`),
   and is its tenant's own (`TestNoWriteRowsAreTheirTenantsOwn`).
-- Migration `20261229124400`. Its down refuses while a `no_write` row exists.
+- Migration `20261229230400`. Its down refuses while a `no_write` row exists.
 
 ## Set-aside values: `dormant_data` (S59)
 

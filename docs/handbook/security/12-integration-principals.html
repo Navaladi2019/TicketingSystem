@@ -19,6 +19,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../security/index.html">security</a> / <span>12. Integration principals: a host backend acts as itself in one tenant</span></nav>
 <article>
 <h1 class="page-title">12. Integration principals: a host backend acts as itself in one tenant</h1>
+<p><strong>Staff can no longer register a program's sign-in (<a href="../adr/adr-007-a3.html">ADR-007-A3</a>).</strong></p>
 <p>Delivered by <a href="../stories/s24.html">S24</a>.</p>
 <h2 id="boundary">Boundary</h2>
 <p>A <strong>host backend</strong> (a host app's server, no user present) reaches tenant data only as <strong>its own integration principal</strong>, in <strong>exactly one tenant</strong>, with <strong>exactly its own groups' rights</strong>. It can never act as a person, never name the tenant itself, and never reach a second tenant. It is a principal like any other after sign-in: the same tenant resolution (I2), the same RLS (I1), the same record ACL and masks, the same client gate as a browser host app.</p>

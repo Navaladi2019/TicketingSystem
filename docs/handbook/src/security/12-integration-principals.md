@@ -2,15 +2,17 @@
 title: "12. Integration principals: a host backend acts as itself in one tenant"
 section: security
 status: delivered
-sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007/spikes/s2-service-account-org.md, docs/data/identity.md, internal/server/operator_integration.go, internal/identity/keycloak/integrationclient.go, internal/groupsync/groupsync.go, internal/platform/clientgate/clientgate.go, internal/tenancy/isolation/ci_e5_integration_principal_isolation_test.go, db/grants.yaml, docs/security/accepted-risks.md]
+sources: [docs/adr/ADR-007-embedding-widget-and-sdk.md, docs/adr/ADR-007/spikes/s2-service-account-org.md, docs/data/identity.md, internal/groupsync/groupsync.go, internal/platform/clientgate/clientgate.go, internal/tenancy/isolation/ci_e5_integration_principal_isolation_test.go, db/grants.yaml, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/S24/README.md]
 adrs: [ADR-007, ADR-001]
 invariants: [I1, I2]
 stories: [S24]
 tables: [principals, embedding_client_registry, embedding_client]
 packages: [internal/groupsync, internal/platform/clientgate, internal/tenancy/isolation]
-tests: [TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath, TestCIE5IntegrationPrincipalACLAndMasks, TestCIE5NoHeaderOrParameterActsAsAnotherPrincipal, TestCIE5IntegrationWritesAreAuditedAsItself, TestCIE5TenantBEnablingAsClientStaysInert, TestServiceAccountRecordedAsIntegrationPrincipal, TestServiceAccountNotInExactlyOneTenantIsRefused, TestServiceAccountJoiningSecondOrganizationIsTombstoned, TestServiceAccountKindMismatchIsTombstoned, TestRegistryChangeAppliesWithUnchangedSnapshot, TestRefusedIntegrationPrincipalRevives, TestRegisterIntegrationClientRefusesForeignMembershipAndAddsNothing, TestRegisterIntegrationClientForSecondTenantIs409AndAddsNoMembership, TestRegisterIntegrationClientConcurrentIdenticalRequestsReturnTheSecretOnce, TestIntegrationClientBindingAgainstKeycloak, TestServiceAccountTokenCannotActInAnyTenant]
+tests: [TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath, TestCIE5IntegrationPrincipalACLAndMasks, TestCIE5NoHeaderOrParameterActsAsAnotherPrincipal, TestCIE5IntegrationWritesAreAuditedAsItself, TestCIE5TenantBEnablingAsClientStaysInert, TestRegistryChangeAppliesWithUnchangedSnapshot, TestServiceAccountTokenCannotActInAnyTenant]
 ---
+
+**Staff can no longer register a program's sign-in ([ADR-007-A3](../adr/adr-007-a3.md)).**
 
 Delivered by [S24](../stories/s24.md).
 

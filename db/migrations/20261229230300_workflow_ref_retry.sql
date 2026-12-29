@@ -6,8 +6,8 @@
 --                     change the failed run did save is not saved twice.
 --   start_step_id     the step this run starts at.
 --
--- All three are set or none is. 20261229124500 validates the CHECK, and
--- 20261229124600 lets one failed run have one retry.
+-- All three are set or none is. 20261229230500 validates the CHECK, and
+-- 20261229230600 lets one failed run have one retry.
 --
 -- nava_app may already insert every column. No role may update these three.
 --

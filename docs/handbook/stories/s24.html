@@ -19,6 +19,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S24: A host backend reads and writes as its own integration principal</span></nav>
 <article>
 <h1 class="page-title">S24: A host backend reads and writes as its own integration principal</h1>
+<p><strong>Staff can no longer register a program's sign-in (<a href="../adr/adr-007-a3.html">ADR-007-A3</a>).</strong></p>
 <p>Story TICK-804 (PLAN-008 tasks TICK-821 to TICK-824 and this handbook task TICK-825). Status: <strong>delivered</strong>, accepted by the Technical Lead on 2026-12-05 and merged into <code>main</code> by story PR #1124. The kit passed on a fresh stack on 2026-12-05 (commit <code>d3dd5d26</code>, the story branch with <code>main</code> merged in). Story branch <code>TICK-804/integration-principal</code>.</p>
 <h2 id="what-a-user-can-now-do">What a user can now do</h2>
 <p>A <strong>host backend</strong> is a host app's own server: it syncs tickets, runs a nightly import, or answers a webhook, with no user signed in. Before S24 only people (and S23's browser host apps, acting for a signed-in person) could call the API.</p>

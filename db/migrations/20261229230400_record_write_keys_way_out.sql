@@ -11,7 +11,7 @@
 --
 -- The unique index stays as it is: one key, one row, written or not. The
 -- INSERT of nava_app and nava_worker is table-wide and covers way_out; neither
--- may update a row. 20261229124500 validates the three CHECKs.
+-- may update a row. 20261229230500 validates the three CHECKs.
 --
 -- Locks: ACCESS EXCLUSIVE on record_write_keys for catalogue changes: no
 -- rewrite, no scan. The action CHECK is replaced in one statement, so there is
