@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -168,6 +167,11 @@ func SpikeCheckSQL(rights bool) string {
 // spikeRights adds the groups' rows up by type.
 func spikeRights(rows []string) (map[uuid.UUID]SpikeRight, error) {
 	out := make(map[uuid.UUID]SpikeRight, len(rows))
+	type move struct {
+		typ   uuid.UUID
+		state string
+	}
+	seen := make(map[move]struct{}, len(rows))
 	for _, row := range rows {
 		f := strings.SplitN(row, "|", 3)
 		if len(f) != 3 {
@@ -181,7 +185,8 @@ func spikeRights(rows []string) (map[uuid.UUID]SpikeRight, error) {
 		r.Reply = r.Reply || f[1] == "true"
 		if f[2] != "" {
 			for _, st := range strings.Split(f[2], "\x1f") {
-				if !slices.Contains(r.Move, st) {
+				if _, ok := seen[move{id, st}]; !ok {
+					seen[move{id, st}] = struct{}{}
 					r.Move = append(r.Move, st)
 				}
 			}
