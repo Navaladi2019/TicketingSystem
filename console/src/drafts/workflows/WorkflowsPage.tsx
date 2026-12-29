@@ -317,7 +317,7 @@ export function WorkflowsPage({ client, onOpen, published }: { client: WorkflowC
               <DialogFooter>
                 <DialogClose render={<Button ref={safe} variant="outline" className="h-11" />}>{t(ask.kind === "off" ? "drafts.wf.cancel" : "drafts.wf.discard.keep")}</DialogClose>
                 <Button
-                  variant={ask.kind === "discard" ? "destructive" : "default"}
+                  variant={ask.kind === "discard" ? "destructive-solid" : "default"}
                   className="h-11"
                   onClick={() => act(ask.kind === "off" ? client.setEnabled(ask.row.key, false) : client.discardDraft(ask.row.key))}
                 >
