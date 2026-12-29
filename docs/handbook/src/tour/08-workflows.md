@@ -122,10 +122,12 @@ curl -i -X PUT "$CORE/api/v1/workflow-definitions/tour_draft/draft" \
 
 It finds what a publish would find, with the same codes ([list](../system/api-errors.md#workflow-draft-codes-s90)). For a published workflow it also counts the open runs of each version, up to 1,000.
 
+A value that looks like a secret, such as an address with a password in it, isn't in the list of problems. If the draft has no other problem and is based on the current version, the check answers 422 `config_secret_in_content` instead of 200, as the publish would. It says where the value is, and never repeats it. Saving a draft doesn't look for secrets, so don't paste one in.
+
 **3. Publish it.** Correct the draft, save it, then send `POST .../tour_draft/draft:publish` with the newest `ETag` as `If-Match`, an `Idempotency-Key` and the body `{}`. The answer is 201 with the new version, and the draft is gone.
 
 - **A colleague published first:** 409 `version_changed`, with the version, the person and the time. The draft is kept. To publish yours all the same, save it with the current version as its `base_version`.
-- **To discard a draft:** `DELETE .../draft` with `If-Match`.
+- **To discard a draft:** `DELETE .../draft` with `If-Match` and an `Idempotency-Key`.
 - **Limits:** 500 drafts per tenant and about 1 MB per draft.
 - **To look around:** `listWorkflowDefinitions` lists the workflows, `listWorkflowDefinitionVersions` and `getWorkflowDefinitionVersion` show old versions, and `listWorkflowStepTypes` describes each step type and its form.
 
@@ -201,7 +203,7 @@ If the hourly check stops for a tenant, operators get the alert `DateSweepChainD
 The step catalog today is `condition`, `branch`, `timer`, `wait_signal`, `update_record` and `end`, with condition operators `eq`, `ne`, `in`, the condition's named-policy test (`policy`, `who`, `op` `read`/`write`, S32) and triggers `record.created`, `record.updated` and, since S78, `date.due`, each with an optional `when`. A tenant's published definition keeps working after an upgrade within a major version: the catalog is additive-only (ADR-008 D12), and the upgrade-compatibility suite (M-X2, S27) checks that on every PR.
 
 - **Adding** a step type (since S90): its schema in `internal/workflow/def/schema.json`, its own package under `internal/workflow/steptype`, and one entry in `steptype/registry`. The registry's tests name whatever is missing. Its form then appears in `listWorkflowStepTypes` by itself.
-- **Adding** a step field, operator or trigger: change `internal/workflow/def` (its `schema.json` and `Check`).
+- **Adding** a step field, operator or trigger: change `internal/workflow/def` (its `schema.json` and `Check`). A step field also needs its form control, and its way out if it names a step, in the step type's package under `internal/workflow/steptype`.
 - **For both,** list the new item in `internal/configsurface/testdata/inventory.json` and add a fixture `internal/configsurface/testdata/fixtures/workflow/<name>.json` that uses it. Without them `task test` fails with `unlisted: …` or `no fixture: …`.
 - **Deprecating** one: keep it in the code and in the inventory, and add `{"item": "workflow.step_types/<name>", "since": "<version>"}` to the inventory's `deprecated` list. It must stay listed and its fixture must keep parsing until the next major.
 - **Removing** one: only with a new major. Raise `"major"` in the inventory and write `docs/upgrade/v<major>.md` naming the item (for example `workflow.step_types/timer`) with the migration. Otherwise `task test` fails with `removed: …` and `task lint` with `compat: removed: …`. No `docs/upgrade/` note exists yet: nothing has been removed.

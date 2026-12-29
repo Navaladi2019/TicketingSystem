@@ -1,0 +1,27 @@
+meta {
+  name: S90K.49 Check 5: and has ended
+  type: http
+  seq: 49
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('POST', '/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check', b => b.open_runs.reduce((s, r) => s + r.count, 0) === 0);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('open runs', () => expect(N.json().open_runs).to.eql([]));
+}

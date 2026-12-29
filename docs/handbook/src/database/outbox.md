@@ -63,8 +63,10 @@ literal in the query: with a parameter PostgreSQL can't use the index
 start of a [retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90)
 may have a third key, `start_step`: the id of the step to begin at.
 
-- The relay accepts it and passes the step on. A value that isn't one step id
-  makes the row dead, with no Temporal call (`TestRetryStartWithABadStepIsDead`).
+- The relay accepts it and passes the step on. A value that isn't one
+  non-nil UUID makes the row dead, with no Temporal call
+  (`TestRetryStartWithABadStepIsDead`). A UUID that isn't a step of the version
+  fails the run with `not_found`.
 - **No code can write such a row yet:** every `Enqueue` function refuses the
   key (`TestNoEntryPointTakesARetryStart`). Story S88 adds the one that may.
 - An older relay marks such a row dead, so none may exist until every relay

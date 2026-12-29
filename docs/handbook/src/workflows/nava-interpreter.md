@@ -373,7 +373,7 @@ ADR-024 D14 (TICK-1881, PR #1565). An `update_record` step may name a step in `o
 | What happened | With `on_rejected` | Without it |
 |---|---|---|
 | The change breaks validation, changes a field that can't change, repeats a unique value, names a removed assignment group or makes an illegal state change | goes on at `on_rejected` | the run fails |
-| Loop limit, a refused right, run closed, record not found, an invalid command | the run fails | the run fails |
+| Loop limit, a refused right, run closed, record not found, an invalid command, a write key that belongs to another step | the run fails | the run fails |
 | Anything else, such as a version conflict or a database error | retried | retried |
 
 `refusedChange` (`internal/workflow/recordports/recordports.go`) names each refusal of the first row, so an error added later doesn't go on by accident (`TestApplyDoesNotGoOnAfterOtherFailures`).

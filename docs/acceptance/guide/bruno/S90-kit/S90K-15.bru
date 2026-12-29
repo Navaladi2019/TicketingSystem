@@ -1,0 +1,25 @@
+meta {
+  name: S90K.15 Check 2: check it: both problems, each with its step
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_check_{{s90k_run}}/draft:check
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('both problems, and no other', () => expect(N.json().problems).to.have.deep.members([
+    { step: 'lost', pointer: '/steps/lost', code: 'unreachable' },
+    { step: 'pause', pointer: '/steps/pause/duration', code: 'duration_out_of_range' },
+  ]));
+  test('never published', () => expect(N.json().current_version).to.eql(0));
+}

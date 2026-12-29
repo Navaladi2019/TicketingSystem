@@ -1,0 +1,20 @@
+meta {
+  name: S90K.59 Check 6: Alice lists the versions: 403
+  type: http
+  seq: 59
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

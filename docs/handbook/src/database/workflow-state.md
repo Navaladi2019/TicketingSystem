@@ -122,10 +122,12 @@ note: `docs/data/workflow-definitions.md`.
   fails at commit (`TestTICK1882OnOff`).
 - **One retry per failed run:** the unique index `workflow_ref_retry_of`
   (`TestTICK1882RetryColumns`).
-- **`workflow_ref_open`** is the index `draft:check` counts open runs with, on
+- **`workflow_ref_open`** is the index `draft:check` finds open runs with, on
   `(tenant_id, definition_id, step_id, outbox_id)` where the run isn't closed.
-  In SP-3's test with 800,000 runs, counting 100,772 open runs had a p95 of
-  27 ms (`docs/spikes/tick1563-sp3.md`). The price is 280 more bytes of WAL for
+  It counts at most 1,000 of them, by version. SP-3 timed a different query on
+  this index, the exact count per step that a board needs: p95 27 ms for
+  100,772 open runs, among 800,000 runs on 4 vCPU with PostgreSQL 16.10
+  (`docs/spikes/tick1563-sp3.md`). The price is 280 more bytes of WAL for
   each step a run takes than without `step_id`, and almost no HOT updates of a
   position.
 - **Migrations:** `20261229124000` to `20261229124700`. The last two build the

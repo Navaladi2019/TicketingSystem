@@ -177,8 +177,17 @@ Built by [S90](../stories/s90.md) ([ADR-024](../adr/adr-024.md) D1, D4). Three n
 |---|---|---|---|
 | `version_changed` | 409 | `draft:publish`, and the draft was made from another version than the current one. The draft is kept (`TestWorkflowDraftPublishAfterAnotherVersion`) | which version is current, who published it and when |
 | `draft_too_large` | 422 | a part of a saved draft is over its limit (`TestWorkflowDraftSizeLimits`) | `errors[]` names the part |
+| `if_match_required` (older code) | 428 | saving a draft with neither `If-Match` nor `If-None-Match: *`, or discarding or publishing one without `If-Match` | none |
 | `too_many_drafts` | 422 | a new draft when the tenant has 500 (`TestWorkflowDraftLimitPerTenant`) | none |
 | `version_conflict` (older code) | 412 | the draft isn't the one `If-Match` names, or `If-None-Match: *` found one (`TestWorkflowDraftETag`) | who saved the current draft and when; the current `ETag` is in the header |
+
+`draft_too_large` is about the layout, the name and the labels. A workflow body that is too large never gets it: a request over 1 MiB in total is refused first, with 400 `validation_failed` at `/body` (`max_size`).
+
+**Secrets.** Publishing refuses a value that looks like a secret, in the workflow or in its name, labels or layout, with 422 `config_secret_in_content`, and a change too large to check with 422 `change_too_large`. A trial run (`dry_run=true`) and `draft:check` give the same answer. `errors[]` says where, never the value. Three things to know:
+
+- Problems with the workflow come first; the secret is reported once there are none.
+- `draft:check` looks for a secret only while the draft is based on the current version. Otherwise a publish would answer 409 `version_changed` first.
+- `POST .../versions` keeps the previous version's name, layout and labels, so its 422 can point to a place that isn't in the request. Publish a draft with the corrected text instead.
 
 **More exact words under `workflow_definition_invalid`.** Every way to publish, and `draft:check`, now use the same words (`TestWorkflowCheckAndPublishSayTheSame`). Six cases that were `invalid` have their own (`TestProblemCodes`), so a client that compares with `invalid` must know them:
 
