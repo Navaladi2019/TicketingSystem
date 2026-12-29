@@ -73,7 +73,7 @@ const (
 
 // What one Check reads at most of the text that values share with the names
 // above them. Above either, it returns jsondiff.ErrTooLarge. The rest of its
-// work grows with the length of the diff only, which jsondiff.MaxBytes limits.
+// work grows with the length of the diff only, which jsondiff limits.
 const (
 	// maxPointerText is the total length of the pointers of all values nested
 	// in an op's value. The walk builds each one, so it is work even where

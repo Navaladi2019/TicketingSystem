@@ -202,6 +202,7 @@ func (h *handlers) changeRequestProblem(ctx context.Context, err error) error {
 		invalid *authz.InvalidPolicyError
 		masked  *entitytypes.MaskConflictError
 		token   *entitytypes.FieldTokenError
+		secret  *audit.ErrSecretInDiff
 	)
 	var code problem.Code
 	switch {
@@ -213,6 +214,8 @@ func (h *handlers) changeRequestProblem(ctx context.Context, err error) error {
 		return maskConflictProblem(masked, err)
 	case errors.As(err, &token) && token.Rule == entitytypes.RuleMasked:
 		return maskConflictProblem(&entitytypes.MaskConflictError{Format: token.Format, Field: token.Field}, err)
+	case errors.As(err, &secret):
+		return h.secretRefused(ctx, secret, documentPointer(string(secret.Path)))
 	case errors.Is(err, authz.ErrAIRunNotAccepted):
 		return h.invalidPolicy(ctx, []authz.Problem{{Pointer: "/ai_run_id", Rule: authz.RuleValue}})
 	case errors.Is(err, authz.ErrForbidden), errors.Is(err, authz.ErrApproverNotUser), errors.Is(err, authz.ErrApproverClient):
@@ -244,11 +247,17 @@ func (h *handlers) changeRequestProblem(ctx context.Context, err error) error {
 func inDocument(ps []authz.Problem) []authz.Problem {
 	out := slices.Clone(ps)
 	for i := range out {
-		if rest, ok := strings.CutPrefix(out[i].Pointer, "/rules"); ok {
-			out[i].Pointer = "/document" + rest
-		}
+		out[i].Pointer = documentPointer(out[i].Pointer)
 	}
 	return out
+}
+
+// documentPointer is inDocument for one pointer.
+func documentPointer(p string) string {
+	if rest, ok := strings.CutPrefix(p, "/rules"); ok {
+		return "/document" + rest
+	}
+	return p
 }
 
 // bodyMembers reads a request body with only the named members. A non-null

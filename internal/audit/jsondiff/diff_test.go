@@ -356,6 +356,27 @@ func TestDiffLimitIsMaxBytes(t *testing.T) {
 	}
 }
 
+// The limit on ops is exact too, for each kind of op, far below MaxBytes.
+func TestDiffLimitIsMaxOps(t *testing.T) {
+	leaf := func(s string) func(int) string { return func(int) string { return s } }
+	for name, docs := range map[string]func(n int) (before, after string){
+		"replace": func(n int) (string, string) { return list(leaf("1"), n), list(leaf("2"), n) },
+		"add":     func(n int) (string, string) { return "[]", list(leaf("1"), n) },
+		"remove":  func(n int) (string, string) { return list(leaf("1"), n), "[]" },
+	} {
+		for n, want := range map[int]error{jsondiff.MaxOps: nil, jsondiff.MaxOps + 1: jsondiff.ErrTooLarge} {
+			before, after := docs(n)
+			got, err := jsondiff.Diff(json.RawMessage(before), json.RawMessage(after))
+			if !errors.Is(err, want) || (want != nil && got != nil) {
+				t.Errorf("Diff of %d ops (%s) = %d bytes, %v, want %v", n, name, len(got), err, want)
+			}
+			if ops := bytes.Count(got, []byte(`{"op":`)); want == nil && ops != n {
+				t.Errorf("%d ops (%s), want %d", ops, name, n)
+			}
+		}
+	}
+}
+
 // Ordinary data in a body of 1 MiB fits with every value changed.
 func TestDiffOfAFlatOneMiBListFits(t *testing.T) {
 	const mib = 1 << 20
