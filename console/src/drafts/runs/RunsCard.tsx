@@ -1,0 +1,90 @@
+// The Workflows card of a ticket (Stitch: Workspace / Ticket workflows / Running 542cad413b234bbaa2b9d5108238e0ec,
+// Several runs, tenant admin e4c305f3bfaa454e810b5215a04c2a33, Card states 798b7642743b4d8f964f7b41402cea5d).
+// It shows what the API returned and nothing else: no count, and no note that anything was left out.
+import * as React from "react"
+import { Link } from "@tanstack/react-router"
+import { Button, Skeleton } from "@nava/ui"
+
+import { useDraftT } from "../i18n"
+import { RunError, type Run, type RunClient } from "./client"
+import { StatusPill, stateName } from "./parts"
+
+/** Every page of the list: the card has no "Load more", and a run is kept for 30 days. */
+async function allRuns(client: RunClient, entity: string, id: string): Promise<Run[]> {
+  const runs: Run[] = []
+  let cursor: string | undefined
+  do {
+    const page = await client.listRuns(entity, id, cursor)
+    runs.push(...page.items)
+    cursor = page.next_cursor
+  } while (cursor)
+  return runs
+}
+
+/** 403 (the person who raised the ticket) and 404 (a record that can't be read): there is no card at all. */
+const noCard = (error: unknown) => error instanceof RunError && (error.status === 403 || error.status === 404)
+
+export function RunsCard({ client, entity, id, runPath }: { client: RunClient; entity: string; id: string; runPath(runId: string): string }) {
+  const t = useDraftT()
+  const heading = React.useId()
+  const record = `${entity}/${id}`
+  const [loaded, setLoaded] = React.useState<{ record: string; runs: Run[] | "error" | "none" } | null>(null)
+  const [attempt, setAttempt] = React.useState(0)
+  React.useEffect(() => {
+    let current = true
+    setLoaded(null)
+    allRuns(client, entity, id).then(
+      (runs) => current && setLoaded({ record, runs }),
+      (error) => current && setLoaded({ record, runs: noCard(error) ? "none" : "error" }),
+    )
+    return () => void (current = false)
+  }, [client, entity, id, record, attempt])
+  // Another record's answer is never drawn, not even for one frame.
+  const runs = loaded?.record === record ? loaded.runs : null
+  if (runs === "none") return null
+  return (
+    <section aria-labelledby={heading} className="grid content-start gap-3 rounded-xl border bg-card p-5">
+      <h2 id={heading} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {t("drafts.runs.card.title")}
+      </h2>
+      {runs === null ? (
+        <div role="status" aria-label={t("drafts.runs.card.loading")} className="grid gap-3">
+          <Skeleton className="motion-reduce:animate-none h-5 w-3/4" />
+          <Skeleton className="motion-reduce:animate-none h-5 w-1/2" />
+        </div>
+      ) : runs === "error" ? (
+        <div className="grid justify-items-start gap-1">
+          <p role="alert" className="text-sm text-muted-foreground">
+            {t("drafts.runs.card.error")}
+          </p>
+          <Button variant="link" className="h-11 px-0" onClick={() => setAttempt((n) => n + 1)}>
+            {t("drafts.runs.tryAgain")}
+          </Button>
+        </div>
+      ) : runs.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t("drafts.runs.card.empty")}</p>
+      ) : (
+        <ul className="grid divide-y">
+          {runs.map((run) => {
+            const name = run.workflow.name ?? run.workflow.key
+            return (
+              <li key={run.id} className="grid justify-items-start gap-1 py-3 first:pt-0 last:pb-0">
+                <div className="flex w-full items-center justify-between gap-3">
+                  <span className="min-w-0 text-sm font-medium break-words">{name}</span>
+                  <StatusPill state={run.state} text={run.state === "ended" ? t("drafts.runs.card.ended") : stateName(t, run.state, run.result)} />
+                </div>
+                {run.state === "ended" ? <p className="text-sm text-muted-foreground">{t("drafts.runs.card.notRecorded")}</p> : null}
+                {run.state === "failed" && !run.can_open ? <p className="text-sm text-muted-foreground">{t("drafts.runs.card.why")}</p> : null}
+                {run.can_open ? (
+                  <Link to={runPath(run.id) as never} aria-label={t("drafts.runs.card.viewNamed", { name })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">
+                    {t("drafts.runs.card.view")}
+                  </Link>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
