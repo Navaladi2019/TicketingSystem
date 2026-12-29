@@ -494,19 +494,16 @@ FROM audit_log a JOIN workflow_definitions d ON d.tenant_id = a.tenant_id AND d.
 func TestWorkflowDraftPublishRaces(t *testing.T) {
 	e := newWFEnv(t)
 	body := wfBody("incident", "short_description")
-	race := func(a, b func() *httptest.ResponseRecorder) (won, lost *httptest.ResponseRecorder) {
+	race := func(a, b func() *httptest.ResponseRecorder) (ofA, ofB *httptest.ResponseRecorder) {
 		t.Helper()
 		var wg sync.WaitGroup
-		wg.Go(func() { won = a() })
-		wg.Go(func() { lost = b() })
+		wg.Go(func() { ofA = a() })
+		wg.Go(func() { ofB = b() })
 		wg.Wait()
-		if won.Code != http.StatusCreated {
-			won, lost = lost, won
+		if ofA.Code != http.StatusCreated && ofB.Code != http.StatusCreated {
+			t.Fatalf("no publish won: %d %s, %d %s", ofA.Code, ofA.Body, ofB.Code, ofB.Body)
 		}
-		if won.Code != http.StatusCreated {
-			t.Fatalf("no publish won: %d %s, %d %s", won.Code, won.Body, lost.Code, lost.Body)
-		}
-		return won, lost
+		return ofA, ofB
 	}
 	versions := func(key string) (n int) {
 		t.Helper()
@@ -523,25 +520,32 @@ func TestWorkflowDraftPublishRaces(t *testing.T) {
 			return e.do(t, http.MethodPost, wfPath+"/"+key+"/versions", "admin-a", uuid.NewString(), body)
 		}
 		fromDraft := func() *httptest.ResponseRecorder { return e.publishDraft(t, "admin-a", key, "", etag, `{}`) }
-		// The draft publish either loses (409, the draft stays) or comes first,
-		// and the other route then adds version 2, as it always does.
-		_, second := race(direct, fromDraft)
-		if second.Code == http.StatusCreated {
-			if versions(key) != 2 {
-				t.Errorf("%s has %d versions, want 2", key, versions(key))
-			}
-			continue
+		// The draft publish either loses (409, the draft stays) or comes first
+		// and makes version 1. The other route always adds a version.
+		first, second := race(direct, fromDraft)
+		if first.Code != http.StatusCreated {
+			t.Fatalf("%s: the publish without a draft = %d: %s", key, first.Code, first.Body)
 		}
-		draftLost++
-		e.wantVersionChanged(t, second, 1)
-		if versions(key) != 1 || e.do(t, http.MethodGet, wfPath+"/"+key+"/draft", "admin-a", "", "").Header().Get("ETag") != etag {
-			t.Errorf("%s: %d versions, or the draft changed", key, versions(key))
+		if second.Code == http.StatusCreated {
+			if !strings.Contains(second.Body.String(), `"version":1,`) || versions(key) != 2 {
+				t.Errorf("%s has %d versions, want 2 with the draft's first: %s", key, versions(key), second.Body)
+			}
+		} else {
+			draftLost++
+			e.wantVersionChanged(t, second, 1)
+			if versions(key) != 1 || e.do(t, http.MethodGet, wfPath+"/"+key+"/draft", "admin-a", "", "").Header().Get("ETag") != etag {
+				t.Errorf("%s: %d versions, or the draft changed", key, versions(key))
+			}
 		}
 
 		twice := fmt.Sprintf("twice_%d", i)
 		tag := e.mustDraft(t, "admin-a", twice, draftOf(body, 0))
 		same := func() *httptest.ResponseRecorder { return e.publishDraft(t, "admin-a", twice, "", tag, `{}`) }
-		if _, lost := race(same, same); lost.Code != http.StatusNotFound && lost.Code != http.StatusPreconditionFailed {
+		lost, other := race(same, same)
+		if lost.Code == http.StatusCreated {
+			lost = other
+		}
+		if lost.Code != http.StatusNotFound && lost.Code != http.StatusPreconditionFailed {
 			t.Errorf("the second publish of one draft = %d: %s", lost.Code, lost.Body)
 		}
 		if versions(twice) != 1 {
