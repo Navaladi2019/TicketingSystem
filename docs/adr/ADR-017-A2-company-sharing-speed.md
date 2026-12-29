@@ -9,12 +9,12 @@ rfc: "none of its own. It changes RFC-059 rev 3 (docs/adr/ADR-017/A1/rfc/RFC-059
 supersedes: none
 amends: "[[ADR-017-A1-company-ticket-sharing]] A1-2, \"The lock\" rule 3, \"The database check\", Consequences (index size), RR26; RFC-059 N2, §4 (lock rule 3), §6 (index size, trigger function), CI-C6, CI-C10, CI-C14"
 evidence: "docs/adr/ADR-017/A1/spikes/speed/README.md (PR #1573, full-size run and rerun, 2026-12-29); docs/adr/ADR-017/A2/spikes/kept-plan.sql and its output"
-deciders: "Solution Architect (author); Technical Architect (review pending); vknavaladi (the two close results, open)"
+deciders: "Solution Architect (author); Technical Architect (approves with the changes that this revision makes, 2026-12-29); vknavaladi (the two close results, open)"
 ---
 
 # ADR-017 amendment A2: what the speed test changed in company sharing
 
-**Status: PROPOSED, 2026-12-29.** The Technical Architect reviews it together with the report in PR #1573, which has to be merged first. [Two close results](#open-two-close-results) wait for vknavaladi. Nothing here depends on that answer, unless it is to lower a maximum.
+**Status: PROPOSED, 2026-12-29.** The Technical Architect approves it with four changes, which are in. PR #1573, the report, has to be merged first. **The verdict waits for one answer:** [Two close results](#open-two-close-results) wait for vknavaladi. Nothing here depends on that answer, unless it is to lower a maximum.
 
 > **Invariants source.** The project description is empty, so the check against the project is **incomplete**. Checked against [[ADR-001-platform-blueprint]] §1, I1 to I9: all hold.
 
@@ -31,9 +31,9 @@ deciders: "Solution Architect (author); Technical Architect (review pending); vk
 
 | # | Decision |
 |---|---|
-| **A2-1 · The session check keeps its plan** | Its statement is prepared once on each connection, and its plan is kept. **In `nava-core`, only this statement and the reads of A2-3 do that,** never the pool or the role: `nava_app` keeps `force_custom_plan`, because a kept plan once made a list take 398 ms (`db/grants.yaml`). The one kept plan inside the database is A2-6. How: [below](#how-a-plan-is-kept). |
+| **A2-1 · The session check keeps its plan** | Its statement is prepared once on each connection, on first use, and its plan is kept. **In `nava-core`, only this statement and the reads of A2-3 do that,** never the pool or the role: `nava_app` keeps `force_custom_plan`, because a kept plan once made a list take 398 ms (`db/grants.yaml`). The one kept plan inside the database is A2-6. How: [below](#how-a-plan-is-kept). |
 | **A2-2 · It no longer reads target states** | It returns `K`, `See` and `Reply`, still in one row. `Move` isn't loaded. **If `Move` hasn't been loaded, there is no company arm for a move.** So code that forgets to load it gives less, never more. |
-| **A2-3 · `Move` is read when it is needed** | In the transaction of the request itself. `POST …/transitions` asks one question: is **this** target state allowed on this type? `GET …/transitions` reads the list. The answer is loaded once and used for the comment and for the move. **Only for a colleague's ticket:** the caller has a `K`, it is the ticket's stamp, and they aren't its requester. Nobody else pays for it. |
+| **A2-3 · `Move` is read when it is needed** | In the transaction of the request itself. `POST …/transitions` asks one question: is **this** target state allowed on this type? `GET …/transitions` reads the list. The answer is loaded once and used for the comment and for the move. **Only for a colleague's ticket:** the caller has a `K`, it is the ticket's stamp, and they aren't its requester. **One shared function decides this,** here and for the limit on moves (A1-15), so the two can't disagree about which moves count. Nobody else pays for it. |
 | **A2-4 · One set of conditions** | The conditions of N2 are written once in SQL and shared by the session check, both reads of `Move` and the explainer. What each read must also check: [below](#what-every-read-of-move-checks). |
 | **A2-5 · Raising a stamped ticket** | The lock and the lookup of the company go to the database in **one round trip, still as two statements in this order.** This needs the isolation level `READ COMMITTED`, which we use: the second statement then sees everything committed before the lock was granted. |
 | **A2-6 · The stamp's trigger keeps its plan** | The migration sets `plan_cache_mode = force_generic_plan` and `enable_seqscan = off` on the function `records_stamp_check()`. Its body, its lock and both triggers stay as they are, and it stays `VOLATILE`. |
@@ -54,8 +54,8 @@ SET LOCAL enable_seqscan TO DEFAULT;
 ```
 
 - **The rights are looked up group by group:** `CROSS JOIN LATERAL (… OFFSET 0)`, as in `case6-session-AC.sql` (`harness/sql/golden/` in PR #1573). Together with `enable_seqscan = off`, this keeps a plan usable that was made while **the rights table** was empty: 255 pages, against 170,368 with neither. Turning off sequential scans alone read 904,215. It does **not** help when **all** tables of the check were empty (RR32).
-- **Every returned column is cast to its type,** for example `i.method::text` (`i` is `external_identity`, the table of outside users). Otherwise a migration that changes a column's type makes the kept statement fail with `0A000 cached plan must not change result type`. We checked this on PostgreSQL 16.10: without the cast it fails, with it the statement goes on. So no retry is needed.
-- **Prepared when `nava-core` opens a connection,** as measured. PgBouncer passes prepared statements on to whichever server connection it uses; this worked in the test with 8 clients at once. If preparing fails, the connection can't be used, **and staff requests share these connections.** So migrations run before the code, as today, and none may remove a table or column the statement names while a version that uses it still runs.
+- **Every returned column is cast to its type,** for example `i.method::text` (`i` is `external_identity`, the table of outside users). Otherwise a migration that changes a column's type makes the kept statement fail with `0A000 cached plan must not change result type`. We checked this on PostgreSQL 16.10: without the cast it fails, with it the statement goes on. So no retry is needed. **Casts stand only in the `SELECT` list,** never in `WHERE` or `JOIN`, where one could stop an index from being used.
+- **Prepared on first use, once for each connection:** `Conn.Prepare` just before the batch, which pgx answers from memory when the statement is already there. So the first use on a connection costs one round trip more, and later ones nothing. If preparing fails, that customer's request fails, and the connection stays usable. **Staff share these connections, so they never depend on a statement that only customers need.** Migrations still run before the code, as today. PgBouncer passes a prepared statement on to whichever server connection it uses; this worked in the test with 8 clients at once.
 - `db.ParseFailureCloser` stays on the pool. Without it, PgBouncer closes a connection when a statement is prepared again after its first attempt failed (TICK-550).
 
 ### What every read of `Move` checks
@@ -100,7 +100,7 @@ sequenceDiagram
 - **The session check is compared with today's check planned equally often,** so that A2-1 can't hide what sharing costs. Compared with today's check as it is, the new one is faster for everyone.
 - **A move gets slower than in A1,** because the cost of reading the states goes there. A customer moves a ticket far less often than they click.
 - **A2-5 and A2-6 make it safer that raising a ticket stays under its limit; they don't always make it faster.** In run 1, only both together met the limit; each alone missed (1.23 and 1.08). In run 2 every version passed, and the differences were within the noise.
-- **Not measured:** checks 2 and 3 above, the casts, and the move as a whole through the API. The timed read had the other conditions of N2. I expect no visible difference, because checks 2 and 3 use rows that the read already has.
+- **Not measured:** checks 2 and 3 above, the casts, and the move as a whole through the API. The timed read had the other conditions of N2. I expect no visible difference, because checks 2 and 3 use rows that the read already has, and the Technical Architect agrees that tests are enough. The times also leave out the first use on a connection.
 
 **The two estimates in A1, now measured**
 
@@ -131,7 +131,7 @@ With short lists of states, the session check of the same person also just misse
 - **`floor()` checks the type too:** target states loaded for one type give nothing on another.
 - **A1-1, A1-15 and CI-C14 hold:** the conditions, the limit on moves, and one session row for a person in 10 groups.
 - **A2-1 also helps without sharing.** It may ship earlier, as a change of its own to today's check, with the guard, the casts, and the parts of CI-C15 and CI-C16 about the session check. That is the Technical Lead's choice.
-- **Filling an empty system with outside users** (an import, a restore) has to end with `ANALYZE` (RR32).
+- **`ANALYZE` has to run after a bulk import of outside users, after `pg_restore` and after `pg_upgrade`** (RR32). None of them is sure to leave usable statistics. We have no restore runbook yet; the backup and restore work (TICK-1732, TICK-1794) has to include this step.
 - **Rollback:** the older code doesn't use the kept statements. The setting on the trigger's function can stay.
 
 ## API test scenarios
@@ -140,7 +140,7 @@ No operation, status or field is added or changed. A1's scenarios stay. These co
 
 | Operation | Scenarios |
 |---|---|
-| `POST /records/{entity}/{id}/transitions` | Colleague's ticket, state on the list: 200. The right is taken away after the session check and before the read: 403, nothing written. The type stops being shared in between: 403, nothing written. The member is moved to another company in between: 403, also if a group there allows this state. With a comment: both or neither. A replay moves once. Another tenant: 404 |
+| `POST /records/{entity}/{id}/transitions` | Colleague's ticket, state on the list: 200. The right is taken away after the session check and before the read: 403, nothing written. The type stops being shared in between: 403, nothing written. The member is moved to another company in between: 403, also if a group there allows this state. With a comment: both or neither. **The requester changes between the read and the move** (the caller's own ticket becomes Bob's): 412, nothing written, because the move checks the ticket's version. A replay moves once. Another tenant: 404 |
 | `GET /records/{entity}/{id}/transitions` | Shows exactly the states that the `POST` accepts, for own and for colleagues' tickets |
 | `POST /records/{entity}` | Shared type: stamped with the company that is current when the lock is granted. A replay makes one ticket |
 
@@ -150,8 +150,8 @@ No operation, status or field is added or changed. A1's scenarios stay. These co
 |---|---|---|
 | **CI-C6**, added | Mutants that must fail: a move whose `Move` was never loaded gets the arm; `Move` loaded for one type is used for another; a read of `Move` without check 2, or without check 3 | Forgotten or mixed-up rights |
 | **CI-C10**, added | A create waits for the lock while its requester is moved to another company, then sees the **new** company. Mutant that must fail: the same under `REPEATABLE READ` | A stamp for the old company |
-| **CI-C15**, new | Prepare the session check, both reads of `Move` and the trigger's lookup while their tables are empty. `EXPLAIN` of each kept plan shows no `Seq Scan`, and the rights are looked up by tenant **and** group. `records_stamp_check()` has both settings; a later `CREATE OR REPLACE` that drops them fails the test | A plan that goes bad as tables grow |
-| **CI-C16**, new | After the session check, `plan_cache_mode` and `enable_seqscan` have the role's values again. On one connection: run the check, change the type of a returned column, run it again: it works | Settings that leak into other queries; an outage after a migration |
+| **CI-C15**, new | Prepare the session check, both reads of `Move` and the trigger's lookup while their tables are empty. `EXPLAIN` of each kept plan shows no `Seq Scan` (this also catches a cast in a `JOIN`), and the rights are looked up by tenant **and** group. `records_stamp_check()` has both settings; a later `CREATE OR REPLACE` that drops them fails the test | A plan that goes bad as tables grow |
+| **CI-C16**, new | After the session check, `plan_cache_mode` and `enable_seqscan` have the role's values again. On one connection: run the check, change the type of a returned column, run it again: it works. **Make preparing fail** (take away `nava_app`'s right to read one table of the check): the customer's request fails, and a staff request on the same connection works | Settings that leak into other queries; an outage after a migration; staff locked out by a customer's statement |
 | **CI-C17**, new | For every combination of N2's conditions, the session check, both reads of `Move` and the explainer give the same answer | Conditions that drift apart |
 
 ## Risks and residuals
@@ -159,7 +159,7 @@ No operation, status or field is added or changed. A1's scenarios stay. These co
 | # | Residual | Owner | Revisit trigger |
 |---|---|---|---|
 | **RR26** (Low), changed | A rule that few of a company's tickets match, on a field without a usable index, can make a page slow: 0.52 s for 200,000 tickets, measured with the pages in memory | Postgres & Data Modeling Specialist | A slow-query report |
-| **RR32** (Low), new | **A plan made on empty tables stays bad while they fill up.** With every table of the session check empty at first, each check with a kept plan ran into the test's stop at 5 s. So outside users can't work until the database refreshes its statistics. No data is exposed. **Remedy:** end every import or restore with `ANALYZE`; if it happens anyway, run `ANALYZE` on the tables of the check. PostgreSQL drops a kept plan when the statistics of its tables change, so the next request gets a new one (checked in `kept-plan.sql`). **CI-C15 guards the plan's shape, but can't prove the order of all 12 joins,** so the remedy is still needed | Technical Lead | The first tool that imports outside users in bulk, or a report of slow requests in a new system |
+| **RR32** (Low), new | **A plan made on empty tables stays bad while they fill up.** With every table of the session check empty at first, each check with a kept plan ran into the test's stop at 5 s. So outside users can't work until the database refreshes its statistics. No data is exposed. **Remedy:** end every bulk import and every `pg_restore` with `ANALYZE`, and every `pg_upgrade` with `vacuumdb --all --analyze-in-stages`, before customers are let in; if it happens anyway, run `ANALYZE` on the tables of the check. PostgreSQL drops a kept plan when the statistics of its tables change, so the next request gets a new one (checked in `kept-plan.sql`). **CI-C15 guards the plan's shape, but can't prove the order of all 12 joins,** so the remedy is still needed | Technical Lead | The first tool that imports outside users in bulk, the first restore or `pg_upgrade` of a live system, or a report of slow requests in a new system |
 | **RR33** (Low), **open, not accepted** | A person in 10 groups at the maximum may wait up to 0.23 ms longer than our limit for a session check at p50 (0.05 at p95), and 0.19 ms for a move at p50 | vknavaladi decides | The answer on TICK-1919 |
 
 A slower round trip to the database than the test's 0.07 to 0.18 ms makes every extra statement cost more. That is why A2-5 saves one.
@@ -174,11 +174,12 @@ A slower round trip to the database than the test's 0.07 to 0.18 ms makes every 
 | Read the rights in a second statement ("B") | One more round trip for everyone in a group, and expected to gain nothing over a kept plan. Dropped before the full test |
 | A move reads all its states | 1.68 to 2.24 ms more; one question costs 0.83 to 1.19 |
 | Keep plans for the whole pool or role | Lists need a plan for each tenant's own values |
+| Prepare the statement when a connection opens, as in the test | If that ever fails, no connection opens, and staff are locked out too |
 | Retry once after `0A000` | Through PgBouncer the retry may get the same broken statement (inferred, not tested). The cast prevents the error |
 | A larger statistics target (200) | At full size it made the estimate for the smallest company worse, over the limit (at most 10 times off), and `ANALYZE` takes twice as long |
 | Put the lookup of the company in the lock's statement | It would read the company as it was before the lock was granted |
 
-**Dissent:** none so far. The review is pending.
+**Dissent:** none.
 
 ## Competitive Gate (ADR-008)
 
