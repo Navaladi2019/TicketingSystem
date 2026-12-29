@@ -119,14 +119,14 @@
 </tr>
 <tr>
 <td>Customer company switched off</td>
-<td>Everyone at its domains and everyone stored under it (below)</td>
+<td>Everyone at its domains, everyone who signed in through its connection, and everyone stored under it (below)</td>
 </tr>
 </tbody>
 </table>
 <h2 id="switching-a-customer-company-off">Switching a customer company off</h2>
-<p><strong>While a customer company is switched off, nobody whose email domain belongs to it can sign in or keep a session,</strong> whoever invited them. People stored under that company are refused too, whatever their address.</p>
+<p><strong>While a customer company is switched off, nobody whose email domain belongs to it can sign in or keep a session,</strong> whoever invited them. People stored under that company are refused too, whatever their address. So is everyone who signs in through its connection.</p>
 <ul>
-<li><strong>Removing a domain to let one person through lets others in as well:</strong> everyone at that domain with a personal invitation and, <strong>if registration is open, any new person there</strong>. Change registration to approval or invite-only first. People stored under the company are still refused.</li>
+<li><strong>Removing a domain to let one person through lets others in as well:</strong> everyone at that domain whose personal invitation names another company, or none, and, <strong>if registration is open, any new person there</strong>. Change registration to approval or invite-only first. The company's people there who have no personal invitation go back to waiting for approval and no longer count as the company's. <strong>Still refused:</strong> anyone with a personal invitation that names the company, and anyone who signs in through its connection. Adding the domain again gives nobody the company back, and nothing else can do that yet.</li>
 <li><strong>Public mail domains:</strong> if one such as <code>gmail.com</code> is accepted for a company, switching that company off cuts off everyone with such an address.</li>
 </ul>
 <h2 id="changing-a-key">Changing a key</h2>
@@ -218,7 +218,7 @@
 <h3>Operation putExternalCustomer</h3><ul><li><a href="../stories/s70.html">S70: Customers sign in on a support page with an emailed code</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li></ul>
 <h3>Operation retirePortalAddress</h3><ul><li><a href="../stories/s70.html">S70: Customers sign in on a support page with an emailed code</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/nava-onboard.html">nava-onboard</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ bc0bb594118e (2026-12-28)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 62a96074ee67 (2026-12-29)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

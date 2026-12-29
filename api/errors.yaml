@@ -464,3 +464,7 @@ codes:
     status: 422
     title: Secrets cannot be stored
     detail: This installation is not set up to store secrets. Ask its operator. Nothing was written.
+  - code: change_too_large
+    status: 422
+    title: Change too large
+    detail: The change is too large to check and record in the audit log. Split it into smaller changes, or use shorter property names. Nothing was written.

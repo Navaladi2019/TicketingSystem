@@ -502,7 +502,7 @@ func TestFileInput(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
-	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":{"entityId":"e","singleSignOnServiceUrl":"https://idp.acme.example/sso","signingCertificate":"MIIB"}}}`
+	body := `{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":{"entityId":"e","idpEntityId":"urn:acme:login","singleSignOnServiceUrl":"https://idp.acme.example/sso","signingCertificate":"MIIB"}}}`
 	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, body, "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o", "--file", "-")
 	if r.code != ExitOK || got["admin_email"] != "a@acme.example" {
 		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
@@ -651,7 +651,7 @@ func TestSAMLFromFlags(t *testing.T) {
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
-		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e", "--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
+		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e", "--setting", "idpEntityId=urn:acme:login", "--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
 	idp, _ := got["identity_provider"].(map[string]any)
 	if r.code != ExitOK || idp["provider_id"] != "saml" {
 		t.Errorf("exit %d: %s %v", r.code, r.stderr, got)
@@ -738,7 +738,7 @@ func TestSAMLNeedsItsSettings(t *testing.T) {
 	f := newFake(t)
 	r := run(t, map[string]string{passwordEnv: testPassword, totpEnv: testTOTP}, nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
 		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e")
-	if r.code != ExitUsage || !strings.Contains(r.stderr, "singleSignOnServiceUrl") || !strings.Contains(r.stderr, "signingCertificate") || f.onboardCalls.Load() != 0 {
+	if r.code != ExitUsage || !strings.Contains(r.stderr, "idpEntityId") || !strings.Contains(r.stderr, "singleSignOnServiceUrl") || !strings.Contains(r.stderr, "signingCertificate") || f.onboardCalls.Load() != 0 {
 		t.Errorf("exit %d: %s", r.code, r.stderr)
 	}
 }
@@ -782,7 +782,7 @@ func TestSAMLIgnoresIdPSecretEnv(t *testing.T) {
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	r := run(t, baseEnv(), nil, "", "tenant", "create", "--api-url", f.URL, "--issuer-url", f.URL+"/realms/nava", "--username", "o",
-		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e",
+		"--admin-email", "a@acme.example", "--domain", "acme.example", "--provider", "saml", "--setting", "entityId=e", "--setting", "idpEntityId=urn:acme:login",
 		"--setting", "singleSignOnServiceUrl=https://idp.acme.example/sso", "--setting", "signingCertificate=MIIB")
 	cfg := got["identity_provider"].(map[string]any)["config"].(map[string]any)
 	if _, ok := cfg["clientSecret"]; r.code != ExitOK || ok {

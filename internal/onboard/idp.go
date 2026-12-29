@@ -25,11 +25,16 @@ var urlKeys = map[string]bool{
 }
 
 // requiredConfigKeys are the settings a request must carry, per provider.
+// SAML's entityId is our own name in the customer's system; idpEntityId is the
+// provider's name. Without idpEntityId Keycloak does not check who issued an
+// answer, and a provider that signs for all its customers with one key could
+// let another company's people in (TICK-1936). It may be a urn:, so it is not
+// one of urlKeys.
 //
 //nolint:gochecknoglobals // read-only table
 var requiredConfigKeys = map[string][]string{
 	"oidc": {"clientId", "authorizationUrl", "tokenUrl", "jwksUrl"},
-	"saml": {"entityId", "singleSignOnServiceUrl", "signingCertificate"},
+	"saml": {"entityId", "idpEntityId", "singleSignOnServiceUrl", "signingCertificate"},
 }
 
 // Resolver resolves a host to its addresses; net.DefaultResolver in
