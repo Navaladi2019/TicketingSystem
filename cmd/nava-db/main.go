@@ -14,7 +14,9 @@
 //	                 security hides other tenants from every other role): list
 //	                 stored entity-type versions that use x-nava-filterable or
 //	                 x-nava-searchable and that metadata.Compile now refuses
-//	                 (TICK-893, ADR-006 D8); exits 1 when it lists any
+//	                 (TICK-893, ADR-006 D8), and each tenant whose stored
+//	                 connector version this release does not have (TICK-1667,
+//	                 ADR-023 D17); exits 1 when it lists any
 //
 // The connection comes from the libpq environment (PGHOST, PGPORT, PGUSER,
 // ...). PGPASSWORD_FILE, when set, is read for the password, so a secret
@@ -35,6 +37,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/db"
+	adaptercatalog "github.com/Navaladi2019/TicketingSystem/internal/adapter/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/migrate"
@@ -105,14 +108,26 @@ func connConfig(lookup config.LookupFunc) (*pgx.ConnConfig, error) {
 	return cfg, nil
 }
 
-// precheck lists the stored versions the new Compile refuses and fails when
-// there are any, so an upgrade script stops before nava-db migrate.
+// precheck lists the stored versions the new Compile refuses and the stored
+// connector versions this release lacks, and fails when there are any, so an
+// upgrade script stops before nava-db migrate. Both checks report before it
+// fails.
 func precheck(ctx context.Context, cfg *pgx.ConnConfig, log *slog.Logger) error {
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	markers := checkMarkers(ctx, conn, log)
+	connectors := checkConnectors(ctx, conn, log)
+	if err := errors.Join(markers, connectors); err != nil {
+		return err
+	}
+	log.InfoContext(ctx, "precheck ok: no stored version is refused")
+	return nil
+}
+
+func checkMarkers(ctx context.Context, conn *pgx.Conn, log *slog.Logger) error {
 	found, err := preupgrade.StoredMarkers(ctx, conn)
 	if err != nil {
 		return err
@@ -126,6 +141,20 @@ func precheck(ctx context.Context, cfg *pgx.ConnConfig, log *slog.Logger) error 
 	if len(found) > 0 {
 		return fmt.Errorf("precheck: %d stored version(s) are refused by metadata.Compile (a misplaced marker, or another fault in a version that uses a marker or a \\u escape); review each before upgrading", len(found))
 	}
-	log.InfoContext(ctx, "precheck ok: no stored version is refused")
+	return nil
+}
+
+func checkConnectors(ctx context.Context, conn *pgx.Conn, log *slog.Logger) error {
+	found, err := preupgrade.StoredConnectors(ctx, conn, adaptercatalog.Has)
+	if err != nil {
+		return err
+	}
+	for _, c := range found {
+		log.ErrorContext(ctx, "stored connector version is not in this release",
+			slog.String("tenant_id", c.TenantID.String()), slog.String("adapter_key", c.Key), slog.Int("adapter_version", c.Version))
+	}
+	if len(found) > 0 {
+		return fmt.Errorf("precheck: %d stored connector version(s) are not in this release; move each tenant to a version that is, before upgrading", len(found))
+	}
 	return nil
 }

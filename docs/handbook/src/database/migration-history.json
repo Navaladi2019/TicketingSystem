@@ -2176,6 +2176,18 @@
       ]
     },
     {
+      "file": "20261228150000_secret_store_audit_check.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261228150100_secret_store.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261228150200_secret_store_validate.sql",
+      "on_main": false
+    },
+    {
       "file": "20261229124000_workflow_drafts.sql",
       "on_main": false
     },

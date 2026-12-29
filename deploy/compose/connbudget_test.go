@@ -298,6 +298,22 @@ func TestTenantListPoolSizing(t *testing.T) {
 	}
 }
 
+// TestRekeyPoolSizing (TICK-1664, ADR-023 D14): nava_rekey is capped at 2 on
+// its own line. nava-secrets opens it, beside the running stack, so the budget
+// counts it.
+func TestRekeyPoolSizing(t *testing.T) {
+	t.Parallel()
+	pgb := parsePgBouncerINI(t, pgbouncerINI)
+	const want = 2
+	if got := pgb.UserPoolSize["nava_rekey"]; got != want {
+		t.Errorf("[users] nava_rekey pool_size = %d, want %d", got, want)
+	}
+	lines, _ := connectionBudget(t, loadComposeServices(t, budgetCompose), pgb)
+	if !slices.ContainsFunc(lines, func(l budgetLine) bool { return strings.Contains(l.What, "nava_rekey") }) {
+		t.Error("the budget doesn't count the nava_rekey pool")
+	}
+}
+
 // portalPool is nava_portal's PgBouncer pool (ADR-017 D3, TICK-1534).
 const portalPool = 5
 
@@ -314,8 +330,8 @@ func TestPortalPoolSizing(t *testing.T) {
 	if !slices.ContainsFunc(lines, func(l budgetLine) bool { return strings.Contains(l.What, "nava_portal") }) {
 		t.Error("no service opens the nava_portal pool")
 	}
-	if total != 245 {
-		t.Errorf("connection budget with nava_portal = %d, want the 245 of docs/budgets.md", total)
+	if total != 247 {
+		t.Errorf("connection budget with nava_portal = %d, want the 247 of docs/budgets.md", total)
 	}
 }
 

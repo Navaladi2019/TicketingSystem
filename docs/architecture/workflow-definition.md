@@ -122,9 +122,9 @@ flowchart LR
 | `invalid` | everything else |
 
 - **A trial run and `draft:check` refuse what the audit entry would refuse**:
-  a value that looks like a secret, and a change too large to check. Both build
-  the entry of the real publish (`versionEntry`), its diff from the newest
-  version included, and pass it to `audit.Check`, which `audit.Append` runs
+  a value that looks like a secret, and a change too large or nested too deep
+  to check. Both build the entry of the real publish (`versionEntry`), its diff
+  from the newest version included, and pass it to `audit.Check`, which `audit.Append` runs
   too. The answer names the same place as the publish and never the value.
   `draft:check` does this only while the draft's `base_version` is current; a
   publish answers 409 first otherwise.

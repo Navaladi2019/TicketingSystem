@@ -4,6 +4,7 @@ section: operations
 status: delivered
 sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, deploy/compose/compose.internal.yaml, make/temporal-server.mk, .env.example, docs/acceptance/guide/tools/seed.sh, docs/acceptance/guide/troubleshooting.html, deploy/compose/compose.portal.yaml, scripts/acceptance/s71.sh]
 tests: [TestComposePublishesNoAdminPort, TestComposePublishesOnlyAllowedUIs, TestConnectionBudgetFits]
+stories: [S85]
 ---
 
 The whole platform runs from `compose.yaml` on one machine with Docker. Every image is pinned (`docs/pins.md`). Passwords in `compose.yaml` are dev-only defaults so a fresh clone needs no setup; override them in `.env` (git-ignored, start from `.env.example`). Never reuse them anywhere else.
@@ -20,6 +21,7 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 ```
 
 - `make dev-ca` writes the dev certificate authority and the Temporal mTLS certificates to `deploy/compose/certs/` (git-ignored). It keeps existing certificates; `FORCE=1 make dev-ca` reissues them.
+- `make dev-ca` also makes the secret store's development keys in `deploy/compose/secret-keys/` (git-ignored), and keeps what exists (S85). Without them `nava-core`'s container can't mount its key files, so on an older checkout run it again before the next start.
 - `task stack:up` starts the `operator` profile too: the Temporal UI, OpenObserve, Prometheus and Alertmanager. Plain `docker compose up -d` leaves those four out.
 - First boot takes a few minutes: Keycloak imports its realm, and the one-shot jobs (`db-roles`, `migrate`, `temporal-schema`) must finish before the services that depend on them start. `docker compose up --wait` blocks until everything is healthy.
 - To keep every trace instead of the default 10 %, start with `OTEL_TAIL_SAMPLE_PERCENT=100 task stack:up`. Errors and requests slower than 500 ms are always kept.
@@ -51,6 +53,7 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 | `nava-worker`, `nava-relay`, `nava-purge`, `nava-groupsync` | Workflow worker, outbox relay, retention and seal checks, Keycloak group sync | `internal` | No |
 | `nava-onboard` | Operators' web app and API on `:8081` | `internal`, `operator-edge` | `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`) |
 | `nava-portal` | Outside users' sign-in on `:8082` (S70, S71) | `internal` | No: add the support page overlay, below |
+| `nava-secrets` | The operators' key command, profile `secrets`: `docker compose run`, never `up` (S85) | `internal` | No |
 
 Every published port binds `127.0.0.1` only. Each component has its own page in the [system section](../system/index.md).
 
