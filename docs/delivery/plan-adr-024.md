@@ -181,7 +181,7 @@ gantt
 
 `state` is `running`, `waiting`, `finished`, `failed`, `stopped`, `not_recorded` or `unknown`.
 
-**4 · Who may see what** (P24-05 builds it; P24-06, P24-21 and P24-22 use it): one function from a definition version, the reader's mask and the run's chain of starters to "run hidden", the hidden steps, the hidden choices, and "has a hidden choice". No other code decides this. **Since [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-28):** a run started by a hidden choice is hidden (D8-a), and leaving a hidden choice doesn't show (D8-b). A step is a hidden choice however many ways out it has. S39 uses the function too, for AI runs. What each story builds: [PLAN-013](plan-adr-012.md#what-adr-012-a3-changes).
+**4 · Who may see what** (P24-05 builds it; P24-06, P24-21 and P24-22 use it): one function from a definition version, the reader's mask and the run's chain of starters to "run hidden", the hidden steps, the hidden choices, and "has a hidden choice". No other code decides this. **Since [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-28):** a run started by a hidden choice is hidden (D8-a), and leaving a hidden choice doesn't show (D8-b). A step is a hidden choice however many ways out it has. S39 uses the function too, for AI runs, with the copy on `agent_run` (D-13-20 in PLAN-013). **A refused change:** `on_rejected` stays visible even if the cause was a unique value on a record the reader can't see. The run page shows only the way out, never a reason, and the failure code stays `validation` (Solution Architect, 2026-12-29, TICK-1938; AR-TICK-1881-01). What each story builds: [PLAN-013](plan-adr-012.md#what-adr-012-a3-changes).
 
 ## Files, and who else changes them
 
