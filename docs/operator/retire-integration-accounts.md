@@ -113,7 +113,7 @@ read -rs KEYCLOAK_ADMIN_PASSWORD; export KEYCLOAK_ADMIN_PASSWORD   # never inlin
 KEYCLOAK_URL=<keycloak admin URL> node tools/realm-upgrade/realm-upgrade.mjs --check-integration-clients
 ```
 
-Use `https://` for any remote `KEYCLOAK_URL`. The check only reads. It prints one line for each account, `integration client "<id>"`, enabled or not, and exits 1. It leaves out host applications and Keycloak's own accounts.
+Use `https://` for any remote `KEYCLOAK_URL`. On the compose stack it is `http://127.0.0.1:18081`: with `localhost` the check can stop with `FAILED: fetch failed`, because Keycloak listens on 127.0.0.1 only. The check only reads. It prints one line for each account, `integration client "<id>"`, enabled or not, then `FAILED: … client(s) left, named above`, and exits 1. It leaves out host applications and Keycloak's own accounts.
 
 Then, for each one, in Keycloak's admin console, realm `nava`, signed in as Keycloak's own administrator: **Clients** > the client > **Action** > **Delete**. Its service account goes with it.
 
@@ -127,7 +127,7 @@ Run the command of step 5 again. **Success:** it prints `realm-upgrade: no integ
 
 | Output | Meaning |
 |---|---|
-| `integration client "<id>"`, exit 1 | Still there: repeat step 5 for it |
+| `integration client "<id>"`, then `client(s) left`, exit 1 | Still there: repeat step 5 for it |
 | `FAILED:` and any other reason, exit 1 | Something couldn't be read, for example because of a wrong password. **That is never a pass.** Correct it and run the check again |
 
 ## Notice to a customer

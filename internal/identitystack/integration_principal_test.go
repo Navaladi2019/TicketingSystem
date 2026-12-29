@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
@@ -28,6 +29,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // registerIntegration writes the registry row of a host backend's client in
@@ -156,8 +158,17 @@ func gatedHandler(t *testing.T, e *ci5Env) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
+	cfg := e.app.Config().Copy()
+	if err := tenancy.AllocPoolConfig(cfg); err != nil {
+		t.Fatal(err)
+	}
+	alloc, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(alloc.Close)
 	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, e.resolver, pgstore.New(e.app),
-		server.WithFirstPartyClients([]string{"nava-web"}), server.WithPool(e.app))
+		server.WithFirstPartyClients([]string{"nava-web"}), server.WithPool(e.app), server.WithAllocatorPool(alloc))
 	if err != nil {
 		t.Fatal(err)
 	}
