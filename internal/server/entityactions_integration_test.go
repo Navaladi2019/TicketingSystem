@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/entityactions"
 	"github.com/Navaladi2019/TicketingSystem/internal/entityactions/actionstore"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
@@ -577,6 +578,30 @@ func TestActionsTrialRunChangesNoRow(t *testing.T) {
 	e.wantNoChange(t, "a trial run", before)
 	if rec := e.putActions(t, "real-2", `W/"1"`, doc); rec.Code != http.StatusOK || rec.Body.String() != first {
 		t.Errorf("the publish with the trial's key = %d: %s, want the trial's answer %s", rec.Code, rec.Body, first)
+	}
+}
+
+// Long names around very many values: each changed value puts the whole path
+// to it in the audit entry, gigabytes from a document of 256 KB. Changing
+// them all is refused, also in a trial run, before that is built.
+//
+// covers: putEntityTypeActions 200 422
+func TestPutActionsRefusesAChangeTooLargeToRecord(t *testing.T) {
+	e := newActionsEnv(t)
+	const depth = 54
+	costly := func(digit string) string {
+		open := strings.Repeat(`{"`+strings.Repeat("n", entityactions.MaxName)+`":`, depth)
+		head := `"params":` + noInputs + `,"edits":[{"set":{"field":"tags","value":[` + open + `[`
+		tail := `]` + strings.Repeat("}", depth) + `]}}]`
+		n := (entityactions.MaxBytes - len(actionsDoc(head+tail))) / 2
+		return actionsDoc(head + strings.TrimSuffix(strings.Repeat(digit+",", n), ",") + tail)
+	}
+	decodeOK[publishedBody](t, e.putActions(t, "costly-1", `W/"0"`, costly("1")))
+	before := e.allRows(t)
+	for _, tc := range []struct{ name, query string }{{"trial run", "?dry_run=true"}, {"publish", ""}} {
+		rec := e.access(t, http.MethodPut, actionsPath+tc.query, "admin-a", "costly-2", `W/"1"`, costly("2"))
+		wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ChangeTooLarge)
+		e.wantNoChange(t, "a refused "+tc.name, before)
 	}
 }
 

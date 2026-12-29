@@ -475,7 +475,10 @@ paths:
         accepted is 422 `invalid_actions` with `errors[].pointer` (into the
         document) and `rule`, never a value, at most 100 of them; over
         262,144 bytes the rule is `limit_exceeded`. A value that looks like a
-        secret is 422 `config_secret_in_content`. A refused request writes
+        secret is 422 `config_secret_in_content`. A change of so many values,
+        or with such long member names around them, that it costs too much to
+        check and record is 422 `change_too_large`, also in a trial run; send
+        it as several smaller publishes. A refused request writes
         nothing. A body with a duplicate member name or invalid UTF-8 is
         refused as `invalid_actions` before the key is looked up.
 
