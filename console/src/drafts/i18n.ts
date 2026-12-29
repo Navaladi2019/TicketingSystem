@@ -6,11 +6,12 @@ import IntlMessageFormat from "intl-messageformat"
 import { useI18n, type Values } from "~/i18n/i18n"
 import access from "./access/en.json"
 import layout from "./layout/en.json"
+import runs from "./runs/en.json"
 import workflows from "./workflows/en.json"
 import base from "./en.json"
 
 // One catalog per draft, so a draft's text sits next to its screen.
-const en = { ...base, ...access, ...layout, ...workflows }
+const en = { ...base, ...access, ...layout, ...workflows, ...runs }
 
 export type DraftMessageId = keyof typeof en
 export type DraftTranslate = (id: DraftMessageId, values?: Values) => string
