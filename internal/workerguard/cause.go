@@ -142,6 +142,41 @@ func LockOpenRun(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// startKeySQL reads whose write key a retried run's first step uses (ADR-024
+// D9). It takes no lock: the columns never change. The key run is NULL for every
+// other step and for a run that is no retry.
+const startKeySQL = `SELECT CASE WHEN start_step_id = $3 THEN write_key_run_id END FROM workflow_ref
+WHERE tenant_id = $1 AND outbox_id = $2`
+
+// BorrowedKeyWorkflow is the workflow id whose write key the calling
+// interpreter run uses for step instead of its own. borrowed is true only at the
+// start step of a retried run: the id is then that of the run the row names in
+// write_key_run_id, the first one that tried the step, so a change that run did
+// save is not saved twice.
+//
+// The tenant in the id is always the activity's verified one, so a row that
+// names another tenant's run finds nothing of that tenant. The run comes from
+// the activity's workflow id (RunRef), never from an argument. A run with no row
+// is ErrRunClosed. tx must be a transaction of that tenant, the one the step
+// writes in. It must run inside an activity.
+func BorrowedKeyWorkflow(ctx context.Context, tx pgx.Tx, step uuid.UUID) (workflowID string, borrowed bool, err error) {
+	ref, err := RunRef(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	tenant, _ := TenantFromContext(ctx) // RunRef checked it
+	var keyRun *uuid.UUID
+	switch err := tx.QueryRow(ctx, startKeySQL, tenant, ref, step).Scan(&keyRun); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", false, ErrRunClosed
+	case err != nil:
+		return "", false, fmt.Errorf("workerguard: read write key run: %w", err)
+	case keyRun == nil:
+		return "", false, nil
+	}
+	return WorkflowID(tenant, outbox.InterpreterKind, *keyRun), true, nil
+}
+
 // ErrRecordMoved means the record changed after the walk read it, so the
 // run's record_changed wait was not set. NextStep re-walks against the new
 // version a bounded number of times within the attempt (TICK-784), and only

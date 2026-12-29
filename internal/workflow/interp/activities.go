@@ -283,7 +283,8 @@ func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, 
 }
 
 // ApplyStep performs the update_record step ref.Step: it loads the step's set
-// itself and calls RecordWriter with IdempotencyKey(workflow id, step).
+// itself and calls RecordWriter with IdempotencyKey(workflow id, step), which
+// the writer replaces at the start step of a retried run (ADR-024 D9).
 //
 // For a step with on_rejected it returns where the run goes on: at next if the
 // change was saved, at on_rejected if the record's own rules refused it. For a
