@@ -27,7 +27,6 @@ func notSecrets() map[string]string {
 	return map[string]string{
 		"#/components/schemas/ExternalConnectionRequest/properties/client_secret_ref":  "the secret's name in the operator's store",
 		"#/components/schemas/OperatorExternalConnection/properties/client_secret_ref": "the secret's name in the operator's store",
-		"#/components/schemas/EmbeddingClientRegistration/properties/secret_note":      "a fixed hint to rotate the secret",
 	}
 }
 
@@ -35,8 +34,7 @@ func notSecrets() map[string]string {
 // idempotency middleware; each names the test that shows its secret isn't stored.
 func ownStore() map[string]string {
 	return map[string]string{
-		"POST /api/v1/operator/embedding-clients": "TestRegisterIntegrationClientReturnsSecretOnceAndBindsOneTenant",
-		"POST /api/v1/operator/tenants":           "TestOnboardStoresNoClientSecret",
+		"POST /api/v1/operator/tenants": "TestOnboardStoresNoClientSecret",
 	}
 }
 

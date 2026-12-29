@@ -4,8 +4,8 @@ section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go, internal/db/catalog/rekey.go]
 adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023]
-stories: [S23, S33, S36, S63, S75, S70, S71, S85]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails]
+stories: [S23, S33, S36, S63, S75, S70, S71, S85, S90]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails, TestTICK1882Rights]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -114,6 +114,13 @@ holds the whole list.
 | `nava_app` | Writes all three tables for its own tenant, but has no `SELECT` on `ciphertext` or `wrapped_dek`. It can't delete a connector setting |
 
 No other role holds anything there: `nava_inbound` gets its rights in S34, `nava_worker` in S86, and the job that removes a customer in S64. The check **CI-K3** pins what `nava_rekey` holds on `tenant_secret` in the code, so changing `db/grants.yaml` alone isn't enough. It doesn't cover new columns of `tenant_secret_key` ([rule](secret-store.md#rules-for-the-next-change)).
+
+**Workflow drafts and the on/off switch (S90, PR #1556).** Only `nava_app` gained anything (`TestTICK1882Rights`):
+
+| Table | What it gained |
+|---|---|
+| `workflow_drafts` | Read, insert and delete its own tenant's drafts, and update all but `tenant_id`, `key`, `id`, `created_by` and `created_at` |
+| `workflow_definitions` | `UPDATE (enabled, switched_off_at)`. Each switch needs an audit entry in the same transaction |
 
 ## Roles
 

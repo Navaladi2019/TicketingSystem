@@ -58,8 +58,8 @@ func ci5PersonOnly(method, path string) bool {
 
 // seedIntegrationActor writes tenant A's integration principal in groups
 // (tenant A group ids), a primary member of tenant A's root unit as a1 is,
-// with its client registered as an integration client and enabled by both
-// tenants, and tenant B's look-alike principal with the same Keycloak id.
+// with its client registered and enabled by both tenants (kind browser: no
+// integration client is active, ADR-007-A3; the gate reads the state only), and tenant B's look-alike principal with the same Keycloak id.
 // Everything is removed when the test ends.
 func seedIntegrationActor(t *testing.T, groups ...string) *pgx.Conn {
 	t.Helper()
@@ -68,7 +68,7 @@ func seedIntegrationActor(t *testing.T, groups ...string) *pgx.Conn {
 	ci5Cleanup(t, super) // rows a killed earlier run left
 	t.Cleanup(func() { ci5Cleanup(t, super) })
 
-	if err := platformtest.RegisterClient(ctx, super, IntegrationClientA, "CI-E5 integration client of tenant A", "integration", "ci-e5"); err != nil {
+	if err := platformtest.RegisterClient(ctx, super, IntegrationClientA, "CI-E5 integration client of tenant A", "browser", "ci-e5"); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []struct {

@@ -3,11 +3,11 @@ title: "nava-relay"
 section: system
 status: delivered
 sources: [compose.yaml, cmd/nava-relay/main.go, db/grants.yaml, docs/architecture/outbox-relay.md, internal/relay/monitor.go, internal/relay/dispatch.go]
-adrs: [ADR-001, ADR-027]
-stories: [S103]
+adrs: [ADR-001, ADR-024, ADR-027]
+stories: [S103, S90]
 packages: [cmd/nava-relay, internal/relay]
 invariants: [I6]
-tests: [TestCI6_RelayCoreWorkerOutsideAllowListDenied, TestComposeRelayService, TestRunServesTheOutageGauges, TestServeStopsEveryLoop, TestClaimEndsAfterTenSeconds, TestClaimTimeoutBehindALock, TestClaimCountsKilledRows, TestMonitorReadsAndWithdraws, TestMonitorNamesTheOldestRow]
+tests: [TestCI6_RelayCoreWorkerOutsideAllowListDenied, TestComposeRelayService, TestRunServesTheOutageGauges, TestServeStopsEveryLoop, TestClaimEndsAfterTenSeconds, TestClaimTimeoutBehindALock, TestClaimCountsKilledRows, TestMonitorReadsAndWithdraws, TestMonitorNamesTheOldestRow, TestRetryStartRequest, TestNormalStartInputIsUnchanged, TestRetryStartWithABadStepIsDead]
 ---
 
 The outbox relay: claims pending `outbox` rows of every tenant and starts or signals their workflows.
@@ -38,6 +38,10 @@ ADR-027 D5 and D6. The [outage alerts](../operations/observability.md#outage-ale
 - **Withdrawn, not stale.** If either query fails, both row gauges disappear from `/metrics` until a read works. `RelayCheckDown` sees that.
 - **Which tenant?** The log line `outbox relay backlog: oldest row` gives `tenant_id` and `outbox_id`, at most once in 10 minutes for each gauge.
 - **A claim ends after 10 seconds** with `outbox relay poll failed` in the log. Before, a lock on `outbox` could hang it without a limit. If the limit hits just after the database committed, the rows come back when their 30-second lease ends.
+
+## The start of a retried run (S90)
+
+Since [S90](../stories/s90.md) (TICK-1884) a start of the workflow interpreter may name the step to begin at, `start_step` ([outbox](../database/outbox.md#the-start-of-a-retried-workflow-run-s90)). The relay moves it from the payload into the run's input (`TestRetryStartRequest`). A normal start is sent byte for byte as before (`TestNormalStartInputIsUnchanged`). No code writes such a row yet; **upgrade every relay before S88 does,** because an older one marks the row dead.
 
 ## Boundary it enforces
 

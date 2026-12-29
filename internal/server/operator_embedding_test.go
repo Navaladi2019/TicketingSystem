@@ -57,8 +57,7 @@ func lazyPool(t *testing.T) *pgxpool.Pool {
 }
 
 // refusedNotMalformed are the well-formed values the route refuses with 422
-// invalid_embedding_client (a display_name that names a tenant, a kind not
-// served yet); every other case below is a malformed body, 400.
+// invalid_embedding_client (a display_name that names a tenant); every other case below is a malformed body, 400.
 var refusedNotMalformed = map[string]bool{ //nolint:gochecknoglobals // read-only test table
 	"tenant id as name": true, "org alias in name": true,
 	"idp alias in name": true, "upper alias in name": true,
@@ -84,18 +83,13 @@ func TestRegisterEmbeddingClientRefusesBeforeAnyWrite(t *testing.T) {
 		"origin with path": embeddingBody(func(s string) string {
 			return strings.Replace(s, `"https://host.example"]`, `"https://host.example/x"]`, 1)
 		}),
-		"wildcard origin":  embeddingBody(func(s string) string { return strings.Replace(s, `"https://host.example"]`, `"*"]`, 1) }),
-		"integration kind": embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"integration"`, 1) }),
-		"integration with redirects": embeddingBody(func(s string) string {
-			return strings.Replace(s, `"browser"`, `"integration","tenant_id":"`+uuid1+`"`, 1)
-		}),
-		"integration no tenant": `{"client_id":"host-1","display_name":"x","kind":"integration","redirect_uris":[],"web_origins":[]}`,
-		"browser with groups":   embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, `"groups":[],"kind"`, 1) }),
-		"unknown kind":          embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"other"`, 1) }),
-		"blank display_name":    embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `   `, 1) }),
-		"tenant id as name":     embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, uuid1, 1) }),
-		"org alias in name":     embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `Portal for T-`+uuid1, 1) }),
-		"idp alias in name":     embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `idp-`+uuid1+` app`, 1) }),
+		"wildcard origin":     embeddingBody(func(s string) string { return strings.Replace(s, `"https://host.example"]`, `"*"]`, 1) }),
+		"browser with groups": embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, `"groups":[],"kind"`, 1) }),
+		"unknown kind":        embeddingBody(func(s string) string { return strings.Replace(s, `"browser"`, `"other"`, 1) }),
+		"blank display_name":  embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `   `, 1) }),
+		"tenant id as name":   embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, uuid1, 1) }),
+		"org alias in name":   embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `Portal for T-`+uuid1, 1) }),
+		"idp alias in name":   embeddingBody(func(s string) string { return strings.Replace(s, `Sample host app`, `idp-`+uuid1+` app`, 1) }),
 		"upper alias in name": embeddingBody(func(s string) string {
 			return strings.Replace(s, `Sample host app`, `(IDP-`+strings.ToUpper(uuid1)+`)`, 1)
 		}),
@@ -188,15 +182,74 @@ func TestRegisterEmbeddingClientRefusesAFirstPartyClientID(t *testing.T) {
 	}
 	for _, id := range []string{"nava-web", "nava-test"} {
 		named := func(s string) string { return strings.Replace(s, `"host-1"`, `"`+id+`"`, 1) }
-		integration := `{"client_id":"` + id + `","display_name":"x","kind":"integration","redirect_uris":[],"web_origins":[],"tenant_id":"0a000000-0000-4000-8000-00000000000a"}`
-		for kind, body := range map[string]string{"browser": embeddingBody(named), "integration": integration} {
-			rec := postEmbeddingClient(t, h, "op-token", "k-"+kind+id, body)
-			if rec.Code != http.StatusConflict || code(t, rec) != "embedding_client_exists" {
-				t.Errorf("%s %s = %d %s, want 409 embedding_client_exists", kind, id, rec.Code, rec.Body)
-			}
+		rec := postEmbeddingClient(t, h, "op-token", "k-"+id, embeddingBody(named))
+		if rec.Code != http.StatusConflict || code(t, rec) != "embedding_client_exists" {
+			t.Errorf("%s = %d %s, want 409 embedding_client_exists", id, rec.Code, rec.Body)
 		}
 	}
 	if n := ha.calls.Load(); n != 0 {
 		t.Errorf("the IdP was called %d times for a first-party id, want 0", n)
+	}
+}
+
+// CI-N1 (ADR-007-A3 A3-2, TICK-1898): kind integration is refused at /kind
+// before any other check of the handler and before the IdP or the database is
+// asked, so the answer is the same whatever else the body holds.
+func TestRegisterEmbeddingClientRefusesIntegrationFirst(t *testing.T) {
+	ha := &countingHostAdmin{}
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha),
+		server.WithFirstPartyClients([]string{"nava-web"}))
+	integration := func(mod func(string) string) string {
+		return mod(`{"client_id":"host-1","display_name":"x","kind":"integration","redirect_uris":[],"web_origins":[]}`)
+	}
+	with := func(old, repl string) string {
+		return integration(func(s string) string { return strings.Replace(s, old, repl, 1) })
+	}
+	const tenant = "0a000000-0000-4000-8000-00000000000a"
+	for name, body := range map[string]string{
+		"no tenant":             integration(same),
+		"complete":              with(`"kind"`, `"tenant_id":"`+tenant+`","groups":["/t/`+tenant+`/admins"],"kind"`),
+		"bad redirect":          with(`"redirect_uris":[]`, `"redirect_uris":["javascript:alert(1)"]`),
+		"blank name":            with(`"x"`, `"   "`),
+		"tenant id as name":     with(`"x"`, `"`+tenant+`"`),
+		"the portal's id":       with("host-1", identity.PortalClientID),
+		"a first-party id":      with("host-1", "nava-web"),
+		"everything of browser": strings.Replace(embeddingBody(same), `"browser"`, `"integration"`, 1),
+	} {
+		rec := postEmbeddingClient(t, h, "op-token", "k-"+name, body)
+		if rec.Code != http.StatusUnprocessableEntity || code(t, rec) != "invalid_embedding_client" ||
+			!strings.Contains(rec.Body.String(), `"errors":[{"pointer":"/kind","rule":"not_available"}]`) {
+			t.Errorf("%s = %d %s, want 422 with /kind not_available alone", name, rec.Code, rec.Body)
+		}
+	}
+	// What the request checks refuse before the handler stays a 400.
+	for name, r := range map[string][2]string{
+		"a required member missing": {"k", with(`"display_name":"x",`, "")},
+		"a wrong type":              {"k", with(`"client_id":"host-1"`, `"client_id":1`)},
+		"an unknown member":         {"k", with(`"kind"`, `"secret":"x","kind"`)},
+		"no Idempotency-Key":        {"", integration(same)},
+	} {
+		if rec := postEmbeddingClient(t, h, "op-token", r[0], r[1]); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s, want 400", name, rec.Code, rec.Body)
+		}
+	}
+	if n := ha.calls.Load(); n != 0 {
+		t.Errorf("the IdP was called %d times, want 0", n)
+	}
+}
+
+// kind browser takes neither tenant_id nor groups (deprecated members).
+func TestRegisterEmbeddingClientBrowserRefusesTenantAndGroups(t *testing.T) {
+	ha := &countingHostAdmin{}
+	h := operatorHandler(t, server.WithOperator(stubOperators{}, &stubOnboarder{}), server.WithOperatorEmbeddingClients(lazyPool(t), ha))
+	for _, member := range []string{`"tenant_id":"0a000000-0000-4000-8000-00000000000a"`, `"groups":[]`} {
+		rec := postEmbeddingClient(t, h, "op-token", "k", embeddingBody(func(s string) string { return strings.Replace(s, `"kind"`, member+`,"kind"`, 1) }))
+		if rec.Code != http.StatusBadRequest || code(t, rec) != "validation_failed" ||
+			!strings.Contains(rec.Body.String(), `"errors":[{"pointer":"/tenant_id","rule":"integration_only"}]`) {
+			t.Errorf("%s = %d %s, want 400 with /tenant_id integration_only", member, rec.Code, rec.Body)
+		}
+	}
+	if n := ha.calls.Load(); n != 0 {
+		t.Errorf("the IdP was called %d times, want 0", n)
 	}
 }

@@ -5,10 +5,10 @@ status: in-progress
 build: production
 workflows: [date.sweep]
 activities: [date.sweep.Book, date.sweep.Sweep]
-adrs: [ADR-019, ADR-001, ADR-001-A5, ADR-006]
-stories: [S77, S78]
+adrs: [ADR-019, ADR-001, ADR-001-A5, ADR-006, ADR-024]
+stories: [S77, S78, S90]
 invariants: [I1, I2, I6, I7, I9]
-operations: [restartDateSweep, publishWorkflowDefinitionVersion]
+operations: [restartDateSweep, publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState]
 tables: [date_sweep_head, date_sweep_state, date_trigger_fired, outbox, cascade_start, workflow_definitions, workflow_definition_versions, rfv_ts, records]
 packages: [internal/datesweep, internal/workflowdefs, internal/entitytypes, internal/outbox, internal/records/cascade, internal/records/pipeline/eventsink, internal/workflow/recordports, cmd/nava-worker, cmd/nava-purge]
 sources:
@@ -24,6 +24,7 @@ sources:
   - internal/datesweep/sweep.go
   - internal/datesweep/count.go
   - internal/workflowdefs/workflowdefs.go
+  - internal/workflowdefs/state.go
   - internal/entitytypes/entitytypes.go
   - internal/server/workflowdefs.go
   - docs/acceptance/S78/README.md
@@ -79,6 +80,14 @@ tests:
   - TestCountSQLIsThePageQuery
   - TestReadPageSetsPageOrder
   - TestSweepPagePlans
+  - TestSwitchedOffIsNotSwept
+  - TestSwitchedOffDuringASweepStopsTheDefinition
+  - TestChainEndsWhenEveryDateWorkflowIsOff
+  - TestOldestCompletedLeavesOutSwitchedOffWorkflows
+  - TestSwitchedOnAgainStartsOnlyWhatItShould
+  - TestWorkflowDateSwitchedOnAgain
+  - TestWorkflowDraftWithADateTrigger
+  - TestWorkflowDraftDoesNotRevealAMaskedDate
 ---
 
 Status: **built in [S77](../stories/s77.md); [S78](../stories/s78.md) lets administrators use it**. A tenant administrator publishes a workflow with `on: date.due`, or with `when` on any trigger, through the API. There is no screen for it yet. S77 shipped the engine one release earlier and refused the publish, so that the release before S78 already understands every workflow stored since ([ADR-019](../adr/adr-019.md) D14).
@@ -122,7 +131,7 @@ The `skipped` row in `date_trigger_fired` is permanent; no API removes it. The r
 
 ## Publish one
 
-`POST /api/v1/workflow-definitions/{key}/versions` (`publishWorkflowDefinitionVersion`), tenant admin only, `Idempotency-Key` required.
+`POST /api/v1/workflow-definitions/{key}/versions` (`publishWorkflowDefinitionVersion`), tenant admin only, `Idempotency-Key` required. Since [S90](../stories/s90.md) you can also publish from a saved draft: `draft:check` answers the same `date_trigger` as the trial run below, and `draft:publish` takes `include_already_due` in its body instead of the query (`TestWorkflowDraftWithADateTrigger`).
 
 **1. Ask first (trial run).** Add `?dry_run=true`. Every check runs, nothing is stored, and the answer is **200**:
 
@@ -167,9 +176,24 @@ To include old records after all, publish again with another `offset` and `inclu
 | same | `unknown_field` inside `/trigger/when` | a condition names a property the record type lacks |
 | same | `invalid` at `/trigger/on` | `include_already_due=true` with another trigger |
 | same | `invalid` at `/trigger/offset` or inside `/trigger/when` | a malformed offset, one beyond ±3650 days, or a malformed condition |
+| same | `required` at `/trigger/field` or `/trigger/offset` | the property is missing |
 | 403 `forbidden` | | the caller is not a tenant admin |
 
 A malformed body reports at most 100 places, the same ones each time.
+
+## Switch one off and on again (S90)
+
+`PUT /api/v1/workflow-definitions/{key}/state` (`putWorkflowDefinitionState`, tenant admin). While a date workflow is off, neither a save nor the sweep starts it (`TestSwitchedOffIsNotSwept`), and a sweep that is running stops for it (`TestSwitchedOffDuringASweepStopsTheDefinition`). When the tenant's last date workflow is off, the chain ends (`TestChainEndsWhenEveryDateWorkflowIsOff`).
+
+Switching it on again starts the chain if needed. What happens to dates that came due meanwhile depends on when it was switched off (`TestSwitchedOnAgainStartsOnlyWhatItShould`, `TestWorkflowDateSwitchedOnAgain`):
+
+| Switched off | Records that came due while it was off |
+|---|---|
+| earlier the same day, in the tenant's time zone | start at the next sweep |
+| on an earlier day | **don't start** |
+| before the first sweep after a publish with `include_already_due` | start, as that publish asked |
+
+To start the ones that were left out, use the two publishes described [above](#publish-one).
 
 ## What happens on a renewal
 
@@ -219,7 +243,7 @@ sequenceDiagram
         W->>O: next run, available in one interval
     else not next (a stale or duplicate run)
         W-->>W: books nothing
-    else no date.due workflow left
+    else no date.due workflow is on
         W->>H: next = NULL, the chain ends
     end
     W->>W: Sweep
@@ -238,8 +262,8 @@ The workflow starts no child, never continues as new and returns nothing. The in
 - **Pages.** Each page is one read-only `REPEATABLE READ` transaction, ordered on `(date, record id)`, at most 500 rows, and skips records already in `date_trigger_fired`. One run reads at most 20,000 records, shared evenly among the tenant's date workflows. The page reads the date index (`rfv_ts` or a promoted slot column) directly; this is the one exception to ADR-006 D7, recorded in ADR-019 erratum E1.
 - **Why the query has `OFFSET 0` and `enable_sort = off`.** Together they let a page stop close to its limit instead of reading every due record. `OFFSET 0` inside the `NOT EXISTS` keeps the "already fired" test a primary-key probe per record; without it PostgreSQL may read the whole fired table. `SET LOCAL enable_sort = off` makes PostgreSQL read the date index in order and stop at the limit; without it, it may read every due record and then sort. With 20,000 records due, a 500-row page probed 500 or 501 of them in CI; the test allows up to 750 (`TestSweepPagePlans`). The trial run's count is the same query (`TestCountSQLIsThePageQuery`), and turns the setting back on at once because it runs inside the publish.
 - **Known cost.** Records that have already fired are still walked past one by one, in the count and in a first sweep with "include". Nobody has measured that at 800,000 records yet (TICK-1583). On a promoted field, a page also reads every record of the date it stops in, because that index does not order records within one date. 10,000 contracts ending on the same day are therefore read again by each page that day needs.
-- **Per record.** A short `READ COMMITTED` transaction locks the record, checks the workflow version is still current, recomputes the due date and fires.
-- **Stops.** A workflow stops for the run when its date field's index is not readable, the workflow version changed, or 1,000 records failed. A failed record is logged and counted; it does not fail the run.
+- **Per record.** A short `READ COMMITTED` transaction locks the record, checks the workflow version is still current and the workflow on, recomputes the due date and fires.
+- **Stops.** A workflow stops for the run when its date field's index is not readable, the workflow version changed, the workflow was switched off, or 1,000 records failed. A failed record is logged and counted; it does not fail the run.
 - **Progress.** `date_sweep_state.swept_through` moves to today only for a workflow read to the end with no failure and no stop. A record that keeps failing therefore holds it back, and `DateSweepStuck` fires.
 
 ## Restart, alerts and metrics
@@ -249,7 +273,7 @@ If a chain stops, the tenant's date workflows stop firing. Nothing is lost: the 
 | Alert | Fires when | Do |
 |---|---|---|
 | `DateSweepChainDead` (critical) | a tenant's next run is more than 10 minutes late (`date_sweep_dead_chains`, read by `nava-purge`) | Fix the cause, then the tenant's admin calls `POST /api/v1/workflows/date-sweep:restart` |
-| `DateSweepStuck` (critical) | a date workflow has had no completed sweep for 3 hours (`date_sweep_oldest_completed_seconds`) | Find the record in the `date sweep: record not fired` log line; a restart does not help |
+| `DateSweepStuck` (critical) | a date workflow has had no completed sweep for 3 hours (`date_sweep_oldest_completed_seconds`; workflows that are off are left out) | Find the record in the `date sweep: record not fired` log line; a restart does not help |
 | `DateSweepCheckDown` (warning) | either series is absent for 5 minutes | The two alerts above are blind; check the services and `nava_purge`'s grant |
 
 **Restart** (`restartDateSweep`, tenant admin, `Idempotency-Key` required, no body): 200 `{restart_id, sweep_outbox_id}` books a run for now and writes an audit entry `config` / `restart` on subject type `date_sweep` (subject id the tenant's id). 409 `date_sweep_alive` means the chain is not dead; 409 `date_sweep_absent` means the tenant has no chain or it ended on purpose. A refused call writes nothing. The dead test is one text, `datesweep.DeadPredicate` (`next_at < now() - interval '10 minutes'`), shared by the route and the `nava_purge` policy that feeds the alert.
