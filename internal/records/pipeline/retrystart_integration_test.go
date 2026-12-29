@@ -32,7 +32,8 @@ import (
 // retryDefinition has a step of each kind a retry can start at. On
 // pausedDefinition's type, close is refused until somebody opens the record.
 const retryDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
-  "start": "pause", "steps": [
+  "start": "begin", "steps": [
+    {"key": "begin", "type": "timer", "duration": "PT1H", "next": "pause"},
     {"key": "pause", "type": "timer", "duration": "PT1H", "next": "check"},
     {"key": "check", "type": "condition", "field": "/priority", "op": "eq", "value": "low", "then": "ask", "else": "close"},
     {"key": "ask", "type": "wait_signal", "name": "record_changed", "timeout": "PT2H", "next": "apply", "on_timeout": "apply"},
