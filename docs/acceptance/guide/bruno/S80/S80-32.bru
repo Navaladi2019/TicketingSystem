@@ -1,31 +1,30 @@
 meta {
-  name: S80.32 Alice creates the incident to run on
+  name: S80.32 runRecordAction 428: no If-Match
   type: http
-  seq: 23
+  seq: 32
 }
 
 post {
-  url: {{core_url}}/api/v1/records/incident
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
   body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{alice_token}}
-  Idempotency-Key: {{$guid}}
+  Idempotency-Key: s80-{{s80_run}}-nomatch
   Content-Type: application/json
 }
 
 body:json {
   {
-    "data": {
-      "short_description": "S80 run an action"
+    "inputs": {
+      "text": "x"
     }
   }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
-  bru.setVar('s80_record', N.json().id);
+  N.problem('if_match_required', 428);
 }

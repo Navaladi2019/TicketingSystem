@@ -1,34 +1,22 @@
 meta {
-  name: S80.35 runRecordAction 400: a member other than inputs
+  name: S80.35 runRecordAction 403: an action that writes a field Alice can't
   type: http
-  seq: 26
+  seq: 35
 }
 
 post {
-  url: {{core_url}}/api/v1/records/incident/{{s80_record}}/actions/s80_nothing
-  body: json
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_note
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{alice_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: W/"1"
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "inputs": {},
-    "origin_id": "x"
-  }
+  Idempotency-Key: s80-{{s80_run}}-note
+  If-Match: W/"2"
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('unknown_field', 400);
-}
-
-docs {
-  Nobody can send the cascade a run belongs to, or anything else but `inputs`.
+  N.problem('forbidden', 403);
 }

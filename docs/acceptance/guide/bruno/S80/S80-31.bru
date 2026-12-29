@@ -1,35 +1,32 @@
 meta {
-  name: S80.31 Sign in as agent@tenant-a (Alice)
+  name: S80.31 runRecordAction 412: based on an old version
   type: http
-  seq: 22
+  seq: 31
 }
 
 post {
-  url: {{keycloak_url}}/realms/{{realm}}/protocol/openid-connect/token
-  body: formUrlEncoded
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
+  body: json
   auth: none
 }
 
-body:form-urlencoded {
-  grant_type: password
-  client_id: nava-test
-  scope: openid
-  username: {{alice_username}}
-  password: {{alice_password}}
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-stale
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "text": "late"
+    }
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  test('HTTP 200 from Keycloak', () => expect(res.getStatus()).to.eql(200));
-  const tok = N.json();
-  test('access token issued', () => expect(tok.access_token).to.be.a('string'));
-  bru.setVar('alice_token', tok.access_token);
-  if (tok.id_token) bru.setVar('alice_token_id', tok.id_token);
-  const c = N.jwt(tok.access_token);
-  bru.setVar('alice_token_exp', String(c.exp));
-  test('issuer is the pinned realm URL', () => expect(c.iss).to.eql(N.url('{{keycloak_issuer_url}}/realms/{{realm}}')));
-}
-
-docs {
-  Signs in as `{{alice_username}}` through Keycloak (client `nava-test`, password grant) and keeps the access token in the runtime variable `alice_token`.
+  N.problem('version_conflict', 412);
+  test('the current ETag', () => expect(res.getHeader('etag')).to.eql('W/"2"'));
 }

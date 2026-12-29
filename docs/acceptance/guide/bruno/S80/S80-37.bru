@@ -1,28 +1,31 @@
 meta {
-  name: S80.37 runRecordAction 401: no token
+  name: S80.37 runRecordAction 404: no such record
   type: http
-  seq: 28
+  seq: 37
 }
 
 post {
-  url: {{core_url}}/api/v1/records/incident/{{s80_record}}/actions/s80_nothing
+  url: {{core_url}}/api/v1/records/{{s80_type}}/00000000-0000-7000-8000-000000000000/actions/s80_rename
   body: json
   auth: none
 }
 
 headers {
-  Idempotency-Key: {{$guid}}
-  If-Match: W/"1"
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-norecord
+  If-Match: W/"2"
   Content-Type: application/json
 }
 
 body:json {
   {
-    "inputs": {}
+    "inputs": {
+      "text": "x"
+    }
   }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('invalid_token', 401);
+  N.problem('not_found', 404);
 }

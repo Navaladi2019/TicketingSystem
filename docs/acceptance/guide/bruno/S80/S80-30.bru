@@ -1,0 +1,31 @@
+meta {
+  name: S80.30 runRecordAction 409: the key with other inputs
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-rename
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "text": "another"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('idempotency_key_reuse', 409);
+}

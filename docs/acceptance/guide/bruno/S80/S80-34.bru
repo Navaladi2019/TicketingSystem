@@ -1,29 +1,27 @@
 meta {
-  name: S80.34 runRecordAction 404: no such record
+  name: S80.34 runRecordAction 422: the conditions aren't met
   type: http
-  seq: 25
+  seq: 34
 }
 
 post {
-  url: {{core_url}}/api/v1/records/incident/00000000-0000-7000-8000-000000000000/actions/s80_nothing
-  body: json
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_close
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{alice_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: W/"1"
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "inputs": {}
-  }
+  Idempotency-Key: s80-{{s80_run}}-criteria
+  If-Match: W/"2"
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('not_found', 404);
+  N.problem('action_criteria_failed', 422);
+  test('no reason', () => { expect(N.json().detail).to.eql("This action's conditions aren't met."); expect(N.json()).to.not.have.property('errors'); });
+}
+
+docs {
+  No body means no inputs. The answer doesn't say which condition failed, or why.
 }

@@ -1,28 +1,26 @@
 meta {
-  name: S80.36 runRecordAction 400: no Idempotency-Key
+  name: S80.36 runRecordAction 404: no such action
   type: http
-  seq: 27
+  seq: 36
 }
 
 post {
-  url: {{core_url}}/api/v1/records/incident/{{s80_record}}/actions/s80_nothing
-  body: json
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_nothing
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{alice_token}}
-  If-Match: W/"1"
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "inputs": {}
-  }
+  Idempotency-Key: s80-{{s80_run}}-noaction
+  If-Match: W/"2"
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('validation_failed', 400);
+  N.problem('not_found', 404);
+}
+
+docs {
+  The same answer as for a type without actions.
 }
