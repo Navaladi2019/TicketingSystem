@@ -55,6 +55,21 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
+// freeAddrs holds both ports before it frees either, so they differ.
+func freeAddrs(t *testing.T) (a, b string) {
+	t.Helper()
+	var addrs [2]string
+	for i := range addrs {
+		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		addrs[i] = ln.Addr().String()
+	}
+	return addrs[0], addrs[1]
+}
+
 // get returns the status of GET url, retrying while the listener comes up.
 func get(t *testing.T, url string) int {
 	t.Helper()
@@ -124,7 +139,8 @@ func runWith(env map[string]string) func(context.Context, *syncBuffer) error {
 // ADR-007 D2 (TICK-813): with no first-party client every request would be
 // refused, so nava-core does not start without NAVA_FIRST_PARTY_CLIENTS.
 func TestRunRefusesWithoutFirstPartyClients(t *testing.T) {
-	start := runWith(map[string]string{"NAVA_HTTP_ADDR": freeAddr(t), "NAVA_ADMIN_ADDR": freeAddr(t), "NAVA_FIRST_PARTY_CLIENTS": ""})
+	public, admin := freeAddrs(t)
+	start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, "NAVA_FIRST_PARTY_CLIENTS": ""})
 	var out syncBuffer
 	err := start(t.Context(), &out)
 	if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS: required") {
@@ -136,7 +152,7 @@ func TestRunRefusesWithoutFirstPartyClients(t *testing.T) {
 // the admin listener, and a signal shuts down both listeners before
 // telemetry is flushed.
 func TestRunSignalDrainsBothServers(t *testing.T) {
-	public, admin := freeAddr(t), freeAddr(t)
+	public, admin := freeAddrs(t)
 	start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -244,7 +260,7 @@ func TestRunListenFailureShutsDownBoth(t *testing.T) {
 // ADR-004-A1 A1-6: without NAVA_AUDIT_READER_DATABASE_URL nava-core refuses
 // to start, with a config error that names the key, before it listens.
 func TestRunRefusesWithoutAuditReaderDSN(t *testing.T) {
-	public, admin := freeAddr(t), freeAddr(t)
+	public, admin := freeAddrs(t)
 	start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, config.AuditReaderDatabaseURLKey: ""})
 	var out syncBuffer
 	done := make(chan error, 1)
@@ -310,7 +326,7 @@ func TestRunNotReadyUntilTheAllocatorPoolIsWarm(t *testing.T) {
 	healthPostgres = func(context.Context, string) (health.Check, func(), error) {
 		return health.Check{Name: "postgres", Critical: true, Probe: func(context.Context) error { return nil }}, func() {}, nil
 	}
-	public, admin := freeAddr(t), freeAddr(t)
+	public, admin := freeAddrs(t)
 	start := runWith(map[string]string{
 		"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin,
 		"NAVA_DATABASE_URL":           "postgres://nava_app:pw@127.0.0.1:1/nava?sslmode=disable",
@@ -343,7 +359,7 @@ func TestRunNotReadyUntilTheAllocatorPoolIsWarm(t *testing.T) {
 // no listener.
 func TestRunRefusesThePortalClientIDAsFirstParty(t *testing.T) {
 	for _, list := range []string{"nava-portal", "nava-web,nava-portal"} {
-		public, admin := freeAddr(t), freeAddr(t)
+		public, admin := freeAddrs(t)
 		start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, "NAVA_FIRST_PARTY_CLIENTS": list})
 		var out syncBuffer
 		err := start(t.Context(), &out)
@@ -361,7 +377,7 @@ func TestRunRefusesThePortalClientIDAsFirstParty(t *testing.T) {
 func TestRunRefusesABadPortalCodeKey(t *testing.T) {
 	session := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", 32)))
 	for name, key := range map[string]string{"missing": "", "malformed": "enotdmFsdWU=", "the session key": session} {
-		public, admin := freeAddr(t), freeAddr(t)
+		public, admin := freeAddrs(t)
 		start := runWith(map[string]string{
 			"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin,
 			"NAVA_PORTAL_DOMAIN": "portal.test", "NAVA_TRUSTED_PROXIES": "127.0.0.1/32",
