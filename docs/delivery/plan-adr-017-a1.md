@@ -2,10 +2,11 @@
 type: plan
 id: PLAN-017-A1
 title: Implementing ADR-017-A1 (groups at a customer company see, answer, or reopen and cancel their colleagues' tickets)
-adr: "[[ADR-017-A1-company-ticket-sharing]] (ACCEPTED 2026-12-28, TICK-1877; PR #1532, `main` at `5e67511e`); RFC-059 §2, §4, §6, §7 and §11 are normative with it"
+adr: "[[ADR-017-A1-company-ticket-sharing]] (ACCEPTED 2026-12-28, TICK-1877; PR #1532, `main` at `5e67511e`); RFC-059 §2, §4, §6, §7 and §11 are normative with it. [[ADR-017-A2-company-sharing-speed]] (ACCEPTED 2026-12-29, TICK-1919; PR #1578) changes both and wins where they differ"
 issue: TICK-1916
-status: APPROVED by the Solution Architect 2026-12-28 (TICK-1916)
+status: "APPROVED by the Solution Architect 2026-12-28 (TICK-1916). Updated 2026-12-30 for ADR-017-A2; the Solution Architect checks the update on TICK-1919"
 date: 2026-12-28
+updated: 2026-12-30
 owner: Technical Lead
 ---
 
@@ -13,18 +14,20 @@ owner: Technical Lead
 
 ## Summary
 
+> **Updated 2026-12-30 for [ADR-017-A2](../adr/ADR-017-A2-company-sharing-speed.md).** The speed test is done. The access rules, indexes and maximums stay. The session check (the query that runs on every request of a customer) keeps its plan and no longer returns the states a member may move a ticket to; a move reads them itself. That changes tasks 03, 04 and 05, contract 2 and the tests. No task is added, and the order stays.
+
 **Decided: a fix and a speed test now, on their own. Then two stories after S74: S119 (sharing through the API, and the notices that tell customers) and S120 (the other screens and the email).**
 
 | Order | Work | Issue | What people get | Starts after |
 |---|---|---|---|---|
 | Now | P17A1-01, no story | TICK-1918 | Removing a domain from a company also ends its people's link to that company | approval of this plan |
-| Now | P17A1-02, `Design spike`, no story | TICK-1919 | We know whether the design is fast enough on 2 million tickets | approval; the full run needs a CPU slot from the owner |
-| 1 | **S119** | TICK-1920 | Groups at a customer company see, answer, or reopen and cancel colleagues' tickets, set up through the API. Customers read on the support page that colleagues can see what they raise | S72, S73, S74; 01 live; 02 passed |
+| Done | P17A1-02, `Design spike`, no story | TICK-1919 | Lists, counts and WAL are fast enough on 2 million tickets. The session check was too slow, so ADR-017-A2 changes it | |
+| 1 | **S119** | TICK-1920 | Groups at a customer company see, answer, or reopen and cancel colleagues' tickets, set up through the API. Customers read on the support page that colleagues can see what they raise | S72, S73, S74; 01 live |
 | 2 | **S120** | TICK-1921 | The same on screens, and an email when a colleague acts | S119 |
 
 **The one risk that matters most: P17A1-04.** It changes who may read, answer and move a ticket, in one PR, in the code every request uses. A mistake shows one company's tickets to another. So requests from staff and from customers without a company keep byte-identical SQL, every mutant the ADR names must fail, and three specialists review it.
 
-**The second risk is time.** S72 is paused and S73 is on hold until vknavaladi resumes it, so nothing says when S119 starts. The speed test can still run: a bad answer is cheaper to learn now.
+**The second risk is time.** S72 is paused and S73 is on hold until vknavaladi resumes it, so nothing says when S119 starts.
 
 ```mermaid
 flowchart LR
@@ -54,13 +57,13 @@ flowchart LR
 
 ## Tasks
 
-| Task | Issue | Role | What | ADR-017-A1 |
+| Task | Issue | Role | What | ADR-017-A1, and A2 where named |
 |---|---|---|---|---|
 | P17A1-01 | TICK-1918 | `core-dev` | The fix, its right, and the migration for people already affected. Standalone PR into `main` | Order of work; RFC §4 |
 | P17A1-02 | TICK-1919 | `postgres-dev` | Harness, then the six cases of RFC §7 | Order of work |
 | P17A1-03 | TICK-1922 | `postgres-dev` | Four tables, two unique keys, rights, the relay's narrow read | A1-5, A1-13 |
-| P17A1-04 | TICK-1923 | `core-dev` | Column, triggers, stamp, lock, all three conditions, the check on replies, sorting and counting | A1-1 to A1-4, A1-7 |
-| P17A1-05 | TICK-1924 | `backend-dev` | `GET /me`, names, `shared_with`, `can_reply`, history, explainer, the limit on moves | A1-8, A1-9, A1-11, A1-15 |
+| P17A1-04 | TICK-1923 | `core-dev` | Column, triggers, stamp, lock, all three conditions, the check on replies, sorting and counting. Two PRs into the story branch: first the kept plan for the session check, then the rest (D-17A1-11) | A1-1 to A1-4, A1-7; A2-1 to A2-6 |
+| P17A1-05 | TICK-1924 | `backend-dev` | `GET /me`, names, `shared_with`, `can_reply`, history, explainer, the limit on moves | A1-8, A1-9, A1-11, A1-15; A2-3, A2-4 |
 | P17A1-06 | TICK-1925 | `backend-dev` | Switches, groups, rights, members | A1-5, A1-6, A1-10, A1-11 |
 | P17A1-07 | TICK-1926 | `core-dev` | Changing a company, the pause, the job, the scheduled check, the alert, unsharing one ticket | A1-14 |
 | P17A1-15 | TICK-1935 | `frontend-dev` | The two notices on the support page: on the form and on a shared ticket. In S119, built before 08 | A1-9 |
@@ -99,8 +102,10 @@ flowchart LR
 | **D-17A1-6** | **The mail is a task of S120, not of S73.** S73 comes first and knows no colleagues. If S73 is still on hold when the rest of S120 is ready, the mail moves behind S73 and S120 goes on, because the ADR asks for it only once S73 is built. |
 | **D-17A1-7** | **The note for the erasure job is in Epic 30's own issue,** so whoever designs it finds it: "waiting for unshare" means try again later, and report who is still waiting and for how long. |
 | **D-17A1-8** | **S119 and S120 go behind S74** in the queue of [the workflow builder order](decisions/2026-12-27-workflow-builder-first.md). They move no other story. |
-| **D-17A1-9** | **Tasks 03 to 15 are written now and checked again before their story starts.** S72 to S74 and the speed test come in between. The readiness check runs on each then. It has run on 01 and 02, and the comprehension check on both stories. |
+| **D-17A1-9** | **Tasks 03 to 15 are written now and checked again before their story starts.** S72 to S74 come in between. The readiness check runs on each then. It has run on 01 and 02, and the comprehension check on both stories. |
 | **D-17A1-10** | **No grooming meeting** (as D-7A3-7): three reviewers checked the design three times. |
+| **D-17A1-11** | **The kept plan (A2-1) comes with S119, not earlier,** as the first of 04's two PRs into the story branch. It changes nobody's rights, so it is safe alone, and it takes the change to how every customer's check runs out of the PR that changes who may see what. **Why not now,** although it makes every customer's request faster (3.6 to 9.0 ms down to 0.9 to 2.4 in the test): S72 changes the same statement, I know of no complaint about today's speed, and the queue puts other work first. **Goes earlier, as a PR of its own into `main`,** if the session check shows up in a slow-request report. Owner: Technical Lead. |
+| **D-17A1-12** | **`ANALYZE` after bulk loads (RR32) is in the work that does the loading.** Restore and major PostgreSQL upgrades: TICK-1794 has it. Handbook: P17A1-09 writes the step and the remedy. A bulk import of outside users doesn't exist yet; whoever designs one takes the step in. |
 
 ## Confirmed by the Solution Architect
 
@@ -116,12 +121,14 @@ The ADR left these open. Confirmed on TICK-1916, 2026-12-28. None changes a deci
 ## Contracts between the tasks
 
 1. **Tables and rights** (03 builds; 04, 06, 07 use): RFC-059 §6.
-2. **`identity.Principal.Company`** (04 builds; 05 to 07 use): company id and name, the types with *see* and *reply*, the target states per type, and `Access` (`none`, `yes`, `code_needed`, `paused`). Only the session check fills it.
+2. **`identity.Principal.Company`** (04 builds; 05 to 07 use): company id and name, the types with *see* and *reply*, and `Access` (`none`, `yes`, `code_needed`, `paused`), all filled by the session check. Also the target states of **one** type, with that type's id: empty until one of the two reads of A2-3 loads them in the transaction that uses them. Empty, or loaded for another type, means no company arm for a move.
 3. **`authz.CanReply`** (04 builds; 05 uses it for `can_reply`), so that the answer and the display can't differ.
 4. **The lock** `external_sharing:<tenant>` (04 builds; 07 takes it alone).
 5. **Settings members** `company_sharing` and `company_shared` (04 reads; 06 writes; 05 shows).
 6. **`external.unshare`** (03 builds the column, 07 the rest): target key `external.unshare:<external_unshare.id>`, for both the outbox and the check. The outbox start keeps `REJECT_DUPLICATE`; the check starts with `ALLOW_DUPLICATE`, so that it can start a closed run again.
 7. **What the notices read** (05 builds; 15 uses): `company_shared` on the ticket type, `shared_with` on the ticket.
+8. **One function says whether a ticket is a colleague's** (04 builds; 05 uses it for the limit on moves): the caller has a `K`, it is the ticket's stamp, and they aren't its requester (A2-3).
+9. **The conditions of N2 are one piece of SQL** (04 builds; 05 uses it for the explainer): shared by the session check, both reads of the target states and the explainer (A2-4).
 
 ## Files, and who else changes them
 
@@ -152,6 +159,7 @@ The Technical Lead compares the lists again before each story branch is created.
 | Sharing one ticket with a person (A1-12) | A tenant asks for partners | Solution Architect |
 | The customer's own administrator manages groups | A tenant has too many companies to manage | Solution Architect |
 | An exact count of moves across copies of the API (RR31) | More than 3 copies run, or a report of misuse | Security & Multi-Tenancy Reviewer |
+| The kept plan before S119 (D-17A1-11) | The session check shows up in a slow-request report | Technical Lead |
 | How long a pause lasts: not measured, as the ADR says (RR25) | The alert fires, or a tenant complains | Technical Lead |
 
 **No isolation work is cut.** The conditions, both triggers and the mutants are in 04, the keys in 03, the pause and its check in 07. **The notices aren't cut or moved later either:** S119 isn't accepted without them.
@@ -164,13 +172,16 @@ The Technical Lead compares the lists again before each story branch is created.
 | CI-C3, C7, C9, C12 | 04 |
 | CI-C4 | 07; group changes against publishing and company edits in 06 |
 | CI-C5 | 04; unsharing one ticket in 07 |
-| CI-C6 | 04; the limit on moves in 05 |
+| CI-C6 | 04, with the mutants A2 adds; the limit on moves in 05 |
 | CI-C8 | 01; groups and unsharing in 07 |
-| CI-C10 | 03 (groups), 04 (tickets) |
+| CI-C10 | 03 (groups), 04 (tickets, with the create that waits for the lock, added by A2) |
 | CI-C11 | 05 |
 | CI-C13 | 05; again in 12, with the new mail |
 | CI-C14 | 04; the staff group list in 06 |
-| API scenarios of the ADR | in the task that builds each operation; 08 checks that none is missing |
+| CI-C15 | 04: the session check in its first PR, the reads of the target states and the trigger in its second |
+| CI-C16 | 04, first PR |
+| CI-C17 | 04 for the session check and both reads; the explainer added in 05 |
+| API scenarios of A1 and A2 | in the task that builds each operation; 08 checks that none is missing |
 
 ## Invariants check (ADR-001)
 
