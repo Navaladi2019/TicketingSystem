@@ -11,7 +11,7 @@ import (
 // The cache holds at most its limit of bytes and drops the document that was
 // used the longest ago. A document larger than the limit is not kept.
 func TestDocumentsKeepToTheirLimit(t *testing.T) {
-	d := newDocuments(100)
+	d := newDocuments(nil, 100)
 	tenant, definition := uuid.New(), uuid.New()
 	key := func(version int) documentKey { return documentKey{tenant, definition, version} }
 	docs := map[int]*entityactions.Document{}

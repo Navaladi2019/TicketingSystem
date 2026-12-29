@@ -27,6 +27,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/entityactions"
+	"github.com/Navaladi2019/TicketingSystem/internal/entityactions/actionstore"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
@@ -78,7 +79,7 @@ type Runner struct {
 // New returns a Runner that saves through pipe. acl must be the one pipe
 // itself authorizes writes with.
 func New(pipe *pipeline.Pipeline, acl ACL, defs Definitions) *Runner {
-	return &Runner{pipe: pipe, acl: acl, defs: defs, docs: newDocuments(maxDocumentBytes)}
+	return &Runner{pipe: pipe, acl: acl, defs: defs, docs: newDocuments(actionstore.Store{}, maxDocumentBytes)}
 }
 
 // Request is one run.
@@ -219,7 +220,7 @@ func (r *Runner) find(ctx context.Context, tx pgx.Tx, req Request) (*target, err
 	} else if err != nil {
 		return nil, fmt.Errorf("actionrun: %w", err)
 	}
-	doc, version, err := r.docs.newest(ctx, tx, tenant, t.rec.EntityDefinitionID)
+	doc, version, err := r.docs.newest(ctx, tx, tenant, t.rec.EntityDefinitionID, req.EntityKey)
 	if err != nil {
 		return nil, err
 	}

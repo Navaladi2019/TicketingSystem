@@ -77,6 +77,28 @@ func (Store) Newest(ctx context.Context, tx pgx.Tx, entityKey string) (*Version,
 	return readVersion(ctx, tx, selectVersion+` ORDER BY v.version DESC LIMIT 1`, entityKey)
 }
 
+// NewestNumber returns the number of the type's newest version alone, or
+// ErrNotFound: for a caller that keeps the documents, which never change.
+func (Store) NewestNumber(ctx context.Context, tx pgx.Tx, entityKey string) (int32, error) {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if err != nil {
+		return 0, fmt.Errorf("actionstore: %w", err)
+	}
+	var n int32
+	err = tx.QueryRow(ctx, `
+SELECT v.version
+FROM entity_definitions d
+JOIN entity_action_versions v ON v.tenant_id = d.tenant_id AND v.entity_definition_id = d.id
+WHERE d.tenant_id = $1 AND d.key = $2 ORDER BY v.version DESC LIMIT 1`, tenant, entityKey).Scan(&n)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("actionstore: read newest version number: %w", err)
+	}
+	return n, nil
+}
+
 // Get returns version n of the type, or ErrNotFound.
 func (Store) Get(ctx context.Context, tx pgx.Tx, entityKey string, n int32) (*Version, error) {
 	return readVersion(ctx, tx, selectVersion+` AND v.version = $3`, entityKey, n)

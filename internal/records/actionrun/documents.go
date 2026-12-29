@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/entityactions"
+	"github.com/Navaladi2019/TicketingSystem/internal/entityactions/actionstore"
 )
 
 // maxDocumentBytes is how many bytes of documents one process keeps, counted
@@ -30,10 +31,17 @@ type cachedDocument struct {
 	size int
 }
 
+// versions reads the published versions; actionstore.Store is one.
+type versions interface {
+	NewestNumber(ctx context.Context, tx pgx.Tx, entityKey string) (int32, error)
+	Get(ctx context.Context, tx pgx.Tx, entityKey string, n int32) (*actionstore.Version, error)
+}
+
 // documents reads action documents and keeps the parsed ones, the least
 // recently used going first. It never keeps which version is the newest.
 type documents struct {
-	max int
+	versions versions
+	max      int
 
 	mu    sync.Mutex
 	size  int
@@ -41,41 +49,36 @@ type documents struct {
 	byKey map[documentKey]*list.Element
 }
 
-func newDocuments(limit int) *documents {
-	return &documents{max: limit, order: list.New(), byKey: map[documentKey]*list.Element{}}
+func newDocuments(v versions, limit int) *documents {
+	return &documents{versions: v, max: limit, order: list.New(), byKey: map[documentKey]*list.Element{}}
 }
 
-const (
-	newestVersionSQL = `SELECT version FROM entity_action_versions
-WHERE tenant_id = $1 AND entity_definition_id = $2 ORDER BY version DESC LIMIT 1`
-	documentSQL = `SELECT doc::text FROM entity_action_versions
-WHERE tenant_id = $1 AND entity_definition_id = $2 AND version = $3`
-)
-
-// newest returns the record type's newest document and its version, or nil
-// when it has none. The version is read in tx every time.
-func (d *documents) newest(ctx context.Context, tx pgx.Tx, tenant, definition uuid.UUID) (*entityactions.Document, int, error) {
-	key := documentKey{tenant: tenant, definition: definition}
-	switch err := tx.QueryRow(ctx, newestVersionSQL, tenant, definition).Scan(&key.version); {
-	case errors.Is(err, pgx.ErrNoRows):
+// newest returns the newest document of the tenant's record type and its
+// version, or nil when it has none. definition is the id of the type with
+// this key. The version is read in tx every time.
+func (d *documents) newest(ctx context.Context, tx pgx.Tx, tenant, definition uuid.UUID, entityKey string) (*entityactions.Document, int, error) {
+	n, err := d.versions.NewestNumber(ctx, tx, entityKey)
+	if errors.Is(err, actionstore.ErrNotFound) {
 		return nil, 0, nil
-	case err != nil:
-		return nil, 0, fmt.Errorf("actionrun: read the actions' version: %w", err)
 	}
+	if err != nil {
+		return nil, 0, fmt.Errorf("actionrun: %w", err)
+	}
+	key := documentKey{tenant, definition, int(n)}
 	if doc := d.get(key); doc != nil {
 		return doc, key.version, nil
 	}
-	var stored string
-	if err := tx.QueryRow(ctx, documentSQL, tenant, definition, key.version).Scan(&stored); err != nil {
-		return nil, 0, fmt.Errorf("actionrun: read the actions: %w", err)
+	stored, err := d.versions.Get(ctx, tx, entityKey, n)
+	if err != nil {
+		return nil, 0, fmt.Errorf("actionrun: %w", err)
 	}
 	// Parse and never Check: a check added later must not stop an action that
 	// is already published.
-	doc, problems := entityactions.Parse([]byte(stored))
+	doc, problems := entityactions.Parse(stored.Document)
 	if len(problems) > 0 {
-		return nil, 0, fmt.Errorf("actionrun: version %d of the actions of type %s doesn't parse: %s at %s", key.version, definition, problems[0].Rule, problems[0].Pointer)
+		return nil, 0, fmt.Errorf("actionrun: version %d of the actions of type %s doesn't parse: %s at %s", n, definition, problems[0].Rule, problems[0].Pointer)
 	}
-	d.put(key, doc, len(stored))
+	d.put(key, doc, len(stored.Document))
 	return doc, key.version, nil
 }
 
