@@ -173,6 +173,10 @@ func (p parser) params(a *Action, n *node) map[string]bool {
 	if !p.is(n, '{') {
 		return nil
 	}
+	if n.pointers(0) > MaxParamsPointers { // before compile, whose cost it limits
+		p.add(n.pointer(), RuleLimitExceeded)
+		return nil
+	}
 	before := p.seen
 	for _, m := range n.members {
 		switch m.token {

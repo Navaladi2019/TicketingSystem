@@ -47,6 +47,11 @@ const (
 	MaxNesting = 64
 	// MaxName is the longest member name, in bytes.
 	MaxName = 128
+	// MaxParamsPointers is the most bytes that the RFC 6901 pointers of all
+	// values in the params of one action may have together, each from params on.
+	// A compiled schema keeps its pointer, and compiling one searches those
+	// before it, so this limits the memory and the time a document takes.
+	MaxParamsPointers = 65_536
 	// MaxProblems is the most problems one call returns.
 	MaxProblems = 100
 )

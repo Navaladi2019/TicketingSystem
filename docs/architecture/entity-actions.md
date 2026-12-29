@@ -97,6 +97,14 @@ administrator may call them. Code: `internal/server/entityactions.go` and
 **Limits.** 262,144 bytes as received and 50 actions; per action 20 inputs, 20
 edits and 5 side effects. Also 64 levels of nesting and 128 bytes per member name.
 
+**The paths in one action's `params` may be 65,536 bytes long together.** A path
+is the JSON pointer to a value (RFC 6901), counted from `params` on, such as
+`/properties/team/type`. Every value inside `params` has one. An ordinary action
+has 4,000 to 6,000 bytes of them, and about 21,000 with 25 `enum` values on each
+of its 20 inputs. Without this limit, many small properties under long nested
+names took 105 seconds to parse and 188 MB. The compiled input schema keeps the
+path of every schema inside it, so the limit is checked before compiling.
+
 **An edit is a merge patch** (RFC 7396), as `PATCH` is: an object value is
 merged into the stored object, and a list replaces the stored list.
 
@@ -153,7 +161,7 @@ Problems are sorted by pointer, then by rule, and the first 100 are returned.
 | `unknown_condition` | A criteria key that is no condition | That key |
 | `duplicate_key` | A JSON object repeats a member | The repeated member |
 | `nul_character` | `\u0000` in a string or a name | The string, or the object that holds the name |
-| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params/properties`, `edits` or `side_effects` |
+| `limit_exceeded` | Over a limit | `""`, `/actions`, or the action's `params` (its paths), `params/properties`, `edits` or `side_effects` |
 | `empty` | No edit and no side effect | The action |
 | `duplicate_field`, `duplicate_workflow` | The second use | The second `field` or `workflow` |
 | `input_default` | A `default` | The `default` |
@@ -273,9 +281,9 @@ so a publish counts at once.
 
 - **The limit is 64 MiB of memory,** shared by all tenants of the process. The
   document used the longest ago goes first.
-- **Each document is charged 800 times its stored size.** The compiled input
+- **Each document is charged 128 times its stored size.** The compiled input
   schema keeps the whole path of every schema inside it. An ordinary document
-  takes 10 to 40 times its stored size, but many small properties under long
-  nested names took 716 times.
-- **So the cache holds about 82 KiB of stored documents.** A longer document
-  still runs, but it is parsed on every run.
+  takes 5 to 40 times its stored size. Many small properties under long nested
+  names took 87 times, the most that the limit on paths allows.
+- **So the cache holds 512 KiB of stored documents:** two of the largest size,
+  or many ordinary ones. One that was dropped is parsed again on its next run.

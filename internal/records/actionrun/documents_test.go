@@ -97,23 +97,31 @@ func TestDocumentsChargeForMemory(t *testing.T) {
 	}
 }
 
-// A compiled schema keeps the whole path of each schema inside it, so many
-// small ones under long names take the most memory for what is stored. This is
-// that shape at 1/20 of the largest document, where the full one takes 716
-// times its size (TICK-1646): the factor must stay above it.
+// A compiled schema keeps the whole path of each schema inside it, so small
+// ones under long names take the most memory for what is stored. The library
+// also keeps each path percent-encoded, where a space takes three bytes, while
+// entityactions.MaxParamsPointers counts one. This is the worst of the shapes
+// measured just below that limit (TICK-1646): the factor must stay above it.
 func TestMemoryFactorCoversTheWorstShape(t *testing.T) {
-	leaves := make([]string, 300)
-	for i := range leaves {
-		leaves[i] = fmt.Sprintf(`"%x":{"type":"array"}`, i)
-	}
 	object := func(properties string) string {
 		return `{"type":"object","additionalProperties":false,"properties":{` + properties + `}}`
 	}
-	schema := object(strings.Join(leaves, ","))
-	for range 26 {
-		schema = object(`"` + strings.Repeat("~", entityactions.MaxName) + `":` + schema)
+	worst := func(schemas int) []byte {
+		leaves := make([]string, schemas)
+		for i := range leaves {
+			leaves[i] = fmt.Sprintf(`"%x":{"type":"array"}`, i)
+		}
+		schema := object(strings.Join(leaves, ","))
+		for range 4 {
+			schema = object(`"` + strings.Repeat(" ", entityactions.MaxName) + `":` + schema)
+		}
+		return []byte(actionWith(`"p":` + schema))
 	}
-	stored := []byte(actionWith(`"p":` + schema))
+	const most = 50
+	if _, problems := entityactions.Parse(worst(most + 1)); len(problems) != 1 || problems[0].Rule != entityactions.RuleLimitExceeded {
+		t.Errorf("one schema more: %v, want one %s: the shape is not the largest allowed", problems, entityactions.RuleLimitExceeded)
+	}
+	stored := worst(most)
 	before := heapInUse()
 	doc, problems := entityactions.Parse(stored)
 	if len(problems) > 0 {
@@ -124,6 +132,9 @@ func TestMemoryFactorCoversTheWorstShape(t *testing.T) {
 	t.Logf("%d bytes stored take %.0f times as many in memory", len(stored), times)
 	if times > memoryFactor {
 		t.Errorf("%d bytes stored take %.0f times as many in memory, over the factor %d", len(stored), times, memoryFactor)
+	}
+	if memoryFactor*entityactions.MaxBytes > maxDocumentBytes {
+		t.Errorf("a document of %d bytes is never kept", entityactions.MaxBytes)
 	}
 }
 

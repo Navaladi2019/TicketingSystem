@@ -35,6 +35,18 @@ func (n *node) pointer() string {
 
 func (n *node) at(member string) string { return n.pointer() + "/" + escape(member) }
 
+// pointers adds up the length of the pointer of n, which is given, and those
+// of all values inside n. It builds none of them.
+func (n *node) pointers(length int) int {
+	sum := length
+	for _, children := range [][]*node{n.members, n.items} {
+		for _, c := range children {
+			sum += c.pointers(length + 1 + len(escape(c.token)))
+		}
+	}
+	return sum
+}
+
 func (n *node) member(name string) *node {
 	for _, m := range n.members {
 		if m.token == name {

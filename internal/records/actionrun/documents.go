@@ -19,10 +19,10 @@ import (
 const maxDocumentBytes = 64 << 20
 
 // memoryFactor is what a parsed document is taken to need in memory for each
-// byte stored. It covers the worst shape a document may have, 716 times
-// (TestMemoryFactorCoversTheWorstShape); ordinary ones take 10 to 40. So the
-// cache holds 83,886 stored bytes, and a longer document is parsed on every run.
-const memoryFactor = 800
+// byte stored. The worst shape that entityactions.MaxParamsPointers allows took
+// 87 times (TestMemoryFactorCoversTheWorstShape); ordinary ones take 5 to 40.
+// So the cache holds 524,288 stored bytes, two documents of the largest size.
+const memoryFactor = 128
 
 // documentKey names one published version, which never changes. The tenant is
 // part of it, so two tenants never share an entry.
