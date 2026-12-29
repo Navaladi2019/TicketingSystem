@@ -2,7 +2,7 @@
 
 Story TICK-1678 · task TICK-1885 (P24-14) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D1, D4, D5, D12 to D15.
 
-**Result: every kit passed on a local fresh stack on 2026-12-29; the GitHub Actions run is still to come.** `s90.sh` passed twice in a row, and the folders S90 and S11b and the S78 kit passed after it. S36 stopped once in its setup, before any check, when Keycloak refused `seed.sh`'s admin token on a busy host (HTTP 401); run again on the same stack, it passed.
+**Result: every kit passed on a fresh stack in GitHub Actions on 2026-12-29:** [run 52562492082](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52562492082), on commit `74e68de4d`, before `main` was merged into the story branch again. The transcript is [`fresh-stack-run.txt`](fresh-stack-run.txt): `s90.sh` twice in a row, the API folder S90, and the kits S11b, S36 and S78. Later runs are in the checks of pull request #1581.
 
 ## What you can now do
 
@@ -60,3 +60,4 @@ A retried run that names another tenant's run can't use that run's stored answer
 ## Known limits
 
 - `admin2@tenant-a.test` stays in tenant A after a run, and the kit's workflows stay published. They start only for tickets of the kit's own type.
+- After this kit, the stack cases `s10_access` and `console_e2e` can fail on the same stack. If tenant A's two-person rule is on, they turn it off with a command that refuses a tenant with two administrators. A fresh stack avoids this.
