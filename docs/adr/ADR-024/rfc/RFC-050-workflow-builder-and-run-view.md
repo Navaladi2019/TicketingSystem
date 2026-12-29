@@ -17,6 +17,8 @@ checked_against: "main @ 63f81e314 (2026-12-25)"
 
 > **Archived.** The decision is [ADR-024](../../ADR-024-workflow-builder-and-run-view.md), and it wins where the two differ. This text says ADR-023, a number that ADR-023 (connectors and stored secrets) took first. The CTO's five rulings and the reviewers' last points came after this revision and are only in the ADR: the dead-run condition, the fence, the locks and rights for stop and retry, the two board indexes, and who sees runs. The rest of the text is as reviewed.
 
+> **Amended by [ADR-012-A3](../../ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** Two tables below: "Who sees what" gains the AI step, and the test for AI steps in Retry looks at the step where Retry starts.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
 **What changes:** an administrator draws a workflow on a screen instead of sending a file to our API. Staff who can read a record can see where its workflow is and whether it stopped. An administrator can stop a running workflow, or retry a failed one.
@@ -189,6 +191,7 @@ workflow_walk_log (tenant_id, run_id, walk_step_id, at, from_step_id, from_exit,
 | `action` step | Its pinned criteria name a hidden field |
 | `rules` step | The version stored in that run's `action_run` reads a hidden field. On the board, which doesn't read that per run: any field of the type is hidden from the reader |
 | `update_record` with `on_rejected` | Any field of the type is hidden from the reader, because validation reads the whole record |
+| AI step, and a condition on `applied` *(ADR-012-A3)* | Any field of the type is hidden from the reader, because the agent reads the whole record |
 | Anything that can't be resolved | Always |
 
 1. **A step is hidden if any path from the definition's `start` to it passes a hidden choice.** One function, on the definition and the reader's mask, serves the run page, the board and results. A retried run starts later, but its steps are judged from the definition's start all the same.
@@ -211,7 +214,7 @@ workflow_walk_log (tenant_id, run_id, walk_step_id, at, from_step_id, from_exit,
 |---|---|
 | The caller is a tenant admin and a **person** (`principals.kind = 'user'`, read in the transaction) | 403 |
 | The caller can read the record, and the run isn't hidden from them (D8) | 404 |
-| `outcome = failed`, with a known step and `definition_id`, not an AI step, code not `loop_limit` | 409 `not_retryable` |
+| `outcome = failed`, with a known step and `definition_id`, not an AI step *(ADR-012-A3: the step where Retry starts has no `agent_run` for the failed run)*, code not `loop_limit` | 409 `not_retryable` |
 | Not retried before (`retry_of`, a partial unique index without a foreign key) | 409 `already_retried` |
 | The workflow is switched on | 409 `workflow_off` |
 

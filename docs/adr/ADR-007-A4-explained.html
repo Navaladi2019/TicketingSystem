@@ -61,6 +61,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </figure>
 <p><strong>Why every setting?</strong> A staff member could enter the customer's real login page, and put their own server in two other fields that decide who is let in. The customer's staff would notice nothing. In our test, such a server signed in to a test customer, even when the customer's real address was entered as the name of the server.</p>
 <p><strong>Why approve again in step 3?</strong> During setup, one of our staff may act as the customer's administrator and approve an address of their own. Asked later "is this your website?", the customer would say yes. Only looking at the full addresses again shows the extra one.</p>
+<p><strong>Corrected on 28 December 2026:</strong> for customers whose login system uses SAML, a common sign-in standard, the check left out the name of the system that issues the sign-in answers. It is now compared too: <a href="ADR-007-E3-explained.html">ADR-007-E3 explained</a>.</p>
 
 <h2>4. The questions people ask</h2>
 <table>
@@ -91,6 +92,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Our staff offer a website to the wrong customer, who then sees its addresses</td><td>Low</td><td>Solution Architect</td><td>First case</td></tr>
 <tr><td>The makers of Keycloak plan to remove the way we add websites to it</td><td>Low</td><td>Technical Lead</td><td>Before we install a version without it</td></tr>
 <tr><td>A website that isn't approved can still tell our staff a user's internal id and customer id, but no name, email or ticket</td><td>Low</td><td>Security reviewer</td><td>It shows more than that</td></tr>
+<tr><td>For a customer that uses SAML, only this check makes sure that our sign-in system knows who may issue sign-in answers. If that is missed, someone at another company with the same login provider might sign in as the customer’s staff</td><td>Medium</td><td>Security reviewer</td><td>Our setup service requires the setting</td></tr>
 </table>
 <p><strong>The two gaps this closes stay in our risk register,</strong> both rated Medium, for each installation until this has been installed there. Approving this decision doesn't close them.</p>
 
