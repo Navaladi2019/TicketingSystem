@@ -266,19 +266,19 @@
         "$type": "color"
       },
       "warning": {
-        "$value": "#7c3600",
+        "$value": "#8a5a00",
         "$type": "color"
       },
       "warning-subtle": {
-        "$value": "#ffdbc9",
+        "$value": "#fff5dc",
         "$type": "color"
       },
       "warning-border": {
-        "$value": "#ffb68e",
+        "$value": "#f0d9a0",
         "$type": "color"
       },
       "danger": {
-        "$value": "#ba1a1a",
+        "$value": "#b42318",
         "$type": "color"
       },
       "danger-hover": {
@@ -286,7 +286,7 @@
         "$type": "color"
       },
       "danger-subtle": {
-        "$value": "#ffdad6",
+        "$value": "#fdecea",
         "$type": "color"
       },
       "focus": {

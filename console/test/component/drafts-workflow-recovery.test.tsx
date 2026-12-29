@@ -5,7 +5,7 @@ import { render } from "vitest-browser-react"
 import { QueryClient } from "@tanstack/react-query"
 import { createBrowserHistory, RouterProvider } from "@tanstack/react-router"
 
-import { axeViolations, fakeApi, Providers, renderApp, renderState } from "./harness"
+import { axeViolations, fakeApi, Providers, renderApp, renderState, tokenColour } from "./harness"
 import { draftExtras } from "~/drafts"
 import { createAppRouter } from "~/routes/router"
 import { BuilderPage } from "~/drafts/workflows/BuilderPage"
@@ -426,6 +426,7 @@ describe("the question before leaving", () => {
     await toList()
     await expect.element(dialog()).toBeVisible()
     await expect.element(button("Stay on this page")).toHaveFocus()
+    await expect.poll(() => getComputedStyle(button("Leave without saving").element()).backgroundColor).toBe(tokenColour("danger"))
     expect(await axeViolations()).toEqual([])
     await userEvent.keyboard("{Escape}")
     await expect.element(dialog()).not.toBeInTheDocument()
