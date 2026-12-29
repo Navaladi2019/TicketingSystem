@@ -2,7 +2,7 @@
 
 Story TICK-1678 · task TICK-1885 (P24-14) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D1, D4, D5, D12 to D15.
 
-**Result: RESULT_LINE**
+**Result: every kit passed on a local fresh stack on 2026-12-29; the GitHub Actions run is still to come.** `s90.sh` passed twice in a row, and the folders S90 and S11b and the S78 kit passed after it. S36 stopped once in its setup, before any check, when Keycloak refused `seed.sh`'s admin token on a busy host (HTTP 401); run again on the same stack, it passed.
 
 ## What you can now do
 
