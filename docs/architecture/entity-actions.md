@@ -267,6 +267,15 @@ applied without the old document. Each input is an op of its own: when the log
 cuts a long diff, only inputs are lost. **Until TICK-1647, the audit list and
 export show inputs without masks.**
 
-**The document cache** keeps parsed documents per process, up to 64 MiB, by
-tenant, type and version. A version never changes. Which one is the newest is
-read on every run, so a publish counts at once.
+**The document cache** keeps parsed documents per process, by tenant, type and
+version. A version never changes. Which one is the newest is read on every run,
+so a publish counts at once.
+
+- **The limit is 64 MiB of memory,** shared by all tenants of the process. The
+  document used the longest ago goes first.
+- **Each document is charged 800 times its stored size.** The compiled input
+  schema keeps the whole path of every schema inside it. An ordinary document
+  takes 10 to 40 times its stored size, but many small properties under long
+  nested names took 716 times.
+- **So the cache holds about 82 KiB of stored documents.** A longer document
+  still runs, but it is parsed on every run.

@@ -14,9 +14,15 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/entityactions/actionstore"
 )
 
-// maxDocumentBytes is how many bytes of documents one process keeps, counted
-// as stored.
+// maxDocumentBytes is how much memory the parsed documents of one process may
+// take, all tenants together (ADR-019-A3).
 const maxDocumentBytes = 64 << 20
+
+// memoryFactor is what a parsed document is taken to need in memory for each
+// byte stored. It covers the worst shape a document may have, 716 times
+// (TestMemoryFactorCoversTheWorstShape); ordinary ones take 10 to 40. So the
+// cache holds 83,886 stored bytes, and a longer document is parsed on every run.
+const memoryFactor = 800
 
 // documentKey names one published version, which never changes. The tenant is
 // part of it, so two tenants never share an entry.
@@ -28,7 +34,7 @@ type documentKey struct {
 type cachedDocument struct {
 	key  documentKey
 	doc  *entityactions.Document
-	size int
+	size int // charged
 }
 
 // versions reads the published versions; actionstore.Store is one.
@@ -78,7 +84,7 @@ func (d *documents) newest(ctx context.Context, tx pgx.Tx, tenant, definition uu
 	if len(problems) > 0 {
 		return nil, 0, fmt.Errorf("actionrun: version %d of the actions of type %s doesn't parse: %s at %s", n, definition, problems[0].Rule, problems[0].Pointer)
 	}
-	d.put(key, doc, len(stored.Document))
+	d.put(key, doc, memoryFactor*len(stored.Document))
 	return doc, key.version, nil
 }
 

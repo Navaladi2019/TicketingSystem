@@ -1,11 +1,18 @@
 package actionrun
 
 import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/entityactions"
+	"github.com/Navaladi2019/TicketingSystem/internal/entityactions/actionstore"
 )
 
 // The cache holds at most its limit of bytes and drops the document that was
@@ -46,4 +53,84 @@ func TestDocumentsKeepToTheirLimit(t *testing.T) {
 	if d.get(documentKey{uuid.New(), definition, 5}) != nil {
 		t.Error("another tenant gets the document")
 	}
+}
+
+// oneVersion is a type's store with one version of its actions.
+type oneVersion struct {
+	doc   string
+	reads int // of the document
+}
+
+func (*oneVersion) NewestNumber(context.Context, pgx.Tx, string) (int32, error) { return 1, nil }
+
+func (o *oneVersion) Get(context.Context, pgx.Tx, string, int32) (*actionstore.Version, error) {
+	o.reads++
+	return &actionstore.Version{Version: 1, Document: json.RawMessage(o.doc)}, nil
+}
+
+func actionWith(params string) string {
+	return `{"format": "nava.actions/v1", "actions": {"a": {"params": {"type": "object", "additionalProperties": false, "properties": {` + params + `}}, "edits": [{"set": {"field": "f", "value": 1}}]}}}`
+}
+
+// newest charges a document what it can take in memory, not what it takes as
+// stored, and hands out one that is over the limit without keeping it.
+func TestDocumentsChargeForMemory(t *testing.T) {
+	doc := actionWith("")
+	charge := memoryFactor * len(doc)
+	if charge <= len(doc) {
+		t.Errorf("a document of %d bytes is charged %d", len(doc), charge)
+	}
+	for _, tc := range []struct {
+		limit, size, reads int
+	}{{charge, charge, 1}, {charge - 1, 0, 2}} {
+		store := &oneVersion{doc: doc}
+		d := newDocuments(store, tc.limit)
+		tenant, definition := uuid.New(), uuid.New()
+		for range 2 {
+			if got, n, err := d.newest(t.Context(), nil, tenant, definition, "job"); err != nil || n != 1 || got.Actions["a"] == nil {
+				t.Fatalf("limit %d: %v, version %d, %v", tc.limit, got, n, err)
+			}
+		}
+		if d.size != tc.size || store.reads != tc.reads {
+			t.Errorf("limit %d: charged %d after %d reads, want %d after %d", tc.limit, d.size, store.reads, tc.size, tc.reads)
+		}
+	}
+}
+
+// A compiled schema keeps the whole path of each schema inside it, so many
+// small ones under long names take the most memory for what is stored. This is
+// that shape at 1/20 of the largest document, where the full one takes 716
+// times its size (TICK-1646): the factor must stay above it.
+func TestMemoryFactorCoversTheWorstShape(t *testing.T) {
+	leaves := make([]string, 300)
+	for i := range leaves {
+		leaves[i] = fmt.Sprintf(`"%x":{"type":"array"}`, i)
+	}
+	object := func(properties string) string {
+		return `{"type":"object","additionalProperties":false,"properties":{` + properties + `}}`
+	}
+	schema := object(strings.Join(leaves, ","))
+	for range 26 {
+		schema = object(`"` + strings.Repeat("~", entityactions.MaxName) + `":` + schema)
+	}
+	stored := []byte(actionWith(`"p":` + schema))
+	before := heapInUse()
+	doc, problems := entityactions.Parse(stored)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	times := float64(heapInUse()-before) / float64(len(stored))
+	runtime.KeepAlive(doc)
+	t.Logf("%d bytes stored take %.0f times as many in memory", len(stored), times)
+	if times > memoryFactor {
+		t.Errorf("%d bytes stored take %.0f times as many in memory, over the factor %d", len(stored), times, memoryFactor)
+	}
+}
+
+func heapInUse() int64 {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc)
 }
