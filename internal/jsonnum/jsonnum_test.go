@@ -7,12 +7,14 @@ import (
 	"testing"
 )
 
-var seeds = []string{
-	"0", "-0", "0.0", "0e5", "0e99999999", "0e99999999999999999999", "1", "-1", "1.0", "10", "1e1", "1E+1", "100e-1",
-	"0.1", "1e-1", "0.10", "0.01", "10.01", "1001e-2", "1.5", "15e-1", "-1.5",
-	"1e1000000", "1e1000001", "1e-1000000", "1e-1000001", "0.1e1000001", "0.1e-1000000", "0.10e1000002",
-	"1e9223372036854775807", "1e-9223372036854775808", "0.1e-9223372036854775808",
-	"", "-", "00", "01", "NaN", "+Inf", "1.", ".5", "1e", "e1", "--1", "1.-5", "1 ",
+func numbers() []string {
+	return []string{
+		"0", "-0", "0.0", "0e5", "0e99999999", "0e99999999999999999999", "1", "-1", "1.0", "10", "1e1", "1E+1", "100e-1",
+		"0.1", "1e-1", "0.10", "0.01", "10.01", "1001e-2", "1.5", "15e-1", "-1.5",
+		"1e1000000", "1e1000001", "1e-1000000", "1e-1000001", "0.1e1000001", "0.1e-1000000", "0.10e1000002",
+		"1e9223372036854775807", "1e-9223372036854775808", "0.1e-9223372036854775808",
+		"", "-", "00", "01", "NaN", "+Inf", "1.", ".5", "1e", "e1", "--1", "1.-5", "1 ",
+	}
 }
 
 // Parse and == agree with big.Rat, which the jsonschema library compares
@@ -50,6 +52,7 @@ func isNumber(s string) bool {
 }
 
 func TestParseAgreesWithBigRat(t *testing.T) {
+	seeds := numbers()
 	huge := func(s string) bool { return strings.Contains(s, "00000") } // slow to read with big.Rat
 	for _, a := range seeds {
 		agree(t, a, a)
@@ -81,6 +84,7 @@ func TestParseLimitsDecimalPlaces(t *testing.T) {
 }
 
 func FuzzParse(f *testing.F) {
+	seeds := numbers()
 	for i, s := range seeds {
 		f.Add(s, seeds[len(seeds)-1-i])
 	}
