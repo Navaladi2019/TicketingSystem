@@ -1092,6 +1092,46 @@ type AccessPolicy struct {
 	} `json:"warnings,omitempty"`
 }
 
+// Adapter defines model for Adapter.
+type Adapter struct {
+	// AdapterVersion The connector version the tenant uses.
+	AdapterVersion int                    `json:"adapter_version"`
+	Config         map[string]interface{} `json:"config"`
+
+	// Description English, at most 200 characters.
+	Description string `json:"description"`
+	Enabled     bool   `json:"enabled"`
+	Key         string `json:"key"`
+
+	// Name English, at most 60 characters.
+	Name string `json:"name"`
+
+	// Port The connector's type, for example `inbound.webhook`.
+	Port string `json:"port"`
+
+	// Version The version of the tenant's settings, for `If-Match`; 0 when the tenant never changed them.
+	Version int64 `json:"version"`
+
+	// Versions The versions of this release, the oldest first.
+	Versions []AdapterVersion `json:"versions"`
+}
+
+// AdapterList defines model for AdapterList.
+type AdapterList struct {
+	Items []Adapter `json:"items"`
+}
+
+// AdapterVersion defines model for AdapterVersion.
+type AdapterVersion struct {
+	// ConfigSchema The JSON Schema 2020-12 of this version's `config`.
+	ConfigSchema map[string]interface{} `json:"config_schema"`
+
+	// Deprecated Still works; a newer version replaces it.
+	Deprecated bool     `json:"deprecated"`
+	Features   []string `json:"features"`
+	Version    int      `json:"version"`
+}
+
 // AddCommentRequest defines model for AddCommentRequest.
 type AddCommentRequest struct {
 	// Body 1 to 65,536 characters; any other length is 422 `record_invalid`.
@@ -1910,6 +1950,9 @@ type PublishedWorkflowDefinitionVersion struct {
 // PutAccessPolicyRequest Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutAccessPolicyRequest = json.RawMessage
 
+// PutAdapterRequest `{enabled, adapter_version, config}`, all required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
+type PutAdapterRequest = json.RawMessage
+
 // PutEmbeddingClientRequest `{state, allowed_origins, rate_limit_share?}`. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
 type PutEmbeddingClientRequest = json.RawMessage
 
@@ -2564,6 +2607,13 @@ type ExplainAccessParams struct {
 	User   string `form:"user" json:"user"`
 }
 
+// PutAdapterParams defines parameters for PutAdapter.
+type PutAdapterParams struct {
+	// IfMatch The `version` the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
 // ReseedAuditChainParams defines parameters for ReseedAuditChain.
 type ReseedAuditChainParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -3006,6 +3056,9 @@ type RestartDateSweepParams struct {
 // CreateAccessSettingChangeRequestJSONRequestBody defines body for CreateAccessSettingChangeRequest for application/json ContentType.
 type CreateAccessSettingChangeRequestJSONRequestBody = CreateAccessSettingChangeRequest
 
+// PutAdapterJSONRequestBody defines body for PutAdapter for application/json ContentType.
+type PutAdapterJSONRequestBody = PutAdapterRequest
+
 // PutEmbeddingClientJSONRequestBody defines body for PutEmbeddingClient for application/json ContentType.
 type PutEmbeddingClientJSONRequestBody = PutEmbeddingClientRequest
 
@@ -3143,6 +3196,12 @@ type ServerInterface interface {
 	// ExplainAccess Why a user can or cannot read a record (tenant admin)
 	// (GET /api/v1/access/explain)
 	ExplainAccess(w http.ResponseWriter, r *http.Request, params ExplainAccessParams)
+	// ListAdapters List the built-in connectors with the tenant's settings (tenant admin)
+	// (GET /api/v1/adapters)
+	ListAdapters(w http.ResponseWriter, r *http.Request)
+	// PutAdapter Switch a connector on, off or to a version for the tenant (tenant admin)
+	// (PUT /api/v1/adapters/{key})
+	PutAdapter(w http.ResponseWriter, r *http.Request, key string, params PutAdapterParams)
 	// ReseedAuditChain Restart a dead audit seal lineage
 	// (POST /api/v1/audit/chain:reseed)
 	ReseedAuditChain(w http.ResponseWriter, r *http.Request, params ReseedAuditChainParams)
@@ -3763,6 +3822,93 @@ func (siw *ServerInterfaceWrapper) ExplainAccess(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExplainAccess(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdapters operation middleware
+func (siw *ServerInterfaceWrapper) ListAdapters(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdapters(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAdapter operation middleware
+func (siw *ServerInterfaceWrapper) PutAdapter(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutAdapterParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAdapter(w, r, key, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8273,6 +8419,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/number-formats/{id}", wrapper.GetNumberFormat)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/number-formats/{id}", wrapper.PublishNumberFormatVersion)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/number-formats/{id}/republish-linked", wrapper.RepublishLinkedTypes)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/adapters", wrapper.ListAdapters)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/adapters/{key}", wrapper.PutAdapter)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.GetEmbeddingClient)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.PutEmbeddingClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/tenant/settings/time-zone", wrapper.GetTenantTimeZone)
@@ -9254,6 +9402,283 @@ func (response ExplainAccess500ApplicationProblemPlusJSONResponse) VisitExplainA
 type ExplainAccess501ApplicationProblemPlusJSONResponse Problem
 
 func (response ExplainAccess501ApplicationProblemPlusJSONResponse) VisitExplainAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdaptersRequestObject struct {
+}
+
+type ListAdaptersResponseObject interface {
+	VisitListAdaptersResponse(w http.ResponseWriter) error
+}
+
+type ListAdapters200JSONResponse AdapterList
+
+func (response ListAdapters200JSONResponse) VisitListAdaptersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdapters401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdapters401ApplicationProblemPlusJSONResponse) VisitListAdaptersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdapters403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAdapters403ApplicationProblemPlusJSONResponse) VisitListAdaptersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdapters429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAdapters429ApplicationProblemPlusJSONResponse) VisitListAdaptersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdapters500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAdapters500ApplicationProblemPlusJSONResponse) VisitListAdaptersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdapters501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAdapters501ApplicationProblemPlusJSONResponse) VisitListAdaptersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapterRequestObject struct {
+	Key    string `json:"key"`
+	Params PutAdapterParams
+	Body   *PutAdapterJSONRequestBody
+}
+
+type PutAdapterResponseObject interface {
+	VisitPutAdapterResponse(w http.ResponseWriter) error
+}
+
+type PutAdapter200ResponseHeaders struct {
+	ETag string
+}
+
+type PutAdapter200JSONResponse struct {
+	Body    Adapter
+	Headers PutAdapter200ResponseHeaders
+}
+
+func (response PutAdapter200JSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutAdapter400ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter401ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter403ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response PutAdapter404ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter412ResponseHeaders struct {
+	ETag string
+}
+
+type PutAdapter412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutAdapter412ResponseHeaders
+}
+
+func (response PutAdapter412ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter422ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter428ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter429ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter500ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAdapter501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAdapter501ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -20875,6 +21300,20 @@ func (response CheckWorkflowDefinitionDraft404ApplicationProblemPlusJSONResponse
 	return err
 }
 
+type CheckWorkflowDefinitionDraft422ApplicationProblemPlusJSONResponse Problem
+
+func (response CheckWorkflowDefinitionDraft422ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse Problem
 
 func (response CheckWorkflowDefinitionDraft429ApplicationProblemPlusJSONResponse) VisitCheckWorkflowDefinitionDraftResponse(w http.ResponseWriter) error {
@@ -21887,6 +22326,12 @@ type StrictServerInterface interface {
 	// ExplainAccess Why a user can or cannot read a record (tenant admin)
 	// (GET /api/v1/access/explain)
 	ExplainAccess(ctx context.Context, request ExplainAccessRequestObject) (ExplainAccessResponseObject, error)
+	// ListAdapters List the built-in connectors with the tenant's settings (tenant admin)
+	// (GET /api/v1/adapters)
+	ListAdapters(ctx context.Context, request ListAdaptersRequestObject) (ListAdaptersResponseObject, error)
+	// PutAdapter Switch a connector on, off or to a version for the tenant (tenant admin)
+	// (PUT /api/v1/adapters/{key})
+	PutAdapter(ctx context.Context, request PutAdapterRequestObject) (PutAdapterResponseObject, error)
 	// ReseedAuditChain Restart a dead audit seal lineage
 	// (POST /api/v1/audit/chain:reseed)
 	ReseedAuditChain(ctx context.Context, request ReseedAuditChainRequestObject) (ReseedAuditChainResponseObject, error)
@@ -22380,6 +22825,64 @@ func (sh *strictHandler) ExplainAccess(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExplainAccessResponseObject); ok {
 		if err := validResponse.VisitExplainAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdapters operation middleware
+func (sh *strictHandler) ListAdapters(w http.ResponseWriter, r *http.Request) {
+	var request ListAdaptersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAdapters(ctx, request.(ListAdaptersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdapters")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdaptersResponseObject); ok {
+		if err := validResponse.VisitListAdaptersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAdapter operation middleware
+func (sh *strictHandler) PutAdapter(w http.ResponseWriter, r *http.Request, key string, params PutAdapterParams) {
+	var request PutAdapterRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	var body PutAdapterJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAdapter(ctx, request.(PutAdapterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAdapter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAdapterResponseObject); ok {
+		if err := validResponse.VisitPutAdapterResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

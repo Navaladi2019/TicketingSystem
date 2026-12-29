@@ -2,9 +2,9 @@
 title: "Migration history"
 section: database
 status: delivered
-stories: [S31, S90]
-sources: [db/migrations, db/migrations/README.md, docs/data/entity-versions-org-unit-id-reserved.md, docs/handbook/src/database/migration-history.json, docs/handbook/build/build.py]
-adrs: [ADR-001, ADR-010]
+stories: [S31, S85, S90]
+sources: [db/migrations, db/migrations/README.md, docs/data/entity-versions-org-unit-id-reserved.md, docs/handbook/src/database/migration-history.json, docs/handbook/build/build.py, docs/data/secret-store.md]
+adrs: [ADR-001, ADR-010, ADR-023]
 ---
 
 Migrations live in `db/migrations` and run with goose, as `nava_migrator`,
@@ -65,6 +65,17 @@ one file, which the tests run:
 - **Accepted risks:** `AR-S31-02` (one tenant can stop the upgrade),
   `AR-S31-03` (the publishing gap) and `AR-S31-04` (no mask for the old name
   after a repair), in the [register](../security/accepted-risks.md).
+
+## Rolling back S85
+
+The rollback of `20261228150100_secret_store.sql` drops the three tables of
+[S85](../stories/s85.md).
+
+- **It refuses** while a secret or a connector setting is stored. Fix forward with a new migration instead.
+- **On a live system it can deadlock** with a request that uses `tenants` and one of the three tables. PostgreSQL then cancels one of them: repeat the rollback, or the request fails once. Stop `nava-core` first to avoid it (AR-TICK-1937-01).
+- **If a rollback is refused half-way,** no data is lost. Run the migrate job to restore what was already rolled back.
+
+The upgrade itself has no such deadlock: it locks `audit_log` and `tenants` in separate transactions (TICK-1937, `TestTICK1937MigrateBesideASettingsChange`).
 
 ## Upgrading to S90
 

@@ -88,7 +88,7 @@ func TestOffboardEndsAgentRun(t *testing.T) {
 func TestAgentParentIsTheInterpreter(t *testing.T) {
 	for _, parent := range []string{
 		agentA, "t:tenantA:field_index.coordinator", "t:tenantA:field_index.backfill.run:1",
-		schemaBackfillA, "t:tenantA:audit.seal:1", "t:tenantA:date.sweep:1",
+		schemaBackfillA, "t:tenantA:audit.seal:1", "t:tenantA:date.sweep:1", runCheckA,
 	} {
 		t.Run(parent, func(t *testing.T) {
 			target := "t:tenantA:nava.agent:8"

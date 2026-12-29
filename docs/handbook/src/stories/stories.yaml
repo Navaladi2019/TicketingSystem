@@ -718,6 +718,17 @@ stories:
     evidence:
       - docs/acceptance/S78/README.md
       - docs/acceptance/S78/fresh-stack-run.txt
+  - id: S85
+    issue: TICK-1661
+    title: "A safe place for other systems' keys, and connectors a customer can switch on"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-29
+    verdict_comment: "TICK-1661 VERDICT: ACCEPTED; fresh-stack run 52496087811"
+    bruno: S85
+    evidence:
+      - docs/acceptance/S85/README.md
+      - docs/acceptance/S85/fresh-stack-run.txt
   - id: S90
     issue: TICK-1678
     title: Draft, check, publish and switch off a workflow through the API

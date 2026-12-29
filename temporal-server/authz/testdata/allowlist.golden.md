@@ -24,7 +24,7 @@ go.temporal.io/api v1.53.0, go.temporal.io/server v1.29.7. `Y` = allowed in name
 | DescribeWorker | nava | | | | | | Y |
 | DescribeWorkerDeployment | nava | | | | Y | | Y |
 | DescribeWorkerDeploymentVersion | nava | | | | Y | | Y |
-| DescribeWorkflowExecution | nava | | Y | | Y | | Y |
+| DescribeWorkflowExecution | nava | | Y | Y | Y | | Y |
 | DescribeWorkflowRule | nava | | | | Y | | Y |
 | ExecuteMultiOperation | nava | | | | | | Y |
 | FetchWorkerConfig | nava | | | | | | Y |
@@ -183,6 +183,7 @@ A request to one of these APIs is allowed only if every workflow type, task queu
 | `nava-relay` | SignalWithStartWorkflowExecution | D9a, D9h-links |
 | `nava-relay` | SignalWorkflowExecution | D9a, D9h-links |
 | `nava-relay` | StartWorkflowExecution | D9a, D9h-links, D9h-failures |
+| `nava-worker` | DescribeWorkflowExecution | D9e |
 | `nava-worker` | GetWorkflowExecutionHistory | D9e |
 | `nava-worker` | PollActivityTaskQueue | D9b, D9b+, D9g |
 | `nava-worker` | PollWorkflowTaskQueue | D9b, D9b+, D9g |
@@ -197,8 +198,8 @@ A request to one of these APIs is allowed only if every workflow type, task queu
 
 | Set | Entries |
 |---|---|
-| `platformWorkflowTypes` | `audit.seal`, `date.sweep`, `field_index.backfill.run`, `field_index.coordinator`, `field_index.demote.run`, `field_index.promote.run`, `field_index.remove.run`, `nava.agent`, `nava.interpreter`, `schema.backfill` |
-| `startOnlyWorkflowTypes` | `audit.seal`, `date.sweep`, `schema.backfill` |
+| `platformWorkflowTypes` | `audit.seal`, `date.sweep`, `field_index.backfill.run`, `field_index.coordinator`, `field_index.demote.run`, `field_index.promote.run`, `field_index.remove.run`, `nava.agent`, `nava.interpreter`, `run.check`, `schema.backfill` |
+| `startOnlyWorkflowTypes` | `audit.seal`, `date.sweep`, `run.check`, `schema.backfill` |
 | `childOnlyWorkflowTypes` | `field_index.backfill.run`, `field_index.demote.run`, `field_index.promote.run`, `field_index.remove.run`, `nava.agent` |
 | `platformTaskQueues` | `nava-agent-gadk1.0.0-adk2.8.0`, `nava-tq`, `schema-backfill` |
 

@@ -1,0 +1,28 @@
+meta {
+  name: S85.7 putAdapter 412: another version
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{core_url}}/api/v1/adapters/webhook.generic
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"99999"
+  Content-Type: application/json
+}
+
+body:json {
+  {"enabled": false, "adapter_version": 1, "config": {}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+  test('the current ETag', () => expect(res.getHeader('etag')).to.eql('W/"' + N.v('s85_version') + '"'));
+}

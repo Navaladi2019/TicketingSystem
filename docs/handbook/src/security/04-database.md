@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-024]
+adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024]
 invariants: [I1, I3]
-stories: [S2, S36, S68, S77, S70, S71, S90]
-tables: [records, outbox, workflow_ref, workflow_drafts, record_write_keys, tenants, tenant_identity_binding]
+stories: [S2, S36, S68, S77, S70, S71, S85, S90]
+tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn]
 ---
 
 ## Boundary
@@ -30,14 +30,14 @@ roles):
   policies apply to the table owner as well.
 - **Owner vs app.** `nava_migrator` owns the schema and is granted to no one;
   runtime roles (`nava_app`, `nava_worker`, `nava_relay`, `nava_purge`,
-  `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_portal`, `nava_erasure`, `nava_audit_reader` and
+  `nava_onboard`, `nava_tenant_list`, `nava_groupsync`, `nava_portal`, `nava_rekey`, `nava_erasure`, `nava_audit_reader` and
   the others) own nothing, cannot run DDL, and none has `SUPERUSER` or
   `BYPASSRLS`.
 - **Per-service roles.** `db/grants.yaml` lists each role's table and column
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. It has 27 policies; these are the
+  a fixed `FOR`, `TO` and predicate. It has 29 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
@@ -97,6 +97,16 @@ roles):
     E2-1): `DELETE` and `SELECT` by `nava_purge`, `USING` created more than 24
     hours ago for challenges and `expires_at < now()` for the others. Proof:
     `TestTICK1534Purge`.
+
+  - `tenant_secret_rekey_select`, and `tenant_secret_key_rekey_select`,
+    `_insert` and `_delete` ([S85](../stories/s85.md), ADR-023 D14): by
+    `nava_rekey`, `USING (true)` or `WITH CHECK (true)`, so that an operator can
+    change a master key for every tenant. The role never reaches an encrypted
+    value: the check CI-K3 (`internal/db/catalog/rekey.go`) allows it exactly
+    four columns of `tenant_secret` and no fifth policy. Proof:
+    `TestRekeyPoliciesAllowListed`, `TestCIRekeyFails`,
+    `TestTICK1664GatePinsRekey`. Who can write, read and rotate a secret is on
+    [Stored secrets](15-stored-secrets.md#who-holds-which-key).
 
   So `nava_purge` reaches every tenant, but deletes only expired rows.
   The policy gate expects the S36 policies as soon as the column

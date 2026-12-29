@@ -59,7 +59,8 @@ CERT_DIR ?= deploy/compose/certs
 ## certificates, the six platform certificates and nava-unknown (a CN that is
 ## no identity, for the CI-6 suite; never mounted), written to
 ## deploy/compose/certs/ (git-ignored). Keeps existing certificates; FORCE=1 reissues.
-dev-ca:
+## It also makes the secret store's keys, which the same stack mounts.
+dev-ca: dev-secret-keys
 	@if [ -f $(CERT_DIR)/ca.pem ] && [ -z "$(FORCE)" ]; then echo "$(CERT_DIR) already holds a dev CA (FORCE=1 to reissue)"; 	else cd temporal-server && go run ./cmd/devcerts -installation -unlisted -out ../$(CERT_DIR); fi
 
 ## Explicit operator tunnel to the Temporal UI (profile operator): forwards

@@ -2335,6 +2335,8 @@ def s90():
     draft = {"body": {"start": "not a finished workflow"}, "base_version": 0, "name": "Bruno draft"}
     flow_body = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
                  "start": "done", "steps": [{"key": "done", "type": "end"}]}
+    secret = {**flow_body, "start": "note", "steps": [
+        {"key": "note", "type": "update_record", "set": {"short_description": "https://u:kit-value@example.com"}, "next": "done"}, *flow_body["steps"]]}
     types = "{{core_url}}/api/v1/workflow-step-types"
     broken = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
               "start": "wait", "steps": [{"key": "wait", "type": "timer", "duration": "P31D", "next": "wait"}]}
@@ -2525,6 +2527,17 @@ test('version 1 is current', () => expect(N.json().current_version).to.eql(1));"
               desc="So that nothing starts it after this folder.", tests="N.status(200);"),
             r("The key of the discarded draft with another ETag: 409", "DELETE", own + "/draft", auth=admin, headers={**key("x7"), "If-Match": '"another"'},
               tests="N.problem('idempotency_key_reuse', 409);"),
+            r("Create a draft with a password in an address: 200", "PUT", own + "/draft", auth=admin, headers=create("c1"), body={**draft, "base_version": 1, "body": secret},
+              desc="A draft may hold it. No publish accepts it.",
+              tests="N.status(200);\nbru.setVar('s90_etag', N.header('ETag'));"),
+            r("Check it: 422, as a publish would", "POST", own + "/draft:check", auth=admin,
+              tests="""N.problem('config_secret_in_content', 422);
+test('the place, not the value', () => {
+  expect(N.json().errors.length).to.eql(1);
+  expect(N.json().errors[0].rule).to.eql('secret');
+  expect(JSON.stringify(N.json())).to.not.include('kit-value');
+});"""),
+            r("Discard it: 204", "DELETE", own + "/draft", auth=admin, headers=match("c2"), tests="N.status(204);"),
         ],
     }
 
@@ -7724,6 +7737,14 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
+# S85 (TICK-1667): docs/acceptance/guide/build/kits_s85.py.
+import kits_s85  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s85():
+    return kits_s85.s85(req, token, problem_req)
+
+
 # S90's acceptance checks (TICK-1885): docs/acceptance/guide/build/kits_s90.py.
 import kits_s90  # noqa: E402  (build.py puts this folder on sys.path)
 
@@ -7732,7 +7753,7 @@ def s90_kit():
     return kits_s90.s90_kit(req, token)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s90, s90_kit, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s90, s90_kit, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

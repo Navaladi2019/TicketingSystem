@@ -80,7 +80,7 @@ flowchart LR
   prom -->|"firing alerts"| am
 ```
 
-Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `otel-collector:4318`, and Prometheus scrapes the `:9090` admin listener of all seven `nava-*` services (`deploy/compose/prometheus/prometheus.yml`). `nava-portal` (S70) and `alertmanager` (S103) are not in the SVG yet. Alertmanager emails through the mail catcher of the same overlay that serves `nava-portal`. Nothing in `compose.yaml` reaches `nava-portal`: it needs a reverse proxy and a mail relay, which the development overlay `deploy/compose/compose.portal.yaml` adds ([how](../operations/support-portal.md#on-a-developers-machine)).
+Not drawn, to keep the map readable: every `nava-*` service exports OTLP to `otel-collector:4318`, and Prometheus scrapes the `:9090` admin listener of all seven `nava-*` services (`deploy/compose/prometheus/prometheus.yml`). `nava-portal` (S70) and `alertmanager` (S103) are not in the SVG yet. `nava-secrets` (S85) is in neither map: it runs only while an operator changes a master key, on `internal`, through `pgbouncer`. Alertmanager emails through the mail catcher of the same overlay that serves `nava-portal`. Nothing in `compose.yaml` reaches `nava-portal`: it needs a reverse proxy and a mail relay, which the development overlay `deploy/compose/compose.portal.yaml` adds ([how](../operations/support-portal.md#on-a-developers-machine)).
 
 ## Networks
 
@@ -125,6 +125,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 | [nava-portal](nava-portal.md) | platform | `:8082` behind a proxy, `:9090` admin | none (overlay: proxy on `127.0.0.1:18083`) | `nava_portal` | S70 (TICK-1536) |
 | [nava-onboard](nava-onboard.md) | platform | `:8081` operator web app and API, `:9090` admin | `127.0.0.1:18082` | `nava_app`, `nava_onboard`, `nava_tenant_list` | PLAN-001 T21b (TICK-234) |
 | [nava-groupsync](nava-groupsync.md) | platform | `:9090` admin | none | `nava_groupsync` | PLAN-001 T21b (TICK-234) |
+| [nava-secrets](nava-secrets.md) | operators' command, profile `secrets` | none | none | `nava_rekey` | S85 (TICK-1668) |
 
 "Introduced by" names the work that first added the service to the compose file. The story manifest does not list these yet, so they are named in prose here, not linked.
 
@@ -140,6 +141,11 @@ console](console.md) and its [design system](design-system.md) (S46).
 
 The support page for outside users is the same kind of app, served by
 [nava-portal](nava-portal.md#the-page) (S70).
+
+## Connectors
+
+Links to outside systems are compiled into the services and switched on per
+tenant: [Connectors](connectors.md) (S85).
 
 ## Binaries that are not services
 

@@ -167,6 +167,16 @@ paths:
         reported, the same 100 for the same body.
 
 
+        A value that looks like a secret is refused with 422
+        `config_secret_in_content`, and a change too large or nested too deep
+        (about 250 levels) to check with 422 `change_too_large`; a trial run gives the same answers. The `name`,
+        labels and `layout` that the new version keeps are checked too, after
+        the body. They are not in the request, so `errors[].pointer` can be a
+        place the body doesn't have: `/name`, `/labels/{step}`,
+        `/result_labels/{result}` or one in `/layout`. To get out of that,
+        publish a draft with a corrected name, label or layout.
+
+
         `dry_run=true` runs every check and the count and writes nothing, not
         even the idempotency record: it answers 200 `{date_trigger}` and may
         be sent again with the same key. `include_already_due=true` makes the
@@ -480,6 +490,17 @@ paths:
         409 `version_changed`.
 
 
+        What a publish refuses for another reason than such a problem is
+        refused here too, with the same 422: `config_secret_in_content` for a
+        value that looks like a secret, and `change_too_large` for one that is too large
+        or nested too deep (about 250 levels) to check. The draft's
+        `name`, labels and `layout` are checked like its body;
+        `errors[].pointer` is then `/name`, `/labels/{step}`,
+        `/result_labels/{result}` or a place in `/layout`. All this is
+        checked only when there are no problems and the draft's
+        `base_version` is current, since a publish stops there first.
+
+
         `open_runs` counts the open runs of this workflow by version, newest
         first, of at most 1,000 runs: with more, `open_runs_capped` is true
         and the counts are those of the runs read. Runs on records the caller
@@ -505,6 +526,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "429":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "500":
@@ -529,7 +552,9 @@ paths:
         checks (422 `workflow_definition_invalid`), then 409
         `version_changed`: another version than the draft's `base_version` is
         current, or `base_version` is 0 and the workflow exists. The problem
-        says which version, who published it, and when. After any refusal the
+        says which version, who published it, and when. Last, 422
+        `config_secret_in_content` or `change_too_large`, for the body, the
+        `name`, the labels and the `layout`. After any refusal the
         draft is as it was. Save the draft with the current version as its
         `base_version` to publish it all the same. `Idempotency-Key` is
         required; `If-Match` is part of the request it stands for, so the same
