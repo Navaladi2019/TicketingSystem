@@ -722,7 +722,7 @@ stories:
     issue: TICK-1678
     title: Draft, check, publish and switch off a workflow through the API
     status: in-progress
-    bruno: S90
+    bruno: [S90, S90-kit]
     evidence:
       - docs/acceptance/S90/README.md
       - docs/acceptance/S90/fresh-stack-run.txt
