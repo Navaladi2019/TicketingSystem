@@ -49,13 +49,27 @@ func TestScanJoinedFindsWhatAScanOfTheWholePointerFinds(t *testing.T) {
 		"AKIAABCDEFGHIJKLMNOP", "ghp_", strings.Repeat("a", 36),
 	}
 	rng := rand.New(rand.NewPCG(1645, 1)) //nolint:gosec // a fixed seed, so a failure repeats
-	acrossTokens := 0                     // refused, though no token is bad by itself
+	schemes := []string{"https", "HTTP", "h\ttps", "ws", "file", "s3", "mailto", "1", "\n", "x"}
+	slash := []string{"/", "//", `\`, "\t", "\r", "%2f", "%5C", "%\n2F", "%2"}
+	// some joins up to most of from.
+	some := func(from []string, most int) (s string) {
+		for range rng.IntN(most + 1) {
+			s += from[rng.IntN(len(from))]
+		}
+		return s
+	}
+	acrossTokens := 0 // refused, though no token is bad by itself
 	for range 5_000 {
 		segs := make([]string, 1+rng.IntN(5))
 		for i := range segs {
-			for range rng.IntN(5) {
-				segs[i] += parts[rng.IntN(len(parts))]
+			segs[i] = some(parts, 4)
+		}
+		if rng.IntN(2) == 0 { // near a URL: a scheme, names of slashes, userinfo
+			segs = append(segs[:rng.IntN(2)], some(parts, 1)+some(schemes, 2)+":"+some(slash, 2))
+			for range rng.IntN(3) {
+				segs = append(segs, some(slash, 2))
 			}
+			segs = append(segs, some(slash, 1)+some(parts, 2)+"@"+some(parts, 1))
 		}
 		at, reason, bad := wholeScan(segs, true)
 		if bad && !slices.ContainsFunc(segs, func(s string) bool { _, b := scan(s, true); return b }) {
@@ -93,7 +107,8 @@ func TestScanJoinedFindsWhatAScanOfTheWholePointerFinds(t *testing.T) {
 			}
 		}
 	}
-	if acrossTokens < 50 {
+	t.Logf("%d URLs across tokens", acrossTokens)
+	if acrossTokens < 200 {
 		t.Errorf("only %d pointers hold a URL across tokens: the comparison proves little", acrossTokens)
 	}
 }
