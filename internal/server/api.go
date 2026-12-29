@@ -79,6 +79,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	fieldIndexChangeInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidFieldIndexChange, fe)
 	}
+	actionInputsInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.ActionInputsInvalid, fe)
+	}
 	embeddingClientInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.EmbeddingClientInvalid, fe)
 	}
@@ -148,6 +151,7 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments":    recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":       recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/transitions": recordInvalid,
+		runActionPattern: actionInputsInvalid,
 	}
 }
 
@@ -705,6 +709,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.InvalidAccessPolicy:
 					h.reg.Write(w, r, problem.InvalidAccessPolicy, pe.fields...)
+					return
+				case problem.ActionInputsInvalid:
+					h.reg.Write(w, r, problem.ActionInputsInvalid, pe.fields...)
 					return
 				case problem.FilterableFieldNotTopLevel:
 					h.reg.Write(w, r, problem.FilterableFieldNotTopLevel, pe.fields...)
