@@ -61,9 +61,9 @@ func eachRefusedBody(t *testing.T, f func(t *testing.T, e *etEnv, key, body stri
 }
 
 // wantSameRefusal compares the trial's answer with the real publish's.
-func wantSameRefusal(t *testing.T, trial, real *httptest.ResponseRecorder, code problem.Code) {
+func wantSameRefusal(t *testing.T, trial, publish *httptest.ResponseRecorder, code problem.Code) {
 	t.Helper()
-	want := wantProblem(t, real, http.StatusUnprocessableEntity, code)
+	want := wantProblem(t, publish, http.StatusUnprocessableEntity, code)
 	got := wantProblem(t, trial, http.StatusUnprocessableEntity, code)
 	if !slices.Equal(got.Errors, want.Errors) {
 		t.Errorf("the trial says %+v, the publish %+v", got.Errors, want.Errors)
@@ -71,7 +71,7 @@ func wantSameRefusal(t *testing.T, trial, real *httptest.ResponseRecorder, code 
 	if code == problem.ConfigSecretInContent && (len(got.Errors) != 1 || got.Errors[0].Rule != "secret" || !strings.HasPrefix(got.Errors[0].Pointer, "/steps")) {
 		t.Errorf("errors = %+v, want one secret in a step", got.Errors)
 	}
-	for _, rec := range []*httptest.ResponseRecorder{trial, real} {
+	for _, rec := range []*httptest.ResponseRecorder{trial, publish} {
 		if strings.Contains(rec.Body.String(), "canary") {
 			t.Errorf("the answer holds the value: %s", rec.Body)
 		}
@@ -96,8 +96,8 @@ func TestWorkflowTrialPublishRefusesWhatThePublishRefuses(t *testing.T) {
 		if after := e.rowCounts(t); !slices.Equal(counts, after) {
 			t.Errorf("the trial wrote:\n%v\n%v", counts, after)
 		}
-		real := e.do(t, http.MethodPost, path, "admin-a", uuid.NewString(), body)
-		wantSameRefusal(t, trial, real, code)
+		publish := e.do(t, http.MethodPost, path, "admin-a", uuid.NewString(), body)
+		wantSameRefusal(t, trial, publish, code)
 		if after := e.rowCounts(t); !slices.Equal(withoutIdempotencyKeys(counts), withoutIdempotencyKeys(after)) {
 			t.Errorf("the refused publish wrote:\n%v\n%v", counts, after)
 		}
@@ -112,18 +112,19 @@ func TestWorkflowTrialPublishRefusesWhatThePublishRefuses(t *testing.T) {
 func TestWorkflowDraftCheckRefusesWhatThePublishRefuses(t *testing.T) {
 	eachRefusedBody(t, func(t *testing.T, e *etEnv, key, body string, code problem.Code, current int) {
 		etag := e.mustDraft(t, "admin-a", key, draftOf(body, current))
-		counts := e.rowCounts(t)
+		// Saving a draft stores its answer, and so the draft, under the save's key.
+		counts, saved := e.rowCounts(t), e.storedCanaries(t)
 		check := e.checkDraft(t, "admin-a", key)
 		if after := e.rowCounts(t); !slices.Equal(counts, after) {
 			t.Errorf("the check wrote:\n%v\n%v", counts, after)
 		}
-		real := e.publishDraft(t, "admin-a", key, "", etag, `{}`)
-		wantSameRefusal(t, check, real, code)
+		publish := e.publishDraft(t, "admin-a", key, "", etag, `{}`)
+		wantSameRefusal(t, check, publish, code)
 		if after := e.rowCounts(t); !slices.Equal(withoutIdempotencyKeys(counts), withoutIdempotencyKeys(after)) {
 			t.Errorf("the refused publish wrote:\n%v\n%v", counts, after)
 		}
-		if n := e.storedCanaries(t); n != 0 {
-			t.Errorf("%d stored answers hold the value", n)
+		if n := e.storedCanaries(t); n != saved {
+			t.Errorf("%d more stored answers hold the value", n-saved)
 		}
 		if current == 0 {
 			return

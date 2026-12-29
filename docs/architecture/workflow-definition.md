@@ -87,7 +87,9 @@ flowchart LR
     A --> E["checkSets, checkTrigger<br/>against the record type"]
   end
   K -- problems --> P["draft:check: 200 with problems<br/>the others: 422 with the same codes"]
-  K -- "ok, check or trial run" --> N["count what is already due,<br/>write nothing"]
+  K -- "ok, check or trial run" --> T["the publish's audit entry,<br/>checked and not written"]
+  T -- "secret, or too large" --> Q["422 config_secret_in_content<br/>or change_too_large"]
+  T -- ok --> N["count what is already due,<br/>write nothing"]
   K -- "ok, publish" --> V{"draft: is base_version<br/>still current?"}
   V -- no --> X["409 version_changed"]
   V -- "yes, or no draft" --> W["write version, date_sweep_state,<br/>chain, audit entry; delete the draft"]
@@ -118,6 +120,13 @@ flowchart LR
 | `key` | the workflow's own key |
 | `invalid` | everything else |
 
+- **A trial run and `draft:check` refuse what the audit entry would refuse**:
+  a value that looks like a secret, and a change too large to check. Both build
+  the entry of the real publish (`versionEntry`), its diff from the newest
+  version included, and pass it to `audit.Check`, which `audit.Append` runs
+  too. The answer names the same place as the publish and never the value.
+  `draft:check` does this only while the draft's `base_version` is current; a
+  publish answers 409 first otherwise.
 - **A new version keeps** the name and layout of the previous one, and the
   labels of the steps and results it still has. `draft:publish` takes all of
   them from the draft.

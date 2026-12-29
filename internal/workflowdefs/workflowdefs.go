@@ -219,6 +219,9 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 		return nil, &InvalidError{Fields: c.fields}
 	}
 	if in.DryRun {
+		if err := trialAudit(ctx, tx, in, c); err != nil {
+			return nil, err
+		}
 		dt, err := s.trialDateTrigger(ctx, tx, tenantID, c, in.FieldMasked)
 		return &Version{DateTrigger: dt}, err
 	}
@@ -230,7 +233,6 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in Pu
 // since the one the draft is based on.
 func (s Store) write(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, in PublishInput, c *checked, draft *Draft) (*Version, error) {
 	d, entityID := c.d, c.entityID
-	isDate := d.Trigger.On == def.OnDateDue
 	// Create the definition if it is new. A concurrent first publish of the
 	// same key waits on the unique index, does nothing, and queues on the row
 	// lock below with every later publish.
@@ -268,44 +270,27 @@ SELECT id, entity_definition_id, current_version FROM workflow_definitions WHERE
 
 	// The next number follows the highest version, which the row lock makes
 	// stable until this transaction ends.
-	var (
-		number  int
-		prevIDs map[string]uuid.UUID
-		prevRaw []byte
-		shown   Shown
-	)
+	prev, err := latest(ctx, tx, defID)
+	if err != nil {
+		return nil, err
+	}
+	number := prev.number + 1
+	var shown Shown
 	if draft != nil {
 		shown = draft.Shown
-	}
-	if err := tx.QueryRow(ctx, `
-SELECT coalesce(max(version), 0) + 1 FROM workflow_definition_versions WHERE definition_id = $1`, defID).Scan(&number); err != nil {
-		return nil, fmt.Errorf("workflowdefs: next version: %w", err)
-	}
-	if number > 1 {
-		var (
-			prevID   uuid.UUID
-			prevBody string
-		)
-		if err := tx.QueryRow(ctx, `
-SELECT id, step_ids, body::jsonb::text FROM workflow_definition_versions WHERE definition_id = $1 AND version = $2`,
-			defID, number-1).Scan(&prevID, &prevIDs, &prevBody); err != nil {
-			return nil, fmt.Errorf("workflowdefs: read previous version: %w", err)
+	} else if prev.number > 0 {
+		p, err := versionShown(ctx, tx, tenantID, prev.id)
+		if err != nil {
+			return nil, err
 		}
-		prevRaw = []byte(prevBody)
-		if draft == nil {
-			prev, err := versionShown(ctx, tx, tenantID, prevID)
-			if err != nil {
-				return nil, err
-			}
-			shown = *prev
-		}
+		shown = *p
 	}
 	shown = shown.keptBy(d)
 	labels, resultLabels, layout, err := shown.columns()
 	if err != nil {
 		return nil, err
 	}
-	stepIDs, err := def.AssignStepIDs(d, prevIDs)
+	stepIDs, err := def.AssignStepIDs(d, prev.stepIDs)
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: assign step ids: %w", err)
 	}
@@ -313,7 +298,10 @@ SELECT id, step_ids, body::jsonb::text FROM workflow_definition_versions WHERE d
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: encode step ids: %w", err)
 	}
-	sum := sha256.Sum256(in.Body)
+	entry, err := versionEntry(ctx, tx, defID, prev, in, d)
+	if err != nil {
+		return nil, err
+	}
 	verID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: version id: %w", err)
@@ -323,7 +311,7 @@ INSERT INTO workflow_definition_versions
   (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id, published_by,
    name, layout, labels, result_labels)
 VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8, $9, $10, $11, $12::json, $13::jsonb, $14::jsonb)`,
-		tenantID, verID, defID, number, string(in.Body), sum[:], string(ids), d.Trigger.On, entityID, in.PublishedBy,
+		tenantID, verID, defID, number, string(in.Body), entry.ContentSHA256[:], string(ids), d.Trigger.On, entityID, in.PublishedBy,
 		shown.Name, layout, labels, resultLabels); err != nil {
 		return nil, fmt.Errorf("workflowdefs: insert version: %w", err)
 	}
@@ -331,14 +319,10 @@ VALUES ($1, $2, $3, $4, $5::json, $6, $7::jsonb, $8, $9, $10, $11, $12::json, $1
 UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE id = $2`, number, defID); err != nil {
 		return nil, fmt.Errorf("workflowdefs: set current version: %w", err)
 	}
-	var include *bool
-	if isDate {
-		include = &in.IncludeAlreadyDue
+	if _, err := audit.Append(ctx, tx, entry); err != nil {
+		return nil, fmt.Errorf("workflowdefs: audit: %w", err)
 	}
-	if err := auditVersion(ctx, tx, defID, number, prevRaw, sum, in.PublishedBy, include); err != nil {
-		return nil, err
-	}
-	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prevRaw, in.IncludeAlreadyDue, in.FieldMasked)
+	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prev.body, in.IncludeAlreadyDue, in.FieldMasked)
 	if err != nil {
 		return nil, err
 	}
@@ -457,38 +441,65 @@ SET sweep_from = EXCLUDED.sweep_from, swept_through = EXCLUDED.swept_through, la
 	return dt, nil
 }
 
-// auditVersion writes the config-domain entry of the version just inserted in
-// tx: create for version 1, publish after. Its diff is built from the stored
-// jsonb forms, never from the request bytes.
-func auditVersion(ctx context.Context, tx pgx.Tx, defID uuid.UUID, version int, prev []byte, sum [sha256.Size]byte, by uuid.UUID, include *bool) error {
-	var after string
-	if err := tx.QueryRow(ctx, `
-SELECT body::jsonb::text FROM workflow_definition_versions WHERE definition_id = $1 AND version = $2`,
-		defID, version).Scan(&after); err != nil {
-		return fmt.Errorf("workflowdefs: read body as jsonb: %w", err)
+// version is what a publish needs of the workflow's newest version; the zero
+// value stands for none.
+type version struct {
+	number  int
+	id      uuid.UUID
+	stepIDs map[string]uuid.UUID
+	body    []byte // in the form of jsonb
+}
+
+// latest reads the newest version of defID. Only the lock on the definition's
+// row makes it stable.
+func latest(ctx context.Context, tx pgx.Tx, defID uuid.UUID) (version, error) {
+	var (
+		v    version
+		body string
+	)
+	err := tx.QueryRow(ctx, `
+SELECT version, id, step_ids, body::jsonb::text FROM workflow_definition_versions
+WHERE definition_id = $1 ORDER BY version DESC LIMIT 1`, defID).Scan(&v.number, &v.id, &v.stepIDs, &body)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return version{}, nil
 	}
-	diff, err := jsondiff.Diff(prev, json.RawMessage(after))
 	if err != nil {
-		return fmt.Errorf("workflowdefs: diff body: %w", err)
+		return version{}, fmt.Errorf("workflowdefs: read previous version: %w", err)
 	}
-	if include != nil {
+	v.body = []byte(body)
+	return v, nil
+}
+
+// versionEntry is the config-domain audit entry of publishing in.Body, which is
+// d, after prev: create for version 1, publish after. Its diff is built from the
+// jsonb forms, never from the request bytes.
+func versionEntry(ctx context.Context, tx pgx.Tx, defID uuid.UUID, prev version, in PublishInput, d *def.Definition) (audit.Entry, error) {
+	var after string
+	if err := tx.QueryRow(ctx, `SELECT $1::json::jsonb::text`, string(in.Body)).Scan(&after); err != nil {
+		return audit.Entry{}, fmt.Errorf("workflowdefs: read body as jsonb: %w", err)
+	}
+	diff, err := jsondiff.Diff(prev.body, json.RawMessage(after))
+	if err != nil {
+		return audit.Entry{}, fmt.Errorf("workflowdefs: diff body: %w", err)
+	}
+	if d.Trigger.On == def.OnDateDue {
 		// The request's include_already_due is not in the body, so the diff
 		// carries it as one more operation, answering "why did old dates
 		// fire?". No body member can be named this: the body's top level
 		// is closed.
-		diff, err = withIncludeOp(diff, *include)
-		if err != nil {
-			return err
+		if diff, err = withIncludeOp(diff, in.IncludeAlreadyDue); err != nil {
+			return audit.Entry{}, err
 		}
 	}
 	action := audit.ActionCreate
 	var vBefore *int64
-	if version > 1 {
+	if prev.number > 0 {
 		action = audit.ActionPublish
-		vb := int64(version - 1)
+		vb := int64(prev.number)
 		vBefore = &vb
 	}
-	va := int64(version)
+	va := int64(prev.number + 1)
+	sum := sha256.Sum256(in.Body)
 	e := audit.Entry{
 		Domain:        audit.DomainConfig,
 		Action:        action,
@@ -496,7 +507,7 @@ SELECT body::jsonb::text FROM workflow_definition_versions WHERE definition_id =
 		SubjectID:     defID,
 		VersionBefore: vBefore,
 		VersionAfter:  &va,
-		Actor:         audit.Actor{PrincipalID: &by},
+		Actor:         audit.Actor{PrincipalID: &in.PublishedBy},
 		Source:        audit.SourceUser,
 		ContentSHA256: &sum,
 		Diff:          diff,
@@ -504,7 +515,29 @@ SELECT body::jsonb::text FROM workflow_definition_versions WHERE definition_id =
 	if id := requestid.FromContext(ctx); id != "" {
 		e.RequestID = &id
 	}
-	if _, err := audit.Append(ctx, tx, e); err != nil {
+	return e, nil
+}
+
+// trialAudit refuses what the audit entry of a publish of the checked body
+// would refuse, with the same error: *audit.ErrSecretInDiff, or one that wraps
+// jsondiff.ErrTooLarge. It writes nothing.
+func trialAudit(ctx context.Context, tx pgx.Tx, in PublishInput, c *checked) error {
+	defID := c.defID
+	var prev version
+	var err error
+	if defID == uuid.Nil {
+		// The first publish draws the workflow's id.
+		if defID, err = uuid.NewV7(); err != nil {
+			return fmt.Errorf("workflowdefs: definition id: %w", err)
+		}
+	} else if prev, err = latest(ctx, tx, defID); err != nil {
+		return err
+	}
+	e, err := versionEntry(ctx, tx, defID, prev, in, c.d)
+	if err != nil {
+		return err
+	}
+	if err := audit.Check(ctx, e); err != nil {
 		return fmt.Errorf("workflowdefs: audit: %w", err)
 	}
 	return nil

@@ -190,20 +190,36 @@ func TestTrialDateTrigger(t *testing.T) {
 	}
 }
 
-func TestAuditVersionErrorPaths(t *testing.T) {
+func TestVersionEntryErrorPaths(t *testing.T) {
 	// The jsonb re-read fails.
-	err := auditVersion(context.Background(), &scripted{t: t, steps: []step{fail()}}, uuid.New(), 2, nil, [32]byte{}, uuid.New(), nil)
+	in, d := PublishInput{PublishedBy: uuid.New()}, parsed(t, dueBodyJSON)
+	_, err := versionEntry(context.Background(), &scripted{t: t, steps: []step{fail()}}, uuid.New(), version{number: 1}, in, d)
 	if err == nil || !strings.Contains(err.Error(), "read body as jsonb") {
 		t.Errorf("err = %v", err)
 	}
-	// A diff that is not JSON is refused while the include op is added.
-	err = auditVersion(context.Background(), &scripted{t: t, steps: []step{{scan: func(d []any) error { *d[0].(*string) = `not json`; return nil }}}},
-		uuid.New(), 1, nil, [32]byte{}, uuid.New(), new(bool))
+	// A body that is not JSON is refused.
+	_, err = versionEntry(context.Background(), &scripted{t: t, steps: []step{{scan: func(d []any) error { *d[0].(*string) = `not json`; return nil }}}},
+		uuid.New(), version{}, in, d)
 	if err == nil {
 		t.Error("an unreadable body must fail")
 	}
 	if _, err := withIncludeOp([]byte(`{`), true); err == nil {
 		t.Error("withIncludeOp accepted a diff that is not an array")
+	}
+}
+
+// A trial run fails when the previous version or the body cannot be read; it
+// does not pass the body unchecked.
+func TestTrialAuditErrorPaths(t *testing.T) {
+	c := &checked{d: parsed(t, recordBodyJSON), defID: uuid.New()}
+	in := PublishInput{PublishedBy: uuid.New(), Body: []byte(recordBodyJSON)}
+	for want, steps := range map[string][]step{
+		"read previous version": {fail()},
+		"read body as jsonb":    {noRows(), fail()},
+	} {
+		if err := trialAudit(context.Background(), &scripted{t: t, steps: steps}, in, c); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want %q", err, want)
+		}
 	}
 }
 

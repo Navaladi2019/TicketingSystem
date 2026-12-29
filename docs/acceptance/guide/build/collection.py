@@ -2335,6 +2335,8 @@ def s90():
     draft = {"body": {"start": "not a finished workflow"}, "base_version": 0, "name": "Bruno draft"}
     flow_body = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
                  "start": "done", "steps": [{"key": "done", "type": "end"}]}
+    secret = {**flow_body, "start": "note", "steps": [
+        {"key": "note", "type": "update_record", "set": {"short_description": "https://u:kit-value@example.com"}, "next": "done"}, *flow_body["steps"]]}
     types = "{{core_url}}/api/v1/workflow-step-types"
     broken = {"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"},
               "start": "wait", "steps": [{"key": "wait", "type": "timer", "duration": "P31D", "next": "wait"}]}
@@ -2525,6 +2527,17 @@ test('version 1 is current', () => expect(N.json().current_version).to.eql(1));"
               desc="So that nothing starts it after this folder.", tests="N.status(200);"),
             r("The key of the discarded draft with another ETag: 409", "DELETE", own + "/draft", auth=admin, headers={**key("x7"), "If-Match": '"another"'},
               tests="N.problem('idempotency_key_reuse', 409);"),
+            r("Create a draft with a password in an address: 200", "PUT", own + "/draft", auth=admin, headers=create("c1"), body={**draft, "base_version": 1, "body": secret},
+              desc="A draft may hold it. No publish accepts it.",
+              tests="N.status(200);\nbru.setVar('s90_etag', N.header('ETag'));"),
+            r("Check it: 422, as a publish would", "POST", own + "/draft:check", auth=admin,
+              tests="""N.problem('config_secret_in_content', 422);
+test('the place, not the value', () => {
+  expect(N.json().errors.length).to.eql(1);
+  expect(N.json().errors[0].rule).to.eql('secret');
+  expect(JSON.stringify(N.json())).to.not.include('kit-value');
+});"""),
+            r("Discard it: 204", "DELETE", own + "/draft", auth=admin, headers=match("c2"), tests="N.status(204);"),
         ],
     }
 

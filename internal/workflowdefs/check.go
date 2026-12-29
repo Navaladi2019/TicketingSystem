@@ -356,8 +356,10 @@ type DraftCheck struct {
 }
 
 // CheckDraft runs the check of a publish on the workflow's draft and writes
-// nothing. It returns ErrNotFound without a draft.
-func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, masked FieldMasked) (*DraftCheck, error) {
+// nothing. It returns ErrNotFound without a draft. Without a problem, and while
+// the draft's base version is current, it returns the error of trialAudit, as
+// a publish by the principal by would.
+func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, key string, by uuid.UUID, masked FieldMasked) (*DraftCheck, error) {
 	draft, err := s.GetDraft(ctx, tx, tenantID, key)
 	if err != nil {
 		return nil, err
@@ -368,6 +370,11 @@ func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ke
 	}
 	out := &DraftCheck{Problems: problems(c.names, c.fields), BaseVersion: draft.BaseVersion, CurrentVersion: c.current}
 	if len(c.fields) == 0 {
+		if out.BaseVersion == out.CurrentVersion {
+			if err := trialAudit(ctx, tx, PublishInput{PublishedBy: by, Body: draft.Body}, c); err != nil {
+				return nil, err
+			}
+		}
 		if out.DateTrigger, err = s.trialDateTrigger(ctx, tx, tenantID, c, masked); err != nil {
 			return nil, err
 		}

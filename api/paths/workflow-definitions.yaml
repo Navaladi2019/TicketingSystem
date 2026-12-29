@@ -167,6 +167,11 @@ paths:
         reported, the same 100 for the same body.
 
 
+        A value that looks like a secret is refused with 422
+        `config_secret_in_content`, and a change too large to check with 422
+        `change_too_large`; a trial run gives the same answers.
+
+
         `dry_run=true` runs every check and the count and writes nothing, not
         even the idempotency record: it answers 200 `{date_trigger}` and may
         be sent again with the same key. `include_already_due=true` makes the
@@ -480,6 +485,13 @@ paths:
         409 `version_changed`.
 
 
+        What a publish refuses for another reason than such a problem is
+        refused here too, with the same 422: `config_secret_in_content` for a
+        value that looks like a secret, and `change_too_large`. Both are
+        checked only when there are no problems and the draft's
+        `base_version` is current, since a publish stops there first.
+
+
         `open_runs` counts the open runs of this workflow by version, newest
         first, of at most 1,000 runs: with more, `open_runs_capped` is true
         and the counts are those of the runs read. Runs on records the caller
@@ -505,6 +517,8 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "404":
           $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
         "429":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "500":
