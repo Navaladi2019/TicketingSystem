@@ -120,6 +120,8 @@ type PGStore struct {
 	// first says that the company shares with this person. SpikeLateMoves (C)
 	// leaves the target states out; a move reads them (SpikeMoveStates).
 	SpikePlanned, SpikeSplit, SpikeLateMoves bool
+	// SpikeUnguarded is A without its guard against a plan made on small tables.
+	SpikeUnguarded bool
 }
 
 // checkSQL reads everything the recheck needs in one statement: tenant $1,
@@ -236,11 +238,27 @@ func SpikePrepare(ctx context.Context, c *pgx.Conn) error {
 
 // nava_app has plan_cache_mode = force_custom_plan (db/grants.yaml, TICK-339),
 // which plans a prepared statement on every run too. Candidate A lifts it for
-// the check's own statement, in the same round trip.
+// the check's own statement, in the same round trip. The guard: a plan made
+// while a table is nearly empty would read all of it, and is kept while the
+// table grows (ADR-004-E3 met the same). Every table of the check has an index
+// for its lookup, so the plan is made without sequential scans.
 const (
-	SpikeGenericSQL = `SET LOCAL plan_cache_mode = force_generic_plan`
+	spikeGenericSQL = `SET LOCAL plan_cache_mode = force_generic_plan`
 	spikeCustomSQL  = `SET LOCAL plan_cache_mode = force_custom_plan`
+	spikeNoSeqSQL   = `SET LOCAL enable_seqscan = off`
+	spikeSeqSQL     = `SET LOCAL enable_seqscan = on`
 )
+
+// SpikeSettings are the statements candidate A sends before and after its own.
+func (st PGStore) SpikeSettings() (before, after []string) {
+	switch {
+	case !st.SpikePlanned:
+		return nil, nil
+	case st.SpikeUnguarded:
+		return []string{spikeGenericSQL}, []string{spikeCustomSQL}
+	}
+	return []string{spikeGenericSQL, spikeNoSeqSQL}, []string{spikeCustomSQL, spikeSeqSQL}
+}
 
 // spikeQueue queues sql on a new batch, as candidate A or as today.
 func (st PGStore) spikeQueue(sql string, args ...any) (*pgx.Batch, *pgx.QueuedQuery) {
@@ -248,9 +266,14 @@ func (st PGStore) spikeQueue(sql string, args ...any) (*pgx.Batch, *pgx.QueuedQu
 	if !st.SpikePlanned {
 		return b, b.Queue(sql, args...)
 	}
-	b.Queue(SpikeGenericSQL)
+	before, after := st.SpikeSettings()
+	for _, set := range before {
+		b.Queue(set)
+	}
 	q := b.Queue(SpikeStatement(sql), args...)
-	b.Queue(spikeCustomSQL)
+	for _, set := range after {
+		b.Queue(set)
+	}
 	return b, q
 }
 

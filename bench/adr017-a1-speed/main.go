@@ -26,6 +26,7 @@ type env struct {
 	dsn, platform, out string
 	super              *pgx.ConnConfig
 	runs, warm         int
+	every              bool // every combination of case 6's candidates
 	compiled           *metadata.Compiled
 	tenant, def        uuid.UUID // the large tenant and its ticket type
 }
@@ -36,21 +37,22 @@ func main() {
 	runs := flag.Int("runs", 200, "timed runs of each cell")
 	warm := flag.Int("warm", 30, "untimed runs before them")
 	tickets := flag.Int("tickets", 1000000, "setup: tickets of the large tenant; the other 99 together get as many")
+	every := flag.Bool("every", false, "case 6: every combination of the candidates, not only the ones worth it")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := run(ctx, flag.Args(), *dsn, *out, *runs, *warm, *tickets); err != nil {
+	if err := run(ctx, flag.Args(), *dsn, *out, *runs, *warm, *tickets, *every); err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, args []string, dsn, out string, runs, warm, tickets int) error {
+func run(ctx context.Context, args []string, dsn, out string, runs, warm, tickets int, every bool) error {
 	const usage = "usage: adr017-a1-speed [flags] setup | case 1..6 | sizes | statistics | all | report"
 	if len(args) == 0 {
 		return fmt.Errorf("%s", usage)
 	}
-	e := &env{dsn: dsn, platform: "nava", out: out, runs: runs, warm: warm, tenant: tenantID(0)}
+	e := &env{dsn: dsn, platform: "nava", out: out, runs: runs, warm: warm, every: every, tenant: tenantID(0)}
 	if err := os.MkdirAll(filepath.Join(out, "plans"), 0o755); err != nil {
 		return err
 	}

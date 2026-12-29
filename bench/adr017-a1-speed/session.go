@@ -34,8 +34,10 @@ type checker struct {
 
 // checkers are today's check and the ones with the rights, planned on every
 // request and planned once (A). The first of each half is what its others are
-// compared with.
-func checkers(plain, prepared *pgxpool.Pool) []checker {
+// compared with. B with another candidate is left out unless every is set: at 1%
+// of the data it was slower than the same check without B for everyone whose
+// company shares.
+func checkers(plain, prepared *pgxpool.Pool, every bool) []checker {
 	var out []checker
 	for _, planned := range []bool{false, true} {
 		pool, a := plain, ""
@@ -52,9 +54,13 @@ func checkers(plain, prepared *pgxpool.Pool) []checker {
 		}
 		add(today, portalsession.PGStore{})
 		add(rfc, portalsession.PGStore{SpikeRights: true})
-		add(plus(a, "B"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true})
+		if every || !planned {
+			add(plus(a, "B"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true})
+		}
 		add(plus(a, "C"), portalsession.PGStore{SpikeRights: true, SpikeLateMoves: true})
-		add(plus(a, "B+C"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true})
+		if every {
+			add(plus(a, "B+C"), portalsession.PGStore{SpikeRights: true, SpikeSplit: true, SpikeLateMoves: true})
+		}
 	}
 	return out
 }
@@ -145,11 +151,11 @@ func (e *env) session(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	all := checkers(plain, prepared)
+	all := checkers(plain, prepared, e.every)
 	var cells []sessionCell
 	r := result{Probe: probe, Notes: []string{"Round trip of `SELECT 1`, p50 / p95: " + probe.String() + " ms.",
 		"The limits, 0.5 ms at p50 and 1 ms at p95, are judged on \"more than today\", where today's check is planned as often as the row's. All checks of a cell run in turns.",
-		"A: planned once per connection. B: the rights in a second statement, only if the company shares. C: the states are read by a move (case6-move)."},
+		"A: planned once per connection, without sequential scans. B: the rights in a second statement, only if the company shares. C: the states are read by a move (case6-move)."},
 		Table: [][]string{{"States a right holds", "When", "Person", "Check", "p50 / p95 ms", "More than today, planned alike", "More than today's as it is", "Pages", "More pages", "Page limit", "Result"}}}
 	for _, size := range []struct {
 		name       string
@@ -291,8 +297,9 @@ func (e *env) sessionPages(ctx context.Context, st portalsession.PGStore, p call
 	tok := p.token()
 	first, second := st.SpikeSQL()
 	err = tenancy.InTenantTx(ctx, st.Pool, p.Tenant, func(tx pgx.Tx) error {
-		if st.SpikePlanned {
-			if _, err := tx.Exec(ctx, portalsession.SpikeGenericSQL); err != nil {
+		before, _ := st.SpikeSettings()
+		for _, set := range before {
+			if _, err := tx.Exec(ctx, set); err != nil {
 				return err
 			}
 		}
@@ -413,7 +420,17 @@ func (e *env) stalePlan(ctx context.Context, super *pgx.Conn) error {
 	if err := p.signIn(ctx, super); err != nil {
 		return err
 	}
-	all := checkers(plain, prepared)
+	// Its own connection, because a connection keeps one plan of a statement.
+	unguarded, err := e.poolWith(ctx, e.platform, 1, nil, portalsession.SpikePrepare)
+	if err != nil {
+		return err
+	}
+	defer unguarded.Close()
+	all := append(checkers(plain, prepared, e.every),
+		checker{"A without the guard", portalsession.PGStore{Pool: unguarded, SpikeRights: true, SpikePlanned: true, SpikeUnguarded: true}})
+	warm, runs := e.warm, e.runs
+	e.warm, e.runs = min(warm, 5), min(runs, 50) // the check without the guard takes long
+	defer func() { e.warm, e.runs = warm, runs }()
 	for _, c := range all {
 		for range 10 {
 			if _, _, err := check(ctx, c.Store, p); err != nil {
