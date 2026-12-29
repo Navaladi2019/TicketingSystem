@@ -7737,7 +7737,15 @@ def s24():
     return kits_s24.s24(req, token, problem_req)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s90, s50, s54, x6, late]
+# S90's acceptance checks (TICK-1885): docs/acceptance/guide/build/kits_s90.py.
+import kits_s90  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s90_kit():
+    return kits_s90.s90_kit(req, token)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s24, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s90, s90_kit, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -7765,6 +7773,9 @@ ENV = [
     # S18 kit (TICK-677): docs/acceptance/S18/tools/kit.mjs admin-b seeds this user.
     ("admin_b_username", "admin@tenant-b.test"),
     ("admin_b_password", "dev-only-admin-b"),
+    # S90 kit (TICK-1885): docs/acceptance/S53/tools/setup.mjs users seeds this user.
+    ("admin2_a_username", "admin2@tenant-a.test"),
+    ("admin2_a_password", "dev-only-admin2"),
     ("operator_username", "operator@nava.test"),
     ("operator_password", "dev-only-operator"),
     # ADR-016 D12: operators sign in at their own realm with a one-time code.
@@ -7898,6 +7909,7 @@ def write(out):
     _write(os.path.join(out, "lib", "s19.js"), kits_s19.LIB_S19)
     _write(os.path.join(out, "lib", "s23.js"), kits_s23.LIB_S23)
     _write(os.path.join(out, "lib", "s24.js"), kits_s24.LIB_S24)
+    _write(os.path.join(out, "lib", "s90.js"), kits_s90.LIB_S90)
     _write(os.path.join(out, "environments", "local.bru"),
            "vars {\n" + "".join(f"  {k}: {v}\n" for k, v in ENV) + "}\n")
     for i, f in enumerate(folders, 1):
