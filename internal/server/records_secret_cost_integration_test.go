@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
@@ -39,10 +38,7 @@ func TestRecordSaveWithLongNestedNamesIsFast(t *testing.T) {
 			t.Errorf("a save of %d values took %v, want at most %v", values, took, budget)
 		}
 		if rec.Code == http.StatusUnprocessableEntity {
-			p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.RecordInvalid)
-			if len(p.Errors) != 1 || p.Errors[0].Rule != secrets.Code {
-				t.Errorf("errors = %+v, want one %s", p.Errors, secrets.Code)
-			}
+			wantProblem(t, rec, http.StatusUnprocessableEntity, problem.ChangeTooLarge)
 		}
 		return rec.Code, rec.Body.Bytes()
 	}

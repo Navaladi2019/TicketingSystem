@@ -21,6 +21,7 @@ flowchart TD
     E -- no --> S{secrets.Check on the FULL diff<br/>R5 walk, R6 reject}
     S -- secret --> ESD["*ErrSecretInDiff<br/>(audit_secret_in_diff), no SQL"]
     S -- malformed --> EI
+    S -- too much to check --> TL[jsondiff.ErrTooLarge<br/>no SQL]
     S -- ok --> T{diff over 65,536 bytes?}
     T -- "yes (erase)" --> EI
     T -- yes --> CUT[keep whole ops: '[' raw1 ',' … rawk ']'<br/>diff_truncated = k &lt; n]
@@ -53,8 +54,8 @@ flowchart TD
 | Error | Meaning |
 |---|---|
 | `ErrInvalidEntry` | The entry is wrong in itself, or the transaction has no tenant. A caller bug. The message names the field and the rule, never a value. |
-| `*ErrSecretInDiff` (alias of `secrets.ErrSecretInDiff`) | R6. Code `audit_secret_in_diff`; names the pointer, op and rule, never the value. Also returned, with the reason `pointer_text_limit`, for a diff that costs too much to check: more than 64 MiB of pointers over all its values, or more than 512 KiB of names scanned again with a name below them. Ordinary data in a 1 MiB body stays under both (TICK-1645). |
-| `jsondiff.ErrTooLarge` | Not from `Append` but from `jsondiff.Diff`, which the caller runs first: the diff would pass 32 MiB (`jsondiff.MaxBytes`). `Diff` stops there and the write is refused; there is no shorter form, because the stored format is fixed. The API answers 422 `change_too_large`, a backfill stores that code, a workflow step fails validation. Changing every value of a flat 1 MiB list stays under it (TICK-1645). |
+| `*ErrSecretInDiff` (alias of `secrets.ErrSecretInDiff`) | R6. Code `audit_secret_in_diff`; names the pointer, op and rule, never the value. |
+| `jsondiff.ErrTooLarge` | From two places. `jsondiff.Diff`, which the caller runs first: the diff would pass 32 MiB (`jsondiff.MaxBytes`); there is no shorter form, because the stored format is fixed. `secrets.Check`, in `Append`: the diff costs too much to check, with more than 64 MiB of pointers over all its values, or more than 512 KiB of names scanned again with a name below them. No secret was found, so it is not an `ErrSecretInDiff`. The API answers 422 `change_too_large`, a backfill stores that code, a workflow step fails validation. Changing every value of a flat 1 MiB list stays under all three limits (TICK-1645). |
 | `ErrDuplicateEntry` | The transaction already has an entry for this subject and `version_after` (the R2 commit key). Not in C2's list: `docs/data/audit-log.md` asks the writer to match the `_commit_key` suffix. |
 | anything else | The INSERT failed; wrapped as `audit: insert entry: …`. |
 

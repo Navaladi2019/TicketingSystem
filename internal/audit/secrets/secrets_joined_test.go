@@ -238,8 +238,8 @@ func TestCheckAcceptsOrdinaryDataOfOneMiB(t *testing.T) {
 	}
 }
 
-// Both limits, just below and just above. A refusal names the op's path, never
-// a name of the value.
+// Both limits, just below and just above. A refusal is not called a secret, and
+// holds no name of the value.
 func TestCheckRefusesTooMuchPointerText(t *testing.T) {
 	const at = "/data/contacts"
 	// The list and its n items: at/<name>, and at/<name>/<0000 to 9999>.
@@ -281,8 +281,8 @@ func TestCheckRefusesTooMuchPointerText(t *testing.T) {
 					return
 				}
 				var se *ErrSecretInDiff
-				if !errors.As(err, &se) || se.Reason != ReasonPointerText || se.Path != at || se.Op != 0 {
-					t.Fatalf("Check = %.200v, want %s at %s", err, ReasonPointerText, at)
+				if !errors.Is(err, jsondiff.ErrTooLarge) || errors.As(err, &se) || len(err.Error()) > 200 {
+					t.Fatalf("Check = %.200v, want a short ErrTooLarge and no secret", err)
 				}
 			})
 		}
@@ -310,8 +310,7 @@ func TestCheckOfAnUpdateScansNoMoreThanTheCreate(t *testing.T) {
 				t.Fatal(err)
 			}
 			err = Check(diff, nil, DomainRecord)
-			var se *ErrSecretInDiff
-			if refused := errors.As(err, &se) && se.Reason == ReasonPointerText; refused != tc.refused || (err != nil) != tc.refused {
+			if refused := errors.Is(err, jsondiff.ErrTooLarge); refused != tc.refused || (err != nil) != tc.refused {
 				t.Errorf("%s of %d names: Check = %v, want refused %t", name, tc.names, err, tc.refused)
 			}
 		}

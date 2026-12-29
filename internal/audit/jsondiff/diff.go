@@ -29,6 +29,7 @@ const MaxBytes = 32 << 20
 
 // ErrTooLarge is returned when the diff would be longer than MaxBytes. The
 // change is the caller's to refuse: there is no shorter form of the same diff.
+// secrets.Check returns it too, for a diff that costs too much to check.
 var ErrTooLarge = errors.New("jsondiff: the diff is too large")
 
 // Diff returns the RFC 6902 JSON Patch that turns before into after, as

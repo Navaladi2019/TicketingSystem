@@ -17,10 +17,12 @@
 //     value), in every domain, ignoring tab, LF and CR and allowing space and
 //     form feed in the userinfo, as WHATWG URL parsing does;
 //   - on DomainConfig only, a secret-shaped string (AWS access key id, GitHub
-//     token, Slack token, PEM block, JWT) in any string value or object key;
-//   - a diff whose pointers are too much text to scan (maxPointerText,
-//     maxRescanText): every value under a long name has that name in its
-//     pointer, so a small document can hold a great deal of it.
+//     token, Slack token, PEM block, JWT) in any string value or object key.
+//
+// A diff whose pointers are too much text to scan (maxPointerText,
+// maxRescanText) is refused with jsondiff.ErrTooLarge: every value under a long
+// name has that name in its pointer, so a small document can hold a great deal
+// of it.
 //
 // The error, its message and its slog value name the pointer, the op index and
 // a fixed reason, never the value. When the offending text is an object key,
@@ -40,6 +42,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
 )
 
@@ -66,13 +69,11 @@ const (
 	ReasonSecretFrom  Reason = "copy_from_secret_path"
 	ReasonURLUserinfo Reason = "url_userinfo"
 	ReasonSecretShape Reason = "secret_shape"
-	// ReasonPointerText is no secret: the diff costs too much to check.
-	ReasonPointerText Reason = "pointer_text_limit"
 )
 
 // What one Check reads at most of the text that values share with the names
-// above them. The rest of its work grows with the length of the diff only,
-// which jsondiff.MaxBytes limits.
+// above them. Above either, it returns jsondiff.ErrTooLarge. The rest of its
+// work grows with the length of the diff only, which jsondiff.MaxBytes limits.
 const (
 	// maxPointerText is the total length of the pointers of all values nested
 	// in an op's value. The walk builds each one, so it is work even where
@@ -168,9 +169,10 @@ var secretShape = regexp.MustCompile(
 )
 
 // Check rejects diff when it carries a secret (see the package doc). It
-// returns *ErrSecretInDiff for a secret, an error wrapping
-// patchwalk.ErrMalformed for a diff it cannot walk completely, and one
-// wrapping ErrInvalidInput for a bad domain or secret path.
+// returns *ErrSecretInDiff for a secret, an error wrapping jsondiff.ErrTooLarge
+// for a diff that costs too much to check, one wrapping patchwalk.ErrMalformed
+// for a diff it cannot walk completely, and one wrapping ErrInvalidInput for a
+// bad domain or secret path.
 func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 	switch domain {
 	case DomainRecord, DomainConfig, DomainAudit:
@@ -183,17 +185,23 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 		}
 	}
 	shapes := domain == DomainConfig
-	var opPath patchwalk.Pointer // scanned already, so safe to name
+	var opPath patchwalk.Pointer // its names are scanned already
 	var passed []string          // the tokens of the path or from scanned last
 	var pointerText, rescanText int
-	joined := func(segs []string) (Reason, bool) {
-		r, n, bad := scanJoined(segs, maxRescanText-rescanText)
-		rescanText += n
-		return r, bad
-	}
 	return patchwalk.Walk(diff, func(op patchwalk.Op, ptr patchwalk.Pointer, v json.RawMessage) error {
 		reject := func(at patchwalk.Pointer, r Reason) error {
 			return &ErrSecretInDiff{Path: at, Op: op.Index, Reason: r}
+		}
+		joined := func(segs []string) error {
+			r, n, bad := scanJoined(segs, maxRescanText-rescanText)
+			rescanText += n
+			switch {
+			case rescanText > maxRescanText:
+				return tooLarge(op.Index)
+			case bad:
+				return reject(patchwalk.FromSegments(segs[:len(segs)-1]), r)
+			}
+			return nil
 		}
 		switch op.Field {
 		case patchwalk.FieldPath, patchwalk.FieldFrom:
@@ -212,8 +220,8 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 				}
 			}
 			for i := shared; i < len(segs); i++ {
-				if r, bad := joined(segs[:i+1]); bad {
-					return reject(patchwalk.FromSegments(segs[:i]), r)
+				if err := joined(segs[:i+1]); err != nil {
+					return err
 				}
 			}
 			passed = segs
@@ -235,20 +243,16 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 			// it, a member key is the last token of its pointer.
 			if ptr != opPath {
 				if pointerText += len(ptr); pointerText > maxPointerText {
-					return reject(opPath, ReasonPointerText)
+					return tooLarge(op.Index)
 				}
 				segs := ptr.Segments()
-				r, bad := scan(segs[len(segs)-1], shapes)
-				if !bad {
-					// Nested keys can spell a URL between them:
-					// {"https:":{"":{"u:p@h":1}}}.
-					r, bad = joined(segs)
-				}
-				switch {
-				case bad && r == ReasonPointerText:
-					return reject(opPath, r)
-				case bad:
+				if r, bad := scan(segs[len(segs)-1], shapes); bad {
 					return reject(patchwalk.FromSegments(segs[:len(segs)-1]), r)
+				}
+				// Nested keys can spell a URL between them:
+				// {"https:":{"":{"u:p@h":1}}}.
+				if err := joined(segs); err != nil {
+					return err
 				}
 			}
 			if len(v) > 0 && v[0] == '"' {
@@ -263,6 +267,12 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 		}
 		return nil
 	})
+}
+
+// tooLarge is the error for a diff that costs too much to check. It names no
+// pointer: the diff holds no secret that Check has seen.
+func tooLarge(op int) error {
+	return fmt.Errorf("secrets: op %d: too much text to check: %w", op, jsondiff.ErrTooLarge)
 }
 
 // slashes are the characters userinfoURL allows between the ":" of a scheme
@@ -289,8 +299,8 @@ const slashes = "/\\\t\r\n%25fFcC"
 //
 // The parent of the last token never holds the userinfo, so it is safe to name.
 //
-// n is the length of the tokens before the last that it scanned. Above budget
-// it scans nothing and returns ReasonPointerText.
+// n is the length of the tokens before the last that it has to scan. When that
+// is above budget it scans nothing.
 func scanJoined(segs []string, budget int) (r Reason, n int, bad bool) {
 	last := len(segs) - 1
 	if !strings.Contains(segs[last], "@") {
@@ -307,7 +317,7 @@ func scanJoined(segs []string, budget int) (r Reason, n int, bad bool) {
 		n += 1 + len(s)
 	}
 	if n > budget {
-		return ReasonPointerText, n, true
+		return "", n, false
 	}
 	if start < last || strings.ContainsAny(segs[last], "/~") {
 		if r, bad := scan(string(patchwalk.FromSegments(segs[start:])), false); bad {
