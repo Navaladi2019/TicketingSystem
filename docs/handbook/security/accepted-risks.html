@@ -3818,7 +3818,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1963-01 (E4-R1, an open run's page shows whether it got past a hidden choice)</td>
 <td>🟡 Low</td>
 <td>While a workflow run is open, or if it was stopped, its page and the board show whether it got past a decision on a hidden field or is stuck there. Together with a later "Failed", that can hint at the field. It needs a path that fails for another reason, and stays within one customer. The run's state gives nearly the same away (AR-TICK-1563-01). Also, if a retried run changes the ticket at a visible step, the ticket's history can tell where the retry went. Not built yet (S89, S88).</td>
-<td>Proposed with ADR-024-E4 (TICK-1963)</td>
+<td>Accepted with ADR-024-E4 (ACCEPTED 2026-12-30, TICK-1963)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A step type is added whose decision can fail because of a field's value (S81 and S82 check this for theirs); the engine may repeat a failing walk for longer than 10 minutes; or as AR-TICK-1563-01</td>
 <td><a href="../../../docs/adr/ADR-024-E4-a-failed-run-hides-the-choice.md#risks-and-residuals">ADR-024-E4</a></td>
@@ -3827,7 +3827,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1963-02 (E4-R2, less help with a failed run for an administrator with a hidden field)</td>
 <td>⚪ Info</td>
 <td>If a workflow decides on a field that an administrator may not see, a failed run may not say where or why it failed, and a retried run shows them no steps. They may need a colleague who sees every field. Not built yet (S89, S88).</td>
-<td>Proposed with ADR-024-E4 (TICK-1963)</td>
+<td>Accepted with ADR-024-E4 (ACCEPTED 2026-12-30, TICK-1963)</td>
 <td>Solution Architect</td>
 <td>A customer reports it</td>
 <td><a href="../../../docs/adr/ADR-024-E4-a-failed-run-hides-the-choice.md#risks-and-residuals">ADR-024-E4</a></td>
@@ -3841,7 +3841,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/15-stored-secrets.html">&larr; 15. Stored secrets: who can lock and unlock</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ a4afdc5810e2 (2026-12-30)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 0971aef1fff3 (2026-12-30)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
