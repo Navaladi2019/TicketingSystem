@@ -86,16 +86,13 @@ func TestRecordWithLongUniqueNumber(t *testing.T) {
 		{"the same, written long", "1." + strings.Repeat("0", 1000), http.StatusConflict},
 		{"small", tiny, http.StatusCreated},
 		{"the same with an exponent", "1e-1001", http.StatusConflict},
-		{"a list of huge exponents", "[" + strings.Repeat("1e999999,", 199) + "1e999999]", 0},
+		{"a list of huge exponents", "[" + strings.Repeat("1e999999,", 199) + "1e999999]", http.StatusUnprocessableEntity},
 	} {
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		rec := e.do(t, http.MethodPost, "/api/v1/records/incident", "user-a", "unique-"+strconv.Itoa(i), fmt.Sprintf(`{"data": {"short_description": "x", "serial": %s}}`, tc.serial))
 		runtime.ReadMemStats(&after)
-		if tc.want == 0 && rec.Code == http.StatusCreated {
-			t.Errorf("%s: the record is saved, but jsonb can't hold it", tc.name)
-		}
-		if tc.want != 0 && rec.Code != tc.want {
+		if rec.Code != tc.want {
 			t.Errorf("%s: create = %d, want %d: %.300s", tc.name, rec.Code, tc.want, rec.Body)
 		}
 		if n := (after.TotalAlloc - before.TotalAlloc) >> 20; n > 100 {
