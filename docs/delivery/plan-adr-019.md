@@ -20,6 +20,8 @@ owner: Technical Lead
 > **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): S80 started that day, in S72's place, beside S36 and S85. S81 and S82 follow once S80 is merged. This replaces the order in D-19-3 and in the note above.
 >
 > **Order, 2026-12-27, second change** ([PLAN-024](plan-adr-024.md), D-24-12): S80 pauses after TICK-1644 until S36 is merged. S81 waits for S80, S90 and S89; S82 follows S81 and S87. S90 already builds the `apply` instruction and the stored way out of a step.
+>
+> **Order, 2026-12-30** ([decision](decisions/2026-12-30-s88-before-s81.md)): the owner's hold on S81 has ended. S88 (TICK-1680, board and Retry) goes first, and S81 starts when it is in `main`. P19-19 then also builds retry, the board and the run page for the two steps.
 
 ## Summary
 
@@ -31,7 +33,7 @@ owner: Technical Lead
 | — | SP-2 | TICK-1583 | **Reported.** Two misses for `least_open`, accepted by the owner. Only a measurement of the date sweep is left, and nothing here waits for it | — |
 | 2 | S79 | TICK-1568 | **Merged into S80** (D-19-12) | — |
 | 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | **Done** 2026-12-30 |
-| 3 | S81 | TICK-1570 | Say who is available for work. The engine learns the two new steps, but publish refuses them | S80 |
+| 3 | S81 | TICK-1570 | Say who is available for work. The engine learns the two new steps, but publish refuses them | S88 in `main` |
 | 3 | S82 | TICK-1571 | Tickets go to people by a table of rules | S81 **deployed** (D-19-1) |
 | 4 | S83, **postponed** | TICK-1572 | Nothing yet: the database and services learn typed links | D-19-11's trigger, S82 |
 | 4 | S84, **postponed** | TICK-1573 | Define link types; use them in actions and rules | S83 **deployed** |
@@ -65,7 +67,7 @@ owner: Technical Lead
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
 | P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, worker rights (the stored way out of a step comes with S90, P24-11) | — |
-| P19-19 | S81 | `core-dev` | Both steps, as step packages (P24-10) that can't be published yet; `ApplyStep`, the three strategies; load from the two state lists. An `action` step's `Reads` names the fields of its criteria, also without `on_rejected` (ADR-012-A3, D8-a) | P19-18 |
+| P19-19 | S81 | `core-dev` | Both steps, as step packages (P24-10) that can't be published yet; `ApplyStep`, the three strategies; load from the two state lists. An `action` step's `Reads` names the fields of its criteria, also without `on_rejected` (ADR-012-A3, D8-a). Retry at both steps, and hiding on the board and the run page, because S88 goes first (D-24-14 in PLAN-024) | P19-18 |
 | P19-20 | S81 | `backend-dev` | Availability and skipped-dates routes; rule sets and the two state lists are read but refused at publish; S81 kit | P19-18, P19-19 |
 | P19-21 | S81 | Technical Lead | Handbook, S81 | P19-18 to P19-20 |
 | P19-22 | S82 | `backend-dev` | The document accepts rule sets, `finished_states` and `paused_states`; first fill of the counts | — |
@@ -82,7 +84,7 @@ P19-14 was S79's handbook task. No issue existed for it, so the number is used a
 flowchart LR
   P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions<br/>done"]
   HOLD["owner lifts<br/>the hold"] --> S80
-  S80 --> S81["S81<br/>rule engine"] -->|deployed| S82["S82<br/>rule tables"]
+  S80 --> S88["S88<br/>board, Retry"] --> S81["S81<br/>rule engine"] -->|deployed| S82["S82<br/>rule tables"]
   S82 -.-> S83["S83<br/>links engine<br/>(postponed)"] -.->|deployed| S84["S84<br/>link types<br/>(postponed)"]
   S80 --> AI["S40, S42<br/>AI proposes"]
   GO["owner's<br/>go-ahead"] --> AI
