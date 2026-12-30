@@ -4,7 +4,11 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
 
 // What no run through the API leaves behind: a listed field that the type no
@@ -24,6 +28,10 @@ func TestDecisionFromAnUnusualEntry(t *testing.T) {
 		"an unknown op, no fields member": {
 			`[` + head + `,{"op":"add","path":"/action_run/links","value":["x"]},{"op":"add","path":"/action_run/inputs/a","value":{"value":2}}]`,
 			`{"action":"go","actor_id":null,"at":"0001-01-01T00:00:00Z","document_version":3,"inputs":[{"hidden":true,"name":"a"}],"inputs_truncated":false,"outcome":"ran","record_version":0,"source":""}`, false,
+		},
+		"a null value": {
+			`[` + head + `,{"op":"add","path":"/action_run/inputs/a","value":{"value":null,"fields":["note"]}}]`,
+			`{"action":"go","actor_id":null,"at":"0001-01-01T00:00:00Z","document_version":3,"inputs":[{"name":"a","value":null}],"inputs_truncated":false,"outcome":"ran","record_version":0,"source":""}`, false,
 		},
 		"cut to nothing": {`[]`,
 			`{"action":null,"actor_id":null,"at":"0001-01-01T00:00:00Z","document_version":null,"inputs":[],"inputs_truncated":true,"outcome":null,"record_version":0,"source":""}`, true},
@@ -48,5 +56,20 @@ func TestDecisionFromAnUnusualEntry(t *testing.T) {
 		if got, err := decisionBody(read.Entry{Diff: json.RawMessage(diff)}, visible); err == nil {
 			t.Errorf("%s = %+v, want an error", diff, got)
 		}
+	}
+}
+
+func TestVisibleFieldsFailsClosed(t *testing.T) {
+	t.Parallel()
+	def := listTestDef(t) // "token" is x-nava-secret
+	p := identity.Principal{PrincipalID: uuid.New()}
+	visible := visibleFields(def, &authz.Policy{}, p)
+	for field, want := range map[string]bool{"cost": true, "token": false, "gone": false} {
+		if got := visible(field); got != want {
+			t.Errorf("%s visible = %t, want %t", field, got, want)
+		}
+	}
+	if visibleFields(def, nil, p)("cost") {
+		t.Error("without a policy a field is visible")
 	}
 }

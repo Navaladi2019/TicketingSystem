@@ -5631,7 +5631,7 @@ export interface operations {
                 /** @description Entries before this time (`occurred_at`). */
                 to?: string;
                 domain?: "record" | "config" | "audit";
-                subject_type?: "record" | "cascade_key" | "entity_definition" | "acl_policy" | "audit_export" | "audit_chain" | "erasure_request";
+                subject_type?: "record" | "cascade_key" | "entity_definition" | "acl_policy" | "audit_export" | "audit_chain" | "erasure_request" | "action_run" | "entity_actions";
                 subject_id?: string;
                 /** @description Only sealed entries whose chain `seq` is above this. */
                 after_seq?: number;
@@ -5669,7 +5669,7 @@ export interface operations {
                 /** @description Entries before this time (`occurred_at`). */
                 to?: string;
                 domain?: "record" | "config" | "audit";
-                subject_type?: "record" | "cascade_key" | "entity_definition" | "audit_export" | "audit_chain" | "erasure_request";
+                subject_type?: "record" | "cascade_key" | "entity_definition" | "audit_export" | "audit_chain" | "erasure_request" | "action_run" | "entity_actions";
                 subject_id?: string;
                 change_set_id?: string;
                 /** @description Incremental export. The range starts at `after_seq + 1`, anchored on `after_seq`. */

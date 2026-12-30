@@ -318,7 +318,7 @@ func TestNoOtherRouteShowsAnActionsInputs(t *testing.T) {
 	const redacted = `{"redacted":"diff"}`
 	list := func(want string) {
 		t.Helper()
-		for _, query := range []string{"?subject_id=" + r.ID, "?limit=500"} {
+		for _, query := range []string{"?subject_id=" + r.ID, "?subject_type=action_run", "?limit=500"} {
 			w, p := e.auditGet(t, "admin-a", query)
 			if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "canary-7731") {
 				t.Errorf("audit list %s = %d %s, want no input", query, w.Code, w.Body)
@@ -340,7 +340,7 @@ func TestNoOtherRouteShowsAnActionsInputs(t *testing.T) {
 	}
 	export := func(want string) {
 		t.Helper()
-		for _, query := range []string{"", "?subject_id=" + r.ID + "&stubs=false", "?format=csv"} {
+		for _, query := range []string{"", "?subject_id=" + r.ID + "&stubs=false", "?subject_type=action_run", "?format=csv"} {
 			w := x.export(t, "admin-a", query)
 			body := w.Body.String()
 			if w.Code != http.StatusOK || strings.Contains(body, "canary-7731") {
@@ -392,6 +392,53 @@ func TestNoOtherRouteShowsAnActionsInputs(t *testing.T) {
 	if it := p.Items[0]; it.Action != nil || it.DocumentVersion != nil || it.Outcome != nil || !it.InputsTruncated ||
 		it.Inputs == nil || len(it.Inputs) != 0 || it.RecordVersion != 2 || it.ActorID == nil || strings.Contains(body, `"two"`) {
 		t.Errorf("erased: %s", body)
+	}
+}
+
+// The audit list and the export filter by the two subject types of S80.
+//
+// covers: listAuditEntries 200
+// covers: exportAuditEntries 200
+func TestAuditFiltersByActionSubjectTypes(t *testing.T) {
+	x := newExportEnv(t)
+	e := &arEnv{etEnv: x.etEnv}
+	const doc = `{"format": "nava.actions/v1", "actions": {"rename": {
+  "params": {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string", "maxLength": 200}}},
+  "edits": [{"set": {"field": "short_description", "param": "text"}}]}}}`
+	if w := e.access(t, http.MethodPut, "/api/v1/entity-types/job/actions", "admin-a", "af-publish", `W/"0"`, doc); w.Code != http.StatusOK {
+		t.Fatalf("publish = %d %s", w.Code, w.Body)
+	}
+	r := x.mustCreateRec(t, "user-a", "job", "af-1", `{"short_description": "one"}`)
+	e.ran(t, arReq{id: r.ID, action: "rename", body: `{"inputs": {"text": "two"}}`})
+	x.sealAll(t)
+
+	for subject, action := range map[string]string{"entity_actions": "publish", "action_run": "run"} {
+		query := "?subject_type=" + subject
+		w, p := e.auditGet(t, "admin-a", query)
+		if w.Code != http.StatusOK || len(p.Items) != 1 || p.Items[0].Action != action {
+			t.Errorf("audit list %s = %d %s, want the one %s entry", query, w.Code, w.Body, action)
+		}
+		w = x.export(t, "admin-a", query)
+		if w.Code != http.StatusOK {
+			t.Errorf("export %s = %d %s", query, w.Code, w.Body)
+			continue
+		}
+		n := 0
+		for l := range strings.Lines(w.Body.String()) {
+			if !strings.HasPrefix(l, `{"kind":"entry"`) {
+				continue
+			}
+			n++
+			if !strings.Contains(l, `"subject_type":"`+subject+`"`) {
+				t.Errorf("export %s: another entry: %s", query, l)
+			}
+		}
+		if n != 1 {
+			t.Errorf("export %s: %d entries, want 1", query, n)
+		}
+		if rep := report(t, w.Body.Bytes()); rep.Outcome != verify.OutcomePass {
+			t.Errorf("export %s: outcome %s, %+v", query, rep.Outcome, rep.Failure)
+		}
 	}
 }
 

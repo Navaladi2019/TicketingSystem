@@ -766,9 +766,11 @@ func (e ListAuditEntriesParamsDomain) Valid() bool {
 // Defines values for ListAuditEntriesParamsSubjectType.
 const (
 	ListAuditEntriesParamsSubjectTypeAclPolicy        ListAuditEntriesParamsSubjectType = "acl_policy"
+	ListAuditEntriesParamsSubjectTypeActionRun        ListAuditEntriesParamsSubjectType = "action_run"
 	ListAuditEntriesParamsSubjectTypeAuditChain       ListAuditEntriesParamsSubjectType = "audit_chain"
 	ListAuditEntriesParamsSubjectTypeAuditExport      ListAuditEntriesParamsSubjectType = "audit_export"
 	ListAuditEntriesParamsSubjectTypeCascadeKey       ListAuditEntriesParamsSubjectType = "cascade_key"
+	ListAuditEntriesParamsSubjectTypeEntityActions    ListAuditEntriesParamsSubjectType = "entity_actions"
 	ListAuditEntriesParamsSubjectTypeEntityDefinition ListAuditEntriesParamsSubjectType = "entity_definition"
 	ListAuditEntriesParamsSubjectTypeErasureRequest   ListAuditEntriesParamsSubjectType = "erasure_request"
 	ListAuditEntriesParamsSubjectTypeRecord           ListAuditEntriesParamsSubjectType = "record"
@@ -779,11 +781,15 @@ func (e ListAuditEntriesParamsSubjectType) Valid() bool {
 	switch e {
 	case ListAuditEntriesParamsSubjectTypeAclPolicy:
 		return true
+	case ListAuditEntriesParamsSubjectTypeActionRun:
+		return true
 	case ListAuditEntriesParamsSubjectTypeAuditChain:
 		return true
 	case ListAuditEntriesParamsSubjectTypeAuditExport:
 		return true
 	case ListAuditEntriesParamsSubjectTypeCascadeKey:
+		return true
+	case ListAuditEntriesParamsSubjectTypeEntityActions:
 		return true
 	case ListAuditEntriesParamsSubjectTypeEntityDefinition:
 		return true
@@ -819,9 +825,11 @@ func (e ExportAuditEntriesParamsDomain) Valid() bool {
 
 // Defines values for ExportAuditEntriesParamsSubjectType.
 const (
+	ExportAuditEntriesParamsSubjectTypeActionRun        ExportAuditEntriesParamsSubjectType = "action_run"
 	ExportAuditEntriesParamsSubjectTypeAuditChain       ExportAuditEntriesParamsSubjectType = "audit_chain"
 	ExportAuditEntriesParamsSubjectTypeAuditExport      ExportAuditEntriesParamsSubjectType = "audit_export"
 	ExportAuditEntriesParamsSubjectTypeCascadeKey       ExportAuditEntriesParamsSubjectType = "cascade_key"
+	ExportAuditEntriesParamsSubjectTypeEntityActions    ExportAuditEntriesParamsSubjectType = "entity_actions"
 	ExportAuditEntriesParamsSubjectTypeEntityDefinition ExportAuditEntriesParamsSubjectType = "entity_definition"
 	ExportAuditEntriesParamsSubjectTypeErasureRequest   ExportAuditEntriesParamsSubjectType = "erasure_request"
 	ExportAuditEntriesParamsSubjectTypeRecord           ExportAuditEntriesParamsSubjectType = "record"
@@ -830,11 +838,15 @@ const (
 // Valid indicates whether the value is a known member of the ExportAuditEntriesParamsSubjectType enum.
 func (e ExportAuditEntriesParamsSubjectType) Valid() bool {
 	switch e {
+	case ExportAuditEntriesParamsSubjectTypeActionRun:
+		return true
 	case ExportAuditEntriesParamsSubjectTypeAuditChain:
 		return true
 	case ExportAuditEntriesParamsSubjectTypeAuditExport:
 		return true
 	case ExportAuditEntriesParamsSubjectTypeCascadeKey:
+		return true
+	case ExportAuditEntriesParamsSubjectTypeEntityActions:
 		return true
 	case ExportAuditEntriesParamsSubjectTypeEntityDefinition:
 		return true
