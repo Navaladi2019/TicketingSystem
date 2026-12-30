@@ -48,6 +48,14 @@ acceptance-s77: bruno-cli
 acceptance-s78:
 	sh docs/acceptance/S78/tools/run-kit.sh
 
+.PHONY: acceptance-s80
+
+## Story S80 acceptance kit (TICK-1647) on a fresh stack: docs/acceptance/S80/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s80.sh twice and the Bruno folder
+## S80 once). S80_OUT and S80_BRUNO_OUT name the transcripts. The GitHub workflow acceptance-s80 runs it.
+acceptance-s80: bruno-cli
+	sh docs/acceptance/S80/tools/run-kit.sh
+
 .PHONY: acceptance-s36 acceptance-s36-tests
 
 ## Story S36 acceptance kit (TICK-1346) on a fresh stack: docs/acceptance/S36/tools/run-kit.sh
