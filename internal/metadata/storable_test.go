@@ -64,14 +64,14 @@ func TestCheckStorableReportsAtMostMaxFieldErrors(t *testing.T) {
 	}
 }
 
-// A number jsonb can't hold is an error in a field with any schema, next to
+// A value jsonb can't hold is an error in a field with any schema, next to
 // what Validate finds, and at most MaxFieldErrors are reported.
-func TestAddNumbersOutOfRange(t *testing.T) {
+func TestAddUnstorable(t *testing.T) {
 	s := baseSchema()
 	props(s)["any"] = map[string]any{}
 	props(s)["small"] = map[string]any{"type": "number", "maximum": 10}
 	c := mustCompile(t, baseDefinition(t, s))
-	check := func(d map[string]any) []metadata.FieldError { return metadata.AddNumbersOutOfRange(c.Validate(d), d) }
+	check := func(d map[string]any) []metadata.FieldError { return metadata.AddUnstorable(c.Validate(d), d) }
 	data := func(name string, v any) map[string]any {
 		return map[string]any{"title": "x", "state": "open", name: v}
 	}
@@ -84,6 +84,9 @@ func TestAddNumbersOutOfRange(t *testing.T) {
 		{"any type", data("any", huge), []metadata.FieldError{{Path: "/any", Code: "range"}}},
 		{"nested", data("any", []any{"x", map[string]any{"a/b": []any{json.Number("1e-16384")}}}), []metadata.FieldError{{Path: "/any/1/a~1b/0", Code: "range"}}},
 		{"with a limit of its own", data("small", huge), []metadata.FieldError{{Path: "/small", Code: "maximum"}, {Path: "/small", Code: "range"}}},
+		{"a NUL in a text", data("any", []any{"x", "a\x00"}), []metadata.FieldError{{Path: "/any/1", Code: "characters"}}},
+		{"a NUL in a name and below it", data("any", map[string]any{"a\x00": huge}), []metadata.FieldError{{Path: "/any/a\x00", Code: "characters"}, {Path: "/any/a\x00", Code: "range"}}},
+		{"the text of an escape", data("any", `\u0000`), nil},
 		{"the largest and smallest", data("any", []any{json.Number("-1e131071"), json.Number("1e-16383"), 1.5}), nil},
 	} {
 		if got := check(tc.data); !slices.Equal(got, tc.want) {
@@ -97,11 +100,11 @@ func TestAddNumbersOutOfRange(t *testing.T) {
 
 // Many such numbers below a long name don't write the name out for each: 5,000
 // pointers of 100,000 characters are 500 MB.
-func TestAddNumbersOutOfRangeIsCheap(t *testing.T) {
+func TestAddUnstorableIsCheap(t *testing.T) {
 	data := map[string]any{strings.Repeat("n", 100_000): slices.Repeat([]any{json.Number("1e999999")}, 5000)}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	metadata.AddNumbersOutOfRange(nil, data)
+	metadata.AddUnstorable(nil, data)
 	runtime.ReadMemStats(&after)
 	if n := (after.TotalAlloc - before.TotalAlloc) >> 20; n > 100 {
 		t.Errorf("allocates %d MB, want at most 100", n)

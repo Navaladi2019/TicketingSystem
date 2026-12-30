@@ -66,13 +66,20 @@ func unstorablePaths(root string, raw []byte) []string {
 	}
 }
 
-// AddNumbersOutOfRange adds to list, which Validate returned for data, an error
-// with code "range" for each number in data that jsonb can't hold, at most
-// MaxFieldErrors. A schema lets such a number through unless it has a limit of
-// its own, and storing it gave a 500 (TICK-1956). It may change list.
-func AddNumbersOutOfRange(list []FieldError, data map[string]any) []FieldError {
+// AddUnstorable adds to list, which Validate returned for data, an error for
+// each value and name in data that jsonb can't hold, at most MaxFieldErrors:
+// code "range" for a number outside numeric, "characters" for a text or name
+// with U+0000. A schema lets them through unless it has a rule of its own, and
+// storing one gave a 500 (TICK-1956). It may change list.
+func AddUnstorable(list []FieldError, data map[string]any) []FieldError {
 	left := MaxFieldErrors // a pointer can be as long as the record, so few are built
 	var path []string
+	refuse := func(code string) {
+		if left > 0 {
+			list = AddFieldError(list, FieldError{Path: pointer(path...), Code: code})
+			left--
+		}
+	}
 	var walk func(v any)
 	walk = func(v any) {
 		if left == 0 {
@@ -81,21 +88,24 @@ func AddNumbersOutOfRange(list []FieldError, data map[string]any) []FieldError {
 		switch v := v.(type) {
 		case json.Number:
 			if !jsonnum.FitsNumeric(v.String()) {
-				list = AddFieldError(list, FieldError{Path: pointer(path...), Code: "range"})
-				left--
+				refuse("range")
+			}
+		case string:
+			if strings.IndexByte(v, 0) >= 0 {
+				refuse("characters")
 			}
 		case []any:
 			for i, item := range v {
-				switch item.(type) {
-				case json.Number, []any, map[string]any:
-					path = append(path, strconv.Itoa(i))
-					walk(item)
-					path = path[:len(path)-1]
-				}
+				path = append(path, strconv.Itoa(i))
+				walk(item)
+				path = path[:len(path)-1]
 			}
 		case map[string]any:
 			for _, name := range slices.Sorted(maps.Keys(v)) {
 				path = append(path, name)
+				if strings.IndexByte(name, 0) >= 0 {
+					refuse("characters")
+				}
 				walk(v[name])
 				path = path[:len(path)-1]
 			}

@@ -149,7 +149,7 @@ flowchart LR
   after it unchecked. Nothing else about a type is limited.
 - **A new keyword** needs its cost in `planWork` and its subschemas in `link`.
 
-## Numbers the database can't store
+## Values the database can't store
 
 A JSON number can be larger, or have more decimals, than PostgreSQL's `numeric`
 holds, and a `jsonb` column refuses it: more than 131,072 digits before the
@@ -159,11 +159,15 @@ writing the number out:
 
 | Where | Checked by | Answer |
 | --- | --- | --- |
-| a record: create, update, and every other write of the pipeline | `AddNumbersOutOfRange`, after `Validate` | 422 `record_invalid`, rule `range`, at the number |
+| a record: create, update, and every other write of the pipeline | `AddUnstorable`, after `Validate` | 422 `record_invalid`, rule `range`, at the number |
 | a type: create and publish | `CheckStorable` | 422 `invalid_definition`, rule `invalid`, at the number |
 | a workflow | `def.Check` | a problem with rule `invalid`, at the number |
 
-Each reports at most 100 numbers of one document.
+Each reports at most 100 problems of one document.
+
+`jsonb` can't hold a NUL character (`\u0000`) either. The same three checks
+refuse a text or a name with one: rule `characters` in a record, `invalid` in a
+type or a workflow.
 
 ## Compatibility classes
 

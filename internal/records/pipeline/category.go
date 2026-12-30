@@ -66,9 +66,9 @@ func moveFields(def *metadata.Compiled, from, to string, data, patch map[string]
 }
 
 // validate checks a payload about to be stored: against the schema, and for
-// numbers that the data column can't hold.
+// values that the data column can't hold.
 func validate(def *metadata.Compiled, after map[string]any) []metadata.FieldError {
-	return metadata.AddNumbersOutOfRange(def.Validate(after), after)
+	return metadata.AddUnstorable(def.Validate(after), after)
 }
 
 // categoryErrors validates an update's after, with D4's and D8's errors.
