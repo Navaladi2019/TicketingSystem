@@ -303,7 +303,7 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 	version := 0
 	for i, tc := range []struct {
 		name, doc string
-		want      string // "pointer rule"; "" when accepted
+		want      string // every "pointer rule"; "" when accepted
 	}{
 		{"own team, person and workflow", actionsDoc(`"params":` + noInputs + `,"edits":[{"set":{"field":"team","value":"` + group + `"}},{"set":{"field":"owner","value":"` + user + `"}}],
 			"side_effects":[{"start_workflow":{"workflow":"own_flow"}}],"criteria":{"member_of":{"groups":["` + group + `"],"users":["` + user + `"]}}`), ""},
@@ -332,11 +332,17 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 		{"finished_states", `{"format":"nava.actions/v1","actions":{},"finished_states":["closed"]}`, "/finished_states not_available"},
 		{"paused_states", `{"format":"nava.actions/v1","actions":{},"paused_states":["new"]}`, "/paused_states not_available"},
 		{"open_states", `{"format":"nava.actions/v1","actions":{},"open_states":["new"]}`, "/open_states unknown_member"},
-		{"an empty object", `{}`, "/actions required"},
+		{"an empty object", `{}`, "/actions required, /format required"},
 		{"state input, a real state", state("to", "eq", `"closed"`), ""},
 		{"state input, real states", state("to", "in", `["new","closed"]`), ""},
 		{"state input, misspelt", state("to", "ne", `"closd"`), crit + "/param/value unknown_state"},
-		{"state input, null", state("to", "eq", `null`), crit + "/param/value unknown_state"},
+		{"state input, null", state("to", "eq", `null`), crit + "/param/value null_comparison"},
+		{"plain input, not null", state("other", "ne", `null`), crit + "/param/value null_comparison"},
+		{"input with null in a list", state("other", "in", `["x",null]`), crit + "/param/value/1 null_comparison"},
+		{"somebody is assigned", criteriaDoc(field("/owner", "ne", `null`)), crit + "/field/value null_comparison"},
+		{"no team", criteriaDoc(`{"not":` + field("/team", "eq", `null`) + `}`), crit + "/not/field/value null_comparison"},
+		{"state null", criteriaDoc(field("/state", "eq", `null`)), crit + "/field/value null_comparison"},
+		{"field with null in a list", criteriaDoc(field("/note", "in", `[null,"x"]`)), crit + "/field/value/0 null_comparison"},
 		{"state input, one misspelt in a list", state("to", "in", `["new","closd"]`), crit + "/param/value/1 unknown_state"},
 		{"an input that doesn't set the state", state("other", "eq", `"closd"`), ""},
 		{"in_group_param, both required", pair(`"team","person"`), ""},
@@ -355,8 +361,8 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 			for _, path := range []string{actionsPath, actionsPath + "?dry_run=true"} {
 				rec := e.access(t, http.MethodPut, path, "admin-a", key, ifMatch, tc.doc)
 				wantProblem(t, rec, http.StatusUnprocessableEntity, problem.InvalidActions)
-				if got := pointerRules(t, rec); !containsStr(got, tc.want) {
-					t.Errorf("errors %v, want %q", got, tc.want)
+				if got := strings.Join(pointerRules(t, rec), ", "); got != tc.want {
+					t.Errorf("%s: errors %q, want exactly %q", path, got, tc.want)
 				}
 				for _, value := range []string{"closd", foreignGroup, foreignUser, missingGroup} {
 					if strings.Contains(withoutInstance(t, rec), value) {

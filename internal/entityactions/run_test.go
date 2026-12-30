@@ -238,12 +238,12 @@ func TestCheck(t *testing.T) {
 		{"below the state is not the state", leaf("state/x", "eq", `"closd"`), nil},
 		{"any text on another field", leaf("title", "eq", `"closd"`), nil},
 		{"misspelt state", leaf("state", "ne", `"closd"`), []Problem{{inField, RuleUnknownState}}},
-		{"misspelt state in a list", leaf("state", "in", `["new","closd",null]`), []Problem{{inField + "/1", RuleUnknownState}, {inField + "/2", RuleUnknownState}}},
-		{"no state", leaf("state", "eq", `null`), []Problem{{inField, RuleUnknownState}}},
+		{"misspelt state in a list", leaf("state", "in", `["new","closd",null]`), []Problem{{inField + "/1", RuleUnknownState}, {inField + "/2", RuleNullComparison}}},
+		{"no state", leaf("state", "eq", `null`), []Problem{{inField, RuleNullComparison}}},
 		{"state in capitals", leaf("state", "eq", `"New"`), []Problem{{inField, RuleUnknownState}}},
 		{"known team in a criterion", leaf("assignment_group", "eq", `"`+teamID+`"`), nil},
-		{"no team in a criterion", leaf("assignment_group", "eq", `null`), nil},
-		{"known person or none", leaf("assignee", "in", `[null,"`+userID+`"]`), nil},
+		{"no team in a criterion", leaf("assignment_group", "eq", `null`), []Problem{{inField, RuleNullComparison}}},
+		{"known person or none", leaf("assignee", "in", `[null,"`+userID+`"]`), []Problem{{inField + "/0", RuleNullComparison}}},
 		{"another tenant's team", leaf("assignment_group", "ne", `"`+otherTeamID+`"`), []Problem{{inField, RuleUnknownReference}}},
 		{"another tenant's person in a list", leaf("requester", "in", `["`+userID+`","`+otherUserID+`"]`), []Problem{{inField + "/1", RuleUnknownReference}}},
 		{"a team is no person", leaf("assignee", "eq", `"`+teamID+`"`), []Problem{{inField, RuleUnknownReference}}},
@@ -253,7 +253,7 @@ func TestCheck(t *testing.T) {
 		{"known team of an input", param("team", "eq", `"`+strings.ToUpper(teamID)+`"`), nil},
 		{"unknown team of an input", param("opt", "eq", `"`+otherTeamID+`"`), []Problem{{inParam, RuleUnknownReference}}},
 		{"unknown person of an input", param("person", "in", `["`+userID+`","`+teamID+`","kim"]`), []Problem{{inParam + "/1", RuleUnknownReference}, {inParam + "/2", RuleUnknownReference}}},
-		{"no input is null", param("team", "ne", `null`), []Problem{{inParam, RuleUnknownReference}}},
+		{"no input is null", param("team", "ne", `null`), []Problem{{inParam, RuleNullComparison}}},
 		{"an input that names nobody", param("p", "eq", `"`+otherTeamID+`"`), nil},
 		{"team enum", from("assignment_group", group+`,"enum":["`+strings.ToUpper(teamID)+`"]}`), nil},
 		{"unknown in a team enum", from("assignment_group", group+`,"enum":["`+teamID+`","`+otherTeamID+`"]}`), []Problem{{enum + "1", RuleUnknownReference}}},
@@ -267,7 +267,7 @@ func TestCheck(t *testing.T) {
 
 		{"input that sets the state, real states", toState("to", "in", `["new","closed"]`), nil},
 		{"input that sets the state, misspelt", toState("to", "ne", `"closd"`), []Problem{{inParam, RuleUnknownState}}},
-		{"input that sets the state, null", toState("to", "ne", `null`), []Problem{{inParam, RuleUnknownState}}},
+		{"input that sets the state, null", toState("to", "ne", `null`), []Problem{{inParam, RuleNullComparison}}},
 		{"input that sets the state, one misspelt in a list", toState("to", "in", `["new","closd","closed"]`), []Problem{{inParam + "/1", RuleUnknownState}}},
 		{"input that doesn't set the state", toState("why", "ne", `"closd"`), nil},
 	} {
@@ -276,6 +276,81 @@ func TestCheck(t *testing.T) {
 				t.Fatalf("Check = %+v\nwant    %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A missing value equals nothing, not even null, so a leaf that compares with
+// null never does what it seems to say. Check refuses it, with that one problem
+// at that place. Parse accepts it: a stored document must stay readable.
+func TestCheckRefusesComparingWithNull(t *testing.T) {
+	known := Known{Groups: map[uuid.UUID]bool{id(teamID): true}, Principals: map[uuid.UUID]bool{id(userID): true}}
+	// "to" sets the state; "note" is an ordinary input.
+	document := func(node string) string {
+		return doc(`"params":` + params(`"to":{"type":"string"},"note":{"type":"string"},
+"team":{"type":"string","format":"uuid","x-nava-ref":"group"},"person":{"type":"string","format":"uuid","x-nava-ref":"principal"}`, ``) +
+			`,"edits":[{"set":{"field":"state","param":"to"}}],"criteria":` + node)
+	}
+	for _, target := range []struct{ kind, name, valid string }{
+		{"field", `"path":"/state"`, `"new"`},
+		{"field", `"path":"/assignment_group"`, `"` + teamID + `"`},
+		{"field", `"path":"/assignee"`, `"` + userID + `"`},
+		{"field", `"path":"/title"`, `"x"`},
+		{"field", `"path":"/address/city"`, `"x"`},
+		{"param", `"name":"to"`, `"new"`},
+		{"param", `"name":"team"`, `"` + teamID + `"`},
+		{"param", `"name":"person"`, `"` + userID + `"`},
+		{"param", `"name":"note"`, `"x"`},
+	} {
+		for _, tc := range []struct {
+			op, value string
+			at        []string // of the problems, below the leaf's value
+		}{
+			{"eq", `null`, []string{""}},
+			{"ne", `null`, []string{""}},
+			{"in", `[null]`, []string{"/0"}},
+			{"in", `[ null , ` + target.valid + `, null ]`, []string{"/0", "/2"}},
+			{"eq", target.valid, nil},
+			{"in", `[` + target.valid + `]`, nil},
+		} {
+			leaf := `{"` + target.kind + `":{` + target.name + `,"op":"` + tc.op + `","value": ` + tc.value + ` }}`
+			for _, around := range []struct{ open, end, ptr string }{
+				{``, ``, ``},
+				{`{"not":`, `}`, "/not"},
+				{`{"any":[{"all":[{"not":`, `}]}]}`, "/any/0/all/0/not"},
+			} {
+				node := around.open + leaf + around.end
+				t.Run(node, func(t *testing.T) {
+					var want []Problem
+					for _, at := range tc.at {
+						want = append(want, Problem{"/actions/a/criteria" + around.ptr + "/" + target.kind + "/value" + at, RuleNullComparison})
+					}
+					if got := mustParse(t, document(node)).Check(incident(t), known); !slices.Equal(got, want) {
+						t.Fatalf("Check = %+v\nwant    %+v", got, want)
+					}
+				})
+			}
+		}
+	}
+
+	// null that isn't compared with, or stands deeper in the value.
+	for name, s := range map[string]string{
+		"in a list value":        document(`{"field":{"path":"/tags","op":"eq","value":[null]}}`),
+		"in an object value":     document(`{"field":{"path":"/address","op":"ne","value":{"city":null}}}`),
+		"in a list in an in":     document(`{"field":{"path":"/tags","op":"in","value":[[null],["a"]]}}`),
+		"the text null":          document(`{"field":{"path":"/title","op":"eq","value":"null"}}`),
+		"in an enum":             doc(`"params":` + params(`"x":{"type":"string","enum":["a",null]}`, ``) + `,"edits":` + oneEdit),
+		"an edit clears a field": literal("assignee", `null`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := mustParse(t, s).Check(incident(t), known); got != nil {
+				t.Fatalf("Check = %+v, want none", got)
+			}
+		})
+	}
+	// The enum of an input with x-nava-ref keeps the answer it had.
+	s := doc(`"params":` + params(`"g":{"type":"string","format":"uuid","x-nava-ref":"group","enum":["`+teamID+`",null]}`, ``) + `,"edits":` + oneEdit)
+	if got, want := mustParse(t, s).Check(incident(t), known), []Problem{{"/actions/a/params/properties/g/enum/1", RuleUnknownReference}}; !slices.Equal(got, want) {
+		t.Fatalf("Check = %+v, want %+v", got, want)
 	}
 }
 

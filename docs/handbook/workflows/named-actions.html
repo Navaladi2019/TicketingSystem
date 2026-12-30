@@ -83,7 +83,7 @@
 </tbody>
 </table>
 <ul>
-<li><strong>An empty field:</strong> <code>ne</code> ("doesn't equal") is true for it; <code>eq</code> and <code>in</code> are false. So don't compare with <code>null</code>: <code>eq null</code> doesn't find an empty field, and <code>ne null</code> is true for every record.</li>
+<li><strong>An empty field:</strong> <code>ne</code> ("doesn't equal") is true for it; <code>eq</code> and <code>in</code> are false. So <code>eq null</code> wouldn't find an empty field, and <code>ne null</code> would be true for every record. Publishing refuses <code>null</code> in a comparison (<code>null_comparison</code>), also in the list of an <code>in</code> and for an input. For now a condition can't say "is empty" or "is filled in".</li>
 <li><strong>An input can't be compared with a field of the record.</strong> Compare each with a fixed value instead.</li>
 </ul>
 <p>The full format, with every reason a document can be refused, is in <a href="../../../docs/architecture/entity-actions.md"><code>docs/architecture/entity-actions.md</code></a>.</p>

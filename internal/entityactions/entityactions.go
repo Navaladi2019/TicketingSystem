@@ -93,6 +93,7 @@ const (
 	RuleInvalidValue     = "invalid_value"
 	RuleUnknownReference = "unknown_reference"
 	RuleUnknownWorkflow  = "unknown_workflow"
+	RuleNullComparison   = condition.RuleNullComparison
 )
 
 // Rules of Action.ValidateInputs' problems, beside RuleUnknownInput,
