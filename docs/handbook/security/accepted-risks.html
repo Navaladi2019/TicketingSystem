@@ -3835,7 +3835,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1903-01 (a condition on a field that is later added as a secret one)</td>
 <td>🟡 Low</td>
-<td>The check of a workflow accepts a condition or a branch case on a field that the record type doesn't have. If an administrator adds that field later and marks it as secret, an auditor of the same tenant can read the old value in the published version. Only an administrator can cause it. No other tenant can read it.</td>
+<td>The check of a workflow accepts a condition or a branch case on a field that the record type doesn't have. If an administrator adds that field later and marks it as secret, an auditor of the same tenant can read the old value in the published version and in its audit entry. The fix stops new cases; values already stored there stay. Only an administrator can cause it. No other tenant can read it.</td>
 <td>Accepted by the Technical Lead on 2026-12-30, from the review of PR #1615 (TICK-1903)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>Fix: <code>unknown_field</code> for conditions and branch cases, in S82 (P19-31, TICK-1571), and in any case before the first customer goes live</td>

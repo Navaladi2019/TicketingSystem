@@ -232,7 +232,7 @@ make acceptance-s87
 <li><strong>A number sent as text</strong> (<code>&quot;5&quot;</code>) through the API. It looks like a number in the form. In a condition, "equals" and "is one of" then never match, and "does not equal" always does. In "Fields to set", the change is refused when the workflow runs. To fix it, clear the box and type the number again.</li>
 <li><strong>A list under "equals",</strong> sent through the API. The condition is then never true. The console doesn't offer that change.</li>
 <li><strong>An empty "is one of"</strong> (<code>[]</code> or <code>[&quot;&quot;]</code>), sent through the API. <code>[]</code> matches no record. The console never stores one.</li>
-<li><strong>A field that the record type doesn't have,</strong> in a condition or a branch case. If it's added later as a secret field, an auditor of the same organisation can read the old value in the published version (<a href="../../../docs/security/accepted-risks.md">AR-TICK-1903-01</a>, Low).</li>
+<li><strong>A field that the record type doesn't have,</strong> in a condition or a branch case. If it's added later as a secret field, an auditor of the same organisation can read the old value in the published version and in its audit entry (<a href="../../../docs/security/accepted-risks.md">AR-TICK-1903-01</a>, Low).</li>
 <li><strong>A blank value that only the whole record can refuse.</strong> The step then fails: for example a unique field whose blank is taken, or a rule at the root of the record type's schema.</li>
 </ul>
 <p><strong>From S90</strong></p>
