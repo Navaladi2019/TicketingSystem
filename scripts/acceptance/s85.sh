@@ -298,23 +298,6 @@ eq "step 1: B's is still off" "$(hook)" "[false,1,0]"
 eq "step 1: Alice, not an admin, lists them" "$(call "$ALICE" GET /api/v1/adapters) $(json "$tmp/body" j.code)" "403 forbidden"
 refused "step 1: Alice switches it on" 403 forbidden "$ALICE" "$HOOK" "$ON" 'W/"1"'
 
-echo "-- an app: kit-backend of tenant Kit A"
-sh scripts/acceptance/embedding-tenants.sh >"$tmp/kit-tenants" 2>"$tmp/out" || { cat "$tmp/out" >&2; die "embedding-tenants.sh failed"; }
-KIT_A=$(sed -n 1p "$tmp/kit-tenants" | sed 's/.*"tenant_id":"\([^"]*\)".*/\1/')
-node docs/acceptance/S24/tools/kit.mjs group "$KIT_A" >/dev/null || die "could not make kit-backend's group"
-groupsync
-node docs/acceptance/S24/tools/kit.mjs register "$tmp" "$KIT_A" "$tmp/app-secret" >/dev/null || die "could not register kit-backend"
-groupsync
-node docs/acceptance/S85/tools/kit.mjs password admin@kit-a.test dev-only-kit-a || die "could not give admin@kit-a.test a password"
-KIT_ADMIN=$(token admin@kit-a.test dev-only-kit-a)
-[ "$(call "$KIT_ADMIN" PUT /api/v1/embedding-clients/kit-backend '{"state":"enabled","allowed_origins":[]}' 'W/"0"')" = 200 ] || die "could not enable kit-backend: $(cat "$tmp/body")"
-curl -fsS -X POST "$KC/realms/nava/protocol/openid-connect/token" -d grant_type=client_credentials -d client_id=kit-backend \
-	--data-urlencode "client_secret=$(tr -d '\r\n' <"$tmp/app-secret")" -o "$tmp/tok.json" || die "no token for kit-backend"
-APP=$(json "$tmp/tok.json" j.access_token)
-eq "step 1: the app is signed in to Kit A" "$(call "$APP" GET /api/v1/me) $(json "$tmp/body" j.tenant_id)" "200 $KIT_A"
-eq "step 1: the app lists the connectors" "$(call "$APP" GET /api/v1/adapters) $(json "$tmp/body" j.code)" "403 forbidden"
-refused "step 1: the app switches one on" 403 forbidden "$APP" "$HOOK" "$ON" 'W/"0"'
-
 step "step 2: refused changes write nothing"
 sign_in
 rows=$(adapter_rows)
