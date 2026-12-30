@@ -250,7 +250,11 @@ test('versions 4 to 1, 4 is current', () => {
     publish("Check 5: publish a workflow that waits for a save", "waits", WAITS, 1)
     draft("Check 5: a draft of it, whose check counts the open runs", "waits", WAITS, "s90k_waits_etag", base=1)
     ticket("Check 5: a ticket while it is on", "open run", "wait", "s90k_open")
-    open_runs("Check 5: its run is open and waits", 1)
+    open_runs("Check 5: its run is open", 1)
+    add("Check 5: and waits for a save", "GET", f"{recs}/{{{{s90k_open}}}}/runs",
+        desc="A run counts as open from its start, but a save wakes only a run that has reached its wait.",
+        pre=LOAD_PRE + f"await K.until('GET', '/records/{TYPE}/{{{{s90k_open}}}}/runs', b => b.items.some(i => i.state === 'waiting'));",
+        tests="N.status(200);\ntest('one run, and it is waiting', () => expect(N.json().items.map(i => i.state)).to.eql(['waiting']));")
     state = lambda on: f"N.status(200);\ntest('its state', () => expect(N.json().enabled).to.eql({'true' if on else 'false'}));"
     add("Check 5: switch the workflow off", "PUT", flow("waits") + "/state", headers=key, body={"enabled": False}, tests=state(False))
     ticket("Check 5: a new ticket while it is off", "while off", "wait", "s90k_off")

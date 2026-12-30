@@ -2542,6 +2542,89 @@ test('the place, not the value', () => {
     }
 
 
+# --------------------------------------------------------------------------- S89
+def s89():
+    recs = "{{core_url}}/api/v1/records/incident"
+    flow = "{{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}"
+    runs = recs + "/{{s89_ticket}}/runs"
+    run = "{{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}"
+    unknown = "{{core_url}}/api/v1/workflow-runs/00000000-0000-4000-8000-000000000000"
+    key = lambda k: {"Idempotency-Key": "tick1958-s89-{{s89_run}}-" + k}
+    # Starts for this folder's own ticket only, then waits until somebody saves it.
+    body = {"format": "nava.workflow/v1",
+            "trigger": {"on": "record.created", "entity": "incident",
+                        "when": {"field": {"path": "/short_description", "op": "eq", "value": "S89 {{s89_run}}"}}},
+            "start": "hold", "steps": [
+                {"key": "hold", "type": "wait_signal", "name": "record_changed", "timeout": "P1D", "on_timeout": "done", "next": "done"},
+                {"key": "done", "type": "end"}]}
+    anon = "N.problem('invalid_token', 401);"
+    n = iter(range(3, 100))
+    r = lambda name, method, url, **kw: req(f"S89.{next(n)} {name}", method, url, **kw)
+    admin, alice = "admin_a_token", "alice_token"
+    return {
+        "dir": "S89", "name": "S89 a ticket's workflow runs",
+        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it. Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
+        "items": [
+            token("S89.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
+                  extra="bru.setVar('s89_run', Math.random().toString(16).slice(2, 10));"),
+            token("S89.2 Sign in as agent@tenant-a (Alice)", "alice_username", "alice_password", "alice_token"),
+            r("Publish a workflow that waits for a change: 201", "POST", flow + "/versions", auth=admin, headers=key("flow"), body=body, tests="N.status(201);"),
+            r("The admin raises the ticket that starts it: 201", "POST", recs, auth=admin, headers=key("ticket"),
+              body={"data": {"short_description": "S89 {{s89_run}}"}}, tests="N.status(201);\nbru.setVar('s89_ticket', N.json().id);"),
+            r("Alice raises a ticket: 201", "POST", recs, auth=alice, headers=key("alice"),
+              body={"data": {"short_description": "S89 {{s89_run}} Alice"}}, tests="N.status(201);\nbru.setVar('s89_alice', N.json().id);"),
+            r("The ticket's runs: 200, the run is waiting", "GET", runs + "?limit=100", auth=admin,
+              desc="Waits up to 90 s for the worker. Other folders' workflows may also have started on this ticket.",
+              pre=kits_s90.LOAD_PRE + "await K.until('GET', '/records/incident/{{s89_ticket}}/runs?limit=100', b => b.items.some(i => i.workflow.key === 's89_' + bru.getVar('s89_run') && i.state === 'waiting'));",
+              tests="""N.status(200);
+const run = N.json().items.find(i => i.workflow.key === 's89_' + bru.getVar('s89_run'));
+test('waiting, no result yet, and the admin may open it', () => {
+  expect(run.state).to.eql('waiting');
+  expect(run.result).to.eql(null);
+  expect(run.can_open).to.eql(true);
+});
+bru.setVar('s89_wf_run', run.id);"""),
+            r("The runs with a made-up cursor: 400", "GET", runs + "?cursor=nonsense", auth=admin, tests="N.problem('invalid_cursor', 400);"),
+            r("Alice lists the runs of the ticket she raised: 403", "GET", recs + "/{{s89_alice}}/runs", auth=alice,
+              desc="The person who raised a ticket does not see its workflows.", tests="N.problem('forbidden', 403);"),
+            r("The runs without a token: 401", "GET", runs, tests=anon),
+            r("The runs of a ticket that does not exist: 404", "GET", recs + "/00000000-0000-4000-8000-000000000000/runs", auth=admin, tests=kits_s90.NO_404),
+            r("Open the run: 200, it waits at its first step", "GET", run, auth=admin,
+              tests="""N.status(200);
+const b = N.json();
+test('the run, its ticket and its step', () => {
+  expect(b.record.id).to.eql(bru.getVar('s89_ticket'));
+  expect(b.workflow.version).to.eql(1);
+  expect(b.started_by).to.eql('record.created');
+  expect(b.ended_at).to.eql(null);
+  expect(b.can_stop).to.eql(true);
+  expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'current']]);
+});"""),
+            r("Alice opens the run: 404", "GET", run, auth=alice, desc="She is neither administrator nor auditor.", tests=kits_s90.NO_404),
+            r("Open a run without a token: 401", "GET", run, tests=anon),
+            r("Open a run that does not exist: 404", "GET", unknown, auth=admin, tests=kits_s90.NO_404),
+            r("Stop without an Idempotency-Key: 400", "POST", run + ":stop", auth=admin, tests="N.problem('validation_failed', 400);"),
+            r("Alice stops the run: 403", "POST", run + ":stop", auth=alice, headers=key("s1"), tests="N.problem('forbidden', 403);"),
+            r("Stop without a token: 401", "POST", run + ":stop", headers=key("s2"), tests=anon),
+            r("Stop a run that does not exist: 404", "POST", unknown + ":stop", auth=admin, headers=key("s3"), tests=kits_s90.NO_404),
+            r("Stop the run: 200", "POST", run + ":stop", auth=admin, headers=key("s4"),
+              tests="""N.status(200);
+const b = N.json();
+test('stopped at the step it waited at', () => {
+  expect(b.state).to.eql('stopped');
+  expect(b.can_stop).to.eql(false);
+  expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'stopped']]);
+});
+bru.setVar('s89_ended', b.ended_at);"""),
+            r("The same stop again: 200, the first answer", "POST", run + ":stop", auth=admin, headers=key("s4"),
+              tests="N.status(200);\ntest('the first answer', () => expect(N.json().ended_at).to.eql(bru.getVar('s89_ended')));"),
+            r("Stop it with a new key: 409", "POST", run + ":stop", auth=admin, headers=key("s5"), tests="N.problem('run_closed', 409);"),
+            r("Switch the workflow off: 200", "PUT", flow + "/state", auth=admin, headers=key("off"), body={"enabled": False},
+              desc="So that nothing starts it after this folder.", tests="N.status(200);"),
+        ],
+    }
+
+
 # --------------------------------------------------------------------------- S59
 S59_DEF = LOAD_PRE + r"""
 // The type the kit makes: its own key and prefix, because S54's seeded Incident has a plain-text category.
@@ -7753,7 +7836,7 @@ def s90_kit():
     return kits_s90.s90_kit(req, token)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s90, s90_kit, s80, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s89, s90, s90_kit, s80, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

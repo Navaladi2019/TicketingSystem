@@ -1,32 +1,21 @@
 meta {
-  name: S90K.54 Check 6: a ticket of tenant B, of its type with the same key
+  name: S90K.54 Check 5: the ticket made while it was off is untouched
   type: http
   seq: 54
 }
 
-post {
-  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}
-  body: json
+get {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_off}}
+  body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_b_token}}
-  Idempotency-Key: {{$guid}}
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "data": {
-      "title": "S90 {{s90k_run}} tenant B",
-      "flow": "approve"
-    }
-  }
+  Authorization: Bearer {{admin_a_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
-  bru.setVar('s90k_b', N.json().id);
+  N.status(200);
+  test('no workflow wrote to it', () => { expect(N.json().version).to.eql(1); expect(N.json().data).to.not.have.property('outcome'); });
 }

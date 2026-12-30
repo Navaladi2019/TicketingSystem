@@ -48,12 +48,17 @@ const (
 	ci5InvitationB  = "0b000000-0000-4000-8000-0000000025b1"
 )
 
-// ci5PersonOnly reports a route that is for a person only (ADR-023 D16): the
+// ci5PersonOnly reports a route that is for a person only (ADR-023 D16; the
+// stop of a workflow run, ADR-024 D11): the
 // sweep's person is an admin and passes the caller check, and an app in the
 // same group must get 403 forbidden. Any other route that tells the two apart
 // fails the sweep until someone has looked at it and named it here.
 func ci5PersonOnly(method, path string) bool {
-	return method+" "+path == "GET /api/v1/adapters" || method+" "+path == "PUT /api/v1/adapters/"+TenantB
+	switch method + " " + path {
+	case "GET /api/v1/adapters", "PUT /api/v1/adapters/" + TenantB, "POST /api/v1/workflow-runs/" + TenantB + ":stop":
+		return true
+	}
+	return false
 }
 
 // seedIntegrationActor writes tenant A's integration principal in groups

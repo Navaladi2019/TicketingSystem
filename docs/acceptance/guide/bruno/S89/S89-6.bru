@@ -1,0 +1,37 @@
+meta {
+  name: S89.6 The ticket's runs: 200, the run is waiting
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s89_ticket}}/runs?limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/incident/{{s89_ticket}}/runs?limit=100', b => b.items.some(i => i.workflow.key === 's89_' + bru.getVar('s89_run') && i.state === 'waiting'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const run = N.json().items.find(i => i.workflow.key === 's89_' + bru.getVar('s89_run'));
+  test('waiting, no result yet, and the admin may open it', () => {
+    expect(run.state).to.eql('waiting');
+    expect(run.result).to.eql(null);
+    expect(run.can_open).to.eql(true);
+  });
+  bru.setVar('s89_wf_run', run.id);
+}
+
+docs {
+  Waits up to 90 s for the worker. Other folders' workflows may also have started on this ticket.
+}

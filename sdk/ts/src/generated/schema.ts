@@ -1315,7 +1315,9 @@ export interface paths {
          *
          *     What a publish refuses for another reason than such a problem is refused here too, with the same 422: `config_secret_in_content` for a value that looks like a secret, and `change_too_large` for one that is too large or nested too deep (about 250 levels) to check. The draft's `name`, labels and `layout` are checked like its body; `errors[].pointer` is then `/name`, `/labels/{step}`, `/result_labels/{result}` or a place in `/layout`. All this is checked only when there are no problems and the draft's `base_version` is current, since a publish stops there first.
          *
-         *     `open_runs` counts the open runs of this workflow by version, newest first, of at most 1,000 runs: with more, `open_runs_capped` is true and the counts are those of the runs read. Runs on records the caller can't read are counted too. A run whose version is not saved yet is left out. `warnings` is empty for now.
+         *     `open_runs` counts the open runs of this workflow by version, newest first, of at most 1,000 runs: with more, `open_runs_capped` is true and the counts are those of the runs read. Runs on records the caller can't read are counted too. A run is counted from its start. Only one that started before this release can still have no version, and is left out.
+         *
+         *     `warnings` never block a publish. `result_hidden_for_some`: a field mask of the record type's current access policy hides from somebody the `result` of this `end` step. There is one for each such step. They are worked out only when there are no problems.
          *
          *     Without a draft the answer is 404. **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
          */
@@ -1362,6 +1364,48 @@ export interface paths {
          */
         put: operations["putWorkflowDefinitionState"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One workflow run and the steps it took (tenant admin or auditor)
+         * @description For a tenant admin or an auditor who may read the run's record. What the caller's field masks hide is left out: a step after a choice that depends on a hidden field isn't in `steps`, and `further_steps_hidden` is true. From the moment the run reaches such a choice, the answer stays the same until the run ends, and neither the way out nor the time of leaving is given. A failed run doesn't show the choice either, nor the steps it took on the way there from the last step it stopped at.
+         *
+         *     The 404 is the same, byte for byte, for an unknown run, another tenant's, one hidden from the caller, one on a record the caller may not read, and for staff who are neither tenant admin nor auditor.
+         */
+        get: operations["getWorkflowRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{id}:stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop an open workflow run (tenant admin, a person)
+         * @description From then on the run writes nothing. Changes it already made stay, and a stopped run can't be resumed or retried. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run that has already ended is 409 `run_closed`, and nothing changes. The stop writes one audit entry, `stop` on `workflow_run`, with the person, the run and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and writes nothing more.
+         */
+        post: operations["stopWorkflowRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1668,6 +1712,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{entity}/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workflow runs of a record
+         * @description For staff who may read the record; anyone else gets getRecord's 404. The person who raised the record gets 403 `forbidden`, unless they are a tenant admin or an auditor. Newest first, cursor-paged; the cursor is bound to the tenant, the principal and the route. A run hidden from the caller by a field mask is left out without a trace: a page is full while there are more visible runs, and `next_cursor` is present only when another visible run follows.
+         */
+        get: operations["listRecordRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1694,6 +1758,17 @@ export interface components {
             code: string;
             detail: string;
         };
+        /**
+         * @description `ended`: the run is over and how it ended was not recorded. `needs_attention`, for tenant admins and auditors only: the engine keeps failing to continue the run. `unknown`: open, and where it is can't be told. A run is `running` instead of `waiting` when waiting would tell the caller something they may not see.
+         * @enum {string}
+         */
+        WorkflowRunState: "running" | "waiting" | "finished" | "failed" | "stopped" | "unknown" | "needs_attention" | "ended";
+        /** @description The business result of the step the run ended at. Null when there is none, and also when it is hidden from the caller: the two look the same. */
+        WorkflowRunResult: {
+            key: string;
+            /** @description Null when the version gives it none; show the key. */
+            label: string | null;
+        } | null;
         /** @description A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
         SecondApprovalProblem: {
             /** @description A URN naming the problem type, `urn:nava:problem:<code>`. */
@@ -2695,6 +2770,24 @@ export interface components {
             /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
             display_name: string | null;
         };
+        RecordRunList: {
+            items: components["schemas"]["RecordRun"][];
+            /** @description Opaque; absent on the last page. */
+            next_cursor?: string;
+        };
+        RecordRun: {
+            /** Format: uuid */
+            id: string;
+            workflow: {
+                key: string;
+                /** @description Null when the version has no name; show the key. */
+                name: string | null;
+            };
+            state: components["schemas"]["WorkflowRunState"];
+            result: components["schemas"]["WorkflowRunResult"];
+            /** @description Whether the caller may open the run with `getWorkflowRun`. */
+            can_open: boolean;
+        };
         /** @description Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`. */
         CreateRecordRequest: {
             /** @description The record payload, an object. */
@@ -3240,8 +3333,13 @@ export interface components {
                 pointer: string;
                 code: string;
             }[];
-            /** @description Empty for now. */
+            /** @description What the author should know; it doesn't stop a publish. */
             warnings: {
+                /** @description The key of the step it is about. */
+                step: string;
+                /** @description A JSON Pointer into the body, as in `problems`. */
+                pointer: string;
+                /** @description `result_hidden_for_some`. */
                 code: string;
             }[];
             date_trigger: components["schemas"]["DateTriggerOutcome"];
@@ -3254,6 +3352,78 @@ export interface components {
                 count: number;
             }[];
             open_runs_capped: boolean;
+        };
+        WorkflowRun: {
+            /** Format: uuid */
+            id: string;
+            workflow: {
+                key: string;
+                /** @description Null when the version has no name; show the key. */
+                name: string | null;
+                /** @description The version this run follows. */
+                version: number;
+                current_version: number;
+            };
+            record: {
+                /** @description The entity type key. */
+                entity: string;
+                /** Format: uuid */
+                id: string;
+                number: string;
+                /** @description Null when the caller may not read it. */
+                title: string | null;
+            };
+            state: components["schemas"]["WorkflowRunState"];
+            result: components["schemas"]["WorkflowRunResult"];
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Null while the run is open, and when it is hidden from the caller.
+             */
+            ended_at: string | null;
+            /**
+             * @description What started the run; `workflow` for another workflow's step.
+             * @enum {string}
+             */
+            started_by: "record.created" | "record.updated" | "date.due" | "workflow";
+            /** @description True while the organization is suspended. */
+            on_hold: boolean;
+            /** @description True for a person who is a tenant admin, while the run is open. */
+            can_stop: boolean;
+            /** @description The steps the caller may see, in the order the run took them. */
+            steps: components["schemas"]["WorkflowRunStep"][];
+            /** @description True when the run began before its steps were recorded. */
+            earlier_steps_missing: boolean;
+            /** @description True when further steps depend on something the caller may not see. */
+            further_steps_hidden: boolean;
+            /** @description Why the run failed. Null for a run that didn't fail; with `state` `failed`, null means that the failed step is hidden from the caller, or that the run may have failed at a hidden step or at a choice that depends on something hidden from them. Then `further_steps_hidden` is true. */
+            failure: {
+                /** @description A fixed word, never a value. A client shows one it doesn't know as `other`. */
+                code: string;
+                /** @description The key of a step in `steps`. */
+                step: string;
+                /** @description False when the run failed at this step or after it. */
+                exact: boolean;
+            } | null;
+        };
+        WorkflowRunStep: {
+            key: string;
+            label: string | null;
+            /** @description A step type of `listWorkflowStepTypes`. */
+            type: string;
+            /** @enum {string} */
+            status: "done" | "current" | "failed" | "stopped";
+            /**
+             * Format: date-time
+             * @description When the run reached the step.
+             */
+            at: string;
+            /** @description The way out the run took, a word of the step type's `ways_out[].exit`; null if it is not known or not shown. */
+            exit: string | null;
+            exit_label: string | null;
+            /** Format: date-time */
+            waiting_until: string | null;
         };
         WorkflowStepTypeList: {
             step_types: components["schemas"]["WorkflowStepType"][];
@@ -3357,6 +3527,8 @@ export interface components {
         Entity: string;
         /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
         WorkflowDefinitionKey: string;
+        /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+        WorkflowRunID: string;
     };
     requestBodies: never;
     headers: never;
@@ -6451,6 +6623,68 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: components["parameters"]["WorkflowRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    stopWorkflowRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: components["parameters"]["WorkflowRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, now stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     listWorkflowStepTypes: {
         parameters: {
             query?: never;
@@ -7268,6 +7502,41 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listRecordRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordRunList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
         };
     };
 }

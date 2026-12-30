@@ -1,11 +1,11 @@
 meta {
-  name: S90K.56 Check 6: Alice reads the step types: 403
+  name: S90K.56 Check 6: Alice lists the workflows: 403
   type: http
   seq: 56
 }
 
 get {
-  url: {{core_url}}/api/v1/workflow-step-types
+  url: {{core_url}}/api/v1/workflow-definitions
   body: none
   auth: none
 }

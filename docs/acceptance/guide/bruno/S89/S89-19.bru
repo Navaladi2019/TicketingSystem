@@ -1,0 +1,28 @@
+meta {
+  name: S89.19 Stop the run: 200
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1958-s89-{{s89_run}}-s4
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('stopped at the step it waited at', () => {
+    expect(b.state).to.eql('stopped');
+    expect(b.can_stop).to.eql(false);
+    expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'stopped']]);
+  });
+  bru.setVar('s89_ended', b.ended_at);
+}

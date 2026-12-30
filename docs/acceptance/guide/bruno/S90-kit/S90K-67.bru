@@ -1,25 +1,28 @@
 meta {
-  name: S90K.67 Check 6: tenant B's administrator reads the workflow: 404
+  name: S90K.67 Check 6: Alice switches the workflow off: 403
   type: http
   seq: 67
 }
 
-get {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}
-  body: none
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/state
+  body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_b_token}}
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(404);
-  test('problem+json, code not_found, no instance', () => {
-    expect(N.header('Content-Type') || '').to.include('application/problem+json');
-    expect(N.json().code).to.eql('not_found');
-    expect(N.json()).to.not.have.property('instance');
-  });
+  N.problem('forbidden', 403);
 }
