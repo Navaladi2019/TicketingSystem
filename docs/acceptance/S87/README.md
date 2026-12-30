@@ -2,7 +2,7 @@
 
 Story TICK-1679 · task TICK-1961 (P24-19) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D1 to D5.
 
-**Result: not run on a stack yet.** The kit needs the screens on the real API (TICK-1903, PR 2) and the check for a blank value (TICK-1903, PR 4). Until then the console's normal build has no **Workflows** page, and every browser check fails. This line, `fresh-stack-run.txt` and `evidence/` follow with the first full run.
+**Result: PASS**, 2026-12-30, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52721289852) at `c408d946e`. On one fresh stack, all six checks and the isolation check passed twice, then S90's kit and the offline check passed once. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt).
 
 ## What you can now do
 
@@ -53,6 +53,20 @@ The browser part is `console/e2e/s87-kit.spec.ts`; `scripts/acceptance/s87.sh` r
 | 4 | Another computer, a reload, a colleague | A second browser shows the saved change. A save is held back while the page reloads: the browser asks first, and the change is still there. The colleague publishes version 2; the publish is 409, and the draft and its `ETag` are unchanged |
 | 5 | Off, discard, on | A ticket created while it is off has no booked start and no run, also after it is on again. The discard leaves version 1. A ticket after switching on starts it |
 | 6 | A phone | At 390 × 844 the list opens without the two entries; the same row has both on a wide screen |
+
+## Screenshots
+
+From the second round of the run above.
+
+| # | Shows |
+|---|---|
+| 1 | [The canvas](evidence/1-canvas.png), [no problems found](evidence/1-check.png), [published](evidence/1-published.png) |
+| 2 | [The outline](evidence/2-outline.png), [a step that two ways lead to](evidence/2-shared-step.png) |
+| 3 | [No field chosen](evidence/3-no-field.png), [Assignment group without a value](evidence/3-blank-team.png) |
+| 4 | [The draft on another computer](evidence/4-other-computer.png), [a colleague published first](evidence/4-published-meanwhile.png) |
+| 5 | [Switched off](evidence/5-switched-off.png), [the draft discarded](evidence/5-discarded.png) |
+| 6 | [The list on a phone](evidence/6-phone-list.png), [a row's menu](evidence/6-phone-menu.png) |
+| Isolation | [Tenant B's list](evidence/7-tenant-b-list.png), [tenant A's workflow opened by tenant B](evidence/7-tenant-b-builder.png) |
 
 ## Isolation check
 
