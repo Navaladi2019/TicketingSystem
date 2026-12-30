@@ -1,0 +1,22 @@
+meta {
+  name: S90.41 Discard under a malformed key: 422
+  type: http
+  seq: 41
+}
+
+delete {
+  url: {{core_url}}/api/v1/workflow-definitions/Bad-Key/draft
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-x3
+  If-Match: {{s90_etag}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('workflow_definition_invalid', 422);
+}

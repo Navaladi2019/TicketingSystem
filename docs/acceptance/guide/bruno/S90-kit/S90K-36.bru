@@ -1,0 +1,32 @@
+meta {
+  name: S90K.36 Check 4: a ticket for the workflow that ends as approved
+  type: http
+  seq: 36
+}
+
+post {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S90 {{s90k_run}} approved",
+      "flow": "approve"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s90k_approved', N.json().id);
+}

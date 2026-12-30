@@ -1,0 +1,22 @@
+meta {
+  name: S90.40 Discard with an old ETag: 412
+  type: http
+  seq: 40
+}
+
+delete {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-x2
+  If-Match: {{s90_old_etag}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}

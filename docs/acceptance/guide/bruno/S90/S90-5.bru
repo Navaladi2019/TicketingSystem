@@ -1,0 +1,36 @@
+meta {
+  name: S90.5 Replace the draft: 200, version 2, a new ETag
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d2
+  If-Match: {{s90_old_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2', () => expect(N.json().version).to.eql(2));
+  test('the ETag changed', () => expect(N.header('ETag')).to.not.eql(bru.getVar('s90_old_etag')));
+  bru.setVar('s90_etag', N.header('ETag'));
+}

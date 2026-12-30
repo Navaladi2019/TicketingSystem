@@ -1,0 +1,22 @@
+meta {
+  name: S90K.63 Check 6: Alice discards the draft: 403
+  type: http
+  seq: 63
+}
+
+delete {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_shared_etag}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

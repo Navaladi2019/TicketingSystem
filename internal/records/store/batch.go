@@ -161,17 +161,9 @@ func QueueRefuseExternalAssignee(b *pgx.Batch, tenantID, id uuid.UUID, dst *erro
 // holds key, or nil when there is none.
 func QueueWriteKeyByKey(b *pgx.Batch, tenantID uuid.UUID, actor *uuid.UUID, key string, dst **WriteKey) {
 	b.Queue(writeKeySelect, tenantID, key, actor).QueryRow(func(row pgx.Row) error {
-		k := WriteKey{TenantID: tenantID, IdempotencyKey: key, ActorPrincipalID: actor}
-		err := row.Scan(&k.DefinitionID, &k.Action, &k.RecordID, &k.Number, &k.Version, &k.SchemaVersion, &k.AuditEntryID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			*dst = nil
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("records/store: read write key: %w", err)
-		}
-		*dst = &k
-		return nil
+		k, err := scanWriteKey(row, tenantID, actor, key)
+		*dst = k
+		return err
 	})
 }
 

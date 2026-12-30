@@ -79,6 +79,22 @@ func TestEnqueueStartPathsRefuseBeforeAnyWrite(t *testing.T) {
 	}
 }
 
+// No Enqueue function takes the start of a retried run (ADR-024 D9): the check
+// every one of them runs refuses its payload, and takes the same without the step.
+func TestNoEntryPointTakesARetryStart(t *testing.T) {
+	e := validEntry()
+	e.Kind, e.Target = InterpreterKind, TargetStart{Kind: InterpreterKind}
+	ref := `"` + uuid.NewString() + `"`
+	e.Payload = json.RawMessage(`{"definition_version_id":` + ref + `,"record_id":` + ref + `}`)
+	if _, err := validate(e); err != nil {
+		t.Fatalf("a normal start = %v", err)
+	}
+	e.Payload = json.RawMessage(`{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `}`)
+	if _, err := validate(e); !errors.Is(err, ErrInvalidEntry) {
+		t.Errorf("the start of a retried run = %v, want ErrInvalidEntry", err)
+	}
+}
+
 // A seal start has its own entry point (A6.3): EnqueueAtVersion refuses one,
 // and EnqueueSeal refuses a head version below 1, both before any query (tx
 // is nil, so a query would panic).
@@ -306,6 +322,17 @@ func TestValidateKindPayload(t *testing.T) {
 		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"extra":` + ref + `}`, false},
 		{InterpreterKind, `{"record_id":` + ref + `}`, false},
 		{InterpreterKind, `{"definition_version_id":` + ref + `,"record":` + ref + `}`, false},
+		// The start of a retried run (ADR-024 D9) names its first step too.
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `}`, true},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"start_step":` + ref + `}`, false},
+		{InterpreterKind, `{"record_id":` + ref + `,"start_step":` + ref + `,"extra":` + ref + `}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `,"extra":` + ref + `}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":"approve"}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":"` + uuid.Nil.String() + `"}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":[` + ref + `]}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":[]}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":null}`, false},
+		{InterpreterSignalKind, `{"signal":` + ref + `,"start_step":` + ref + `}`, false},
 		{InterpreterSignalKind, `{"signal":` + ref + `}`, true},
 		{InterpreterSignalKind, `{"signal":` + ref + `,"record_id":` + ref + `}`, false},
 		{InterpreterSignalKind, `{}`, false},

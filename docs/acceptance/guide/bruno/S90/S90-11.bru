@@ -1,0 +1,39 @@
+meta {
+  name: S90.11 Replace a draft nobody has: 404
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/no_such_workflow/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d7
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  test('HTTP 404 problem+json, code not_found, no instance', () => {
+    expect(res.getStatus()).to.eql(404);
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+  N.status(404);
+}

@@ -226,6 +226,10 @@ type harness struct {
 	dc         *recordingDC
 	logs       *syncBuffer
 
+	// onTimer, if set before the run, is called with the duration of every timer
+	// the workflow starts, before the workflow goes on.
+	onTimer func(d time.Duration)
+
 	mu     sync.Mutex
 	opts   []scheduled
 	refs   []interp.StepRef
@@ -242,6 +246,8 @@ type harnessConfig struct {
 	records    func(root string) interp.RecordReader
 	tenants    interp.TenantStates
 	noGuard    bool
+	// firstLoad is how long the run's first read of its definition takes.
+	firstLoad time.Duration
 }
 
 type harnessOption func(*harnessConfig)
@@ -255,6 +261,24 @@ func sameStore(h *harness) harnessOption {
 // withRecords replaces the file-backed RecordReader over the harness root.
 func withRecords(f func(root string) interp.RecordReader) harnessOption {
 	return func(c *harnessConfig) { c.records = f }
+}
+
+// withSlowFirstLoad makes the run's first activity take d of real time, as on
+// a busy host.
+func withSlowFirstLoad(d time.Duration) harnessOption {
+	return func(c *harnessConfig) { c.firstLoad = d }
+}
+
+// slowStore is a DefinitionStore whose first Load takes first longer.
+type slowStore struct {
+	interp.DefinitionStore
+	first time.Duration
+	once  sync.Once
+}
+
+func (s *slowStore) Load(ctx context.Context, tenantID, versionID uuid.UUID) (*interp.Version, error) {
+	s.once.Do(func() { time.Sleep(s.first) })
+	return s.DefinitionStore.Load(ctx, tenantID, versionID)
 }
 
 func withoutGuard() harnessOption { return func(c *harnessConfig) { c.noGuard = true } }
@@ -293,9 +317,12 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	}
 	env.SetHeader(&commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: p}})
 	env.SetStartTime(t0)
+	// The SDK's 3 s of real time are not enough on a slow host, and running out
+	// panics, which ends the whole package.
+	env.SetTestTimeout(time.Minute)
 
 	acts := &interp.Activities{
-		Definitions: interptest.FixtureStore{Root: cfg.root},
+		Definitions: &slowStore{DefinitionStore: interptest.FixtureStore{Root: cfg.root}, first: cfg.firstLoad},
 		Records:     interptest.FileRecords{Root: cfg.root},
 		Writer:      h.writer,
 		Tenants:     cfg.tenants,
@@ -325,8 +352,11 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	})
 	env.SetOnTimerScheduledListener(func(_ string, d time.Duration) {
 		h.mu.Lock()
-		defer h.mu.Unlock()
 		h.timers = append(h.timers, d)
+		h.mu.Unlock()
+		if h.onTimer != nil {
+			h.onTimer(d)
+		}
 	})
 	return h
 }

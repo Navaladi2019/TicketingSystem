@@ -1,0 +1,32 @@
+meta {
+  name: S90K.12 Check 1: the step types, each with its form
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-step-types
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const types = N.json().step_types;
+  test('the types the kit publishes, no more and no fewer', () => expect(types.map(t => t.type).sort()).to.eql(['branch', 'condition', 'end', 'timer', 'update_record', 'wait_signal']));
+  types.forEach(t => test(t.type + ' has a form description', () => {
+    expect(t.label).to.be.a('string').and.not.empty;
+    expect(t.schema).to.be.an('object').and.not.empty;
+    expect(t.form).to.be.an('array').and.not.empty;
+    t.form.forEach(c => { expect(c.control).to.be.a('string').and.not.empty; expect(c.label).to.be.a('string').and.not.empty; });
+  }));
+}
+
+docs {
+  The next request publishes one step of every type listed here. A new type fails this test until the kit has a step of it.
+}

@@ -2,20 +2,21 @@
 title: "8. Workflows"
 section: tour
 status: delivered
-sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md]
-adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019]
-stories: [S11a, S11b, S27, S28, S31, S32, S77, S78]
-tables: [outbox]
-packages: [internal/workflow/interp, cmd/nava-worker, internal/configsurface]
+sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go]
+adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019, ADR-024]
+stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90]
+tables: [outbox, workflow_drafts]
+operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes]
+packages: [internal/workflow/interp, internal/workflow/steptype, cmd/nava-worker, internal/configsurface]
 ---
 
 ## In plain words
 
-A workflow is a set of automatic steps attached to a record: wait two days, send it to a manager if the amount is high, wait for an approval, then mark it approved. An administrator publishes a workflow for a record type, and from then on every new record of that type (or every change, if the workflow says so) starts it. The steps run in the background and change the record the same way a person would, and the record's history shows that the workflow made the change. Workflows can wait, branch on a record's values and update the record. There is no screen to build them yet: an administrator sends the definition to the API.
+A workflow is a set of automatic steps attached to a record: wait two days, send it to a manager if the amount is high, wait for an approval, then mark it approved. An administrator publishes a workflow for a record type, and from then on every new record of that type (or every change, if the workflow says so) starts it. The steps run in the background and change the record the same way a person would, and the record's history shows that the workflow made the change. Workflows can wait, branch on a record's values and update the record. There is no screen to build them yet: an administrator sends the definition to the API, either at once or as a draft that is checked and published later.
 
 ## What you do
 
-As the tenant administrator, publish a workflow definition with `publishWorkflowDefinitionVersion` (`POST /api/v1/workflow-definitions/{key}/versions`). Then create a record of the type it names (step 9) and watch the record change on its own.
+As the tenant administrator, publish a workflow definition with `publishWorkflowDefinitionVersion` (`POST /api/v1/workflow-definitions/{key}/versions`). Then create a record of the type it names (step 9) and watch the record change on its own. To work on one in several sittings, or with a colleague, [save it as a draft](#save-check-and-publish-a-draft-s90) first.
 
 ## Try it
 
@@ -72,6 +73,86 @@ Each record write also writes a row to a work queue (the "outbox") in the same d
 
 Details: [workflow interpreter](../workflows/nava-interpreter.md), [outbox, relay and worker](../workflows/outbox-relay-worker.md), [S11b](../stories/s11b.md).
 
+## Save, check and publish a draft (S90)
+
+Since [S90](../stories/s90.md) (ADR-024 D1, D4) an administrator can save an unfinished workflow and publish it later. A workflow has **one** draft, shared by all the tenant's administrators. An auditor sees no drafts.
+
+```mermaid
+flowchart LR
+  S["PUT .../draft<br/>save"] --> C["POST .../draft:check<br/>what is wrong?"]
+  C -- "problems" --> S
+  C -- "none" --> P["POST .../draft:publish"]
+  P -- "201" --> V["new version, draft gone"]
+  P -- "409: a colleague published first" --> S
+```
+
+**1. Save it.** This one has two mistakes: a timer of 0 seconds, and a step nothing leads to.
+
+```sh
+curl -i -X PUT "$CORE/api/v1/workflow-definitions/tour_draft/draft" \
+  -H "Authorization: Bearer $ADMIN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: tour-draft-1" -H 'If-None-Match: *' \
+  -d '{
+    "base_version": 0,
+    "name": "Triage new incidents",
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {"on": "record.created", "entity": "incident"},
+      "start": "wait",
+      "steps": [
+        {"key": "wait", "type": "timer", "duration": "PT0S", "next": "done"},
+        {"key": "lost", "type": "update_record", "set": {"state": "in_progress"}, "next": "done"},
+        {"key": "done", "type": "end", "result": "triaged"}
+      ]
+    }
+  }'
+```
+
+`If-None-Match: *` means "only if there is no draft yet". The answer has an `ETag`, which names this draft at this version. To save again, send it as `If-Match`. If a colleague saved meanwhile, the answer is 412 and says who and when. A save replaces the whole draft.
+
+**2. Check it.** `POST .../tour_draft/draft:check` answers 200 and changes nothing:
+
+```json
+{ "problems": [
+    { "step": "wait", "pointer": "/steps/wait/duration", "code": "duration_out_of_range" },
+    { "step": "lost", "pointer": "/steps/lost", "code": "unreachable" } ],
+  "warnings": [], "date_trigger": null, "base_version": 0, "current_version": 0,
+  "open_runs": [], "open_runs_capped": false }
+```
+
+It finds what a publish would find, with the same codes ([list](../system/api-errors.md#workflow-draft-codes-s90)). For a published workflow it also counts the open runs of each version, up to 1,000.
+
+A value that looks like a secret, such as an address with a password in it, isn't in the list of problems. If the draft has no other problem and is based on the current version, the check answers 422 `config_secret_in_content` instead of 200, as the publish would. It says where the value is, and never repeats it. Saving a draft doesn't look for secrets, so don't paste one in.
+
+**3. Publish it.** Correct the draft, save it, then send `POST .../tour_draft/draft:publish` with the newest `ETag` as `If-Match`, an `Idempotency-Key` and the body `{}`. The answer is 201 with the new version, and the draft is gone.
+
+- **A colleague published first:** 409 `version_changed`, with the version, the person and the time. The draft is kept. To publish yours all the same, save it with the current version as its `base_version`.
+- **To discard a draft:** `DELETE .../draft` with `If-Match` and an `Idempotency-Key`.
+- **Limits:** 500 drafts per tenant and about 1 MB per draft.
+- **To look around:** `listWorkflowDefinitions` lists the workflows, `listWorkflowDefinitionVersions` and `getWorkflowDefinitionVersion` show old versions, and `listWorkflowStepTypes` describes each step type and its form.
+
+## Name how it ended, and go on after a refusal (S90)
+
+- **`result` on an `end` step** says how the workflow ended, such as `approved`. It changes nothing in the run; a later screen shows it.
+- **`on_rejected` on an `update_record` step** is the step to go to when the record's own rules refuse the change, for example an illegal state change. Without it, the run fails.
+
+```json
+{ "key": "close", "type": "update_record", "set": {"state": "closed"},
+  "next": "done", "on_rejected": "needs_review" }
+```
+
+Which refusals count: [Workflow interpreter](../workflows/nava-interpreter.md#a-refused-change-that-goes-on-s90).
+
+## Switch a workflow off (S90)
+
+```sh
+curl -s -X PUT "$CORE/api/v1/workflow-definitions/s11b_demo/state" \
+  -H "Authorization: Bearer $ADMIN" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: tour-off-1" -d '{"enabled": false}'
+```
+
+From then on it starts for no record and no date. Runs already open go on. You can still read it and publish new versions; it stays off until you send `{"enabled": true}`. Each switch is in the audit log. A workflow that starts on a date [doesn't catch up on days it was off](../workflows/date-sweep.md#switch-one-off-and-on-again-s90).
+
 ## The named-policy test
 
 A `condition` step can test a field (`field`, `op` `eq`/`ne`/`in`, `value`) or, since [S32](../stories/s32.md), a named access policy (ADR-010 D9). The policy test asks whether the record's assignee or requester may read or change it under one policy of the entity type's access document:
@@ -121,7 +202,9 @@ If the hourly check stops for a tenant, operators get the alert `DateSweepChainD
 
 The step catalog today is `condition`, `branch`, `timer`, `wait_signal`, `update_record` and `end`, with condition operators `eq`, `ne`, `in`, the condition's named-policy test (`policy`, `who`, `op` `read`/`write`, S32) and triggers `record.created`, `record.updated` and, since S78, `date.due`, each with an optional `when`. A tenant's published definition keeps working after an upgrade within a major version: the catalog is additive-only (ADR-008 D12), and the upgrade-compatibility suite (M-X2, S27) checks that on every PR.
 
-- **Adding** a step type, step field, operator or trigger: change `internal/workflow/def` (its `schema.json` and `Parse`), then list the new item in `internal/configsurface/testdata/inventory.json` and add a fixture `internal/configsurface/testdata/fixtures/workflow/<name>.json` that uses it. Without them `task test` fails with `unlisted: …` or `no fixture: …`.
+- **Adding** a step type (since S90): its schema in `internal/workflow/def/schema.json`, its own package under `internal/workflow/steptype`, and one entry in `steptype/registry`. The registry's tests name whatever is missing. Its form then appears in `listWorkflowStepTypes` by itself.
+- **Adding** a step field, operator or trigger: change `internal/workflow/def` (its `schema.json` and `Check`). A step field also needs its form control, and its way out if it names a step, in the step type's package under `internal/workflow/steptype`.
+- **For both,** list the new item in `internal/configsurface/testdata/inventory.json` and add a fixture `internal/configsurface/testdata/fixtures/workflow/<name>.json` that uses it. Without them `task test` fails with `unlisted: …` or `no fixture: …`.
 - **Deprecating** one: keep it in the code and in the inventory, and add `{"item": "workflow.step_types/<name>", "since": "<version>"}` to the inventory's `deprecated` list. It must stay listed and its fixture must keep parsing until the next major.
 - **Removing** one: only with a new major. Raise `"major"` in the inventory and write `docs/upgrade/v<major>.md` naming the item (for example `workflow.step_types/timer`) with the migration. Otherwise `task test` fails with `removed: …` and `task lint` with `compat: removed: …`. No `docs/upgrade/` note exists yet: nothing has been removed.
 
@@ -130,7 +213,8 @@ What each failure line means: [Troubleshooting](../operations/troubleshooting.md
 ## Not built yet
 
 - A workflow builder screen.
-- Disabling or deleting a definition. The kit retires its demo by publishing a version that waits a day and writes nothing.
+- Deleting a published workflow. You can [switch it off](#switch-a-workflow-off-s90).
+- Stopping an open run, or retrying a failed one. Only our operators can stop one, in Temporal.
 - An API to send a signal (such as `approve`) to a running workflow, so approvals are not a product feature yet.
 - Conditions on state changes.
 - The record history does not name the workflow or version that wrote a change.
