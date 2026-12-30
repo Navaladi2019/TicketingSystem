@@ -10,9 +10,9 @@ import timer from "../../../internal/configsurface/testdata/fixtures/workflow/ti
 import updateRecord from "../../../internal/configsurface/testdata/fixtures/workflow/update_record.json?raw"
 import waitSignal from "../../../internal/configsurface/testdata/fixtures/workflow/wait_signal.json?raw"
 import { axeViolations, fakeApi, renderState } from "./harness"
-import { BuilderPage } from "~/drafts/workflows/BuilderPage"
-import { createMockWorkflowClient, type MockWorkflowClient } from "~/drafts/workflows/mock"
-import { readBody, writeBody, type Step, type WorkflowBody } from "~/drafts/workflows/model"
+import { BuilderPage } from "~/admin/workflows/BuilderPage"
+import { createMockWorkflowClient, type MockWorkflowClient } from "./workflows-fake/mock"
+import { readBody, writeBody, type Step, type WorkflowBody } from "~/admin/workflows/model"
 
 const FAST = { pause: 50, retries: [50] }
 

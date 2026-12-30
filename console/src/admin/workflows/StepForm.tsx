@@ -4,7 +4,7 @@ import * as React from "react"
 import { Button } from "@nava/ui"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 
-import type { DraftMessageId, DraftTranslate } from "../i18n"
+import type { MessageId, Translate } from "~/i18n/i18n"
 import type { Control, RecordField, StepType } from "./client"
 import { getAt, joinDuration, resultKey, setAt, splitDuration, durationSeconds, UNITS, type Unit } from "./form"
 import { allowedTargets, literalNumber, literalText, plainText, targetOf, type Ref, type Step, type WorkflowBody } from "./model"
@@ -14,7 +14,7 @@ export const input = "h-11 w-full rounded-md border border-input bg-card px-3 te
 const link = "h-11 justify-self-start px-1 text-primary"
 
 export interface FormProps {
-  t: DraftTranslate
+  t: Translate
   body: WorkflowBody
   labels: Record<string, string>
   resultLabels: Record<string, string>
@@ -67,7 +67,7 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
   const { t } = form
   const id = React.useId()
   const value = getAt(holder, control.path)
-  const label = control.required || control.control === "step" ? control.label : t("drafts.wf.form.optionalLabel", { label: control.label })
+  const label = control.required || control.control === "step" ? control.label : t("admin.wf.form.optionalLabel", { label: control.label })
   const describedBy = control.help ? { "aria-describedby": `${id}-help` } : {}
   const tag = `form:${scope.at}:${control.path}`
   const heading = (
@@ -100,7 +100,7 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
           }}
           {...describedBy}
         >
-          <option value="">{t("drafts.wf.form.choose")}</option>
+          <option value="">{t("admin.wf.form.choose")}</option>
           {form.fields.map((f) => (
             <option key={f.key} value={`/${f.key}`}>
               {f.label}
@@ -129,7 +129,7 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
           }}
           {...describedBy}
         >
-          <option value="">{t("drafts.wf.form.choose")}</option>
+          <option value="">{t("admin.wf.form.choose")}</option>
           {(control.options ?? []).map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -161,7 +161,7 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
         <div className="col-span-full grid gap-1">
           {heading}
           <select id={id} className={input} value={targetOf(form.body, ref) ?? ""} onChange={(e) => form.onConnect(ref, e.target.value || undefined)} {...describedBy}>
-            <option value="">{t(control.required ? "drafts.wf.panel.noStep" : "drafts.wf.form.optional")}</option>
+            <option value="">{t(control.required ? "admin.wf.panel.noStep" : "admin.wf.form.optional")}</option>
             {allowedTargets(form.body, ref).map((key) => (
               <option key={key} value={key}>
                 {stepName(form.labels, key)}
@@ -175,11 +175,11 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
             refTo={ref}
             types={form.types}
             onAdd={form.onAdd}
-            label={`${t("drafts.wf.add.new")}. ${lineName(t, form.body, form.labels, ref)}`}
+            label={`${t("admin.wf.add.new")}. ${lineName(t, form.body, form.labels, ref)}`}
             trigger={
               <Button variant="ghost" className={link}>
                 <PlusIcon aria-hidden="true" />
-                {t("drafts.wf.add.new")}
+                {t("admin.wf.add.new")}
               </Button>
             }
           />
@@ -214,7 +214,7 @@ function useRowFocus() {
 /** A value as the body holds it, compared as text so a number and a yes/no match their option. */
 const same = (a: unknown, b: unknown) => plainText(a) === plainText(b)
 
-function Literal({ t, id, field, value, onChange, label }: { t: DraftTranslate; id?: string; field: RecordField | undefined; value: unknown; onChange(value: unknown, typed?: boolean): void; label?: string }) {
+function Literal({ t, id, field, value, onChange, label }: { t: Translate; id?: string; field: RecordField | undefined; value: unknown; onChange(value: unknown, typed?: boolean): void; label?: string }) {
   const name = label ? { "aria-label": label } : {}
   if (field?.kind === "choice") {
     const options = field.options ?? []
@@ -222,7 +222,7 @@ function Literal({ t, id, field, value, onChange, label }: { t: DraftTranslate; 
     const other = index < 0 && value !== undefined && value !== ""
     return (
       <select id={id} className={input} value={other ? "other" : index < 0 ? "" : String(index)} onChange={(e) => onChange(e.target.value === "" ? "" : options[Number(e.target.value)]?.value)} {...name}>
-        <option value="">{t("drafts.wf.form.choose")}</option>
+        <option value="">{t("admin.wf.form.choose")}</option>
         {options.map((o, i) => (
           <option key={i} value={i}>
             {o.label}
@@ -247,7 +247,7 @@ function Literal({ t, id, field, value, onChange, label }: { t: DraftTranslate; 
   )
 }
 
-function ManyValues({ t, label, field, value, onChange }: { t: DraftTranslate; label: string; field: RecordField | undefined; value: unknown[]; onChange(value: unknown[], typed?: boolean): void }) {
+function ManyValues({ t, label, field, value, onChange }: { t: Translate; label: string; field: RecordField | undefined; value: unknown[]; onChange(value: unknown[], typed?: boolean): void }) {
   const focus = useRowFocus()
   if (field?.kind === "choice") {
     const options = field.options ?? []
@@ -273,9 +273,9 @@ function ManyValues({ t, label, field, value, onChange }: { t: DraftTranslate; l
       <legend className="text-sm font-medium">{label}</legend>
       {rows.map((v, i) => (
         <div key={i} data-row className="flex gap-1">
-          <Literal t={t} field={field} value={v} label={t("drafts.wf.form.valueN", { label, n: i + 1 })} onChange={(next, typed) => onChange(rows.map((x, n) => (n === i ? next : x)), typed)} />
+          <Literal t={t} field={field} value={v} label={t("admin.wf.form.valueN", { label, n: i + 1 })} onChange={(next, typed) => onChange(rows.map((x, n) => (n === i ? next : x)), typed)} />
           {rows.length > 1 ? (
-            <Button variant="ghost" className="size-11 shrink-0" aria-label={t("drafts.wf.form.removeValue", { n: i + 1 })} onClick={() => {
+            <Button variant="ghost" className="size-11 shrink-0" aria-label={t("admin.wf.form.removeValue", { n: i + 1 })} onClick={() => {
               focus.removed(i)
               onChange(rows.filter((_, n) => n !== i))
             }}>
@@ -289,7 +289,7 @@ function ManyValues({ t, label, field, value, onChange }: { t: DraftTranslate; l
         onChange([...rows, ""])
       }}>
         <PlusIcon aria-hidden="true" />
-        {t("drafts.wf.form.addValue")}
+        {t("admin.wf.form.addValue")}
       </Button>
     </fieldset>
   )
@@ -315,12 +315,12 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
       <legend className="mb-1 text-sm font-medium">{control.label}</legend>
       {rows.map((key, i) => {
         const field = form.fields.find((f) => f.key === key)
-        const name = t("drafts.wf.form.fieldN", { n: i + 1 })
+        const name = t("admin.wf.form.fieldN", { n: i + 1 })
         return (
           <div key={i} data-row role="group" aria-label={name} className="grid gap-2 rounded-lg border bg-muted/40 p-3">
             <div className="flex gap-1">
-              <select className={input} aria-label={t("drafts.wf.form.field")} value={key ?? ""} onChange={(e) => choose(key, e.target.value)}>
-                <option value="">{t("drafts.wf.form.choose")}</option>
+              <select className={input} aria-label={t("admin.wf.form.field")} value={key ?? ""} onChange={(e) => choose(key, e.target.value)}>
+                <option value="">{t("admin.wf.form.choose")}</option>
                 {form.fields
                   .filter((f) => f.key === key || !keys.includes(f.key))
                   .map((f) => (
@@ -334,7 +334,7 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
                 <Button
                   variant="ghost"
                   className="size-11 shrink-0"
-                  aria-label={t("drafts.wf.form.remove", { item: name })}
+                  aria-label={t("admin.wf.form.remove", { item: name })}
                   onClick={() => {
                     focus.removed(i)
                     if (key === null) return setAdding(false)
@@ -345,7 +345,7 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
                 </Button>
               ) : null}
             </div>
-            {key !== null ? <Literal t={t} field={field} value={set[key]} label={t("drafts.wf.form.value")} onChange={(v, typed) => write({ ...set, [key]: v }, typed ? `form:${scope.at}:${control.path}/${key}` : undefined)} /> : null}
+            {key !== null ? <Literal t={t} field={field} value={set[key]} label={t("admin.wf.form.value")} onChange={(v, typed) => write({ ...set, [key]: v }, typed ? `form:${scope.at}:${control.path}/${key}` : undefined)} /> : null}
           </div>
         )
       })}
@@ -360,7 +360,7 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
   )
 }
 
-function Duration({ t, control, value, label, onChange }: { t: DraftTranslate; control: Control; value: unknown; label: string; onChange(value: string | undefined): void }) {
+function Duration({ t, control, value, label, onChange }: { t: Translate; control: Control; value: unknown; label: string; onChange(value: string | undefined): void }) {
   const id = React.useId()
   const [typed, setTyped] = React.useState(() => splitDuration(value))
   // Keeps "60 minutes" as typed; follows a change from elsewhere (Undo).
@@ -375,10 +375,10 @@ function Duration({ t, control, value, label, onChange }: { t: DraftTranslate; c
       <legend className="mb-1 text-sm font-medium">{label}</legend>
       <div className="grid grid-cols-[2fr_3fr] gap-2">
         <input className={input} inputMode="numeric" aria-label={label} aria-describedby={control.help ? id : undefined} value={shown.amount} onChange={(e) => (/^\d{0,7}$/.test(e.target.value) ? write(e.target.value, shown.unit) : undefined)} />
-        <select className={input} aria-label={t("drafts.wf.form.unitLabel", { label })} value={shown.unit} onChange={(e) => write(shown.amount, e.target.value as Unit)}>
+        <select className={input} aria-label={t("admin.wf.form.unitLabel", { label })} value={shown.unit} onChange={(e) => write(shown.amount, e.target.value as Unit)}>
           {UNITS.map((u) => (
             <option key={u.unit} value={u.unit}>
-              {t(`drafts.wf.form.unit.${u.unit}` as DraftMessageId)}
+              {t(`admin.wf.form.unit.${u.unit}` as MessageId)}
             </option>
           ))}
         </select>
@@ -435,7 +435,7 @@ function List({ scope, control }: { scope: Scope; control: Control }) {
                 {nameOf(i)}
               </span>
               {items.length > (control.min ?? 0) ? (
-                <Button variant="ghost" className="size-11" aria-label={t("drafts.wf.form.remove", { item: nameOf(i) })} onClick={() => {
+                <Button variant="ghost" className="size-11" aria-label={t("admin.wf.form.remove", { item: nameOf(i) })} onClick={() => {
                   focus.removed(i)
                   write(items.filter((_, n) => n !== i))
                 }}>

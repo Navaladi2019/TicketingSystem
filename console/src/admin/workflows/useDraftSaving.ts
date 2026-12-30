@@ -22,6 +22,15 @@ export type SaveState =
   | { state: "none" | "saving" | "retrying" | "failed" | "gone" }
   | { state: "saved"; at: string }
   | { state: "conflict"; by?: string; at?: string }
+  /** The server will not take this draft as it is: sending it again would not help. */
+  | { state: "refused"; code: Refusal }
+
+export const REFUSALS = ["too_many_drafts", "draft_too_large"] as const
+export type Refusal = (typeof REFUSALS)[number]
+const refusalOf = (error: unknown): Refusal | undefined => (isStatus(error, 422) ? REFUSALS.find((code) => code === error.code) : undefined)
+
+/** "Not saved" stays on screen until a save gets through. */
+const sticks = (s: SaveState) => s.state === "failed" || s.state === "refused"
 
 /** The same JSON value, whatever order an object's names are in: the server may return them in another one. */
 function equal(a: unknown, b: unknown): boolean {
@@ -99,7 +108,7 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
         const next = s.latest
         const sent: WorkflowDraft = { ...next, body: writeBody(next.body) }
         // Once the retries have run out, "not saved" stays until a save gets through.
-        if (failures || s.shown.state !== "failed") show({ state: failures ? "retrying" : "saving" })
+        if (failures || !sticks(s.shown)) show({ state: failures ? "retrying" : "saving" })
         try {
           try {
             const answer = await client.saveDraft(key, sent, s.etag)
@@ -112,6 +121,12 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
           if (isStatus(error, 412)) conflict(error)
           else if (isStatus(error, 404)) gone()
           if (s.stopped) return false
+          const refused = refusalOf(error)
+          if (refused) {
+            // An answer, not a lost one. The next change is sent as usual: it may be small enough.
+            show({ state: "refused", code: refused })
+            return false
+          }
           s.unanswered.push({ draft: next, sent })
           // The server may hold it, so even an undo back to the last answered save has to be sent.
           s.saved = null
@@ -173,7 +188,7 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
         s.timer = undefined
         // Undo back to what the server holds: nothing to send.
         if (next === s.saved && !s.running) return show({ state: "none" })
-        if (s.shown.state !== "retrying" && s.shown.state !== "failed") show({ state: "saving" })
+        if (s.shown.state !== "retrying" && !sticks(s.shown)) show({ state: "saving" })
         s.timer = setTimeout(() => {
           s.timer = undefined
           void save()
@@ -191,7 +206,7 @@ export function useDraftSaving(client: WorkflowClient, key: string, draft: Draft
   React.useEffect(
     () => () => {
       const s = ref.current
-      if (s.keeping || s.shown.state === "retrying" || s.shown.state === "failed") {
+      if (s.keeping || s.shown.state === "retrying" || sticks(s.shown)) {
         s.stopped = true
         clearTimeout(s.timer)
         s.wake?.()
