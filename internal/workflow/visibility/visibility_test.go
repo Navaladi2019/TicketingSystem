@@ -16,6 +16,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
 )
 
+//nolint:gochecknoglobals // read only
 var fixed = map[string]string{"status": "state", "raised_by": "requester_id", "owner": "assignee_id"}
 
 // reader returns the mask of a person from whom fields are hidden.
@@ -78,6 +79,8 @@ func update(key, next, onRejected string) string {
 func end(key string) string { return fmt.Sprintf(`{"key":%q,"type":"end"}`, key) }
 
 // started is the chain of a run that no workflow started.
+//
+//nolint:gochecknoglobals // read only
 var started = visibility.Chain{Recorded: true}
 
 // check compares what of the version is hidden with want, both as sorted keys.
