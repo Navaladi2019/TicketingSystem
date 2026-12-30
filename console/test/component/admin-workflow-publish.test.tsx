@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { axeViolations, fakeApi, renderState } from "./harness"
-import { BuilderPage } from "~/drafts/workflows/BuilderPage"
-import { WorkflowError, type CheckResult, type Problem } from "~/drafts/workflows/client"
-import { createMockWorkflowClient, type MockWorkflowClient } from "~/drafts/workflows/mock"
-import { WorkflowsPage } from "~/drafts/workflows/WorkflowsPage"
+import { BuilderPage } from "~/admin/workflows/BuilderPage"
+import { WorkflowError, type CheckResult, type Problem } from "~/admin/workflows/client"
+import { createMockWorkflowClient, type MockWorkflowClient } from "./workflows-fake/mock"
+import { WorkflowsPage } from "~/admin/workflows/WorkflowsPage"
 
 const KEY = "network_incident_escalation"
 const OMAR = { id: "u2", display_name: "Omar Haddad" }
@@ -134,7 +134,8 @@ describe("draft: check", () => {
     client.publishElsewhere(KEY, OMAR)
     await button("Publish version 5").click()
     await expect.element(page.getByRole("heading", { name: "Omar Haddad published version 5 while you were editing" })).toBeVisible()
-    await expect.element(text(/Your draft is safe. It.s still based on version 4/)).toBeVisible()
+    await expect.element(text("Nothing was published. Your draft is safe. If you publish it now, it replaces version 5.")).toBeVisible()
+    expect(button(/View version/).elements()).toHaveLength(0)
     expect((await client.draft(KEY)).etag).not.toBeNull()
     expect(published).toEqual([])
     expect(await axe()).toEqual([])

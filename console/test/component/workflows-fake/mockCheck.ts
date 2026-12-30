@@ -1,8 +1,8 @@
 // The sample data's `draft:check`: the codes of TICK-1883, "Check and publish". The server's check is the real one;
 // this finds enough of each to show every answer. Deleted with ./mock.ts.
-import type { Control, Problem, RecordType } from "./client"
-import { durationSeconds, getAt } from "./form"
-import { waysOut, type Step, type WorkflowBody } from "./model"
+import type { Control, Problem, RecordType } from "~/admin/workflows/client"
+import { durationSeconds, getAt } from "~/admin/workflows/form"
+import { waysOut, type Step, type WorkflowBody } from "~/admin/workflows/model"
 import { STEP_TYPES } from "./stepTypes"
 
 const filled = (v: unknown) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)

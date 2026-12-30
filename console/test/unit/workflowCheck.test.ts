@@ -1,9 +1,9 @@
 // The sample data's draft:check answers each code of TICK-1883.
 import { describe, expect, it } from "vitest"
 
-import { checkBody } from "~/drafts/workflows/mockCheck"
-import type { RecordType } from "~/drafts/workflows/client"
-import { FORMAT, type Step, type WorkflowBody } from "~/drafts/workflows/model"
+import { checkBody } from "../component/workflows-fake/mockCheck"
+import type { RecordType } from "~/admin/workflows/client"
+import { FORMAT, type Step, type WorkflowBody } from "~/admin/workflows/model"
 
 const type: RecordType = { key: "incident", label: "Incident", fields: [{ key: "priority", label: "Priority", kind: "number" }] }
 const body = (...steps: Step[]): WorkflowBody => ({ format: FORMAT, trigger: { on: "record.created", entity: "incident" }, start: steps[0]?.key ?? "", steps })

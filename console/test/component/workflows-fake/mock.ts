@@ -1,7 +1,7 @@
 // The sample-data WorkflowClient: held in memory, nothing stored in the browser (ADR-013 D3, D5). The workflows
 // are those of the Stitch screens (TICK-1655). Replaced by the real client after S90 (P24-16); delete this file then.
-import { WorkflowError, type Person, type RecordField, type RecordType, type WorkflowClient, type WorkflowDraft, type WorkflowSummary } from "./client"
-import { FORMAT, MAX_STEPS, readBody, writeBody, type Step } from "./model"
+import { WorkflowError, type Person, type RecordField, type RecordType, type WorkflowClient, type WorkflowDraft, type WorkflowSummary } from "~/admin/workflows/client"
+import { FORMAT, MAX_STEPS, readBody, writeBody, type Step } from "~/admin/workflows/model"
 import { checkBody } from "./mockCheck"
 import { STEP_TYPES } from "./stepTypes"
 
