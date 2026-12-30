@@ -143,8 +143,10 @@ flowchart LR
   `maxNested` is refused in the same way, as that could use up the stack.
 - **Problems.** `AddFieldError` keeps the limit where the write pipeline adds
   problems of its own.
-- **Types have no such limit.** Checking a type's own default values when it is
-  compiled is not limited either.
+- **Default values.** All defaults of a type together have the work limit of one
+  validation. `CompileNew` refuses a type over it, at the default that goes
+  over. `Compile`, which reads published types, leaves that default and those
+  after it unchecked. Nothing else about a type is limited.
 - **A new keyword** needs its cost in `planWork` and its subschemas in `link`.
 
 ## Compatibility classes

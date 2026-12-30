@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strconv"
@@ -243,6 +244,64 @@ func TestSeedTypesAreFarBelowTheLimit(t *testing.T) {
 		if got := c.schema.work(record, maxWork); got > maxWork/1000 {
 			t.Errorf("%s: %d steps, more than a thousandth of the limit", key, got)
 		}
+	}
+}
+
+// The defaults of a type share the limit of one validation. A new type over it
+// is refused at the default that goes over, where a wrong default is reported
+// too. A published one is still read, without checking that default: here one
+// is wrong, which shows that nothing checked it.
+func TestDefaultsOverTheWorkLimit(t *testing.T) {
+	// The library stops at the first branch of the anyOf; the count goes on.
+	heavy := func(levels int) string {
+		schemas := `"s` + strconv.Itoa(levels) + `":{}`
+		for i := range levels {
+			next := `{"$ref":"#/$defs/s` + strconv.Itoa(i+1) + `"}`
+			schemas += `,"s` + strconv.Itoa(i) + `":{"allOf":[` + next + `,` + next + `]}`
+		}
+		return schemas
+	}
+	const field = `{"anyOf":[true,{"$ref":"#/$defs/s0"}],"default":1}`
+	const wrong = `{"const":2,"anyOf":[true,{"$ref":"#/$defs/s0"}],"default":1}`
+	definition := func(levels int, fields ...string) Definition {
+		properties := `"state":{"type":"string","enum":["open"]}`
+		for i, schema := range fields {
+			properties += `,"f` + strconv.Itoa(i) + `":` + schema
+		}
+		return Definition{
+			Key: "ticket", NumberPrefix: "TKT", FixedColumns: map[string]string{"state": ColumnState},
+			Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` + properties + `},"$defs":{` + heavy(levels) + `}}`),
+			States: StateModel{Initial: "open", States: []string{"open"}},
+		}
+	}
+	for name, tc := range map[string]struct {
+		new, published Definition
+		refused        bool
+	}{
+		"one default over the limit":     {definition(100, field), definition(100, wrong), true},
+		"one default below it":           {definition(15, field), definition(15, field), false},
+		"many that are over it in total": {definition(15, slices.Repeat([]string{field}, 64)...), definition(15, append(slices.Repeat([]string{field}, 63), wrong)...), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := CompileNew(tc.new)
+			invalid, _ := errors.AsType[*ErrInvalidDefinition](err)
+			switch {
+			case !tc.refused && err != nil:
+				t.Errorf("a new type: %v, want no error", err)
+			case tc.refused && (invalid == nil || len(invalid.Paths) != 1 || !strings.HasPrefix(invalid.Paths[0], "/schema/properties/f") || !strings.HasSuffix(invalid.Paths[0], "/default")):
+				t.Errorf("a new type: %v, want one default refused", err)
+			}
+			if again, _ := errors.AsType[*ErrInvalidDefinition](func() error { _, err := CompileNew(tc.new); return err }()); invalid != nil && !slices.Equal(again.Paths, invalid.Paths) {
+				t.Errorf("a new type: %v, then %v", invalid.Paths, again.Paths)
+			}
+			c, err := Compile(tc.published)
+			if err != nil {
+				t.Fatalf("a published type: %v, want no error", err)
+			}
+			if got := c.ApplyDefaults(nil)["f0"]; got != json.Number("1") {
+				t.Errorf("a published type gives the default %v, want 1", got)
+			}
+		})
 	}
 }
 
