@@ -38,6 +38,17 @@ var (
 	hostOptionalScopes = []string{"organization"}
 )
 
+// signInSwitches are the attributes that let a client hand out a sign-in
+// without a redirect address: device login, CIBA and token exchange. Every
+// client has them off by name (ADR-007-A4 A4-15).
+//
+//nolint:gochecknoglobals // read-only
+var signInSwitches = []string{
+	"oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled", "standard.token.exchange.enabled",
+}
+
+const switchOff = "false"
+
 var _ identity.HostClientAdmin = (*Directory)(nil)
 
 type kcClient struct {
@@ -75,6 +86,9 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 			pkceMethodAttr: "S256", HostClientMarkerAttr: "true",
 		},
 		DefaultClientScopes: hostDefaultScopes, OptionalClientScopes: hostOptionalScopes,
+	}
+	for _, s := range signInSwitches {
+		want.Attributes[s] = switchOff
 	}
 	err := d.registerClient(ctx, want)
 	if err == nil {
@@ -200,10 +214,19 @@ func sameHostClient(have, want kcClient) bool {
 	return have.Enabled == want.Enabled && have.PublicClient == want.PublicClient &&
 		have.StandardFlowEnabled == want.StandardFlowEnabled && !have.DirectAccessGrantsEnabled &&
 		!have.ImplicitFlowEnabled && !have.ServiceAccountsEnabled &&
-		have.Attributes[pkceMethodAttr] == "S256" &&
+		have.Attributes[pkceMethodAttr] == "S256" && signInSwitchesOff(have) &&
 		sameSet(have.RedirectURIs, want.RedirectURIs) && sameSet(have.WebOrigins, want.WebOrigins) &&
 		sameSet(have.DefaultClientScopes, want.DefaultClientScopes) &&
 		sameSet(have.OptionalClientScopes, want.OptionalClientScopes)
+}
+
+// signInSwitchesOff accepts a switch that is absent: Keycloak's default is off,
+// and a client registered before the platform sent the switches has none.
+func signInSwitchesOff(c kcClient) bool {
+	return !slices.ContainsFunc(signInSwitches, func(s string) bool {
+		v, ok := c.Attributes[s]
+		return ok && v != switchOff
+	})
 }
 
 func sameSet(a, b []string) bool {
