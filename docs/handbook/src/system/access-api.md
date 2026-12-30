@@ -6,7 +6,7 @@ normative: docs/architecture/access-document-format2.md
 sources: [internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/document.go, internal/authz/check.go, internal/authz/policycheck.go, internal/authz/explain.go, internal/platform/config/acl.go, api/openapi.bundled.yaml, docs/architecture/access-document-format2.md, docs/adr/ADR-010-A1-sp2-caps-size-cap-app-only-publish.md, internal/server/access_evaluate.go, internal/server/accessrequests.go, internal/server/twopersonsetting.go, internal/server/groups.go, internal/platform/apihttp/actions.go, api/paths/access-change-requests.yaml, api/paths/groups.yaml, docs/architecture/record-acl.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md]
 packages: [internal/server, internal/authz]
 adrs: [ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A6, ADR-001, ADR-012-A1, ADR-012-E7]
-stories: [S30, S10, S31, S19, S50, S53]
+stories: [S30, S10, S31, S19, S50, S53, S80]
 invariants: [I5, I8, I1]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listGroups]
 tables: [acl_versions, access_change_request]
@@ -27,6 +27,8 @@ the normative [access-document-format2.md](../../../architecture/access-document
 | `GET /api/v1/entity-types/{key}/access` | `getEntityTypeAccess` | The newest version, `rules` in format 2 (a stored format-1 row is converted on read), `masks`, and the version as `ETag` |
 | `PUT /api/v1/entity-types/{key}/access` | `putEntityTypeAccess` | Publishes version N+1 with `If-Match: N`. Body `{"rules": ..., "masks": [...]}`. Accepted lints come back in `warnings` |
 | `GET /api/v1/access/explain` | `explainAccess` | Why one user can or cannot read one record |
+
+A record type's [named actions](../workflows/named-actions.md#publishing) (S80) are a separate document, with routes of the same shape under `…/actions`. They never widen what these access rules allow.
 
 ## The document
 

@@ -86,6 +86,17 @@ existing row can make them stop. Order: run the migrations, then replace
 Going back is refused while a draft, a workflow that is off, a retry or a
 `no_write` key exists ([Workflow state](workflow-state.md#drafts-on-and-off-and-retries-s90)).
 
+## Upgrading to S80
+
+`20261230010000` to `20261230010300` change nothing that is stored. Run the
+migrations, replace every service, then run
+[`nava-onboard reconcile-default-actions`](../system/nava-onboard.md#ready-made-actions-and-reconcile-default-actions-s80)
+once. Going back is refused while an action document, an action's audit entry
+or a workflow's pin exists
+([Entity definitions](entity-definitions.md#action-documents-entityactionversions-s80)).
+On a live system the rollback can deadlock with a request. PostgreSQL then
+cancels one of them, and the rollback can be run again.
+
 ## Every migration
 
 "Introduced by" names the story, tasks and pull request of the commit that

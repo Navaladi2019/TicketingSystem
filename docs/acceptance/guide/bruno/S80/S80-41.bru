@@ -1,0 +1,21 @@
+meta {
+  name: S80.41 One run changed the record, the refusals nothing
+  type: http
+  seq: 41
+}
+
+get {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2, renamed', () => expect([N.json().version, N.json().data.short_description]).to.eql([2, 'scanner']));
+}

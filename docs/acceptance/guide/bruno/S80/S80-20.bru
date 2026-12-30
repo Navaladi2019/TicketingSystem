@@ -1,0 +1,16 @@
+meta {
+  name: S80.20 getEntityTypeActions 401: no token
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident/actions
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

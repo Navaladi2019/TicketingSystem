@@ -81,6 +81,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S76: See and hand out tickets that no team has](s76.md)
 - [S77: Workflows learn to start on a date (first release: built, not yet switched on)](s77.md)
 - [S78: An administrator publishes a workflow that starts on a date, or only when a condition is true](s78.md)
+- [S80: Named actions on a record type, and why a record changed](s80.md)
 - [S85: A safe place for other systems' keys, and connectors a customer can switch on](s85.md)
 - [S90: Draft, check, publish and switch off a workflow through the API](s90.md)
 - [S103: Two people get an email within minutes when our workflow engine stops](s103.md)

@@ -1,0 +1,72 @@
+meta {
+  name: S80.3 putEntityTypeActions 200: a trial run
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/actions?dry_run=true
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s80-{{s80_run}}
+  If-Match: {{s80_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const g = await N.send({ url: N.url('{{core_url}}/api/v1/entity-types/incident/actions'), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+  bru.setVar('s80_etag', g.status === 200 ? g.headers.etag : 'W/"0"');
+  req.setHeader('If-Match', bru.getVar('s80_etag'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the next version', () => expect('W/"' + (b.version - 1) + '"').to.eql(bru.getVar('s80_etag')));
+  test('no workflow uses an action yet', () => expect(b.report).to.eql({ workflows: [], total: 0 }));
+  test('no ETag', () => expect(res.getHeader('etag')).to.eql(undefined));
+  bru.setVar('s80_version', String(b.version));
+}
+
+docs {
+  Every check runs and nothing is written. `version` is the number a publish would get, and there is no `ETag`.
+}

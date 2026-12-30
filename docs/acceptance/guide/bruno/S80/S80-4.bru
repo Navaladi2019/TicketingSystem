@@ -1,0 +1,62 @@
+meta {
+  name: S80.4 putEntityTypeActions 200: publish with the trial's key
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/actions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s80-{{s80_run}}
+  If-Match: {{s80_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the version the trial run gave', () => expect(String(N.json().version)).to.eql(bru.getVar('s80_version')));
+  test('its ETag', () => expect(res.getHeader('etag')).to.eql('W/"' + bru.getVar('s80_version') + '"'));
+}
+
+docs {
+  The trial run stored no idempotency record, so its key works. The answer is the trial's, now with an `ETag`.
+}

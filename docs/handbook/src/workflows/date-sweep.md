@@ -6,7 +6,7 @@ build: production
 workflows: [date.sweep]
 activities: [date.sweep.Book, date.sweep.Sweep]
 adrs: [ADR-019, ADR-001, ADR-001-A5, ADR-006, ADR-024]
-stories: [S77, S78, S90]
+stories: [S77, S78, S90, S80]
 invariants: [I1, I2, I6, I7, I9]
 operations: [restartDateSweep, publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState]
 tables: [date_sweep_head, date_sweep_state, date_trigger_fired, outbox, cascade_start, workflow_definitions, workflow_definition_versions, rfv_ts, records]
@@ -176,6 +176,7 @@ To include old records after all, publish again with another `offset` and `inclu
 | same | `unknown_field` inside `/trigger/when` | a condition names a property the record type lacks |
 | same | `invalid` at `/trigger/on` | `include_already_due=true` with another trigger |
 | same | `invalid` at `/trigger/offset` or inside `/trigger/when` | a malformed offset, one beyond ±3650 days, or a malformed condition |
+| same | `not_available` at `linked` inside `/trigger/when` | conditions on linked records are planned but not built (S80) |
 | same | `required` at `/trigger/field` or `/trigger/offset` | the property is missing |
 | 403 `forbidden` | | the caller is not a tenant admin |
 

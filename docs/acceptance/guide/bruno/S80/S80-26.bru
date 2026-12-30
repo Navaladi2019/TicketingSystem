@@ -1,0 +1,119 @@
+meta {
+  name: S80.26 Setup: its actions
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/{{s80_type}}/actions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s80-{{s80_run}}-actions
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      },
+      "s80_close": {
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "criteria": {
+          "field": {
+            "path": "/short_description",
+            "op": "eq",
+            "value": "ready"
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "state",
+              "value": "closed"
+            }
+          }
+        ]
+      },
+      "s80_note": {
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "internal_note",
+              "value": "seen"
+            }
+          }
+        ]
+      },
+      "s80_remark": {
+        "title": "Remark",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "internal_note",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 1', () => expect(N.json().version).to.eql(1));
+}

@@ -49,6 +49,8 @@ func main() {
 		err = reconcileAuditors(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "reconcile-default-acl":
 		err = reconcileDefaultACL(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
+	case len(os.Args) > 1 && os.Args[1] == "reconcile-default-actions":
+		err = reconcileDefaultActions(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
 	case len(os.Args) > 1 && os.Args[1] == "two-person-off":
 		err = twoPersonOff(ctx, os.LookupEnv, os.Stdout, os.Args[2:])
 	default:
@@ -267,7 +269,7 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 		return nil, nil, nil, err
 	}
 	svc, err := onboard.New(onboard.Options{
-		Store: b.store, Directory: b.dir, Finder: b.dir, Domains: b.reg, ACL: onboard.ACLStore{Pool: b.appPool}, Index: onboard.IndexStore{Pool: b.appPool}, Specs: b.specs,
+		Store: b.store, Directory: b.dir, Finder: b.dir, Domains: b.reg, ACL: onboard.ACLStore{Pool: b.appPool}, Actions: onboard.NewOnboardingActions(b.appPool, log), Index: onboard.IndexStore{Pool: b.appPool}, Specs: b.specs,
 		Resolver: onboard.NewNetResolver(), DevIdPHosts: cfg.DevIdPHosts, Issuer: cfg.Issuer, Log: log,
 	})
 	if err != nil {
@@ -290,7 +292,7 @@ func build(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg 
 // parseTenantIDs reads the tenant ids named on the command line.
 func parseTenantIDs(args []string) ([]uuid.UUID, error) {
 	if len(args) == 0 {
-		return nil, errors.New("usage: nava-onboard reconcile-auditors|reconcile-default-acl TENANT_ID [TENANT_ID ...]")
+		return nil, errors.New("usage: nava-onboard reconcile-auditors|reconcile-default-acl|reconcile-default-actions TENANT_ID [TENANT_ID ...]")
 	}
 	tenants := make([]uuid.UUID, 0, len(args))
 	for _, a := range args {
@@ -346,6 +348,31 @@ func reconcileAuditors(ctx context.Context, lookup config.LookupFunc, stdout io.
 // once; a version anyone else published is left alone. One tenant at a time, in
 // its own tenant transactions, so it is safe to run again. It needs only the database: no Keycloak call.
 func reconcileDefaultACL(ctx context.Context, lookup config.LookupFunc, stdout io.Writer, args []string) error {
+	return withAppPool(ctx, lookup, stdout, args, func(pool *pgxpool.Pool, log *slog.Logger, tenants []uuid.UUID) error {
+		sum, err := onboard.ReconcileDefaultACLs(ctx, onboard.ACLStore{Pool: pool}, log, tenants)
+		log.InfoContext(ctx, "default acl reconcile done",
+			slog.Int("published", sum.Published), slog.Int("upgraded", sum.Upgraded), slog.Int("unchanged", sum.Unchanged), slog.Int("failed", sum.Failed))
+		return err
+	})
+}
+
+// reconcileDefaultActions is the job `nava-onboard reconcile-default-actions
+// <tenant-id>...` (TICK-1647): each named tenant's incident, request and
+// change types that have no action document get the ready-made one, as
+// onboarding gives it to a new tenant, with its audit entry. A document anyone
+// published is left alone, so it is safe to run again. It needs only the
+// database: no Keycloak call.
+func reconcileDefaultActions(ctx context.Context, lookup config.LookupFunc, stdout io.Writer, args []string) error {
+	return withAppPool(ctx, lookup, stdout, args, func(pool *pgxpool.Pool, log *slog.Logger, tenants []uuid.UUID) error {
+		sum, err := onboard.ReconcileDefaultActions(ctx, onboard.NewReconcileActions(pool, log), log, tenants)
+		log.InfoContext(ctx, "default actions reconcile done, types counted",
+			slog.Int("published", sum.Published), slog.Int("unchanged", sum.Unchanged), slog.Int("skipped", sum.Skipped), slog.Int("failed", sum.Failed))
+		return err
+	})
+}
+
+// withAppPool runs a job on the tenants named in args, as nava_app.
+func withAppPool(ctx context.Context, lookup config.LookupFunc, stdout io.Writer, args []string, job func(*pgxpool.Pool, *slog.Logger, []uuid.UUID) error) error {
 	tenants, err := parseTenantIDs(args)
 	if err != nil {
 		return err
@@ -369,10 +396,7 @@ func reconcileDefaultACL(ctx context.Context, lookup config.LookupFunc, stdout i
 		return err
 	}
 	defer pool.Close()
-	sum, err := onboard.ReconcileDefaultACLs(ctx, onboard.ACLStore{Pool: pool}, log, tenants)
-	log.InfoContext(ctx, "default acl reconcile done",
-		slog.Int("published", sum.Published), slog.Int("upgraded", sum.Upgraded), slog.Int("unchanged", sum.Unchanged), slog.Int("failed", sum.Failed))
-	return err
+	return job(pool, log, tenants)
 }
 
 // newPool connects lazily as the URL's role, with unnamed statements so it
