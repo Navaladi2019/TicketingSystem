@@ -23,7 +23,9 @@ function useWorkflows() {
   const t = useT()
   const yes = t("admin.wf.form.yes")
   const no = t("admin.wf.form.no")
-  return React.useMemo(() => given ?? createWorkflowClient(api, { yes, no }), [given, api, yes, no])
+  const assignee = t("admin.wf.person.assignee")
+  const requester = t("admin.wf.person.requester")
+  return React.useMemo(() => given ?? createWorkflowClient(api, { yes, no, assignee, requester }), [given, api, yes, no, assignee, requester])
 }
 
 export function WorkflowsRoute() {

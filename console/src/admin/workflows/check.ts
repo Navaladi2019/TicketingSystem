@@ -69,7 +69,7 @@ const unescaped = (token: string) => token.replace(/~1/g, "/").replace(/~0/g, "~
  * The one place a `config_secret_in_content` names, in words (specs of the refusal, 2026-12-29). Never the value, the
  * pointer or a key of the draft. Unlike a problem's pointer, `/steps/1` is the second step of the list.
  */
-export function secretRow(t: Translate, draft: { body: WorkflowBody; labels: Record<string, string> }, stepTypes: StepType[], fields: RecordField[], trigger: string, pointer: string): SecretRow | null {
+export function secretRow(t: Translate, draft: { body: WorkflowBody; labels: Record<string, string> }, stepTypes: StepType[], fields: RecordField[], pointer: string): SecretRow | null {
   const [, root = "", second, ...rest] = pointer.split("/")
   const change = t("admin.wf.secret.setting")
   if (root === "steps") {
@@ -82,7 +82,8 @@ export function secretRow(t: Translate, draft: { body: WorkflowBody; labels: Rec
         : controlLabel(stepTypes.find((x) => x.type === step.type)?.form ?? [], `/${rest.join("/")}`)
     return { title: stepName(draft.labels, step.key), text: label ? t("admin.wf.secret.value", { field: label }) : change, step: step.key }
   }
-  if (root === "trigger") return { title: trigger, text: change, step: "" }
+  // The builder can't edit what starts a workflow, so there is no link.
+  if (root === "trigger") return { title: t("admin.wf.secret.start"), text: t("admin.wf.secret.layoutText") }
   if (root === "name" && second === undefined) return { title: t("admin.wf.secret.workflowName"), text: t("admin.wf.secret.name"), name: true }
   if (root === "labels" && second !== undefined) {
     const step = findStep(draft.body, unescaped(second))

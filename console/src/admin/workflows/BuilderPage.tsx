@@ -2,8 +2,8 @@
 // Loading, Could not load, Draft changed by someone else 996a6de26dd44dd69af8debc2be3f960, and "Save and limit
 // states"). Canvas and outline edit one draft; ./CheckPage checks and publishes it.
 import * as React from "react"
-import { Button, Skeleton } from "@nava/ui"
-import { CheckIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScanIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react"
+import { Button, buttonVariants, Skeleton } from "@nava/ui"
+import { CheckIcon, ExternalLinkIcon, InfoIcon, MinusIcon, PencilIcon, PlusIcon, ScanIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react"
 
 import { useI18n } from "~/i18n/i18n"
 import { useT } from "~/i18n/i18n"
@@ -448,9 +448,11 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
           {/* Another draft has to go first; a draft that is too large is saved again by the next change. */}
           {save.code === "too_many_drafts" ? (
             <>
-              <Button variant="outline" className="h-11 bg-card" onClick={onBack}>
-                {t("admin.wf.gone.list")}
-              </Button>
+              {/* A new tab: these edits are not saved, and leaving the page would lose them. */}
+              <a className={buttonVariants({ variant: "outline", className: "h-11 border-input! bg-card" })} href="/admin/workflows" target="_blank" rel="noopener">
+                {t("admin.wf.refused.openList")}
+                <ExternalLinkIcon aria-hidden="true" />
+              </a>
               <Button variant="outline" className="h-11 bg-card" onClick={() => void saver.flush().then((ok) => ok && setFocus({ heading: true }))}>
                 {t("admin.wf.retry")}
               </Button>

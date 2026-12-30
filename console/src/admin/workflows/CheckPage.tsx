@@ -152,7 +152,7 @@ export function CheckPage(props: CheckProps) {
   const conflictVersion = state.kind === "published-meanwhile" ? (state.error.detail.current_version ?? draft.base_version + 1) : 0
   const publisher = state.kind === "published-meanwhile" ? state.error.detail.published_by?.display_name : undefined
   const fields = records.find((r) => r.key === draft.body.trigger.entity)?.fields ?? []
-  const secret = state.kind === "refused" && state.code === "config_secret_in_content" ? secretRow(t, draft, props.stepTypes, fields, props.trigger, state.pointer) : null
+  const secret = state.kind === "refused" && state.code === "config_secret_in_content" ? secretRow(t, draft, props.stepTypes, fields, state.pointer) : null
   const marks: Mark[] | undefined = secret?.step ? [{ step: secret.step, pointer: "", code: "secret", text: secret.text }] : undefined
   // The name may be the value that was refused.
   const hidden = state.kind === "refused" && state.pointer === "/name"
@@ -183,7 +183,7 @@ export function CheckPage(props: CheckProps) {
         <p className="text-sm text-muted-foreground">
           {hidden
             ? draft.base_version > 0
-              ? t("admin.wf.builder.based", { n: draft.base_version })
+              ? t("admin.wf.check.basedDraft", { n: draft.base_version })
               : t("admin.wf.builder.neverPublished")
             : draft.base_version > 0
               ? t("admin.wf.check.subtitle", { name: draft.name, n: draft.base_version })
@@ -239,7 +239,7 @@ export function CheckPage(props: CheckProps) {
           {title(<CircleAlertIcon aria-hidden="true" className="size-5" />, t(state.code === "change_too_large" ? "admin.wf.check.tooLarge" : "admin.wf.check.secret"), "text-destructive")}
           <p className="text-sm">{t(state.code === "change_too_large" ? "admin.wf.check.tooLargeText" : "admin.wf.check.secretText")}</p>
           {secret ? (
-            <div className="flex items-start justify-between gap-3 border-t pt-2">
+            <div className="flex items-start justify-between gap-3 border-t border-destructive/25 pt-2">
               <div>
                 <p className="text-sm font-semibold">{secret.title}</p>
                 <p className="text-sm">{secret.text}</p>

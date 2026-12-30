@@ -3,8 +3,9 @@
 export interface RecordField {
   key: string
   label: string
-  /** What a value of the field looks like. A team or person picker, and a yes/no, are a "choice". */
-  kind: "text" | "number" | "choice"
+  /** What a value of the field looks like. A team picker and a yes/no are a "choice". A "person" is shown where one is
+   * already set and never offered: the API lists no users. */
+  kind: "text" | "number" | "choice" | "person"
   /** The values of a choice; a number is written into the body as a number. */
   options?: Array<{ value: string | number | boolean; label: string }>
 }

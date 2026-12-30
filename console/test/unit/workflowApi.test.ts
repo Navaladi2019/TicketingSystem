@@ -7,6 +7,7 @@ import { WorkflowError } from "~/admin/workflows/client"
 import { literalText, plainText, readBody, writeBody } from "~/admin/workflows/model"
 
 const BIG = "9007199254740993"
+const WORDS = { yes: "Yes", no: "No", assignee: "Assignee", requester: "Requester" }
 const BODY = `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"incident"},"start":"step_1","steps":[{"key":"step_1","type":"condition","value":${BIG},"note":"a } , \\" b"}]}`
 const DRAFT = `{"key":"a_b","body":${BODY},"layout":null,"name":"Big numbers","labels":{},"result_labels":{},"base_version":2,"version":1,"updated_by":{"id":"u","display_name":null},"updated_at":"2026-01-01T00:00:00Z"}`
 
@@ -23,7 +24,7 @@ function server(answer: (call: Call) => { status?: number; body?: unknown; etag?
       return new Response(status === 204 ? null : typeof body === "string" ? body : JSON.stringify(body), { status, headers: etag ? { ETag: etag } : {} })
     }) as typeof globalThis.fetch,
   })
-  return { client: createWorkflowClient(api, { yes: "Yes", no: "No" }), calls }
+  return { client: createWorkflowClient(api, WORDS), calls }
 }
 const caught = (work: Promise<unknown>) => work.then(() => expect.unreachable(), (e: unknown) => e as WorkflowError)
 
@@ -97,7 +98,7 @@ describe("the workflow client", () => {
     expect((await caught(client.publishDraft("a_b", { etag: "e", idempotencyKey: "k", include_already_due: false }))).detail).toEqual({ current_version: 5, published_by: who, published_at: "T" })
   })
 
-  it("offers the fields of a record type, with no person picker it cannot fill", () => {
+  it("offers the fields of a record type, and marks a person as one it cannot pick", () => {
     const fields = recordFields(
       {
         schema: {
@@ -118,10 +119,12 @@ describe("the workflow client", () => {
         states: { states: ["new", "in_progress"] },
       },
       [{ value: "g1", label: "service-desk" }],
-      { yes: "Yes", no: "No" },
+      WORDS,
     )
     expect(fields.fields.map((f) => [f.key, f.label, f.kind])).toEqual([
       ["state", "State", "choice"],
+      ["assignee", "Assignee", "person"],
+      ["requester", "Requester", "person"],
       ["assignment_group", "Team", "choice"],
       ["priority", "priority", "number"],
       ["vip", "vip", "choice"],

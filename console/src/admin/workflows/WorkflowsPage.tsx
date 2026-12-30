@@ -147,6 +147,8 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
   }
   const loaded = typeof data === "object" ? data : null
   const admin = loaded?.admin === true
+  // Until S88 no row has the number, and a column of dashes would read as "nothing failed".
+  const showFailed = loaded?.rows.some((r) => r.failed_runs !== null) ?? false
   // Auditors change nothing, and the builder is desktop only.
   const canBuild = admin && !narrow
   const date = (iso: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: loaded?.zone }).format(new Date(iso))
@@ -213,7 +215,7 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
                 <TableHead>{t("admin.wf.col.workflow")}</TableHead>
                 <TableHead>{t("admin.wf.col.when")}</TableHead>
                 <TableHead>{t("admin.wf.col.status")}</TableHead>
-                <TableHead>{t("admin.wf.col.failed")}</TableHead>
+                {showFailed ? <TableHead>{t("admin.wf.col.failed")}</TableHead> : null}
                 <TableHead>{t("admin.wf.col.published")}</TableHead>
                 <TableHead>
                   <span className="sr-only">{t("admin.wf.col.actions")}</span>
@@ -236,9 +238,11 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
                   <TableCell>
                     <Status t={t} row={row} />
                   </TableCell>
-                  <TableCell className={typeof row.failed_runs === "number" && row.failed_runs > 0 ? "font-semibold text-destructive" : undefined}>
-                    {row.failed_runs === "capped" ? t("admin.wf.failed.capped") : row.failed_runs === null ? t("admin.wf.none") : t("admin.wf.failed.count", { n: row.failed_runs })}
-                  </TableCell>
+                  {showFailed ? (
+                    <TableCell className={typeof row.failed_runs === "number" && row.failed_runs > 0 ? "font-semibold text-destructive" : undefined}>
+                      {row.failed_runs === "capped" ? t("admin.wf.failed.capped") : row.failed_runs === null ? t("admin.wf.none") : t("admin.wf.failed.count", { n: row.failed_runs })}
+                    </TableCell>
+                  ) : null}
                   <TableCell>{row.published ? t("admin.wf.version", { n: row.published.version, date: date(row.published.at) }) : t("admin.wf.never")}</TableCell>
                   <TableCell className="text-right">
                     {!admin ? (

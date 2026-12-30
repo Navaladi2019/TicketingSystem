@@ -85,11 +85,13 @@ const obj = (v: unknown): Obj => (typeof v === "object" && v !== null && !Array.
 export interface Words {
   yes: string
   no: string
+  assignee: string
+  requester: string
 }
 
 /**
- * The fields a step can set or test, from the record type's published schema. A person field is left out: the API
- * lists no users, so there is nothing to pick from.
+ * The fields a step can set or test, from the record type's published schema. The API lists no users, so a person
+ * field is a "person": named where the draft already holds one, and nothing to pick from.
  */
 export function recordFields(type: { schema: unknown; fixed_columns: Record<string, string>; states: unknown }, teams: NonNullable<RecordField["options"]>, words: Words): Pick<RecordType, "fields" | "date_fields"> {
   const fields: RecordField[] = []
@@ -97,11 +99,13 @@ export function recordFields(type: { schema: unknown; fixed_columns: Record<stri
   const states = obj(type.states).states
   for (const [key, value] of Object.entries(obj(obj(type.schema).properties))) {
     const p = obj(value)
-    const label = typeof p.title === "string" && p.title !== "" ? p.title : key
     const column = type.fixed_columns[key]
-    if (p["x-nava-secret"] === true || column === "requester_id" || column === "assignee_id") continue
+    const person = column === "assignee_id" ? words.assignee : column === "requester_id" ? words.requester : undefined
+    const label = typeof p.title === "string" && p.title !== "" ? p.title : (person ?? key)
+    if (p["x-nava-secret"] === true) continue
     const choice = (options: NonNullable<RecordField["options"]>) => fields.push({ key, label, kind: "choice", options })
-    if (column === "state" && Array.isArray(states)) choice((states as string[]).map((s) => ({ value: s, label: s.replaceAll("_", " ") })))
+    if (person !== undefined) fields.push({ key, label, kind: "person" })
+    else if (column === "state" && Array.isArray(states)) choice((states as string[]).map((s) => ({ value: s, label: s.replaceAll("_", " ") })))
     else if (column === "assignment_group_id") choice(teams)
     else if (Array.isArray(p.enum)) choice((p.enum as Array<string | number>).map((v) => ({ value: v, label: String(v) })))
     else if (p.type === "boolean") choice([{ value: true, label: words.yes }, { value: false, label: words.no }])

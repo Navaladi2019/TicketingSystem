@@ -69,7 +69,7 @@ describe("draft: a refused check or publish", () => {
   it.each<[string, string, string, string | null]>([
     ["/steps/1/set/assignment_group", "Assign to the network team", 'Change the value of "Assignment team".', "Go to step: Assign to the network team"],
     ["/steps/1/set/nowhere", "Assign to the network team", "One of this step's settings holds the value. Change it.", "Go to step: Assign to the network team"],
-    ["/trigger/when/value", "Incident created", "One of this step's settings holds the value. Change it.", "Go to step: Incident created"],
+    ["/trigger/when/value", "The workflow's start", "The value was added through the API, so you can't remove it here. Save the draft through the API without it, or discard the draft.", null],
     ["/name", "The workflow's name", "Choose another name.", "Go to name: The workflow's name"],
     ["/labels/step_2", "A step's name", "Choose another name for this step.", "Go to step: A step's name"],
     ["/result_labels/done", "A result's name", "Choose another name for this result.", "Go to step: A result's name"],
@@ -99,7 +99,7 @@ describe("draft: a refused check or publish", () => {
     await check()
     await expect.element(page.getByRole("heading", { name: SECRET_HEADING })).toBeVisible()
     if (pointer === "/name") {
-      await expect.element(text("Based on version 4")).toBeVisible()
+      await expect.element(text("Draft based on version 4")).toBeVisible()
       await expect.element(text("This workflow")).toBeVisible()
       expect(everything()).not.toContain(SECRET)
     } else {
@@ -159,7 +159,7 @@ describe("draft: a refused save", () => {
     expect(calls).toBe(1)
     expect(text("Not saved. Trying again.").elements()).toHaveLength(0)
     await expect.element(button("Check and publish")).toBeDisabled()
-    if (code === "too_many_drafts") await expect.element(button("Go to workflows")).toBeVisible()
+    if (code === "too_many_drafts") await expect.element(page.getByRole("link", { name: "Open workflows in a new tab" })).toBeVisible()
     else expect(button("Try again").elements()).toHaveLength(0)
     expect(await axeViolations()).toEqual([])
     // The next change is sent as usual, and clears the notice once it is saved.
