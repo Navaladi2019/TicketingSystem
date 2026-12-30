@@ -21,12 +21,17 @@ const inputsPointer = "/inputs"
 // ValidateInputs checks values, as encoding/json decodes them, against every
 // keyword of the action's params, format included. An id given to a "format":
 // "uuid" input is put in lower case, as records hold it. The Inputs it returns
-// are empty when there is any problem. U+0000 and a number over the limit are
-// reported before anything else is checked. Problems point to "/inputs/<name>" or
-// below and are ordered as Parse's are. Whether an id names someone of this
-// tenant is the caller's check, on InputReferences.
+// are empty when there is any problem. Values over MaxInputPointers are the one
+// problem limit_exceeded at "/inputs". After that, U+0000 and a number over its
+// limits are reported before anything else is checked. Problems point to
+// "/inputs/<name>" or below and are ordered as Parse's are. Whether an id names
+// someone of this tenant is the caller's check, on InputReferences.
 func (a *Action) ValidateInputs(values map[string]any) (Inputs, []Problem) {
 	var bad problems
+	if inputPointers(values, len(inputsPointer)) > MaxInputPointers { // before any is built
+		bad.add(inputsPointer, RuleLimitExceeded)
+		return Inputs{}, bad.list
+	}
 	storable(values, inputsPointer, &bad)
 	if len(bad.list) > 0 {
 		return Inputs{}, bad.list // the library would expand such a number
@@ -52,9 +57,26 @@ func (a *Action) ValidateInputs(values map[string]any) (Inputs, []Problem) {
 	return Inputs{values: given}, nil
 }
 
-// storable refuses what a schema lets through but a record can't take: U+0000
-// in a string or a member name, which jsonb doesn't hold, and every number
-// comparableNumber refuses. A name is reported at the object that holds it.
+// inputPointers is node.pointers for a decoded value.
+func inputPointers(v any, length int) int {
+	sum := length
+	switch v := v.(type) {
+	case []any:
+		for i, x := range v {
+			sum += inputPointers(x, length+1+len(strconv.Itoa(i)))
+		}
+	case map[string]any:
+		for k, x := range v {
+			sum += inputPointers(x, length+1+len(escape(k)))
+		}
+	}
+	return sum
+}
+
+// storable refuses what a schema lets through but a record can't take, or that
+// is slow to check: U+0000 in a string or a member name, which jsonb doesn't
+// hold, and every number that isn't a smallNumber. A name is reported at the
+// object that holds it.
 func storable(v any, at string, bad *problems) {
 	switch v := v.(type) {
 	case string:
@@ -62,7 +84,7 @@ func storable(v any, at string, bad *problems) {
 			bad.add(at, RuleFormat)
 		}
 	case json.Number:
-		if !comparableNumber(string(v)) {
+		if !smallNumber(string(v)) {
 			bad.add(at, RuleRange)
 		}
 	case []any:
@@ -91,6 +113,9 @@ func collect(e *jsonschema.ValidationError, bad *problems) {
 	at := inputsPointer
 	for _, token := range e.InstanceLocation {
 		at += "/" + escape(token)
+	}
+	if bad.beyond(at) {
+		return // it may lack hundreds of members
 	}
 	switch k := e.ErrorKind.(type) {
 	case *kind.Required:

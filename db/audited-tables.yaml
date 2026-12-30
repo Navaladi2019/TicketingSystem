@@ -96,6 +96,15 @@ audited:
     subject_type: acl_policy
     subject_id_column: entity_definition_id
     attached: true
+  # TICK-1644 (ADR-019-A3): insert-only, a type's action document. Its own
+  # subject, as acl_policy: document versions never share a (subject, version)
+  # key with the type's schema or access policy.
+  entity_action_versions:
+    writer_roles: [nava_app]
+    audited_columns: []
+    subject_type: entity_actions
+    subject_id_column: entity_definition_id
+    attached: true
   # P3-30 (TICK-615): insert-only. A share changes who may see a record. Not
   # attached yet: nothing writes record_shares until the share route, and the
   # task that adds it writes its audit entry and attaches the trigger with it.

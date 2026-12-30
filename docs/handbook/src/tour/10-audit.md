@@ -43,6 +43,8 @@ The list, newest first, one entry per change:
 
 Read by the auditor instead, the `diff` of a record with a masked field reads `{"redacted":"mask"}` for that field. If the masked field is the requester, the record's org unit is redacted as well. Alice, in neither group, gets `403 forbidden`.
 
+When someone ran a [named action](../workflows/named-actions.md) (S80), the log has a second entry, `run` on `action_run`. Its `diff` is always `{"redacted":"diff"}`, for administrators too. What the person filled in is shown by `GET /api/v1/records/{entity}/{id}/decisions`, to people who may see those fields.
+
 The export is a JSON Lines file: a header, an anchor, one line per sealed entry, and a trailer:
 
 ```

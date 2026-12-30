@@ -70,10 +70,11 @@ func (d *Document) References(t *metadata.Compiled) References {
 }
 
 // comparedLiteral is a literal the criteria compare with a state, team or
-// person, or one that the enum of an x-nava-ref input allows.
+// person, or one that the enum of an x-nava-ref input allows. A null the
+// criteria compare with is none: Check refuses it wherever it stands.
 type comparedLiteral struct {
 	at     string // pointer in the action
-	column string // of the field compared with; "" for an input
+	column string // of the field compared with, or that the input sets if it is the state; else ""
 	kind   RefKind
 	value  json.RawMessage
 }
@@ -84,6 +85,9 @@ func (a *Action) compared(columns map[string]string) []comparedLiteral {
 	var out []comparedLiteral
 	add := func(at, column string, kind RefKind, op string, value json.RawMessage) {
 		for ptr, literal := range literals(op, value) {
+			if isNull(literal) {
+				continue
+			}
 			out = append(out, comparedLiteral{at + ptr, column, kind, literal})
 		}
 	}
@@ -100,6 +104,9 @@ func (a *Action) compared(columns map[string]string) []comparedLiteral {
 				if kind := a.input(leaf.Param.Name).Ref; kind != "" {
 					add(at, "", kind, leaf.Param.Op, leaf.Param.Value)
 				}
+				if a.setsState(leaf.Param.Name, columns) {
+					add(at, metadata.ColumnState, "", leaf.Param.Op, leaf.Param.Value)
+				}
 			}
 		})
 	}
@@ -112,6 +119,14 @@ func (a *Action) compared(columns map[string]string) []comparedLiteral {
 		}
 	}
 	return out
+}
+
+// setsState reports whether an edit sets the state from the input. What the
+// input is compared with must then be a state: "to is not closd" is always true.
+func (a *Action) setsState(input string, columns map[string]string) bool {
+	return slices.ContainsFunc(a.Edits, func(e Edit) bool {
+		return e.Param == input && columns[e.Field] == metadata.ColumnState
+	})
 }
 
 // literals are the values a leaf compares with, by pointer below its "value":
@@ -131,6 +146,8 @@ func literals(op string, value json.RawMessage) iter.Seq2[string, json.RawMessag
 		}
 	}
 }
+
+func isNull(literal json.RawMessage) bool { return string(literal) == "null" }
 
 func distinctIDs(ids []uuid.UUID) []uuid.UUID {
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
@@ -174,9 +191,15 @@ type checker struct {
 func (c checker) action(at string, a *Action) {
 	if a.Criteria != nil {
 		a.Criteria.Leaves(func(ptr string, leaf condition.Node) {
-			if m := leaf.MemberOf; m != nil {
-				c.ids(at+"/criteria"+ptr+"/groups", m.Groups, c.known.Groups)
-				c.ids(at+"/criteria"+ptr+"/users", m.Users, c.known.Principals)
+			at := at + "/criteria" + ptr
+			switch {
+			case leaf.MemberOf != nil:
+				c.ids(at+"/groups", leaf.MemberOf.Groups, c.known.Groups)
+				c.ids(at+"/users", leaf.MemberOf.Users, c.known.Principals)
+			case leaf.Field != nil:
+				c.notNull(at+"/value", leaf.Field.Op, leaf.Field.Value)
+			case leaf.Param != nil:
+				c.notNull(at+"/value", leaf.Param.Op, leaf.Param.Value)
 			}
 		})
 		for _, ref := range a.Criteria.Properties() {
@@ -210,6 +233,16 @@ func (c checker) action(at string, a *Action) {
 	}
 }
 
+// notNull refuses null as a value a leaf compares with. A missing field or
+// input equals nothing, not even null: "ne null" would hold for every record.
+func (c checker) notNull(at, op string, value json.RawMessage) {
+	for ptr, literal := range literals(op, value) {
+		if isNull(literal) {
+			c.add(at+ptr, RuleNullComparison)
+		}
+	}
+}
+
 func (c checker) ids(at string, ids []uuid.UUID, known map[uuid.UUID]bool) {
 	for i, id := range ids {
 		if !known[id] {
@@ -231,15 +264,14 @@ func (c checker) field(at, name string) bool {
 	return true
 }
 
-// compared checks a literal of Action.compared. A record's state is never
-// null; its team or person may be, and is held in lower case.
+// compared checks a literal of Action.compared. A record holds the id of its
+// team or person in lower case.
 func (c checker) compared(at string, l comparedLiteral) {
 	switch {
 	case l.column == metadata.ColumnState:
 		c.state(at, l.value)
 	case l.column == "":
 		c.reference(at, l.kind, l.value)
-	case string(l.value) == "null":
 	case asString(l.value) != lowerID(asString(l.value)):
 		c.add(at, RuleUnknownReference)
 	default:
@@ -271,7 +303,7 @@ func (c checker) literal(at string, e Edit) {
 	if column == metadata.ColumnState {
 		c.state(at, e.Value)
 	}
-	if string(e.Value) == "null" {
+	if isNull(e.Value) {
 		return
 	}
 	if !fits(e.Value, c.types[e.Field]) {

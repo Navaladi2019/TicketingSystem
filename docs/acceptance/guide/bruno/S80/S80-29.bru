@@ -1,0 +1,37 @@
+meta {
+  name: S80.29 runRecordAction 200: the same request again
+  type: http
+  seq: 29
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-rename
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "text": "scanner"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('what ran, and no record', () => expect(N.json()).to.eql({ record_id: bru.getVar('s80_record'), action: 's80_rename', document_version: 1, version: 2 }));
+  test('the new ETag', () => expect(res.getHeader('etag')).to.eql('W/"2"'));
+}
+
+docs {
+  A replay: the stored answer, though `If-Match` is stale by now. Nothing runs again.
+}

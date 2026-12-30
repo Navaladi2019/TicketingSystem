@@ -24,7 +24,7 @@ const (
 
 // Action is audit_log.action, the closed R2 list with ADR-004-E1's two
 // cascade actions, ADR-004-E9's number_space_exhausted, TICK-1025's
-// policy_ref_refused and ADR-019 D11's restart.
+// policy_ref_refused, ADR-019 D11's restart and D12's run.
 // audit_log_action_check mirrors it (TestP510bSubjectTypesMirrorRegistry).
 type Action string
 
@@ -59,6 +59,9 @@ const (
 	// chain, POST /api/v1/workflows/date-sweep:restart (ADR-019 D11, annex
 	// 2): subject date_sweep, subject_id the tenant's id.
 	ActionRestart Action = "restart"
+	// ActionRun records one run of an action on a record (ADR-019 D12;
+	// TICK-1644): subject action_run, subject_id the record's id.
+	ActionRun Action = "run"
 )
 
 // Source is audit_log.source, the closed R2 channel list.
@@ -84,7 +87,7 @@ func Actions() []Action {
 		ActionCreate, ActionUpdate, ActionPublish, ActionEnable, ActionDisable, ActionDelete,
 		ActionPromote, ActionRollback, ActionStateChange, ActionExport, ActionErase, ActionReseed,
 		ActionCascadeCycle, ActionCascadeTooDeep, ActionNumberSpaceExhausted, ActionPolicyRefRefused,
-		ActionRead, ActionRestart,
+		ActionRead, ActionRestart, ActionRun,
 	}
 }
 

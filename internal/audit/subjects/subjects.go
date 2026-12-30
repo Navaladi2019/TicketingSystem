@@ -113,6 +113,16 @@ const (
 	// tenant_adapter (S85, TICK-1664, ADR-023 D16; domain config): subject_id is
 	// the row's id, version_before and version_after are its version.
 	TenantAdapter Type = "tenant_adapter"
+	// EntityActions is an entity type's action document and its published
+	// versions, entity_action_versions (S80, TICK-1644, ADR-019-A3; domain
+	// config): subject_id is the entity definition id, version_before and
+	// version_after are versions of the document. Its own subject, as
+	// ACLPolicy.
+	EntityActions Type = "entity_actions"
+	// ActionRun is one run of an action on a record (S80, TICK-1644, ADR-019
+	// D12; domain record): subject_id is the record id, so erasing a record
+	// finds its actions too.
+	ActionRun Type = "action_run"
 )
 
 // All returns every registered subject type, sorted.
@@ -141,6 +151,8 @@ func All() []Type {
 		ExternalConnection,
 		TenantSecret,
 		TenantAdapter,
+		EntityActions,
+		ActionRun,
 	}
 	slices.Sort(out)
 	return out

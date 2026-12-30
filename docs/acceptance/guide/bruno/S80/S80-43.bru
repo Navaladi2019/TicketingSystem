@@ -1,0 +1,29 @@
+meta {
+  name: S80.43 listRecordDecisions 200: Alice sees her input, not the admin's
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/decisions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const [note, name] = N.json().items;
+  test('both runs, newest first', () => expect(N.json().items.map((d) => d.action)).to.eql(['s80_remark', 's80_rename']));
+  test('the hidden input', () => expect(note.inputs).to.eql([{ name: 'text', hidden: true }]));
+  test('her own input', () => expect(name.inputs).to.eql([{ name: 'text', value: 'scanner' }]));
+  test('the value is nowhere', () => expect(JSON.stringify(N.json())).to.not.contain('supplier'));
+}
+
+docs {
+  Newest first. An input that sets a field the reader can't see is named and marked `hidden`, without its value.
+}

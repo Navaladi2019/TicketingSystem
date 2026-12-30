@@ -5,12 +5,12 @@ status: delivered
 normative: docs/architecture/record-field-masks.md
 sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/category.go, internal/audit/read/mask.go]
 packages: [internal/authz, internal/records/pipeline, internal/server]
-adrs: [ADR-001, ADR-004, ADR-010, ADR-015]
-stories: [S10, S31, S19, S59]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-015, ADR-019, ADR-019-A3]
+stories: [S10, S31, S19, S59, S80]
 invariants: [I5]
-operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries]
+operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries, runRecordAction, listRecordDecisions]
 tables: [acl_versions, entity_definition_versions]
-tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber]
+tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber, TestActionCriterionOnAHiddenFieldAlwaysRefuses, TestActionCriterionOnAFieldHiddenWithItsCategoryRefuses, TestActionAnswersDoNotDependOnAHiddenValue, TestDecisionsHideWhatTheReaderMayNotSee, TestDecisionsHideAFieldHiddenWithItsCategory, TestPutActionsWarnsOfAMaskedCriterion, TestActionNeedsEveryWriteRight]
 ---
 
 ## Purpose
@@ -106,6 +106,18 @@ flowchart LR
 - **The type's shape is not hidden.** `getEntityType` still returns `categories` and `form_schema` to this user: field names and definitions, never values ([core-metadata](core-metadata.md#categories-s59)). An outside user is the exception: they get [only the fields they may read or write](core-acl.md#types-and-fields) (S69).
 
 Proving tests: `TestUnreadableFieldsHidesTheCategoryOfAHiddenSelector`, `TestComputedMasksAddToRealOnes`, `TestCanWriteFieldsRefusesTheHiddenCategory`, `TestMaskRedactsAWholeDiffTouchingAHiddenCategory`, `TestHiddenCategoryIsNeverRead`, `TestHiddenCategoryIsNeverWritten`, `TestHiddenCategoryRedactsWholeAuditDiffs`, `TestHiddenCategoryIsOnNoRecordRead`.
+
+## Named actions (S80)
+
+Masks count in three places of a [named action](../workflows/named-actions.md). Fields hidden with their category count too.
+
+| Where | Rule | Proving test |
+|---|---|---|
+| Rights | A field the action changes must be writable for the caller, whether its input is given or not. A masked field isn't. Otherwise 403 | `TestActionNeedsEveryWriteRight` |
+| Conditions | If any condition reads a field the caller can't read, the action is refused, whatever the field holds. The answer is the same as for an unmet condition | `TestActionCriterionOnAHiddenFieldAlwaysRefuses`, `TestActionCriterionOnAFieldHiddenWithItsCategoryRefuses`, `TestActionAnswersDoNotDependOnAHiddenValue` |
+| `GET …/decisions` | An input that fills a field the reader can't read today is `hidden` | `TestDecisionsHideWhatTheReaderMayNotSee`, `TestDecisionsHideAFieldHiddenWithItsCategory` |
+
+Publishing an action whose condition reads a masked field works, with the warning `criterion_field_masked` (`TestPutActionsWarnsOfAMaskedCriterion`).
 
 ## Errors
 

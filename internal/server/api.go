@@ -35,6 +35,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/actionrun"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline/eventsink"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenantsettings"
@@ -81,6 +82,9 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	fieldIndexChangeInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidFieldIndexChange, fe)
 	}
+	actionInputsInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.ActionInputsInvalid, fe)
+	}
 	embeddingClientInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.EmbeddingClientInvalid, fe)
 	}
@@ -112,10 +116,11 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
 		},
-		"POST " + baseURL + "/api/v1/entity-types":                              invalidDefinition,
-		"POST " + baseURL + "/api/v1/entity-types/{key}/versions":               invalidDefinition,
-		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":                  invalidAccessPolicy,
-		evaluateAccessPattern:                                                   invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/entity-types":                invalidDefinition,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/versions": invalidDefinition,
+		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":    invalidAccessPolicy,
+		putActionsPattern:     refuseActionsBody(reg),
+		evaluateAccessPattern: invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
 		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
@@ -158,6 +163,7 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments":    recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":       recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/transitions": recordInvalid,
+		runActionPattern: actionInputsInvalid,
 	}
 }
 
@@ -264,7 +270,8 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			metric.WithUnit("{refusal}")); err != nil {
 			return nil, nil, err
 		}
-		h.acl = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
+		acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
+		h.acl = acl
 		allocMetrics, err := pipeline.NewAllocMetrics(tel.MeterProvider)
 		if err != nil {
 			return nil, nil, err
@@ -282,6 +289,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		}
 		runner := pipeline.PoolRunner{Pool: opts.allocPool, Metrics: allocMetrics, FieldIndex: fieldIndexMetrics}
 		h.pipe = pipeline.New(h.acl, h.store, eventsink.Sink{}, runner, pipeline.SystemClock{})
+		h.actions = actionrun.New(h.pipe, acl, h.store)
 	}
 	api.HandlerWithOptions(
 		api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
@@ -292,7 +300,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			BaseURL: baseURL,
 			// The contract's {id}:approve paths (ADR-012-A1).
 			BaseRouter:       apihttp.NewActionMux(mux, reg),
-			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware()},
+			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware(), withActionsBody},
 			ErrorHandlerFunc: a.ErrorHandler,
 		},
 	)
@@ -317,12 +325,15 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			return nil, nil, err
 		}
 		// Record create claims its key in its own write transaction, one
-		// synchronous commit (TICK-688); CreateRecord settles it.
-		m.ClaimInTx(createRecordPattern)
+		// synchronous commit (TICK-688); CreateRecord settles it. So does a
+		// run of an action, whose key and save commit together (TICK-1646).
+		m.ClaimInTx(createRecordPattern, runActionPattern)
 		m.PassReads(evaluateAccessPattern, checkDraftPattern)
 		m.HashIfMatch(publishDraftPattern, deleteDraftPattern)
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
+		m.ClaimInTx(putActionsPattern)
+		m.PassTrials(putActionsPattern, isWorkflowTrial)
 		m.SecretRoutes(secretRoutes()...)
 		if opts.pepper != nil {
 			if err := m.SetPepper(opts.pepper); err != nil {
@@ -522,6 +533,9 @@ type handlers struct {
 	workflows        workflowdefs.Store
 	// pipe serves the record endpoints; nil answers 501 not_implemented.
 	pipe *pipeline.Pipeline
+	// actions runs record actions through pipe; nil answers 501
+	// not_implemented.
+	actions *actionrun.Runner
 	// acl decides record reads (and, inside pipe, writes) and gives the
 	// policy every record body and audit diff is shaped with (P3-33). A
 	// record or audit route without it answers 501 not_implemented, never an
@@ -725,6 +739,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidAccessPolicy:
 					h.reg.Write(w, r, problem.InvalidAccessPolicy, pe.fields...)
 					return
+				case problem.ActionInputsInvalid:
+					h.reg.Write(w, r, problem.ActionInputsInvalid, pe.fields...)
+					return
+				case problem.InvalidActions:
+					h.reg.Write(w, r, problem.InvalidActions, pe.fields...)
+					return
 				case problem.FilterableFieldNotTopLevel:
 					h.reg.Write(w, r, problem.FilterableFieldNotTopLevel, pe.fields...)
 					return
@@ -827,12 +847,12 @@ func (h *handlers) secretRefused(ctx context.Context, secret *secrets.ErrSecretI
 }
 
 // retryAfter is the Retry-After a write on r's route advises with 503
-// retry_later: idempotency.ClaimRetryAfter for record create, the one route
-// that claims its key in its write transaction (TICK-688), and for the cancel
-// of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
+// retry_later: idempotency.ClaimRetryAfter for record create and a run of an
+// action, the routes that claim their key in their write transaction
+// (TICK-688), and for the cancel of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
 // middleware advises the same on 409 idempotency_in_flight.
 func retryAfter(r *http.Request) time.Duration {
-	if r.Pattern == createRecordPattern || r.Pattern == abandonPattern {
+	if r.Pattern == createRecordPattern || r.Pattern == runActionPattern || r.Pattern == abandonPattern {
 		return idempotency.ClaimRetryAfter
 	}
 	return idempotency.Lease
