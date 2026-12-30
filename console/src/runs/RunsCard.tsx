@@ -46,7 +46,7 @@ export function RunsCard({ client, entity, id, runPath }: { client: RunClient; e
   const runs = loaded?.record === record ? loaded.runs : null
   if (runs === null || runs === "none") return null
   return (
-    <section aria-labelledby={heading} className="grid content-start gap-3 rounded-xl border bg-card p-5">
+    <section aria-labelledby={heading} className="grid content-start gap-3 rounded-xl border bg-card p-4">
       <h2 id={heading} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         {t("runs.card.title")}
       </h2>
