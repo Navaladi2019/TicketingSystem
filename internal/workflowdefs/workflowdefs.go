@@ -62,6 +62,9 @@ const (
 	// RuleDateFieldRequired: a date.due trigger's field is not a filterable
 	// property of the trigger entity with format: date (ADR-019 D10).
 	RuleDateFieldRequired = "date_field_required"
+	// RuleSecretField: a step or trigger.when uses a field marked as a secret
+	// (ADR-004 R6). Its value would be in the version and in the audit log.
+	RuleSecretField = "secret_field"
 	// RuleNotAvailable: trigger.when uses linked, which is not built yet
 	// (ADR-019-A3 A3-4), or checkAvailable refused the step's type or a key.
 	RuleNotAvailable = condition.RuleNotAvailable

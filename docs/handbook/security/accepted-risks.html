@@ -3833,6 +3833,15 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td><a href="../workflows/named-actions.html#limits">Named actions</a></td>
 </tr>
 <tr>
+<td>AR-TICK-1646-02 (a refused action could name hidden fields to outside users, if the route is opened to them)</td>
+<td>🟡 Low</td>
+<td>Saving a record (<code>PATCH</code>) removes the names of hidden fields from a refusal shown to an outside user (<code>outsideRefusal</code>). Running an action (<code>RunRecordAction</code>) does not. Nothing shows today: outside users get 403 before the handler (<code>TestActionOutsideUser</code>). Found in the security review of <code>eecee74c</code>.</td>
+<td>Accepted by the Technical Lead (TICK-1569, 2026-12-30)</td>
+<td>Technical Lead</td>
+<td>Before the route is marked <code>x-nava-external</code>: add the <code>outsideRefusal</code> call and a test first</td>
+<td><a href="../workflows/named-actions.html#limits">Named actions</a></td>
+</tr>
+<tr>
 <td>AR-TICK-1963-01 (E4-R1, an open run's page shows whether it got past a hidden choice)</td>
 <td>🟡 Low</td>
 <td>While a workflow run is open, or if it was stopped, its page and the board show whether it got past a decision on a hidden field or is stuck there. Together with a later "Failed", that can hint at the field. It needs a path that fails for another reason, and stays within one customer. The run's state gives nearly the same away (AR-TICK-1563-01). Also, if a retried run changes the ticket at a visible step, the ticket's history can tell where the retry went. Not built yet (S89, S88).</td>
@@ -3859,7 +3868,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/15-stored-secrets.html">&larr; 15. Stored secrets: who can lock and unlock</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 9b39c5e5aca7 (2026-12-30)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ c24e5ef0de99 (2026-12-30)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

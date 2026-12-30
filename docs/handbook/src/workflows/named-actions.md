@@ -299,7 +299,7 @@ ADR-019-A3 lists only the first two rows. The last three were added while buildi
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-1595-04,AR-TICK-1595-05,AR-TICK-1646-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-1595-04,AR-TICK-1595-05,AR-TICK-1646-01,AR-TICK-1646-02 -->
 
 ## Operations
 
