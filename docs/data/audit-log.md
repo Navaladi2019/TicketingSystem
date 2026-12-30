@@ -88,6 +88,30 @@ The column grants decide which columns a role may name. Two triggers decide what
 
 Both trigger functions are SECURITY INVOKER and owned by `nava_migrator`. The test asserts that `nava_migrator` owns no SECURITY DEFINER function, and that `pg_parameter_acl` grants no role `session_replication_role`, which would switch the triggers off.
 
+## Who sees an action's inputs
+
+An `action_run` entry keeps the inputs of an action in `diff`. They can hold a
+value of a field that some readers can't see, and the entry itself says nothing
+about the record's access rules. So one route shows them and the others don't:
+
+| Route | What it shows of an `action_run` entry |
+|---|---|
+| `GET /api/v1/records/{entity}/{id}/decisions` | The action, its document version, its outcome, and each input the caller can see. Needs read access to the record |
+| `GET /api/v1/audit/entries` and `:export` | The entry with `diff` = `{"redacted":"diff"}` and no salt, for everyone, tenant administrators included |
+| `GET /api/v1/records/{entity}/{id}/history` | Nothing. These entries don't count towards its limit of 500 either |
+
+- **An input is hidden** when the caller can't read one of the fields it sets,
+  when it sets no field, or when the type's current version lacks the field or
+  marks it as a secret. The answer keeps its name and says `hidden`.
+- **Today's access rules decide,** not those of the day the action ran.
+- **In code:** `internal/audit/read` masks these entries in `mask`, which the
+  list and the export share. `Reader.RawActionRuns` is the one method that
+  returns the inputs, and `TestOnlyDecisionsReadsRawActionRuns` fails when
+  anything but the decisions handler calls it.
+- **A hidden diff can't be checked against its hash,** because the salt is
+  hidden with it. The export's hash chain still verifies: it covers the diff's
+  hash, not the diff.
+
 ## Choices that are not in ADR-004's text
 
 - **`version_before` and `version_after` are `bigint`**, not Annex A's `integer`. `records.version` is bigint, and C1 carries `*int64`.

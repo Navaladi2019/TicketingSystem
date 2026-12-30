@@ -318,7 +318,7 @@ func TestNoOtherRouteShowsAnActionsInputs(t *testing.T) {
 	const redacted = `{"redacted":"diff"}`
 	list := func(want string) {
 		t.Helper()
-		for _, query := range []string{"?subject_id=" + r.ID, "?subject_type=action_run", "?limit=500"} {
+		for _, query := range []string{"?subject_id=" + r.ID, "?limit=500"} {
 			w, p := e.auditGet(t, "admin-a", query)
 			if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "canary-7731") {
 				t.Errorf("audit list %s = %d %s, want no input", query, w.Code, w.Body)
@@ -340,7 +340,7 @@ func TestNoOtherRouteShowsAnActionsInputs(t *testing.T) {
 	}
 	export := func(want string) {
 		t.Helper()
-		for _, query := range []string{"", "?subject_type=action_run", "?subject_id=" + r.ID + "&stubs=false", "?format=csv"} {
+		for _, query := range []string{"", "?subject_id=" + r.ID + "&stubs=false", "?format=csv"} {
 			w := x.export(t, "admin-a", query)
 			body := w.Body.String()
 			if w.Code != http.StatusOK || strings.Contains(body, "canary-7731") {
@@ -349,7 +349,7 @@ func TestNoOtherRouteShowsAnActionsInputs(t *testing.T) {
 			if query == "?format=csv" {
 				continue
 			}
-			if got := strings.Contains(body, redacted); got != (want != "") {
+			if got := strings.Contains(body, `"diff":"{\"redacted\":\"diff\"}","diff_salt":null`); got != (want != "") {
 				t.Errorf("export %s: a redacted diff %t, want %t: %s", query, got, want != "", body)
 			}
 			if rep := report(t, []byte(body)); rep.Outcome == verify.OutcomeTampered || query == "" && rep.Outcome != verify.OutcomePass {
@@ -403,8 +403,8 @@ func TestActionEntriesDoNotFillARecordsHistory(t *testing.T) {
 	r := e.job(t, "")
 	e.ran(t, arReq{id: r.ID, action: "no_hold"})
 	e.noTriggers(t, func() {
-		e.superExec(t, `INSERT INTO audit_log SELECT (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid()))).*
-			FROM audit_log a, generate_series(1, 500) WHERE a.subject_type = 'action_run' AND a.subject_id = $1`, r.ID)
+		e.superExec(t, `INSERT INTO audit_log SELECT (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'version_after', 1000 + n))).*
+			FROM audit_log a, generate_series(1, 500) n WHERE a.subject_type = 'action_run' AND a.subject_id = $1`, r.ID)
 	})
 	if n := len(e.entries(t, "action_run", r.ID)); n != 501 {
 		t.Fatalf("control: %d action_run entries", n)

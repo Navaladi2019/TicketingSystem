@@ -1,0 +1,20 @@
+meta {
+  name: S80.46 listRecordDecisions 404: no such record
+  type: http
+  seq: 46
+}
+
+get {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/00000000-0000-7000-8000-000000000000/decisions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

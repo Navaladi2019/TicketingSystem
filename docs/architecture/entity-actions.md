@@ -295,8 +295,16 @@ own `record` entry. Its diff:
 
 `fields` are the record fields the input sets, so a reader's masks can be
 applied without the old document. Each input is an op of its own: when the log
-cuts a long diff, only inputs are lost. **Until TICK-1647, the audit list and
-export show inputs without masks.**
+cuts a long diff, only inputs are lost.
+
+**Who sees the inputs.** Only
+`GET /api/v1/records/{entity}/{id}/decisions` shows them, to a caller who may
+read the record. An input is shown when the caller can read every field in its
+`fields` by today's access rules. It is hidden when it lists no field, or when
+the type's current version lacks one of the fields or marks it as a secret. The
+audit list and export replace the whole diff for everyone, and a record's
+history leaves these entries out. Details:
+[the audit log](../data/audit-log.md#who-sees-an-actions-inputs).
 
 **The document cache** keeps parsed documents per process, by tenant, type and
 version. A version never changes. Which one is the newest is read on every run,

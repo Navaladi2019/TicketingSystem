@@ -82,6 +82,31 @@ body:json {
             }
           }
         ]
+      },
+      "s80_remark": {
+        "title": "Remark",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "internal_note",
+              "param": "text"
+            }
+          }
+        ]
       }
     }
   }

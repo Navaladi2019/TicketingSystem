@@ -1375,6 +1375,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{entity}/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The actions that ran on a record, and their inputs
+         * @description A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404, byte for byte, with no `instance`. One item for each `action_run` audit entry of the record (ADR-019 D12), newest first, cursor-paged. The cursor is bound to the tenant, the principal, the route and the record. An empty list means that no action ran. An input is hidden, as `{"name": ..., "hidden": true}` without `value`, when the caller may not read one of the record's fields that it sets, when it sets no field, or when the type's current version no longer has the field or marks it as a secret. The caller's current access rules decide, and tenant administrators are no exception. No other route shows an input: the audit list and the export give `{"redacted":"diff"}` for these entries.
+         */
+        get: operations["listRecordDecisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/records/{entity}/{id}/actions/{key}": {
         parameters: {
             query?: never;
@@ -2566,6 +2586,45 @@ export interface components {
             after: {
                 [key: string]: unknown;
             };
+        };
+        RecordDecisions: {
+            items: components["schemas"]["RecordDecision"][];
+            next_cursor?: string;
+        };
+        RecordDecision: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: uuid
+             * @description Who ran the action; null when a system writer did.
+             */
+            actor_id: string | null;
+            source: string;
+            /** @description The action's key; null when the audit entry was erased. */
+            action: string | null;
+            /**
+             * Format: int32
+             * @description The version of the type's action document that ran; null when the audit entry was erased.
+             */
+            document_version: number | null;
+            /**
+             * Format: int64
+             * @description The record's version after the action's save.
+             */
+            record_version: number;
+            /** @description `ran`; null when the audit entry was erased. More values may follow. */
+            outcome: string | null;
+            /** @description The inputs that were given, by name. */
+            inputs: components["schemas"]["RecordDecisionInput"][];
+            /** @description True when inputs may be missing: the audit log cut the entry at 64 KiB, or the entry was erased. */
+            inputs_truncated: boolean;
+        };
+        RecordDecisionInput: {
+            name: string;
+            /** @description The value as it was given. Absent when `hidden` is true. */
+            value?: unknown;
+            /** @description True when the caller may not see the value; absent otherwise. */
+            hidden?: boolean;
         };
         AddCommentRequest: {
             /** @description `public` or `internal`; `internal` is a work note and needs the ACL op `internal`. Any other value is 422 `record_invalid`. */
@@ -6008,6 +6067,41 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listRecordDecisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of actions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordDecisions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
         };
     };
     runRecordAction: {
