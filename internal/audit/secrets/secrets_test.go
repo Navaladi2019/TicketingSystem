@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/patchwalk"
 )
 
@@ -211,6 +212,20 @@ func TestCheckInputErrors(t *testing.T) {
 	err := Check([]byte(`[{"op":"add","path":"/a","value":"`+canary+`","value":"x"}]`), secretPaths(), DomainRecord)
 	if !errors.Is(err, patchwalk.ErrMalformed) || strings.Contains(err.Error(), canary) {
 		t.Errorf("malformed: %v", err)
+	}
+	if errors.Is(err, jsondiff.ErrTooLarge) {
+		t.Errorf("malformed counts as too large: %v", err)
+	}
+	// A value nested too deep is the caller's to refuse, like one too large.
+	for _, n := range []int{patchwalk.MaxDepth - 2, patchwalk.MaxDepth - 1, 300} {
+		err := Check([]byte(`[{"op":"add","path":"/a","value":`+strings.Repeat("[", n)+strings.Repeat("]", n)+`}]`), nil, DomainRecord)
+		if n+2 <= patchwalk.MaxDepth {
+			if err != nil {
+				t.Errorf("%d levels: %v", n, err)
+			}
+		} else if !errors.Is(err, jsondiff.ErrTooLarge) || !errors.Is(err, patchwalk.ErrMalformed) {
+			t.Errorf("%d levels: %v, want ErrTooLarge and ErrMalformed", n, err)
+		}
 	}
 	// A secret path covering the whole document rejects any value.
 	err = Check([]byte(`[{"op":"add","path":"/a","value":1}]`), []patchwalk.Pointer{""}, DomainRecord)

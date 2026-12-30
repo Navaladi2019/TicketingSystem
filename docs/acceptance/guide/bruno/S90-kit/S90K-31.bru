@@ -1,0 +1,24 @@
+meta {
+  name: S90K.31 Check 3: version 4 is still the current one
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('versions 4 to 1, 4 is current', () => {
+    expect(N.json().items.map(i => i.version)).to.eql([4, 3, 2, 1]);
+    expect(N.json().items.filter(i => i.current).map(i => i.version)).to.eql([4]);
+  });
+}

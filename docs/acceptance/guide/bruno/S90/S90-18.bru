@@ -1,0 +1,20 @@
+meta {
+  name: S90.18 The list with a made-up cursor: 400
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions?cursor=nonsense
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_cursor', 400);
+}

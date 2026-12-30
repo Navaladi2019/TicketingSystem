@@ -1,0 +1,27 @@
+meta {
+  name: S90K.33 Check 4: publish s90k_approves
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_approves_{{s90k_run}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_approves_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

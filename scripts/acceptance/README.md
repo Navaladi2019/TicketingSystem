@@ -12,6 +12,7 @@ Helpers for the story acceptance kits in `docs/acceptance/`. Run them from the r
 | `platform-audit.sh` | S33 kit: onboards tenant Kit P and checks its `platform_audit_log` entries, the tenant roles' `42501`, the auditor's read and export, and a group-sync pointer deletion. One PASS or FAIL per criterion. See `docs/acceptance/S33/README.md`. |
 | `s78.sh` | S78 kit: publishes workflows that start on a date, with a 1-minute sweep, and checks the story's five steps, `when` on updates and tenant B. One PASS or FAIL per check; it can run twice on one stack. See `docs/acceptance/S78/README.md`. |
 | `s85.sh` | S85 kit: switches a connector on, rotates both master key pairs with the commands of `docs/operator/secret-keys.md` while secrets are read and replaced, looks for a marker value in a dump, the logs and the audit export, and restores deleted wraps. It also has single commands for a rotation by hand. See `docs/acceptance/S85/README.md`. |
+| `s90.sh` | S90 kit: saves, checks, publishes and switches off workflows through the API (Bruno folder `S90-kit`), then reads the runs from the database. One PASS or FAIL per check; it can run twice on one stack. See `docs/acceptance/S90/README.md`. |
 | `s103.sh` | S103 kit: stops Temporal, then the relay, then blocks its claims, and checks the emails to both people, the rule tests and tenant B. One PASS or FAIL per check; it can run twice on one stack. See `docs/acceptance/S103/README.md`. |
 
 ## embedding-tenants.sh
