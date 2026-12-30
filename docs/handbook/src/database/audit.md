@@ -445,13 +445,15 @@ database refuses the commit without them (`TestTICK1664AuditAtCommit`).
 
 **Who sees the inputs.** An `action_run` entry holds the inputs, and an input can fill a field that some readers can't see. So the audit list and the export show its `diff` as `{"redacted":"diff"}`, without a salt, to everyone, administrators included (`TestMaskRedactsEveryActionRun`). The record's history leaves these entries out (`TestActionEntriesDoNotFillARecordsHistory`). Only [`GET …/decisions`](../workflows/named-actions.md#who-sees-the-inputs) shows inputs, for each reader separately (`TestNoOtherRouteShowsAnActionsInputs`).
 
+If an `action_run` entry is too long to store whole, only inputs are left out, and `decisions` says so with `inputs_truncated`.
+
 **Erasing a person's data must include `action_run` entries,** not only `record`: they hold values someone typed in. Their subject id is the record's.
 
 **The console's audit log screen doesn't offer these two types in its filter yet.** `GET /api/v1/audit/entries?subject_type=action_run` works.
 
 ## How large one change may be
 
-An entry's `diff` holds at most 200,000 changed values and 32 MiB. A larger change is refused with 422 `change_too_large`, and nothing is written (PR #1574, `TestDiffLimitIsMaxOps`, `TestRecordUpdateOfTooManyValuesIsRefused`). A change at both limits needs up to 291 MiB of memory while it is checked:
+One change may have at most 200,000 changed values and a diff of 32 MiB. A larger change is refused with 422 `change_too_large`, and nothing is written (PR #1574, `TestDiffLimitIsMaxOps`, `TestRecordUpdateOfTooManyValuesIsRefused`). The entry itself stores at most 65,536 bytes of the diff: above that it keeps the first whole operations that fit and sets `diff_truncated`. A change at both limits needs up to 291 MiB of memory while it is checked:
 
 <!-- gen:accepted-risks ids=AR-TICK-1645-01 -->
 

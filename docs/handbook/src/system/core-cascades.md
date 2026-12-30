@@ -64,9 +64,11 @@ A [named action](../workflows/named-actions.md#starting-workflows) starts its wo
 | Case | What happens |
 |---|---|
 | First start in this chain | Claimed and started (`TestActionStartsAWorkflow`) |
-| The save itself already started it, because the workflow's trigger fits too | Not started twice (`TestActionWhoseSaveAlreadyStartsTheWorkflow`) |
-| Any other repeat | Not started, one `cascade_cycle` entry (`TestActionAndWorkflowThatCallEachOtherStop`) |
+| The save itself already started it, because the workflow's trigger fits too | Not started twice. One `cascade_cycle` entry, as the action's start is the second for this cause (`TestActionWhoseSaveAlreadyStartsTheWorkflow`) |
+| Any other repeat for the same cause: from S81, when a workflow step runs an action | Not started, one `cascade_cycle` entry (`TestActionAndWorkflowThatCallEachOtherStop`) |
 | The workflow is switched off | Not started, **not claimed**, no `cascade_cycle` entry (`TestActionSkipsAWorkflowThatIsSwitchedOff`) |
+
+Through the API a run always begins a new cause (`internal/server/records_actions.go` never takes one from the request), so for now the save's own trigger is the only repeat.
 
 In the last three cases the workflow's key is kept under `refused` in the `action_run` entry.
 

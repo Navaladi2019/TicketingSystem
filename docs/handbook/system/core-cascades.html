@@ -122,10 +122,10 @@ triggering write's transaction; a repeat is audited by
 </tr>
 <tr>
 <td>The save itself already started it, because the workflow's trigger fits too</td>
-<td>Not started twice (<code>TestActionWhoseSaveAlreadyStartsTheWorkflow</code>)</td>
+<td>Not started twice. One <code>cascade_cycle</code> entry, as the action's start is the second for this cause (<code>TestActionWhoseSaveAlreadyStartsTheWorkflow</code>)</td>
 </tr>
 <tr>
-<td>Any other repeat</td>
+<td>Any other repeat for the same cause: from S81, when a workflow step runs an action</td>
 <td>Not started, one <code>cascade_cycle</code> entry (<code>TestActionAndWorkflowThatCallEachOtherStop</code>)</td>
 </tr>
 <tr>
@@ -134,6 +134,7 @@ triggering write's transaction; a repeat is audited by
 </tr>
 </tbody>
 </table>
+<p>Through the API a run always begins a new cause (<code>internal/server/records_actions.go</code> never takes one from the request), so for now the save's own trigger is the only repeat.</p>
 <p>In the last three cases the workflow's key is kept under <code>refused</code> in the <code>action_run</code> entry.</p>
 <h2 id="errors">Errors</h2>
 <table>

@@ -181,9 +181,9 @@
 <ol>
 <li>Run the migrations.</li>
 <li>Replace every service.</li>
-<li>Run <code>nava-onboard reconcile-default-actions</code> once, with the ids of all existing tenants (<a href="../system/nava-onboard.html#ready-made-actions-and-reconcile-default-actions-s80">how</a>).</li>
+<li>Run <code>nava-onboard reconcile-default-actions</code> once, with the ids of all active and suspended tenants (<a href="../system/nava-onboard.html#ready-made-actions-and-reconcile-default-actions-s80">how</a>).</li>
 </ol>
-<p>A rollback of the migrations is refused once a document is published, an action has run or a workflow is pinned.</p>
+<p>A rollback of the migrations is refused once a document is published, an action has run or a workflow is pinned. Step 3 publishes documents, and so does onboarding a new tenant, so <strong>in practice there is no way back after either.</strong></p>
 <h2 id="known-limits">Known limits</h2>
 <ul>
 <li><strong>No screen.</strong> Actions are defined and run through the API.</li>

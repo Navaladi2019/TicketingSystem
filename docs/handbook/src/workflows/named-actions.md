@@ -89,7 +89,7 @@ It needs at least one edit or one workflow. All actions of one record type are i
 | `member_of` | the person running the action is one of these people, or in one of these teams |
 | `in_group_param` | the person chosen in one input is in the team chosen in another. A removed or disabled person counts as not in the team |
 
-- **An empty field:** `ne` ("doesn't equal") is true for it; `eq` and `in` are false.
+- **An empty field:** `ne` ("doesn't equal") is true for it; `eq` and `in` are false. So don't compare with `null`: `eq null` doesn't find an empty field, and `ne null` is true for every record.
 - **An input can't be compared with a field of the record.** Compare each with a fixed value instead.
 
 The full format, with every reason a document can be refused, is in [`docs/architecture/entity-actions.md`](../../../architecture/entity-actions.md).
@@ -243,18 +243,19 @@ An action starts the **current version** of the workflow, on the same record, wh
 | Case | What happens |
 |---|---|
 | The workflow is switched on | It starts once |
-| It already ran on this record in the same chain of automatic steps | It doesn't start again, and the audit log gets a `cascade_cycle` entry. This is what ends a loop ([cascade bounds](../system/core-cascades.md)) |
+| The action's save already started it, because the workflow's own trigger and `when` fit the change | It doesn't start a second time. The audit log gets a `cascade_cycle` entry; that is expected here, not a loop |
+| It already ran on this record in the same chain of automatic steps (from S81, when a workflow step runs an action) | It doesn't start again, and the audit log gets a `cascade_cycle` entry. This is what ends a loop ([cascade bounds](../system/core-cascades.md)) |
 | It is [switched off](../tour/08-workflows.md#switch-a-workflow-off-s90) | It doesn't start, and there is no `cascade_cycle` entry (`TestActionSkipsAWorkflowThatIsSwitchedOff`) |
 
-**In all three cases the action itself succeeds with 200, and the answer doesn't say whether a workflow started.** The key of a workflow that didn't start is kept in the action's audit entry, under `refused`, but no API route shows it. So if a workflow you expected didn't run, first check whether it is switched off.
+**In every case the action itself succeeds with 200, and the answer doesn't say whether a workflow started.** The key of a workflow that didn't start is kept in the action's audit entry, under `refused`, but no API route shows it. So if a workflow you expected didn't run, first check whether it is switched off.
 
 ## Publishing
 
-Only a tenant administrator can read or publish actions: `GET` and `PUT /api/v1/entity-types/{key}/actions`, and `GET …/actions/versions/{n}` for an old version.
+Only a tenant administrator can read or publish actions: `GET` and `PUT /api/v1/entity-types/{key}/actions`, and `GET …/actions/versions/{n}` for an old version. People who may read the audit log see what each publish changed.
 
 - **Always send the whole document.** An action that you leave out is gone from the new version.
 - **Two administrators at once:** the second gets 412 and must start from the new version (`TestTwoPublishesOfActionsAtOnce`). Publishing never makes someone's save wait (`TestPublishOfActionsDoesNotBlockASave`).
-- **A refused document** is 422 `invalid_actions`. It lists each problem with its place in the document and a rule, at most 100, never a value. A field, state, team, person or workflow that isn't yours is one of them; another tenant's id looks the same as an unknown one.
+- **A refused document** is 422 `invalid_actions`. It lists each problem with its place in the document and a rule, at most 100, never a value. A field, state, team, person or workflow that isn't yours is one of them; another tenant's id looks the same as an unknown one. A value that looks like a secret is `config_secret_in_content` instead, and a change that is too large `change_too_large`.
 - **The report** lists the workflows that use a changed or removed action. It is always empty for now, because workflows can't use actions before S82.
 - **To remove all actions,** publish `"actions": {}`.
 - **Every publish is in the audit log,** as `publish` on `entity_actions`.
@@ -279,12 +280,13 @@ An administrator may change or remove them like any other action. A type that ha
 | The document | 262,144 bytes, 50 actions |
 | One action | 20 inputs, 20 edits, 5 workflows |
 | Conditions of one action | 64 single conditions, nested 8 deep, 16 in one `all` or `any` |
+| Values in one `in` list, or people and teams in one `member_of` list | 100 |
 | Allowed values (`enum`) of one input | 25: text, numbers, true/false or `null` |
 | A number in an input, or in an input's `enum`, `minimum` or `maximum` | 32 characters, exponent from -32 to 32 |
 | Paths of the values in one action's `params`, together | 65,536 bytes. An ordinary action has 4,000 to 6,000 |
 | Paths of the values given in one run, together | 65,536 bytes, room for a list of about 4,700 values |
 
-The last four limits aren't in ADR-019-A3. They were added while building it, because without them one request could keep a server busy for a minute or more ([reasons and figures](../../../architecture/entity-actions.md#format)).
+ADR-019-A3 lists only the first two rows. The last three were added while building it, because without them one request could keep a server busy for a minute or more ([reasons and figures](../../../architecture/entity-actions.md#format)).
 
 **Memory.** Each API process keeps parsed documents in a cache of 64 MiB that all tenants share (`TestDocumentsKeepToTheirLimit`). A document counts as 128 times its stored size, so two of the largest fill it. Which version is newest is read on every run, so a publish counts at once. See the risk below.
 

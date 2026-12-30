@@ -94,6 +94,8 @@ migrations, replace every service, then run
 once. Going back is refused while an action document, an action's audit entry
 or a workflow's pin exists
 ([Entity definitions](entity-definitions.md#action-documents-entityactionversions-s80)).
+On a live system the rollback can deadlock with a request. PostgreSQL then
+cancels one of them, and the rollback can be run again.
 
 ## Every migration
 

@@ -151,7 +151,7 @@
 </tr>
 <tr>
 <td><code>putEntityTypeActions</code> (S80)</td>
-<td><code>invalid_actions</code>, rule <code>duplicate_key</code> or <code>invalid</code></td>
+<td><code>invalid_actions</code>, rule <code>duplicate_key</code> or <code>invalid</code>. Unlike the others it can list several problems, at most 100</td>
 </tr>
 <tr>
 <td><code>runRecordAction</code> (S80)</td>
@@ -755,7 +755,7 @@ host app.</p>
 <tr>
 <td><code>action_inputs_invalid</code></td>
 <td>422</td>
-<td><code>runRecordAction</code>: an input is missing, unknown or of the wrong type, names a person or team that doesn't exist, or looks like a secret. <code>errors[]</code> points below <code>/inputs</code> and never repeats a value</td>
+<td><code>runRecordAction</code>: an input is missing, unknown or of the wrong type, names a person or team that doesn't exist, or looks like a secret. <code>errors[]</code> points to the input below <code>/inputs</code>, or to <code>/inputs</code> for a problem with all of them, and never repeats a value. A repeated member name is at <code>/body/inputs/…</code>, rule <code>duplicate</code></td>
 </tr>
 <tr>
 <td><code>action_criteria_failed</code></td>
@@ -764,7 +764,7 @@ host app.</p>
 </tr>
 </tbody>
 </table>
-<p>Older codes, in the order they are checked:</p>
+<p>The form of the body is checked first: a repeated member or invalid UTF-8 is 422 with the codes above, and an unknown member beside <code>inputs</code> is 400 <code>unknown_field</code>. After that, in this order:</p>
 <ul>
 <li><strong>Publishing:</strong> 403 <code>forbidden</code>, 404 <code>not_found</code>, 428 <code>if_match_required</code>, 412 <code>version_conflict</code>, then 422 <code>invalid_actions</code>, <code>config_secret_in_content</code> or <code>change_too_large</code> (<code>TestPutActionsOrderOfAnswers</code>).</li>
 <li><strong>Running:</strong> 404 <code>not_found</code>, 428, 412, 403, then the two codes above, then what the save itself refuses, as for a <code>PATCH</code>.</li>

@@ -579,10 +579,11 @@ database refuses the commit without them (<code>TestTICK1664AuditAtCommit</code>
 </tbody>
 </table>
 <p><strong>Who sees the inputs.</strong> An <code>action_run</code> entry holds the inputs, and an input can fill a field that some readers can't see. So the audit list and the export show its <code>diff</code> as <code>{&quot;redacted&quot;:&quot;diff&quot;}</code>, without a salt, to everyone, administrators included (<code>TestMaskRedactsEveryActionRun</code>). The record's history leaves these entries out (<code>TestActionEntriesDoNotFillARecordsHistory</code>). Only <a href="../workflows/named-actions.html#who-sees-the-inputs"><code>GET …/decisions</code></a> shows inputs, for each reader separately (<code>TestNoOtherRouteShowsAnActionsInputs</code>).</p>
+<p>If an <code>action_run</code> entry is too long to store whole, only inputs are left out, and <code>decisions</code> says so with <code>inputs_truncated</code>.</p>
 <p><strong>Erasing a person's data must include <code>action_run</code> entries,</strong> not only <code>record</code>: they hold values someone typed in. Their subject id is the record's.</p>
 <p><strong>The console's audit log screen doesn't offer these two types in its filter yet.</strong> <code>GET /api/v1/audit/entries?subject_type=action_run</code> works.</p>
 <h2 id="how-large-one-change-may-be">How large one change may be</h2>
-<p>An entry's <code>diff</code> holds at most 200,000 changed values and 32 MiB. A larger change is refused with 422 <code>change_too_large</code>, and nothing is written (PR #1574, <code>TestDiffLimitIsMaxOps</code>, <code>TestRecordUpdateOfTooManyValuesIsRefused</code>). A change at both limits needs up to 291 MiB of memory while it is checked:</p>
+<p>One change may have at most 200,000 changed values and a diff of 32 MiB. A larger change is refused with 422 <code>change_too_large</code>, and nothing is written (PR #1574, <code>TestDiffLimitIsMaxOps</code>, <code>TestRecordUpdateOfTooManyValuesIsRefused</code>). The entry itself stores at most 65,536 bytes of the diff: above that it keeps the first whole operations that fit and sets <code>diff_truncated</code>. A change at both limits needs up to 291 MiB of memory while it is checked:</p>
 <table>
 <thead>
 <tr>

@@ -66,7 +66,7 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | `putTenantTimeZone`, `putMyTimeZone` | `invalid_time_zone` |
 | `putTenantTheme` (S50) | `theme_invalid` |
 | `putAdapter` (S85) | `adapter_config_invalid` |
-| `putEntityTypeActions` (S80) | `invalid_actions`, rule `duplicate_key` or `invalid` |
+| `putEntityTypeActions` (S80) | `invalid_actions`, rule `duplicate_key` or `invalid`. Unlike the others it can list several problems, at most 100 |
 | `runRecordAction` (S80) | `action_inputs_invalid` |
 | `createRecord`, `patchRecord`, `transitionRecord` (S50) | `record_invalid` |
 
@@ -321,10 +321,10 @@ Added by [S80](../stories/s80.md) ([ADR-019-A3](../adr/adr-019-a3.md)). A refusa
 | Code | Status | When |
 |---|---|---|
 | `invalid_actions` | 422 | `putEntityTypeActions`: the document isn't accepted. `errors[]` lists each problem's place and rule, at most 100 ([all rules](../../../architecture/entity-actions.md)) |
-| `action_inputs_invalid` | 422 | `runRecordAction`: an input is missing, unknown or of the wrong type, names a person or team that doesn't exist, or looks like a secret. `errors[]` points below `/inputs` and never repeats a value |
+| `action_inputs_invalid` | 422 | `runRecordAction`: an input is missing, unknown or of the wrong type, names a person or team that doesn't exist, or looks like a secret. `errors[]` points to the input below `/inputs`, or to `/inputs` for a problem with all of them, and never repeats a value. A repeated member name is at `/body/inputs/…`, rule `duplicate` |
 | `action_criteria_failed` | 422 | `runRecordAction`: the action's conditions aren't met. It never says which ([why](../workflows/named-actions.md#why-a-refusal-doesnt-say-which-condition-failed)) |
 
-Older codes, in the order they are checked:
+The form of the body is checked first: a repeated member or invalid UTF-8 is 422 with the codes above, and an unknown member beside `inputs` is 400 `unknown_field`. After that, in this order:
 
 - **Publishing:** 403 `forbidden`, 404 `not_found`, 428 `if_match_required`, 412 `version_conflict`, then 422 `invalid_actions`, `config_secret_in_content` or `change_too_large` (`TestPutActionsOrderOfAnswers`).
 - **Running:** 404 `not_found`, 428, 412, 403, then the two codes above, then what the save itself refuses, as for a `PATCH`.

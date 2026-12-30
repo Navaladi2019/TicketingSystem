@@ -83,7 +83,7 @@
 </tbody>
 </table>
 <ul>
-<li><strong>An empty field:</strong> <code>ne</code> ("doesn't equal") is true for it; <code>eq</code> and <code>in</code> are false.</li>
+<li><strong>An empty field:</strong> <code>ne</code> ("doesn't equal") is true for it; <code>eq</code> and <code>in</code> are false. So don't compare with <code>null</code>: <code>eq null</code> doesn't find an empty field, and <code>ne null</code> is true for every record.</li>
 <li><strong>An input can't be compared with a field of the record.</strong> Compare each with a fixed value instead.</li>
 </ul>
 <p>The full format, with every reason a document can be refused, is in <a href="../../../docs/architecture/entity-actions.md"><code>docs/architecture/entity-actions.md</code></a>.</p>
@@ -220,7 +220,11 @@ Idempotency-Key: &lt;a new key&gt;
 <td>It starts once</td>
 </tr>
 <tr>
-<td>It already ran on this record in the same chain of automatic steps</td>
+<td>The action's save already started it, because the workflow's own trigger and <code>when</code> fit the change</td>
+<td>It doesn't start a second time. The audit log gets a <code>cascade_cycle</code> entry; that is expected here, not a loop</td>
+</tr>
+<tr>
+<td>It already ran on this record in the same chain of automatic steps (from S81, when a workflow step runs an action)</td>
 <td>It doesn't start again, and the audit log gets a <code>cascade_cycle</code> entry. This is what ends a loop (<a href="../system/core-cascades.html">cascade bounds</a>)</td>
 </tr>
 <tr>
@@ -229,13 +233,13 @@ Idempotency-Key: &lt;a new key&gt;
 </tr>
 </tbody>
 </table>
-<p><strong>In all three cases the action itself succeeds with 200, and the answer doesn't say whether a workflow started.</strong> The key of a workflow that didn't start is kept in the action's audit entry, under <code>refused</code>, but no API route shows it. So if a workflow you expected didn't run, first check whether it is switched off.</p>
+<p><strong>In every case the action itself succeeds with 200, and the answer doesn't say whether a workflow started.</strong> The key of a workflow that didn't start is kept in the action's audit entry, under <code>refused</code>, but no API route shows it. So if a workflow you expected didn't run, first check whether it is switched off.</p>
 <h2 id="publishing">Publishing</h2>
-<p>Only a tenant administrator can read or publish actions: <code>GET</code> and <code>PUT /api/v1/entity-types/{key}/actions</code>, and <code>GET …/actions/versions/{n}</code> for an old version.</p>
+<p>Only a tenant administrator can read or publish actions: <code>GET</code> and <code>PUT /api/v1/entity-types/{key}/actions</code>, and <code>GET …/actions/versions/{n}</code> for an old version. People who may read the audit log see what each publish changed.</p>
 <ul>
 <li><strong>Always send the whole document.</strong> An action that you leave out is gone from the new version.</li>
 <li><strong>Two administrators at once:</strong> the second gets 412 and must start from the new version (<code>TestTwoPublishesOfActionsAtOnce</code>). Publishing never makes someone's save wait (<code>TestPublishOfActionsDoesNotBlockASave</code>).</li>
-<li><strong>A refused document</strong> is 422 <code>invalid_actions</code>. It lists each problem with its place in the document and a rule, at most 100, never a value. A field, state, team, person or workflow that isn't yours is one of them; another tenant's id looks the same as an unknown one.</li>
+<li><strong>A refused document</strong> is 422 <code>invalid_actions</code>. It lists each problem with its place in the document and a rule, at most 100, never a value. A field, state, team, person or workflow that isn't yours is one of them; another tenant's id looks the same as an unknown one. A value that looks like a secret is <code>config_secret_in_content</code> instead, and a change that is too large <code>change_too_large</code>.</li>
 <li><strong>The report</strong> lists the workflows that use a changed or removed action. It is always empty for now, because workflows can't use actions before S82.</li>
 <li><strong>To remove all actions,</strong> publish <code>&quot;actions&quot;: {}</code>.</li>
 <li><strong>Every publish is in the audit log,</strong> as <code>publish</code> on <code>entity_actions</code>.</li>
@@ -287,6 +291,10 @@ Idempotency-Key: &lt;a new key&gt;
 <td>64 single conditions, nested 8 deep, 16 in one <code>all</code> or <code>any</code></td>
 </tr>
 <tr>
+<td>Values in one <code>in</code> list, or people and teams in one <code>member_of</code> list</td>
+<td>100</td>
+</tr>
+<tr>
 <td>Allowed values (<code>enum</code>) of one input</td>
 <td>25: text, numbers, true/false or <code>null</code></td>
 </tr>
@@ -304,7 +312,7 @@ Idempotency-Key: &lt;a new key&gt;
 </tr>
 </tbody>
 </table>
-<p>The last four limits aren't in ADR-019-A3. They were added while building it, because without them one request could keep a server busy for a minute or more (<a href="../../../docs/architecture/entity-actions.md#format">reasons and figures</a>).</p>
+<p>ADR-019-A3 lists only the first two rows. The last three were added while building it, because without them one request could keep a server busy for a minute or more (<a href="../../../docs/architecture/entity-actions.md#format">reasons and figures</a>).</p>
 <p><strong>Memory.</strong> Each API process keeps parsed documents in a cache of 64 MiB that all tenants share (<code>TestDocumentsKeepToTheirLimit</code>). A document counts as 128 times its stored size, so two of the largest fill it. Which version is newest is read on every run, so a publish counts at once. See the risk below.</p>
 <h2 id="not-built-yet">Not built yet</h2>
 <ul>

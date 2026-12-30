@@ -59,9 +59,9 @@ owner: Technical Lead
 |---|---|---|---|---|
 | P19-11 | S80 | `postgres-dev` | `entity_action_versions`, the empty pin column and its key, the audit values | — |
 | P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team". Went straight into `main` (PR #1452) | — |
-| P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-12 |
+| P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-11, P19-12 |
 | P19-14 | S80 | `backend-dev` | Two ready-made actions: onboarding, the operator command; the S80 kit | P19-13, P19-15, P19-16 |
-| P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-12 |
+| P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-11, P19-12 |
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
 | P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, worker rights (the stored way out of a step comes with S90, P24-11) | — |
@@ -113,7 +113,7 @@ gantt
   P19-24 and acceptance :o, after n, 1d
 ```
 
-**Estimate:** 34 to 46 agent-days for S80 to S82, counting one review round per task. A guess: the chart adds up to 34 without a surprise, and P19-19 is the widest. Critical path: P19-11, P19-12, P19-15, P19-16, P19-14, then every task of S81 and S82 in a row. Only P19-13 runs beside another task.
+**Estimate:** 34 to 46 agent-days for S80 to S82, counting one review round per task. A guess: the chart adds up to 34 without a surprise, and P19-19 is the widest. Critical path: P19-11, P19-12, P19-15, P19-16, P19-14, then every task of S81 and S82 in a row. Only P19-13 runs beside another task. The chart and the critical path show the plan as approved. In fact P19-12 didn't wait for P19-11.
 
 ## Decisions this plan makes
 
