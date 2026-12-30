@@ -419,3 +419,82 @@ func TestRealmFileEmailVerifiedMapper(t *testing.T) {
 		t.Errorf("%s is not declared in the user profile", keycloak.PrimaryOrgUnitAttribute)
 	}
 }
+
+// signInSwitches are the client attributes that let a client hand out a
+// sign-in without a redirect address: device login, CIBA and token exchange
+// (ADR-007-A4 A4-15).
+var signInSwitches = []string{ //nolint:gochecknoglobals // read-only
+	"oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled", "standard.token.exchange.enabled",
+}
+
+// signInSwitchProblems names each client of source that does not say "false",
+// as text, for each switch.
+func signInSwitchProblems(source string, clients []any) []string {
+	var out []string
+	for _, c := range clients {
+		m, _ := c.(map[string]any)
+		attributes, _ := m["attributes"].(map[string]any)
+		for _, s := range signInSwitches {
+			if v, ok := attributes[s]; !ok {
+				out = append(out, fmt.Sprintf("%s: client %v: %s is missing", source, m["clientId"], s))
+			} else if v != "false" {
+				out = append(out, fmt.Sprintf("%s: client %v: %s = %#v, want \"false\"", source, m["clientId"], s, v))
+			}
+		}
+	}
+	return out
+}
+
+// CI-N21, the setting (TICK-1906): both realm files turn every switch off on
+// every client by name, not by Keycloak's default.
+func TestRealmFilesTurnOffSignInWithoutARedirect(t *testing.T) {
+	for _, file := range []string{
+		"../../deploy/compose/keycloak/import/realm-nava.json",
+		"../../deploy/keycloak/realm-nava.production.json",
+	} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r struct {
+			Clients []any `json:"clients"`
+		}
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Clients) == 0 {
+			t.Errorf("%s: no clients", file)
+		}
+		for _, p := range signInSwitchProblems(file, r.Clients) {
+			t.Error(p)
+		}
+	}
+}
+
+// The check reports a switch that is missing, on, or not text, by file,
+// client and switch.
+func TestSignInSwitchProblemsNamesFileClientAndSwitch(t *testing.T) {
+	for name, c := range map[string]struct {
+		value any
+		want  string
+	}{
+		"missing":  {nil, "realm.json: client c1: %s is missing"},
+		"on":       {"true", `realm.json: client c1: %s = "true", want "false"`},
+		"not text": {false, `realm.json: client c1: %s = false, want "false"`},
+	} {
+		for _, s := range signInSwitches {
+			attributes := map[string]any{}
+			for _, other := range signInSwitches {
+				attributes[other] = "false"
+			}
+			attributes[s] = c.value
+			if c.value == nil {
+				delete(attributes, s)
+			}
+			got := signInSwitchProblems("realm.json", []any{map[string]any{"clientId": "c1", "attributes": attributes}})
+			if want := fmt.Sprintf(c.want, s); len(got) != 1 || got[0] != want {
+				t.Errorf("%s: problems = %q, want %q", name, got, want)
+			}
+		}
+	}
+}

@@ -84,11 +84,11 @@ function reportSentBodies() {
 export const test = base.extend<{ guard: Guard; stallMs: number }>({
   /** How long a WebKit page load may wait for its HTML response before it is opened again (guards/stall.ts). */
   stallMs: [STALL_MS, { option: true }],
-  guard: async ({ browser, browserName, stallMs }, use, info) => {
+  guard: async ({ baseURL, browser, browserName, stallMs }, use, info) => {
     const dir = info.outputPath("har")
     mkdirSync(dir, { recursive: true })
     const harPath = join(dir, "run.har")
-    const { baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale } = info.project.use
+    const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale } = info.project.use
     const context = await browser.newContext({ baseURL, viewport, userAgent, deviceScaleFactor, isMobile, hasTouch, locale, recordHar: { path: harPath, content: "omit" } })
     // What the pages say they sent, by "METHOD url": null for a body the page could not read either.
     const reported = new Map<string, (string | null)[]>()
