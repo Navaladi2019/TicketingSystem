@@ -3,8 +3,8 @@ title: "8. Workflows"
 section: tour
 status: delivered
 sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go]
-adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019, ADR-024]
-stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90]
+adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019, ADR-024, ADR-019-A3]
+stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90, S80]
 tables: [outbox, workflow_drafts]
 operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes]
 packages: [internal/workflow/interp, internal/workflow/steptype, cmd/nava-worker, internal/configsurface]
@@ -181,7 +181,7 @@ Since [S78](../stories/s78.md) (ADR-019 D10, D11) you can publish a workflow tha
 ```
 
 - **`on: date.due`** starts the workflow when a date property plus the offset is today or earlier in the tenant's time zone: here, 30 days before the contract ends. The property must be filterable with `format: date`. An hourly background check, [the date sweep](../workflows/date-sweep.md), finds such records; a record saved with a date that is already due starts at once.
-- **`when`** is an optional condition on any trigger (`all`, `any`, `not`, and field tests with `eq`, `ne`, `in`).
+- **`when`** is an optional condition on any trigger (`all`, `any`, `not`, and field tests with `eq`, `ne`, `in`). A condition on linked records (`linked`) isn't built yet: 422, rule `not_available`.
 
 Publish it in two calls to the same route:
 
@@ -197,6 +197,10 @@ Three things to expect:
 While a published workflow uses a date field, the record type can't drop that field (`422 trigger_reference`). All the rules and refusals: [Date sweep](../workflows/date-sweep.md#publish-one).
 
 If the hourly check stops for a tenant, operators get the alert `DateSweepChainDead`, and the tenant's admin restarts it with `POST /api/v1/workflows/date-sweep:restart`.
+
+## Start one with a named action (S80)
+
+A person can start a workflow on a record by running a [named action](../workflows/named-actions.md), such as "Renew contract", that changes fields and starts the workflow in one step. The workflow then starts whatever its own trigger and `when` say. If it is switched off, the action still works and the workflow doesn't start.
 
 ## Adding or removing a step type
 

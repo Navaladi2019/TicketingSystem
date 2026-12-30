@@ -6,10 +6,10 @@ sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
 adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024]
 invariants: [I1, I3]
-stories: [S2, S36, S68, S77, S70, S71, S85, S90]
-tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys]
+stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80]
+tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys, entity_action_versions]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys]
 ---
 
 ## Boundary
@@ -175,6 +175,10 @@ B's field id: RLS `WITH CHECK` sees only `tenant_id`. `TestP701Grants` pins the
 grants; S21 attack rows 3, 3b and 4 attack them. See [Field
 index](../database/field-index.md) and the [S21 attack
 paths](../stories/s21.md#attack-paths).
+
+### Action documents (S80)
+
+`entity_action_versions` follows the same rules: forced RLS and the plain tenant predicate for both its policies, with nothing added to the allow-list (`TestTICK1644TenantIsolation`). Its foreign keys include the tenant, and so does a workflow's pin to a document (`TestTICK1644CrossTenantForeignKeys`). No role can change or delete a published version.
 
 ## Proving tests
 
