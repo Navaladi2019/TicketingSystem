@@ -233,6 +233,8 @@ describe("a number box with other text", () => {
     await button(/^Go to step/).click()
     await expect.element(box(label)).toHaveAttribute("aria-invalid", "true")
     await expect.element(box(label)).toHaveAccessibleDescription(AT_BOX)
+    // The red border: not the colour of an ordinary box.
+    expect(getComputedStyle(box(label).element()).borderTopColor).not.toBe(getComputedStyle(box("Name").element()).borderTopColor)
     expect(await axeViolations()).toEqual([])
     await box(label).fill("5")
     await expect.poll(() => text(AT_BOX).elements().length).toBe(0)

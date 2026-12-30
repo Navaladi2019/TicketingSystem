@@ -273,7 +273,7 @@ function Literal({ t, id, field, value, onChange, label, describedBy, clears }: 
     <div className="grid min-w-0 flex-1 gap-1">
       <input
         id={id}
-        className={left ? `${input} border-destructive` : input}
+        className={`${input} aria-invalid:border-destructive`}
         readOnly={structured}
         inputMode={field?.kind === "number" ? "decimal" : "text"}
         value={structured ? JSON.stringify(value) : plainText(value)}
