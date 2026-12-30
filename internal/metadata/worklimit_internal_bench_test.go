@@ -22,6 +22,15 @@ func BenchmarkAtTheLimit(b *testing.B) {
 		}
 		return "[" + list.String() + "]"
 	}
+	// The record's objects equal the last one of the enum, so all of the names
+	// are compared.
+	longName := nineMembers(strings.Repeat("n", 15_000))
+	objects := make([]string, 300, 301)
+	for i := range objects {
+		objects[i] = nineMembers("i" + strconv.Itoa(i))
+	}
+	objects = append(objects, longName)
+	enum := `{"$defs":{"e":{"enum":[` + strings.Join(objects, ",") + `]}},"items":{"allOf":[`
 	for name, tc := range map[string]struct {
 		before, branch, after string
 		value                 string
@@ -48,6 +57,7 @@ func BenchmarkAtTheLimit(b *testing.B) {
 		"a long unevaluated name": {`{"unevaluatedProperties":true,"allOf":[`, `true`, `]}`, `{"` + strings.Repeat("n", 1_000_000) + `":1}`},
 		"cycles":                  {`{"items":{"$ref":"#/properties/l"},"anyOf":[true,`, `{"$ref":"#/properties/l"}`, `]}`, strings.Repeat("[", 300) + strings.Repeat("]", 300)},
 		"items at a long name":    {`{"additionalProperties":{"anyOf":[`, `{"items":{"type":"string"}}`, `]}}`, `{"` + strings.Repeat("n", 50_000) + `":` + numbers(1000) + `}`},
+		"an enum of objects":      {enum, `{"$ref":"#/properties/l/$defs/e"}`, `]}}`, "[" + repeatedText(longName, 50) + "]"},
 		"items nested deeply":     {`{"anyOf":[`, `{"$ref":"#/$defs/deep"}`, `]}`, strings.Repeat("[1,", 2000) + "1" + strings.Repeat("]", 2000)},
 	} {
 		b.Run(name, func(b *testing.B) {
