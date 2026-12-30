@@ -19,8 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-
-	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Caps on the schema document Compile accepts (TICK-360 (d)). A definition is
@@ -204,7 +202,7 @@ type Compiled struct {
 	numberingMode NumberingMode
 	fixedColumns  map[string]string
 	states        StateModel
-	schema        *jsonschema.Schema
+	schema        *checker
 	// doc is the decoded schema (numbers as json.Number); read only.
 	doc map[string]any
 	// defaults holds each top-level property's default as JSON, decoded
