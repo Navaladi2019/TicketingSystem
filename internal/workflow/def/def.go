@@ -165,21 +165,35 @@ func (v triggerDoc) trigger(bad *condition.Problems) Trigger {
 		}
 	}
 	if t.On == OnDateDue {
-		m := offsetPattern.FindStringSubmatch(t.Offset)
-		n := 0
-		if m != nil {
-			n, _ = strconv.Atoi(m[1]) // at most four digits
-		}
-		if m == nil || n > MaxOffsetDays {
+		n, ok := parseOffset(t.Offset)
+		if !ok {
 			bad.Add("/trigger/offset", condition.RuleInvalid)
-		} else {
-			if strings.HasPrefix(t.Offset, "-") {
-				n = -n
-			}
-			t.offsetDays = n
 		}
+		t.offsetDays = n
 	}
 	return t
+}
+
+// parseOffset reads a date trigger's offset in days, 0 when it is not ok.
+func parseOffset(s string) (days int, ok bool) {
+	m := offsetPattern.FindStringSubmatch(s)
+	if m == nil {
+		return 0, false
+	}
+	n, _ := strconv.Atoi(m[1]) // at most four digits
+	if n > MaxOffsetDays {
+		return 0, false
+	}
+	if strings.HasPrefix(s, "-") {
+		n = -n
+	}
+	return n, true
+}
+
+// ValidOffset says whether a date trigger may have the offset s.
+func ValidOffset(s string) bool {
+	_, ok := parseOffset(s)
+	return ok
 }
 
 // Condition compares one record field with a literal (see Holds).
