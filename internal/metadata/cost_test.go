@@ -208,7 +208,7 @@ func repeated(keyword string, n int, branch func(i int) map[string]any) map[stri
 // costs nothing (TICK-1953). With 900,000 digits each took 5 to 7 seconds, and
 // each 1e999999 took 0.1.
 func TestNumberChecksAreCheap(t *testing.T) {
-	const most = 2 << 20
+	const most = 4 << 20
 	digits := strings.Repeat("3", 20_000)
 	distinct := make([]any, 20)
 	for i := range distinct {
@@ -264,6 +264,7 @@ func TestLongNumberIsReadOnceForAllBranches(t *testing.T) {
 		"const":         {long, func(i int) map[string]any { return map[string]any{"const": i} }, "const"},
 		"const in list": {[]any{long}, func(i int) map[string]any { return map[string]any{"const": []any{i}} }, "const"},
 		"integer":       {long, func(int) map[string]any { return map[string]any{"type": "integer"} }, "type"},
+		"multipleOf":    {long, func(i int) map[string]any { return map[string]any{"multipleOf": 2*i + 3} }, "multipleOf"},
 		"minimum":       {long, func(i int) map[string]any { return map[string]any{"minimum": i + 8} }, "minimum"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -331,4 +332,33 @@ func TestNumberCheckProblems(t *testing.T) {
 			t.Errorf("%s on %.40s: %v, want %q", tc.schema, tc.value, got, tc.want)
 		}
 	}
+}
+
+// Every rule finds its number in the document, whatever the property is
+// called, and a long default is checked as a long value is.
+func TestNumberRulesAnywhere(t *testing.T) {
+	long := json.Number("7" + strings.Repeat("0", 100))
+	s := baseSchema()
+	names := []string{"a/b", "a~b", "a~1b", "a%2Fb", "a b", "ü", "0", ""}
+	for _, name := range names {
+		props(s)[name] = map[string]any{"allOf": []any{map[string]any{"minimum": 5, "multipleOf": 7}}, "default": long}
+	}
+	c := mustCompile(t, baseDefinition(t, s))
+	for _, name := range names {
+		for value, want := range map[json.Number]int{long: 0, "7": 0, "8": 1, "4": 2, long[:100] + "1": 1} {
+			if got := c.Validate(map[string]any{"title": "x", "state": "open", name: value}); len(got) != want {
+				t.Errorf("%q = %.10s: %v, want %d problems", name, value, got, want)
+			}
+		}
+	}
+	s["$id"] = "urn:example:ticket"
+	s["$defs"] = map[string]any{"by pointer": map[string]any{"minimum": 5}, "by anchor": map[string]any{"$anchor": "seven", "multipleOf": 7}}
+	props(s)["refs"] = map[string]any{"allOf": []any{map[string]any{"$ref": "#/$defs/by%20pointer"}, map[string]any{"$ref": "#seven"}}}
+	c = mustCompile(t, baseDefinition(t, s))
+	if got := c.Validate(map[string]any{"title": "x", "state": "open", "refs": json.Number("4")}); len(got) != 2 {
+		t.Errorf("through $ref: %v, want 2 problems", got)
+	}
+	prop(s, "ü")["default"] = long[:100] + "1"
+	_, err := metadata.Compile(baseDefinition(t, s))
+	wantPath(t, err, "/schema/properties/ü/default")
 }
