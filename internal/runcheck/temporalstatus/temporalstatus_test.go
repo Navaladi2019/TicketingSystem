@@ -93,7 +93,8 @@ func TestErrors(t *testing.T) {
 		"no namespace":  {serviceerror.NewNamespaceNotFound(secret), runcheck.Answer{Reason: "NotFound"}},
 		"denied":        {serviceerror.NewPermissionDenied(secret, secret), runcheck.Answer{Reason: "PermissionDenied"}},
 		"bad argument":  {serviceerror.NewInvalidArgument(secret), runcheck.Answer{Reason: "InvalidArgument"}},
-		"timeout there": {serviceerror.NewDeadlineExceeded(secret), runcheck.Answer{Reason: "DeadlineExceeded"}},
+		"unavailable":   {serviceerror.NewUnavailable(secret), runcheck.Answer{Reason: "Unavailable", Silent: true}},
+		"timeout there": {serviceerror.NewDeadlineExceeded(secret), runcheck.Answer{Reason: "DeadlineExceeded", Silent: true}},
 	} {
 		err = c.err
 		if got := r.describe(context.Background(), someID); got != c.want {
@@ -109,7 +110,7 @@ func TestATimeoutHereIsNoAnswer(t *testing.T) {
 	}})}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	if got, want := r.describe(ctx, someID), (runcheck.Answer{Reason: "DeadlineExceeded"}); got != want {
+	if got, want := r.describe(ctx, someID), (runcheck.Answer{Reason: "DeadlineExceeded", Silent: true}); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 }

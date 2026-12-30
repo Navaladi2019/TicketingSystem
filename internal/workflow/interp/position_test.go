@@ -2,6 +2,7 @@ package interp_test
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 	"time"
 
@@ -154,12 +155,14 @@ func TestNextStepSavesThePosition(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := &waits{}
 			a := &interp.Activities{Tenants: activeTenants{}, Definitions: versionStore{v}, Records: staticRecords{"priority": "high"}, Writer: noWrites{t}, Waits: w}
-			from, taken := uuid.New(), uuid.New()
-			ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Cause: uuid.New(), From: &from, Taken: &taken}
+			from, exit, taken := uuid.New(), uuid.New(), uuid.New()
+			ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: uuid.New(), Cause: uuid.New(), From: &from, FromExit: &exit, Taken: &taken}
 			walk, at := f.id(t, "cool_off"), f.id(t, "cool_off")
+			steps := []uuid.UUID{at}
 			if step != "" {
 				ref.Step = f.id(t, step)
 				walk, at = ref.Step, f.id(t, "await_approval")
+				steps = []uuid.UUID{walk, at}
 			}
 			if err := runActivity(t, a, interp.NextStepActivity, ref); err != nil {
 				t.Fatal(err)
@@ -167,6 +170,9 @@ func TestNextStepSavesThePosition(t *testing.T) {
 			p := w.positions[0]
 			if p.Directive.Step != at || p.Cause != ref.Cause || p.Version != ref.DefinitionVersionID || *p.From != from || *p.Taken != taken {
 				t.Errorf("position %+v of call %+v, want step %s", p, ref, at)
+			}
+			if p.FromExit == nil || *p.FromExit != exit || !slices.Equal(p.Steps, steps) {
+				t.Errorf("way out %v and steps %v, want %s and %v", p.FromExit, p.Steps, exit, steps)
 			}
 			if p.Walk.Step != walk || p.Walk.Attempt != 1 || p.Walk.ScheduledAt.IsZero() {
 				t.Errorf("walk %+v, want step %s, attempt 1 and a scheduled time", p.Walk, walk)

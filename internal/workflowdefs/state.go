@@ -14,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
+	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
@@ -69,6 +70,11 @@ WHERE d.tenant_id = $1 AND d.id = $2`, tenantID, id).Scan(&on, &sum, &zone); err
 	}
 	if err := auditSwitch(ctx, tx, id, enabled, [32]byte(sum), by); err != nil {
 		return false, err
+	}
+	if enabled {
+		if err := runcheck.EnsureChain(ctx, tx); err != nil {
+			return false, fmt.Errorf("workflowdefs: %w", err)
+		}
 	}
 	if !enabled || on != def.OnDateDue {
 		return true, nil // a chain with nothing left to sweep ends by itself

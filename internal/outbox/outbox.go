@@ -202,8 +202,25 @@ RETURNING id`
 	// signal_seq takes its default 0, the start row's own target_seq.
 	// An interpreter run also names its definition ($5) and is marked as one
 	// whose position is saved from its first step (ADR-021, TICK-1589).
-	insertRefSQL = `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked)
-VALUES ($1, $2, $3, $4, $5::uuid, $5::uuid IS NOT NULL)`
+	//
+	// Both starter columns are the chain of starters (ADR-024 D8, TICK-1946),
+	// topmost first. $6 is the run whose write this start comes from: its own
+	// chain with its version and saved step at the end, read from its row in
+	// this statement and only in this tenant. If that row, its chain, its
+	// version or its step is missing, both are NULL, "not recorded": never a
+	// shorter chain, which array_append(NULL, x) would make. With no such run,
+	// $7 (depth 0: a person's save or the date sweep) is an empty chain, and
+	// anything deeper is NULL.
+	insertRefSQL = `WITH parent AS (
+    SELECT starter_version_ids || definition_version_id AS versions, starter_step_ids || step_id AS steps
+    FROM workflow_ref
+    WHERE tenant_id = $1 AND outbox_id = $6::uuid
+      AND starter_version_ids IS NOT NULL AND starter_step_ids IS NOT NULL
+      AND definition_version_id IS NOT NULL AND step_id IS NOT NULL)
+INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked, starter_version_ids, starter_step_ids)
+VALUES ($1, $2, $3, $4, $5::uuid, $5::uuid IS NOT NULL,
+    CASE WHEN $6::uuid IS NOT NULL THEN (SELECT versions FROM parent) WHEN $7::boolean THEN '{}'::uuid[] END,
+    CASE WHEN $6::uuid IS NOT NULL THEN (SELECT steps FROM parent) WHEN $7::boolean THEN '{}'::uuid[] END)`
 	insertCauseSQL = `INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origin_id, causation_depth)
 VALUES ($1, $2, $3, $4, $5)`
 )
@@ -279,13 +296,17 @@ func lockAtVersion(ctx context.Context, tx pgx.Tx, record uuid.UUID, version int
 // The start's workflow_ref row names the claim's definition and is marked
 // position_tracked: the run saves its position from its first step (TICK-1589).
 //
+// by is the run whose own write this start comes from (its workflow_ref outbox
+// id, pipeline.Event.WorkflowRef), or uuid.Nil for none. It gives the row its
+// chain of starters (ADR-024 D8, TICK-1946), see insertRefSQL.
+//
 // In tx it also writes the start's workflow_cause row (D-3-29): its own
 // outbox id, its own id as ref_outbox_id, and the row's origin and depth.
 // The payload must be exactly {definition_version_id, record_id}
 // (ValidateKindPayload, AR-041).
 //
 // tx must come from tenancy.InTenantTx. On any error the caller rolls tx back.
-func EnqueueStart(ctx context.Context, tx pgx.Tx, c cascade.Claim, e Entry) (uuid.UUID, error) {
+func EnqueueStart(ctx context.Context, tx pgx.Tx, c cascade.Claim, by uuid.UUID, e Entry) (uuid.UUID, error) {
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: "+format, append([]any{ErrInvalidEntry}, args...)...)
 	}
@@ -305,7 +326,7 @@ func EnqueueStart(ctx context.Context, tx pgx.Tx, c cascade.Claim, e Entry) (uui
 	}
 	e.Causation = claimed
 	definition := c.DefinitionID()
-	id, _, err := enqueue(ctx, tx, e, enqueueOpts{id: c.OutboxID(), definition: &definition, cause: true}, func() (uuid.UUID, int64, error) {
+	id, _, err := enqueue(ctx, tx, e, enqueueOpts{id: c.OutboxID(), definition: &definition, by: by, cause: true}, func() (uuid.UUID, int64, error) {
 		tenant, version, err := lockRecord(ctx, tx, lockRecordSQL, e.RecordID)
 		if err == nil && tenant != c.TenantID() {
 			return uuid.Nil, 0, ErrRecordNotFound
@@ -349,8 +370,8 @@ func EnqueueSignal(ctx context.Context, tx pgx.Tx, ref uuid.UUID, e Entry, versi
 
 // notOwnEntryPointStart refuses, in EnqueueAtVersion, the starts that have
 // their own entry point: InterpreterKind (EnqueueStart), SealKind
-// (EnqueueSeal), SchemaBackfillKind (EnqueueSchemaBackfill) and
-// DateSweepKind (EnqueueDateSweep).
+// (EnqueueSeal), SchemaBackfillKind (EnqueueSchemaBackfill), DateSweepKind
+// (EnqueueDateSweep) and RunCheckKind (EnqueueRunCheck).
 func notOwnEntryPointStart(e Entry) error {
 	t, ok := e.Target.(TargetStart)
 	if !ok {
@@ -358,7 +379,7 @@ func notOwnEntryPointStart(e Entry) error {
 	}
 	for _, k := range [...]struct{ kind, via string }{
 		{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}, {SchemaBackfillKind, "EnqueueSchemaBackfill"},
-		{DateSweepKind, "EnqueueDateSweep"},
+		{DateSweepKind, "EnqueueDateSweep"}, {RunCheckKind, "EnqueueRunCheck"},
 	} {
 		if t.Kind == k.kind || e.Kind == k.kind {
 			return fmt.Errorf("%w: a start of %s goes through %s", ErrInvalidEntry, k.kind, k.via)
@@ -619,6 +640,8 @@ type enqueueOpts struct {
 	// definition is the workflow definition an interpreter start runs; nil
 	// for every other kind.
 	definition *uuid.UUID
+	// by is the run whose write a start comes from; uuid.Nil for none.
+	by uuid.UUID
 	// cause writes the row's workflow_cause row in tx (D-3-29).
 	cause bool
 }
@@ -683,7 +706,11 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 	}
 
 	if t, ok := e.Target.(TargetStart); ok {
-		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition); err != nil {
+		var by *uuid.UUID
+		if o.by != uuid.Nil {
+			by = &o.by
+		}
+		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition, by, e.Causation.Depth == 0); err != nil {
 			return uuid.Nil, false, fmt.Errorf("outbox: insert workflow_ref: %w", err)
 		}
 	}
@@ -724,6 +751,9 @@ func validate(e Entry) (json.RawMessage, error) {
 	}
 	if isDateSweepDedupeKey(e.DedupeKey) {
 		return nil, invalid("dedupe keys starting %q are EnqueueDateSweep's", dateSweepDedupePrefix)
+	}
+	if isRunCheckDedupeKey(e.DedupeKey) {
+		return nil, invalid("dedupe keys starting %q are EnqueueRunCheck's", runCheckDedupePrefix)
 	}
 	// A backfill is not tied to a record, so it has its own entry point. The
 	// kind is guarded here, not in notOwnEntryPointStart, whose rows the
@@ -782,6 +812,7 @@ var kindPayloadKeys = map[string][]string{
 	InterpreterSignalKind:  {"signal"},
 	SealKind:               {},
 	DateSweepKind:          {},
+	RunCheckKind:           {},
 	FieldIndexBackfillKind: {"tenant_id", "field_id"},
 	SchemaBackfillKind:     {"entity_definition_id"},
 	FieldIndexRemoveKind:   {"tenant_id", "field_id"},

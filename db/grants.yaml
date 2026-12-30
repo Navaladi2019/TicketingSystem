@@ -395,7 +395,9 @@ roles:
       record_counters: { SELECT: [], INSERT: [], UPDATE: [next] }
       # target_key, target_seq (TICK-1589): the number of the signal a run took,
       # read by its id and the run's own key.
-      outbox: { SELECT: [tenant_id, id, dedupe_key, target_key, target_seq], INSERT: [] }
+      # dispatched_at, dead_at: the hourly check leaves a run alone while its
+      # start is still waiting to be sent (TICK-1946, ADR-024 D7).
+      outbox: { SELECT: [tenant_id, id, dedupe_key, target_key, target_seq, dispatched_at, dead_at], INSERT: [] }
       # closed_at: CloseWorkflowRef. record_changed_signal_id: NextStep's
       # waiting state (P3-40, D-3-29). signal_seq: a signal's number (TICK-1345).
       # outcome, failed_step_id, failure_code: how the run ended (TICK-1676,

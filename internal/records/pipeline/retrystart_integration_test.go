@@ -570,7 +570,7 @@ func TestEnqueueStartRefusesARetryStart(t *testing.T) {
 			if payload != nil {
 				entry.Payload = payload
 			}
-			_, err = outbox.EnqueueStart(context.Background(), tx, c, entry)
+			_, err = outbox.EnqueueStart(context.Background(), tx, c, uuid.Nil, entry)
 			return err
 		})
 	}

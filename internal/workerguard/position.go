@@ -33,6 +33,12 @@ type Position struct {
 	// From is StepRef.From: the step the run just left, nil on the first call
 	// of a run and of a run that continued as new.
 	From *uuid.UUID
+	// FromExit is StepRef.FromExit: the way out of From the run took, as
+	// ExitID. The log names where the walk came from only if both are set.
+	FromExit *uuid.UUID
+	// Steps are the steps the walk passed, in order, and last the one it
+	// reached, Directive.Step.
+	Steps []uuid.UUID
 	// Walk names the call itself.
 	Walk Walk
 }
@@ -137,6 +143,24 @@ WHERE r.tenant_id = $1::uuid AND r.outbox_id = $2::uuid AND r.kind = $3::text
      OR (r.walk_step_id = $9::uuid
          AND (r.walk_scheduled_at, r.walk_attempt) <= ($10::timestamptz, $11::integer)))`
 
+// The log of a run's steps (ADR-024 D6, TICK-1946): one row per walk, written
+// only in the transaction of a save that changed the run's row. A repeat of a
+// walk corrects its steps and keeps the time and the step it came from.
+const (
+	// logWalkSQL logs a walk that came from a step.
+	logWalkSQL = `INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps, from_step_id, from_exit)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, run_id, walk_step_id) DO UPDATE SET steps = EXCLUDED.steps`
+	// logFirstWalkSQL logs a walk that came from no step: the run's first, if
+	// the run has no row yet or this walk's own. Otherwise the run continued
+	// as new, and the walk that led to this step is logged already.
+	logFirstWalkSQL = `INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps)
+SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid[]
+WHERE NOT EXISTS (SELECT 1 FROM workflow_walk_log WHERE tenant_id = $1::uuid AND run_id = $2::uuid)
+   OR EXISTS (SELECT 1 FROM workflow_walk_log WHERE tenant_id = $1::uuid AND run_id = $2::uuid AND walk_step_id = $3::uuid)
+ON CONFLICT (tenant_id, run_id, walk_step_id) DO UPDATE SET steps = EXCLUDED.steps`
+)
+
 // positionRefusedSQL tells why savePositionSQL changed no row. It runs in the
 // same transaction.
 const positionRefusedSQL = `SELECT closed_at IS NOT NULL FROM workflow_ref
@@ -149,14 +173,15 @@ type WaitTracker struct {
 	Pool *pgxpool.Pool
 }
 
-// SavePosition saves p on the calling run's row. It returns
+// SavePosition saves p on the calling run's row and logs its walk, both or
+// neither. It returns
 //   - ErrRecordMoved if p.RecordChanged is set and the record is no longer at
 //     p.RecordVersion;
 //   - Rejected(RejectRunClosed), not retryable, if the run is closed;
 //   - ErrLateAttempt if a later walk or attempt saved already;
 //   - a non-retryable ErrTypeWorkflowRef if the workflow has no row.
 //
-// Any error leaves the row as it was. It must run inside an activity.
+// Any error leaves the row and the log as they were. It must run inside an activity.
 func (w WaitTracker) SavePosition(ctx context.Context, tenantID, recordID uuid.UUID, p Position) error {
 	return w.save(ctx, activity.GetInfo(ctx).WorkflowExecution.ID, tenantID, recordID, p)
 }
@@ -184,10 +209,25 @@ func (w WaitTracker) save(ctx context.Context, workflowID string, tenantID, reco
 			return fmt.Errorf("workerguard: save position: %w", err)
 		}
 		if tag.RowsAffected() == 1 {
-			return nil
+			return logWalk(ctx, tx, tenant, ref, p)
 		}
 		return positionRefused(ctx, tx, tenant, ref, kind)
 	})
+}
+
+// logWalk logs the walk p, whose position tx has just saved. The run's row is
+// locked, so nothing else logs a walk of this run meanwhile.
+func logWalk(ctx context.Context, tx pgx.Tx, tenant, ref uuid.UUID, p Position) error {
+	var err error
+	if p.From != nil && p.FromExit != nil {
+		_, err = tx.Exec(ctx, logWalkSQL, tenant, ref, p.Walk.Step, p.Steps, p.From, p.FromExit)
+	} else {
+		_, err = tx.Exec(ctx, logFirstWalkSQL, tenant, ref, p.Walk.Step, p.Steps)
+	}
+	if err != nil {
+		return fmt.Errorf("workerguard: log the walk: %w", err)
+	}
+	return nil
 }
 
 // waits is how long d's step waits, or nil if it does not wait.

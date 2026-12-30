@@ -270,7 +270,7 @@ func TestCI16RefusedBySaveIsNotStartedBySweep(t *testing.T) {
 	}
 	err := tenancy.InTenantTx(context.Background(), e.app, f.id, func(tx pgx.Tx) error {
 		o, err := datesweep.Fire(context.Background(), tx, datesweep.Trigger{DefinitionID: d.id, VersionID: d.version, Field: "end_date"},
-			r, time.Date(2027, 3, 31, 0, 0, 0, 0, time.UTC), map[string]any{}, refuse, func(cascade.Claim) error { return nil })
+			r, time.Date(2027, 3, 31, 0, 0, 0, 0, time.UTC), map[string]any{}, uuid.Nil, refuse, func(cascade.Claim) error { return nil })
 		if err == nil && o != datesweep.Refused {
 			t.Errorf("save path outcome %s, want refused", o)
 		}
@@ -573,5 +573,23 @@ func promote(t *testing.T, e itEnv, f tenantFx) {
 	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A run the sweep starts has no starter, whoever set the date: the sweep begins
+// a new cascade (ADR-024 D8, TICK-1946).
+func TestTICK1946_SweepStartsWithNoStarters(t *testing.T) {
+	e := migrated(t)
+	f := newTenant(t, e, "UTC")
+	d := publishDue(t, e, f, "P0D", "", nil)
+	r := create(t, e, f, map[string]any{"title": "c"})
+	update(t, e, f, r, map[string]any{"end_date": "2027-03-31"}, earlyClock, pipeline.SourceWorkflow)
+	sweep(t, e, f, at("2027-03-31"))
+	if n := starts(t, e, d.version, r); n != 1 {
+		t.Fatalf("%d starts, want 1", n)
+	}
+	if n := count(t, e.super, `SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND record_id = $2
+		AND starter_version_ids = '{}' AND starter_step_ids = '{}'`, f.id, r); n != 1 {
+		t.Errorf("%d runs with an empty chain of starters, want 1", n)
 	}
 }

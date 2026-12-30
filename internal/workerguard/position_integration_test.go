@@ -58,7 +58,8 @@ func timerAt(from *uuid.UUID, walk, step uuid.UUID, scheduled, attempt int) Posi
 	return Position{
 		Directive: Directive{Kind: KindTimer, Step: step, WaitSeconds: 3600},
 		Cause:     uuid.New(), Version: uuid.New(), From: from,
-		Walk: Walk{Step: walk, ScheduledAt: at(scheduled), Attempt: int32(attempt)},
+		Walk:  Walk{Step: walk, ScheduledAt: at(scheduled), Attempt: int32(attempt)},
+		Steps: []uuid.UUID{walk},
 	}
 }
 
