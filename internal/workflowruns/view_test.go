@@ -316,19 +316,21 @@ func TestStateAndResult(t *testing.T) {
 		admin, others State
 		result        string
 	}{
-		"completed":        {Run{step: id("yes"), closedAt: closed, outcome: ptr(completed)}, nil, Finished, Finished, "approved"},
-		"hidden result":    {Run{step: id("yes"), closedAt: closed, outcome: ptr(completed)}, []string{"a"}, Finished, Finished, ""},
-		"failed at an end": {Run{step: id("yes"), closedAt: closed, outcome: ptr(failed)}, nil, Failed, Failed, ""},
-		"stopped":          {Run{step: id("wait"), closedAt: closed, outcome: ptr(stopped)}, nil, Stopped, Stopped, ""},
-		"no outcome":       {Run{closedAt: closed}, nil, Ended, Ended, ""},
-		"closed wins":      {Run{closedAt: closed, outcome: ptr(stopped), needsAttention: true}, nil, Stopped, Stopped, ""},
-		"needs attention":  {Run{step: id("wait"), needsAttention: true}, nil, NeedsAttention, Unknown, ""},
-		"no step":          {Run{}, nil, Unknown, Unknown, ""},
-		"timer":            {Run{step: id("gone")}, nil, Waiting, Waiting, ""},
-		"signal":           {Run{step: id("wait")}, nil, Waiting, Waiting, ""},
-		"a hidden choice":  {Run{step: id("wait")}, []string{"b"}, Running, Running, ""},
-		"another step":     {Run{step: id("save")}, nil, Running, Running, ""},
-		"unknown step":     {Run{step: ptr(uuid.New())}, nil, Running, Running, ""},
+		"completed":               {Run{step: id("yes"), closedAt: closed, outcome: ptr(completed)}, nil, Finished, Finished, "approved"},
+		"hidden result":           {Run{step: id("yes"), closedAt: closed, outcome: ptr(completed)}, []string{"a"}, Finished, Finished, ""},
+		"failed at an end":        {Run{step: id("yes"), closedAt: closed, outcome: ptr(failed)}, nil, Failed, Failed, ""},
+		"stopped":                 {Run{step: id("wait"), closedAt: closed, outcome: ptr(stopped)}, nil, Stopped, Stopped, ""},
+		"no outcome":              {Run{closedAt: closed}, nil, Ended, Ended, ""},
+		"completed, step unknown": {Run{step: ptr(uuid.New()), closedAt: closed, outcome: ptr(completed)}, nil, Finished, Finished, ""},
+		"completed, no result":    {Run{step: id("save"), closedAt: closed, outcome: ptr(completed)}, nil, Finished, Finished, ""},
+		"closed wins":             {Run{closedAt: closed, outcome: ptr(stopped), needsAttention: true}, nil, Stopped, Stopped, ""},
+		"needs attention":         {Run{step: id("wait"), needsAttention: true}, nil, NeedsAttention, Unknown, ""},
+		"no step":                 {Run{}, nil, Unknown, Unknown, ""},
+		"timer":                   {Run{step: id("gone")}, nil, Waiting, Waiting, ""},
+		"signal":                  {Run{step: id("wait")}, nil, Waiting, Waiting, ""},
+		"a hidden choice":         {Run{step: id("wait")}, []string{"b"}, Running, Running, ""},
+		"another step":            {Run{step: id("save")}, nil, Running, Running, ""},
+		"unknown step":            {Run{step: ptr(uuid.New())}, nil, Running, Running, ""},
 	} {
 		vis := visible(v, c.run, c.hidden...)
 		if a, o := vis.State(true), vis.State(false); a != c.admin || o != c.others {
