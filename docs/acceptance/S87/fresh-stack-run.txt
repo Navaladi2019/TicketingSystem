@@ -1,0 +1,559 @@
+S87 kit, images d39634db8301, 2026-12-30T09:42:38Z
+==== S87, run 1 of 2 on the same stack
+== setup: run 2acb0b13, two administrators and the team Network in tenant A, one administrator in tenant B, a ticket type per check
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s87-nava-groupsync-run-970356f018dd Creating 
+ Container nava-s87-nava-groupsync-run-970356f018dd Created 
+PASS setup: tenant A has the team Network, once: 1
+== check 1: draw it on the canvas
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:118:1 › check 1 @draw: the story's workflow drawn on the canvas, checked and published (11.0s)
+
+  1 passed (13.3s)
+PASS check 1: drawn, checked and published on the screen
+PASS check 1: a new ticket is in the network team, and its run waits (team|priority|open|step|days): Network|3|true|timer|2
+== check 2: the same by keyboard alone
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:140:1 › check 2 @keys: the same workflow by keyboard alone, and a step that two paths lead to (15.5s)
+
+  1 passed (16.7s)
+PASS check 2: built and published by keyboard; a shared step appears once, and no loop is offered
+PASS check 2: the published steps equal those of check 1: {"on":"record.created","steps":[{"key":1,"next":2,"set":{"assignment_group":"01a2c654-927b-7d3d-ab28-e6ec363ad010"},"type":"update_record"},{"duration":"P2D","key":2,"next":3,"type":"timer"},{"key":3,"next":4,"set":{"priority":1},"type":"update_record"},{"key":4,"type":"end"}]}
+PASS check 2: it runs the same (team|priority|open|step|days): Network|3|true|timer|2
+== check 3: a team left out
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:207:1 › check 3 @problems: a team left out is shown at its step, and nothing is published (7.1s)
+
+  1 passed (8.2s)
+PASS check 3: the problem is shown at its step, and Publish is refused
+PASS check 3: nothing published, the draft is kept (published workflows|drafts): |1
+== check 4: another computer, a reload, a colleague
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:239:1 › check 4 @shared: the draft is on another computer, a reload warns, and a colleague's publish wins (12.3s)
+
+  1 passed (13.5s)
+PASS check 4: the draft is there, the browser warns, the publish is refused
+PASS check 4: the colleague's version 2 is current, the draft is kept, on (versions|current|drafts|on): 2|2|1|true
+== check 5: off, discard, on
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:301:1 › check 5 @off: switched off in the list (5.8s)
+
+  1 passed (6.9s)
+PASS check 5: switched off in the list
+PASS check 5: a ticket created while it is off starts nothing (starts|runs): 0|0
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:312:1 › check 5 @discard: an edit makes a draft, and discarding it keeps the published version (4.9s)
+
+  1 passed (6.1s)
+PASS check 5: an edit makes a draft, which is discarded
+PASS check 5: the published version stays, and it is still off (versions|current|drafts|on): 1|1|0|false
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:327:1 › check 5 @on: switched on again (2.8s)
+
+  1 passed (3.9s)
+PASS check 5: switched on again
+PASS check 5: a ticket after switching on starts it (starts|runs): 1|1
+PASS check 5: the ticket from before still started nothing (starts|runs): 0|0
+== check 6: a phone
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:334:1 › check 6 @phone: the list on a phone, without what needs a wide screen (7.4s)
+
+  1 passed (8.5s)
+PASS check 6: the list opens, without New workflow and Edit draft
+== isolation: tenant B
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:356:1 › isolation @tenant-b: tenant B sees nothing of tenant A's workflow (10.5s)
+
+  1 passed (11.7s)
+PASS isolation: tenant B sees nothing of tenant A's workflow
+PASS isolation: tenant A has one (versions|current|drafts|on): 1|1|1|true
+PASS isolation: tenant B has no version, workflow or draft under its key: 0||0|
+s87: PASS
+==== S87, run 2 of 2 on the same stack
+== setup: run f60c7289, two administrators and the team Network in tenant A, one administrator in tenant B, a ticket type per check
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s87-nava-groupsync-run-babcfb83759b Creating 
+ Container nava-s87-nava-groupsync-run-babcfb83759b Created 
+PASS setup: tenant A has the team Network, once: 1
+== check 1: draw it on the canvas
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:118:1 › check 1 @draw: the story's workflow drawn on the canvas, checked and published (11.2s)
+
+  1 passed (12.3s)
+PASS check 1: drawn, checked and published on the screen
+PASS check 1: a new ticket is in the network team, and its run waits (team|priority|open|step|days): Network|3|true|timer|2
+== check 2: the same by keyboard alone
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:140:1 › check 2 @keys: the same workflow by keyboard alone, and a step that two paths lead to (16.5s)
+
+  1 passed (17.6s)
+PASS check 2: built and published by keyboard; a shared step appears once, and no loop is offered
+PASS check 2: the published steps equal those of check 1: {"on":"record.created","steps":[{"key":1,"next":2,"set":{"assignment_group":"01a2c654-927b-7d3d-ab28-e6ec363ad010"},"type":"update_record"},{"duration":"P2D","key":2,"next":3,"type":"timer"},{"key":3,"next":4,"set":{"priority":1},"type":"update_record"},{"key":4,"type":"end"}]}
+PASS check 2: it runs the same (team|priority|open|step|days): Network|3|true|timer|2
+== check 3: a team left out
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:207:1 › check 3 @problems: a team left out is shown at its step, and nothing is published (7.4s)
+
+  1 passed (8.5s)
+PASS check 3: the problem is shown at its step, and Publish is refused
+PASS check 3: nothing published, the draft is kept (published workflows|drafts): |1
+== check 4: another computer, a reload, a colleague
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:239:1 › check 4 @shared: the draft is on another computer, a reload warns, and a colleague's publish wins (12.7s)
+
+  1 passed (13.8s)
+PASS check 4: the draft is there, the browser warns, the publish is refused
+PASS check 4: the colleague's version 2 is current, the draft is kept, on (versions|current|drafts|on): 2|2|1|true
+== check 5: off, discard, on
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:301:1 › check 5 @off: switched off in the list (6.1s)
+
+  1 passed (7.2s)
+PASS check 5: switched off in the list
+PASS check 5: a ticket created while it is off starts nothing (starts|runs): 0|0
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:312:1 › check 5 @discard: an edit makes a draft, and discarding it keeps the published version (5.2s)
+
+  1 passed (6.3s)
+PASS check 5: an edit makes a draft, which is discarded
+PASS check 5: the published version stays, and it is still off (versions|current|drafts|on): 1|1|0|false
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:327:1 › check 5 @on: switched on again (2.9s)
+
+  1 passed (4.1s)
+PASS check 5: switched on again
+PASS check 5: a ticket after switching on starts it (starts|runs): 1|1
+PASS check 5: the ticket from before still started nothing (starts|runs): 0|0
+== check 6: a phone
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:334:1 › check 6 @phone: the list on a phone, without what needs a wide screen (8.0s)
+
+  1 passed (9.1s)
+PASS check 6: the list opens, without New workflow and Edit draft
+== isolation: tenant B
+
+Running 1 test using 1 worker
+
+  ✓  1 [s87-kit] › e2e/s87-kit.spec.ts:356:1 › isolation @tenant-b: tenant B sees nothing of tenant A's workflow (10.7s)
+
+  1 passed (11.9s)
+PASS isolation: tenant B sees nothing of tenant A's workflow
+PASS isolation: tenant A has one (versions|current|drafts|on): 1|1|1|true
+PASS isolation: tenant B has no version, workflow or draft under its key: 0||0|
+s87: PASS
+==== S90
+== setup: run 2a6eec72, two administrators in tenant A, one in tenant B
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s87-nava-groupsync-run-8c233de51bd4 Creating 
+ Container nava-s87-nava-groupsync-run-8c233de51bd4 Created 
+== checks 1 to 6 through the API (docs/acceptance/guide/bruno/S90-kit)
+S90-kit/S90K-1 (200 OK) - 45 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-2 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-3 (200 OK) - 40 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-4 (200 OK) - 37 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-5 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-6 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-7 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-8 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-9 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-10 (201 Created) - 16 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-11 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-12 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ the types the kit publishes, no more and no fewer
+   ✓ condition has a form description
+   ✓ branch has a form description
+   ✓ timer has a form description
+   ✓ wait_signal has a form description
+   ✓ update_record has a form description
+   ✓ end has a form description
+S90-kit/S90K-13 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-14 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-15 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ both problems, and no other
+   ✓ never published
+S90-kit/S90K-16 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-17 (422 Unprocessable Entity) - 11 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code workflow_definition_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the codes of the check
+S90-kit/S90K-18 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-19 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-20 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-21 (201 Created) - 21 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-22 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is open
+S90-kit/S90K-23 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-24 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 2
+S90-kit/S90K-25 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 3
+S90-kit/S90K-26 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-27 (201 Created) - 17 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 4
+S90-kit/S90K-28 (409 Conflict) - 13 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code version_changed
+   ✓ problem instance is this response's X-Request-Id
+   ✓ version 4 is current, published by the second administrator
+S90-kit/S90K-29 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ the draft as it was saved
+S90-kit/S90K-30 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ the draft as it was saved
+S90-kit/S90K-31 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ versions 4 to 1, 4 is current
+S90-kit/S90K-32 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-33 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-34 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-35 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-36 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-37 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-38 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is open
+S90-kit/S90K-39 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is open
+S90-kit/S90K-40 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-41 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-42 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-43 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-44 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ its state
+S90-kit/S90K-45 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-46 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-47 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-48 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is pending
+S90-kit/S90K-49 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-50 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ its state
+S90-kit/S90K-51 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-52 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-53 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ no workflow wrote to it
+S90-kit/S90K-54 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-55 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-56 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-57 (403 Forbidden) - 8 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-58 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-59 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-60 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-61 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-62 (403 Forbidden) - 6 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-63 (403 Forbidden) - 6 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-64 (403 Forbidden) - 3 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-65 (403 Forbidden) - 6 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-66 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-67 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-68 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-69 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-70 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-71 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-72 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-73 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-74 (404 Not Found) - 9 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-75 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-76 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ response names nothing of the other tenant
+S90-kit/S90K-77 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ the draft as it was saved
+S90-kit/S90K-78 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 4 is current
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 78 (78 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    164/164     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      7511      │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 6: every request answered as expected
+== check 3 in the database
+PASS check 3: four versions, 4 is current, the draft is kept, on (versions|current|drafts|on): 4|4|1|true
+== check 4 in the database
+PASS check 4: completed at the end step with the result approved: s90k_approves_2a6eec72 1 completed end approved
+PASS check 4: the refused change went on and completed: s90k_refused_2a6eec72 1 completed end needs_review
+== check 5 in the database
+PASS check 5: the ticket created while it was off, also now that it is on again (starts|runs): 0|0
+PASS check 5: the run that was open completed: s90k_waits_2a6eec72 1 completed end none
+PASS check 5: the ticket after switching on (starts|runs): 1|1
+== check 6 in the database
+PASS check 6: tenant B has no version, workflow or draft under the key: 0||0|
+PASS check 6: tenant B's ticket of the same type started nothing (starts|runs): 0|0
+s90: PASS
+==== Offline: the console's normal build, with the builder in it, loads nothing from another host
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[33m[MODULE_LEVEL_DIRECTIVE] The semantics of the module level directive "use no memo" in "../node_modules/react-compiler-runtime/dist/index.js" may not be preserved when bundling.
+    ╭─[ ../node_modules/react-compiler-runtime/dist/index.js:14:1 ]
+    │
+ 14 │ "use no memo";
+    │ ───────┬──────  
+    │        ╰──────── module level directive may not be preserved
+    │ 
+    │ Help: For more information, see https://rolldown.rs/in-depth/directives#other-directives
+────╯
+[39m
+
+> @nava/console@1.0.0-alpha.1 airgap
+> node scripts/airgap.mjs dist
+
+airgap: dist: clean
+s87-kit: PASS (all four)
