@@ -24,9 +24,9 @@ import (
 const batch = 100
 
 var (
-	// ErrNotFound: no such run in this tenant.
+	// ErrNotFound means no such run in this tenant.
 	ErrNotFound = errors.New("workflowruns: not found")
-	// ErrClosed: the run has already ended.
+	// ErrClosed means the run has already ended.
 	ErrClosed = errors.New("workflowruns: the run is closed")
 )
 
