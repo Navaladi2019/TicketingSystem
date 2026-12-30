@@ -2,10 +2,10 @@
 import { describe, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
-import { BuilderPage } from "~/drafts/workflows/BuilderPage"
-import { createMockWorkflowClient, type MockWorkflowClient, type MockWorkflowOptions } from "~/drafts/workflows/mock"
-import { readBody } from "~/drafts/workflows/model"
-import { WorkflowsPage } from "~/drafts/workflows/WorkflowsPage"
+import { BuilderPage } from "~/admin/workflows/BuilderPage"
+import { createMockWorkflowClient, type MockWorkflowClient, type MockWorkflowOptions } from "./workflows-fake/mock"
+import { readBody } from "~/admin/workflows/model"
+import { WorkflowsPage } from "~/admin/workflows/WorkflowsPage"
 import { axeViolations, fakeApi, renderState, tokenColour } from "./harness"
 
 async function renderList(opts: MockWorkflowOptions = {}) {
@@ -62,7 +62,7 @@ describe("draft: workflow list", () => {
     await expect.element(page.getByRole("row", { name: /Contract renewal reminder.*Contract end date is due.*Switched off/ })).toBeVisible()
     await expect.element(page.getByRole("row", { name: /New starter checklist.*Draft.*–.*Never/ })).toBeVisible()
     await expect.element(page.getByRole("row", { name: /Loan document check.*Not all counted/ })).toBeVisible()
-    expect(document.querySelectorAll("[data-nava-draft]").length).toBe(1)
+    expect(document.querySelectorAll("[data-nava-draft]").length).toBe(0)
     expect(await axe()).toEqual([])
   })
 

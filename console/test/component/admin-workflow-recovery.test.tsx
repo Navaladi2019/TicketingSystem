@@ -3,15 +3,14 @@ import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { render } from "vitest-browser-react"
 import { QueryClient } from "@tanstack/react-query"
-import { createBrowserHistory, RouterProvider } from "@tanstack/react-router"
+import { createBrowserHistory, createMemoryHistory, RouterProvider } from "@tanstack/react-router"
 
-import { axeViolations, fakeApi, Providers, renderApp, renderState, tokenColour } from "./harness"
-import { draftExtras } from "~/drafts"
+import { axeViolations, fakeApi, Providers, renderState, tokenColour } from "./harness"
 import { createAppRouter } from "~/routes/router"
-import { BuilderPage } from "~/drafts/workflows/BuilderPage"
-import { WorkflowError, type WorkflowClient } from "~/drafts/workflows/client"
-import { createMockWorkflowClient, type MockWorkflowClient } from "~/drafts/workflows/mock"
-import { workflows } from "~/drafts/workflows/route"
+import { BuilderPage } from "~/admin/workflows/BuilderPage"
+import { WorkflowError, type WorkflowClient } from "~/admin/workflows/client"
+import { createMockWorkflowClient, type MockWorkflowClient } from "./workflows-fake/mock"
+import { WorkflowClientContext } from "~/admin/workflows/route"
 
 const KEY = "network_incident_escalation"
 const OMAR = { id: "u2", display_name: "Omar Haddad" }
@@ -410,9 +409,25 @@ describe("a narrow window", () => {
 describe("the question before leaving", () => {
   const dialog = () => page.getByRole("dialog", { name: "Leave without saving?" })
 
+  // The console's own routes, over the sample client. Its one client lives across the tests, as the server does.
+  const shared = createMockWorkflowClient({ delayMs: 150 })
+  const workflows = () => shared
+  const admin = () => fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api
+  async function app(history: ReturnType<typeof createBrowserHistory>) {
+    const api = admin()
+    const router = createAppRouter(new QueryClient(), history)
+    await render(
+      <Providers api={api}>
+        <WorkflowClientContext value={shared}>
+          <RouterProvider router={router} />
+        </WorkflowClientContext>
+      </Providers>,
+    )
+  }
+
   async function start(failures: number) {
     const client = workflows()
-    await renderApp(fakeApi().api, `/drafts/workflows/${KEY}`, draftExtras)
+    await app(createMemoryHistory({ initialEntries: [`/admin/workflows/${KEY}`] }))
     await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible()
     client.fail("saveDraft", offline(), failures)
     return client
@@ -456,17 +471,12 @@ describe("the question before leaving", () => {
   // A real browser history: the router's memory history runs no blocker on Back.
   it("asks on the browser's Back button too", async () => {
     const url = window.location.href
-    window.history.replaceState(null, "", "/drafts/workflows")
+    window.history.replaceState(null, "", "/admin/workflows")
     const history = createBrowserHistory()
     try {
-      const router = createAppRouter(new QueryClient(), history, undefined, draftExtras)
-      await render(
-        <Providers api={fakeApi().api}>
-          <RouterProvider router={router} />
-        </Providers>,
-      )
+      await app(history)
       await expect.element(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible()
-      history.push(`/drafts/workflows/${KEY}`)
+      history.push(`/admin/workflows/${KEY}`)
       await expect.element(button("Rename workflow")).toBeVisible()
       workflows().fail("saveDraft", offline(), 99)
       await rename("Mine")
@@ -475,7 +485,7 @@ describe("the question before leaving", () => {
       await expect.element(dialog()).toBeVisible()
       await button("Stay on this page").click()
       await expect.element(title("Mine")).toBeVisible()
-      expect(window.location.pathname).toBe(`/drafts/workflows/${KEY}`)
+      expect(window.location.pathname).toBe(`/admin/workflows/${KEY}`)
     } finally {
       workflows().fail("saveDraft", offline(), 0)
       history.destroy()
@@ -532,7 +542,7 @@ describe("the question before leaving", () => {
     await expect.element(text(/^Omar Haddad changed this draft at /)).toBeVisible()
     let fail = () => {}
     client.draft = () => new Promise((_, reject) => (fail = () => reject(offline())))
-    const menu = () => page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Queue search and bulk select" })
+    const menu = () => page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Entity types" })
     try {
       await button("Load their draft").click()
       await expect.element(page.getByRole("status", { name: "Loading the workflow" })).toBeVisible()

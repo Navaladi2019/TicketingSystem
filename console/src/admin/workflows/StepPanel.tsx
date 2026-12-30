@@ -5,7 +5,7 @@ import * as React from "react"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@nava/ui"
 import { LockIcon, Trash2Icon, XIcon } from "lucide-react"
 
-import type { DraftTranslate } from "../i18n"
+import type { Translate } from "~/i18n/i18n"
 import type { RecordField, RecordType, StepType } from "./client"
 import { getAt, isReadOnly } from "./form"
 import { defaultReplacement, findStep, incoming, plainText, removalTargets, type Ref, type Step, type WorkflowBody, waysOut } from "./model"
@@ -13,7 +13,7 @@ import { stepName, typeName } from "./parts"
 import { input, StepForm } from "./StepForm"
 
 export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepTypes, fields, records, stepKey, onClose, onName, onChange, onConnect, onAdd, onRemove }: {
-  t: DraftTranslate
+  t: Translate
   body: WorkflowBody
   labels: Record<string, string>
   resultLabels: Record<string, string>
@@ -45,9 +45,9 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
           <h2 id={`${ids}-title`} className="text-base font-semibold">
             {title}
           </h2>
-          <p className="text-xs text-muted-foreground">{step ? typeName(t, step.type) : t("drafts.wf.trigger.starts")}</p>
+          <p className="text-xs text-muted-foreground">{step ? typeName(t, step.type) : t("admin.wf.trigger.starts")}</p>
         </div>
-        <Button variant="ghost" className="size-11" aria-label={t("drafts.wf.panel.close")} onClick={onClose}>
+        <Button variant="ghost" className="size-11" aria-label={t("admin.wf.panel.close")} onClick={onClose}>
           <XIcon aria-hidden="true" />
         </Button>
       </div>
@@ -57,21 +57,21 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
             <PolicyTest t={t} body={body} labels={labels} step={step} records={records} />
           ) : readOnly ? (
             <>
-              <Locked text={t("drafts.wf.panel.unknownControl")} />
+              <Locked text={t("admin.wf.panel.unknownControl")} />
               <dl className="grid gap-4">
-                <Row term={t("drafts.wf.panel.name")} value={stepName(labels, step.key)} />
+                <Row term={t("admin.wf.panel.name")} value={stepName(labels, step.key)} />
               </dl>
             </>
           ) : (
             <>
               <label className="grid gap-1 text-sm font-medium">
-                {t("drafts.wf.panel.name")}
+                {t("admin.wf.panel.name")}
                 <input data-step-name={step.key} className={input} maxLength={120} value={labels[step.key] ?? ""} placeholder={stepName({}, step.key)} onChange={(e) => onName(step.key, e.target.value)} />
               </label>
               {type ? (
                 <>
                   <StepForm key={step.key} t={t} body={body} labels={labels} resultLabels={resultLabels} step={step} type={type} fields={fields} types={types} onChange={onChange} onConnect={onConnect} onAdd={onAdd} />
-                  {waysOut(step).length > 0 ? <p className="text-xs text-muted-foreground">{t("drafts.wf.panel.loopHint")}</p> : null}
+                  {waysOut(step).length > 0 ? <p className="text-xs text-muted-foreground">{t("admin.wf.panel.loopHint")}</p> : null}
                 </>
               ) : null}
             </>
@@ -79,7 +79,7 @@ export function StepPanel({ t, body, labels, resultLabels, trigger, types, stepT
           <div className="mt-auto border-t pt-3">
             <Button variant="ghost" className="h-11 text-destructive" onClick={() => onRemove(step.key)}>
               <Trash2Icon aria-hidden="true" />
-              {t("drafts.wf.panel.remove")}
+              {t("admin.wf.panel.remove")}
             </Button>
           </div>
         </>
@@ -109,26 +109,26 @@ function Row({ term, value, detail }: { term: string; value: string; detail?: st
 }
 
 /** What a policy test does, as text: nothing here can be changed. */
-function PolicyTest({ t, body, labels, step, records }: { t: DraftTranslate; body: WorkflowBody; labels: Record<string, string>; step: Step; records: RecordType[] }) {
+function PolicyTest({ t, body, labels, step, records }: { t: Translate; body: WorkflowBody; labels: Record<string, string>; step: Step; records: RecordType[] }) {
   const text = (pointer: string) => plainText(getAt(step, pointer))
   const who = text("/who")
   const op = text("/op")
   const record = text("/policy/entity_type")
   const goTo = (way: "then" | "else") => {
     const to = waysOut(step).find((w) => w.id === way)?.to
-    return to && findStep(body, to) ? stepName(labels, to) : t("drafts.wf.panel.noStep")
+    return to && findStep(body, to) ? stepName(labels, to) : t("admin.wf.panel.noStep")
   }
   const rows: Array<[string, string, string?]> = [
-    [t("drafts.wf.panel.name"), stepName(labels, step.key)],
-    [t("drafts.wf.policy.who"), who === "requester" || who === "assignee" ? t(`drafts.wf.policy.${who}`) : who],
-    [t("drafts.wf.policy.tested"), op === "read" || op === "write" ? t(`drafts.wf.policy.${op}`) : op],
-    [t("drafts.wf.policy.name"), text("/policy/name"), t("drafts.wf.policy.recordType", { type: records.find((r) => r.key === record)?.label ?? record })],
-    [t("drafts.wf.way.goTo", { way: t("drafts.wf.way.then") }), goTo("then")],
-    [t("drafts.wf.way.goTo", { way: t("drafts.wf.way.else") }), goTo("else")],
+    [t("admin.wf.panel.name"), stepName(labels, step.key)],
+    [t("admin.wf.policy.who"), who === "requester" || who === "assignee" ? t(`admin.wf.policy.${who}`) : who],
+    [t("admin.wf.policy.tested"), op === "read" || op === "write" ? t(`admin.wf.policy.${op}`) : op],
+    [t("admin.wf.policy.name"), text("/policy/name"), t("admin.wf.policy.recordType", { type: records.find((r) => r.key === record)?.label ?? record })],
+    [t("admin.wf.way.goTo", { way: t("admin.wf.way.then") }), goTo("then")],
+    [t("admin.wf.way.goTo", { way: t("admin.wf.way.else") }), goTo("else")],
   ]
   return (
     <>
-      <Locked text={t("drafts.wf.policy.notice")} />
+      <Locked text={t("admin.wf.policy.notice")} />
       <dl className="grid gap-4">
         {rows.map(([term, value, detail]) => (
           <Row key={term} term={term} value={value} detail={detail} />
@@ -139,7 +139,7 @@ function PolicyTest({ t, body, labels, step, records }: { t: DraftTranslate; bod
 }
 
 export function RemoveStepDialog({ t, body, labels, stepKey, onCancel, onRemove }: {
-  t: DraftTranslate
+  t: Translate
   body: WorkflowBody
   labels: Record<string, string>
   stepKey: string
@@ -156,16 +156,16 @@ export function RemoveStepDialog({ t, body, labels, stepKey, onCancel, onRemove 
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
       <DialogContent showCloseButton={false} className="sm:max-w-md" initialFocus={() => cancel.current}>
         <DialogHeader>
-          <DialogTitle>{t("drafts.wf.remove.title", { step: stepName(labels, stepKey) })}</DialogTitle>
+          <DialogTitle>{t("admin.wf.remove.title", { step: stepName(labels, stepKey) })}</DialogTitle>
           <DialogDescription>
-            {n === 0 ? t("drafts.wf.remove.none") : t("drafts.wf.remove.leads", { n, names: [...(fromStart ? [t("drafts.wf.trigger.starts")] : []), ...names].join(", ") })}
+            {n === 0 ? t("admin.wf.remove.none") : t("admin.wf.remove.leads", { n, names: [...(fromStart ? [t("admin.wf.trigger.starts")] : []), ...names].join(", ") })}
           </DialogDescription>
         </DialogHeader>
         {n > 0 ? (
           <label className="grid gap-1 text-sm font-medium">
-            {t("drafts.wf.remove.goTo")}
+            {t("admin.wf.remove.goTo")}
             <select className={input} value={to} onChange={(e) => setTo(e.target.value)}>
-              <option value="">{t("drafts.wf.panel.noStep")}</option>
+              <option value="">{t("admin.wf.panel.noStep")}</option>
               {removalTargets(body, stepKey).map((key) => (
                 <option key={key} value={key}>
                   {stepName(labels, key)}
@@ -174,11 +174,11 @@ export function RemoveStepDialog({ t, body, labels, stepKey, onCancel, onRemove 
             </select>
           </label>
         ) : null}
-        <p className="text-xs text-muted-foreground">{t("drafts.wf.remove.undoable")}</p>
+        <p className="text-xs text-muted-foreground">{t("admin.wf.remove.undoable")}</p>
         <DialogFooter>
-          <DialogClose render={<Button ref={cancel} variant="outline" className="h-11" />}>{t("drafts.wf.cancel")}</DialogClose>
+          <DialogClose render={<Button ref={cancel} variant="outline" className="h-11" />}>{t("admin.wf.cancel")}</DialogClose>
           <Button variant="destructive" className="h-11" onClick={() => onRemove(to || undefined)}>
-            {t("drafts.wf.panel.remove")}
+            {t("admin.wf.panel.remove")}
           </Button>
         </DialogFooter>
       </DialogContent>

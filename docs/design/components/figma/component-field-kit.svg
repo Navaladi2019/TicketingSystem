@@ -17,7 +17,7 @@
 <text x="45" y="193.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">1. Form Field Primitives &amp; Governance States</text>
 <text x="555.92" y="192.54" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">6 states</text>
 <text x="45" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Summary</text>
-<text x="103.03" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ba1a1a">*</text>
+<text x="103.03" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#b42318">*</text>
 <rect x="45" y="252" width="268.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
 <text x="57" y="274.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">H-1B Cap-Exempt Renewal</text>
 <text x="329.5" y="241.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Visa category</text>
@@ -41,8 +41,8 @@
 <text x="57" y="427.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#424752">•••• •••• 4821</text>
 <g id="icon-shield" transform="translate(287.5, 415) scale(0.67)"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" fill="#1f5fbf" /></g>
 <text x="329.5" y="394.07" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Tax token</text>
-<rect x="491.89" y="381.5" width="106.11" height="17.5" rx="4" fill="#ffdbc9" />
-<text x="497.89" y="393.1" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="500" fill="#7c3600">Hidden after submit</text>
+<rect x="491.89" y="381.5" width="106.11" height="17.5" rx="4" fill="#fff5dc" />
+<text x="497.89" y="393.1" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="500" fill="#8a5a00">Hidden after submit</text>
 <rect x="329.5" y="405" width="268.5" height="36" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
 <text x="341.5" y="427.32" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">••••••••••••••••</text>
 <g id="icon-visibility_off" transform="translate(572, 415) scale(0.67)"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.804 11.804 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27z" fill="#6b6f7b" /></g>
@@ -104,9 +104,9 @@
 <rect x="664" y="580.84" width="57.89" height="24" rx="12" fill="#d8e2ff" />
 <rect x="674" y="589.84" width="6" height="6" rx="3" fill="#1f5fbf" />
 <text x="686" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#00479c">New</text>
-<rect x="729.89" y="580.84" width="96.59" height="24" rx="12" fill="#ffdbc9" />
-<rect x="739.89" y="589.84" width="6" height="6" rx="3" fill="#7c3600" />
-<text x="751.89" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">In progress</text>
+<rect x="729.89" y="580.84" width="96.59" height="24" rx="12" fill="#fff5dc" />
+<rect x="739.89" y="589.84" width="6" height="6" rx="3" fill="#8a5a00" />
+<text x="751.89" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#8a5a00">In progress</text>
 <rect x="834.48" y="580.84" width="76.53" height="24" rx="12" fill="#f2f4f6" />
 <rect x="844.48" y="589.84" width="6" height="6" rx="3" fill="#737784" />
 <text x="856.48" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">On hold</text>
@@ -114,12 +114,12 @@
 <g id="icon-check_circle" transform="translate(929.02, 585.84) scale(0.58)"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="#00479c" /></g>
 <text x="949.02" y="596.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#00479c">Resolved</text>
 <text x="664" y="631.8" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">SYSTEM &amp; VERSIONING METADATA</text>
-<rect x="664" y="644.69" width="128.41" height="24" rx="6" fill="#ffdad6" />
+<rect x="664" y="644.69" width="128.41" height="24" rx="6" fill="#fdecea" />
 <g id="icon-group_remove" transform="translate(674, 649.69) scale(0.58)"><path d="M24 9v2h-6V9h6zM10 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z" fill="#93000a" /></g>
 <text x="692" y="660.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#93000a">Removed group</text>
-<rect x="800.41" y="643.69" width="121.75" height="26" rx="13" fill="#ffdbc9" stroke="#ffb68e" stroke-width="1" />
-<g id="icon-sync" transform="translate(811.41, 649.69) scale(0.58)"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" fill="#7c3600" /></g>
-<text x="831.41" y="660.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">Indexing 64%</text>
+<rect x="800.41" y="643.69" width="121.75" height="26" rx="13" fill="#fff5dc" stroke="#f0d9a0" stroke-width="1" />
+<g id="icon-sync" transform="translate(811.41, 649.69) scale(0.58)"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z" fill="#8a5a00" /></g>
+<text x="831.41" y="660.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#8a5a00">Indexing 64%</text>
 <rect x="930.16" y="643.69" width="31.2" height="26" rx="6" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" />
 <text x="939.16" y="661.01" font-family="ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" font-size="12" font-weight="600" fill="#424752">v4</text>
 </g>
@@ -156,13 +156,13 @@
 <line x1="664" y1="770.19" x2="1217" y2="770.19" stroke="#c2c6d4" stroke-width="1" stroke-opacity="0.6" />
 <text x="664" y="750.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="600" fill="#191c1e">6. Conflict Diff &amp; Advisory AI Cards</text>
 <text x="1148.91" y="749.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">ETag / Assist</text>
-<rect x="664" y="786.69" width="553" height="60" rx="8" fill="#ffdad6" fill-opacity="0.3" stroke="#ba1a1a" stroke-width="1" />
-<g id="icon-warning" transform="translate(677, 801.69) scale(0.75)"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" fill="#ba1a1a" /></g>
-<text x="705" y="811.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#ba1a1a">412 Edit Conflict</text>
+<rect x="664" y="786.69" width="553" height="60" rx="8" fill="#fdecea" fill-opacity="0.3" stroke="#b42318" stroke-width="1" />
+<g id="icon-warning" transform="translate(677, 801.69) scale(0.75)"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" fill="#b42318" /></g>
+<text x="705" y="811.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#b42318">412 Edit Conflict</text>
 <text x="810.53" y="811.23" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#93000a">Priority</text>
 <text x="705" y="829.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">Server (v5):</text>
 <text x="776" y="829.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">Critical</text>
-<rect x="1009.03" y="804.69" width="86.16" height="24" rx="6" fill="#ba1a1a" />
+<rect x="1009.03" y="804.69" width="86.16" height="24" rx="6" fill="#b42318" />
 <text x="1019.03" y="820.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ffffff">Use Critical</text>
 <rect x="1103.19" y="803.69" width="100.81" height="26" rx="6" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
 <text x="1114.19" y="820.51" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">Keep Medium</text>

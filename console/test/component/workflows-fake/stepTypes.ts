@@ -1,6 +1,6 @@
 // The sample data for `GET /workflow-step-types`, written from "Contract: the form description" of TICK-1881:
 // all six forms and all nine controls. Only ./mock.ts and the tests import it.
-import type { Control, StepType } from "./client"
+import type { Control, StepType } from "~/admin/workflows/client"
 
 const OPERATORS = [
   { value: "eq", label: "equals" },
