@@ -294,8 +294,13 @@ describe("problems the builder can't fix or must explain", () => {
   })
 
   it("names a secret field in the start condition, and how to get out", async () => {
-    const { client, key } = await drafted([END], { trigger: { when: { field: "/bank", op: "eq", value: SECRET } } })
-    answer(client, null, "/trigger/when/field", "secret_field")
+    const when = { any: [{ not: { field: { path: "/bank", op: "eq", value: SECRET } } }] }
+    const { client, key } = await drafted([END], { trigger: { when } })
+    // The sample check points where the server does (PR 8).
+    const fields = { key: "request", label: "Request", fields: EXTRA }
+    const [problem] = checkBody(readBody((await client.draft(key)).draft.body), fields)
+    expect(problem).toEqual({ step: null, pointer: "/trigger/when/any/0/not/field/path", code: "secret_field" })
+    answer(client, null, problem!.pointer, "secret_field")
     await open(client, key)
     await check()
     await expect.element(text('The start condition uses the field "Bank account", which is secret. You can\'t change this here. Save the draft through the API without it, or create a new workflow.')).toBeVisible()

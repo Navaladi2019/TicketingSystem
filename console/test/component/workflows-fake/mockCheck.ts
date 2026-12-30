@@ -7,11 +7,10 @@ import { STEP_TYPES } from "./stepTypes"
 
 const filled = (v: unknown) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)
 
-/** The fields a condition tests, with where each is named. */
+/** The fields a start condition tests, with where each is named: `{ field: { path } }` leaves, however deep. */
 function tested(node: unknown, pointer: string): Array<[string, unknown]> {
-  if (Array.isArray(node)) return node.flatMap((n, i) => tested(n, `${pointer}/${i}`))
   if (node === null || typeof node !== "object") return []
-  return Object.entries(node).flatMap(([k, v]) => (k === "field" ? [[`${pointer}/field`, v] as [string, unknown]] : tested(v, `${pointer}/${k}`)))
+  return Object.entries(node).flatMap(([k, v]) => (k === "field" ? [[`${pointer}/field/path`, (v as { path?: unknown }).path] as [string, unknown]] : tested(v, `${pointer}/${k}`)))
 }
 
 export function checkBody(body: WorkflowBody, type: RecordType | undefined): Problem[] {

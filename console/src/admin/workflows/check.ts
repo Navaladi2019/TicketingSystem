@@ -42,7 +42,8 @@ export function problemText(t: Translate, body: WorkflowBody, labels: Record<str
     const set = /^\/set\/([^/]+)/.exec(path)?.[1]
     // Elsewhere the pointer ends at the member that names the field, never at its value.
     const key = set !== undefined ? unescaped(set) : plainText(getAt(start ? body.trigger : step, start ? problem.pointer.slice("/trigger".length) : path)).replace(/^\//, "")
-    return t(start ? "admin.wf.problem.secret_start" : "admin.wf.problem.secret_field", { field: fields.find((f) => f.key === key)?.label ?? key })
+    // A start condition may name a member inside the field.
+    return t(start ? "admin.wf.problem.secret_start" : "admin.wf.problem.secret_field", { field: fields.find((f) => f.key === key.split("/")[0])?.label ?? key })
   }
   const remove = removeText(t, fields, /^\/set\/([^/]+)/.exec(path)?.[1])
   if (remove) return remove
