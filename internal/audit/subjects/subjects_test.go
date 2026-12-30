@@ -42,6 +42,11 @@ func TestAll(t *testing.T) {
 			t.Errorf("%q is not registered (TICK-1644, ADR-019-A3, ADR-019 D12)", s)
 		}
 	}
+	for _, s := range []Type{"tenant_secret", "tenant_adapter"} {
+		if !s.Valid() {
+			t.Errorf("%q is not registered (TICK-1664, ADR-023 D8)", s)
+		}
+	}
 	for _, s := range []Type{"", "Record", "record ", "tenant", "tenant_settings", "comments", "link", "record_links"} {
 		if s.Valid() {
 			t.Errorf("%q is Valid", s)

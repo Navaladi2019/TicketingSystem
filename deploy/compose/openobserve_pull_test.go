@@ -58,7 +58,8 @@ func openobservePin(t *testing.T) (repo, tag, digest string) {
 // contains a word of $FAKE_REFUSE and sleeps 60 s, ignoring SIGTERM when
 // $FAKE_STUBBORN is set, for one that contains a word of $FAKE_HANG; `image inspect` reports $FAKE_DIGEST, when
 // set, for the refs that contain $FAKE_DIGEST_FOR, and otherwise the digest
-// pulled; `run` prints $FAKE_VERSION; `compose config` prints three services;
+// pulled; `run` prints $FAKE_VERSION; `compose config` prints three services, or
+// $FAKE_SERVICES; `compose up` also logs the OPENOBSERVE_REPO it got;
 // a bake and `compose build` run $FAKE_BAKE; a buildx build or bake fails for a
 // registry in $FAKE_REFUSE_BUILD.
 const fakeDocker = `#!/bin/sh
@@ -84,7 +85,8 @@ compose)
     case " $* " in
     *" build "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
     *" config --images "*) printf 'registry.example.test/db:1\nnava/nava-core:dev\nopenobserve:1@sha256:0\n' ;;
-    *" config "*) printf 'postgres\nopenobserve\nprometheus\n' ;;
+    *" config "*) printf '%s\n' ${FAKE_SERVICES:-postgres openobserve prometheus} ;;
+    *" up "*) echo "up with OPENOBSERVE_REPO=${OPENOBSERVE_REPO:-unset}" >>"$FAKE_LOG" ;;
     esac ;;
 buildx)
     case " $* " in
@@ -160,7 +162,7 @@ func runFake(t *testing.T, env []string, name string, args ...string) fakeRun {
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FAKE_LOG="+filepath.ToSlash(log), "GITHUB_ENV="+filepath.ToSlash(gh),
 		"FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_DIGEST_FOR=", "FAKE_VERSION=", "FAKE_HANG=", "FAKE_STUBBORN=",
-		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "FAKE_REFUSE_BUILD=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
+		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "FAKE_SERVICES=", "FAKE_REFUSE_BUILD=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf

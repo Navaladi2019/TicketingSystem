@@ -1,0 +1,20 @@
+meta {
+  name: S90.27 A version that is no number: 400
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90_flow/versions/one
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

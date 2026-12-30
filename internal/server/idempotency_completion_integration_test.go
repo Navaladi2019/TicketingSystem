@@ -112,6 +112,21 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		"POST /api/v1/workflow-definitions/{key}/versions": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, "/api/v1/workflow-definitions/k487_flow/versions", "admin-a", key, wfBody("incident", "short_description"))
 		},
+		"PUT /api/v1/workflow-definitions/{key}/draft": func(key string) *httptest.ResponseRecorder {
+			return e.hdr(t, http.MethodPut, "/api/v1/workflow-definitions/k487_draft/draft", "admin-a", key, draftOf(`{}`, 0), map[string]string{"If-None-Match": "*"})
+		},
+		"DELETE /api/v1/workflow-definitions/{key}/draft": func(key string) *httptest.ResponseRecorder {
+			etag := e.mustDraft(t, "admin-a", "k487_discard", draftOf(`{}`, 0))
+			return e.hdr(t, http.MethodDelete, "/api/v1/workflow-definitions/k487_discard/draft", "admin-a", key, "", map[string]string{"If-Match": etag})
+		},
+		"POST /api/v1/workflow-definitions/{key}/draft:publish": func(key string) *httptest.ResponseRecorder {
+			etag := e.mustDraft(t, "admin-a", "k487_publish", draftOf(wfBody("incident", "short_description"), 0))
+			return e.publishDraft(t, "admin-a", "k487_publish", key, etag, `{}`)
+		},
+		"PUT /api/v1/workflow-definitions/{key}/state": func(key string) *httptest.ResponseRecorder {
+			mustPublishID(t, e, "admin-a", "k487_state", wfBody("incident", "short_description"))
+			return e.putState(t, "admin-a", "k487_state", key, `{"enabled": false}`)
+		},
 		"POST /api/v1/records/{entity}": func(key string) *httptest.ResponseRecorder {
 			return e.createRec(t, "user-a", "job", key, `{"short_description": "two"}`)
 		},
@@ -195,6 +210,9 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
+		},
+		"PUT /api/v1/adapters/{key}": func(key string) *httptest.ResponseRecorder {
+			return e.adPut(t, "admin-a", key, `W/"0"`, adOn)
 		},
 		"PUT /api/v1/tenant/settings/external-access": func(key string) *httptest.ResponseRecorder {
 			return e.doIf(t, http.MethodPut, oaSettings, "admin-a", key, `W/"0"`, `{"enabled":true}`)

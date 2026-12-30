@@ -21,7 +21,7 @@ import (
 const adapterPath = "/internal/adapter"
 
 // allowedImports is the closed list of packages an adapter may import: none of
-// them reaches the network, a file, a database, the clock or random numbers. A
+// them reaches the network, a file, a database, the clock, the server's time zone or random numbers. A
 // non-nil value lists the only names that may be used from the package. An
 // adapter that needs another pure package adds it here, in review.
 func allowedImports() map[string][]string {
@@ -42,7 +42,7 @@ func allowedImports() map[string][]string {
 		"strconv":         nil,
 		"strings":         nil,
 		"time": {
-			"Date", "Duration", "Month", "Parse", "ParseDuration", "RFC3339", "RFC3339Nano", "Time", "UTC", "Unix", "UnixMilli",
+			"Date", "Duration", "Month", "Parse", "ParseDuration", "RFC3339", "RFC3339Nano", "Time", "UTC",
 			"Nanosecond", "Microsecond", "Millisecond", "Second", "Minute", "Hour",
 		},
 		"unicode":                         nil,
@@ -95,6 +95,15 @@ func checkSource(dir string) []violation {
 		return []violation{{ruleSource, "no source files in " + dir}}
 	}
 	var vs []violation
+	for _, pattern := range []string{"*.s", "*.syso"} {
+		native, err := filepath.Glob(filepath.Join(dir, pattern))
+		if err != nil {
+			return []violation{{ruleSource, err.Error()}}
+		}
+		for _, name := range native {
+			vs = append(vs, violation{ruleSource, name + ": only Go source is allowed"})
+		}
+	}
 	for _, name := range files {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
@@ -134,8 +143,18 @@ func checkFile(f *ast.File, report func(ast.Node, string)) {
 		limited[local] = p
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if id, ok := ast.Unparen(call.Fun).(*ast.Ident); ok && (id.Name == "print" || id.Name == "println") {
+				report(call, fmt.Sprintf("call of built-in %s is not allowed", id.Name))
+			}
+			return true
+		}
 		sel, ok := n.(*ast.SelectorExpr)
 		if !ok {
+			return true
+		}
+		if sel.Sel.Name == "Local" { // time.Local and the method Time.Local
+			report(sel, "Local depends on the server's time zone")
 			return true
 		}
 		id, ok := sel.X.(*ast.Ident)

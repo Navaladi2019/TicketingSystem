@@ -175,6 +175,9 @@ type Middleware struct {
 	// pepper (SetPepper). Set before the middleware serves.
 	secret  map[string]bool
 	hashKey []byte
+	// ifMatch: the route patterns whose request hash has the If-Match header
+	// (HashIfMatch). Set before the middleware serves.
+	ifMatch map[string]bool
 }
 
 // PassTrials makes a request to the route with this pattern (http.Request.Pattern)
@@ -200,6 +203,20 @@ func (m *Middleware) PassReads(patterns ...string) {
 	}
 	for _, p := range patterns {
 		m.reads[p] = true
+	}
+}
+
+// HashIfMatch makes the If-Match header part of the request on the routes with
+// these patterns (http.Request.Pattern): the same key with another If-Match is
+// 409 idempotency_key_reuse. It is for a route whose body does not say what it
+// acts on, such as the publish of a draft. Call it before the middleware serves
+// a request.
+func (m *Middleware) HashIfMatch(patterns ...string) {
+	if m.ifMatch == nil {
+		m.ifMatch = map[string]bool{}
+	}
+	for _, p := range patterns {
+		m.ifMatch[p] = true
 	}
 }
 

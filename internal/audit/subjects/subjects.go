@@ -105,6 +105,14 @@ const (
 	// ADR-017-E2 E2-2; domain config): subject_id is the connection id,
 	// version_before and version_after are its version.
 	ExternalConnection Type = "external_connection"
+	// TenantSecret is one stored secret, tenant_secret (S85, TICK-1664,
+	// ADR-023 D8; domain config): subject_id is the secret id, version_before
+	// and version_after are its version. The entry holds kind and version only.
+	TenantSecret Type = "tenant_secret"
+	// TenantAdapter is a tenant's setting of one built-in connector,
+	// tenant_adapter (S85, TICK-1664, ADR-023 D16; domain config): subject_id is
+	// the row's id, version_before and version_after are its version.
+	TenantAdapter Type = "tenant_adapter"
 	// EntityActions is an entity type's action document and its published
 	// versions, entity_action_versions (S80, TICK-1644, ADR-019-A3; domain
 	// config): subject_id is the entity definition id, version_before and
@@ -141,6 +149,8 @@ func All() []Type {
 		ExternalUser,
 		ExternalInvitation,
 		ExternalConnection,
+		TenantSecret,
+		TenantAdapter,
 		EntityActions,
 		ActionRun,
 	}

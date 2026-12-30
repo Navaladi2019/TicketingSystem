@@ -254,6 +254,8 @@ const (
 // migrate to an earlier version use it.
 func beforeACLTables(fsys fs.FS, m *grants.Manifest, a *audited.Manifest) (*grants.Manifest, *audited.Manifest) {
 	m, a = beforeActionVersions(fsys, m, a)
+	m, a = beforeDrafts(fsys, m, a)
+	m, a = beforeSecretStore(fsys, m, a)
 	m = beforePosition(fsys, m)
 	m = beforeRunOutcome(fsys, m)
 	m = beforeSignalSeq(fsys, m)

@@ -2,46 +2,54 @@
 
 package identitystack
 
-// TICK-821 (S24, PLAN-008 P8-16, ADR-007 D4) against the compose Keycloak and
-// a real PostgreSQL (the CI-5 environment): a host backend's confidential
-// client, registered as an integration client in embedding_client_registry,
-// authenticates with client_credentials; its service-account user is a
-// member of one organization and placed in that tenant's root group (spike
-// S2's provisioning step). One real group sync records it as a
-// kind = integration principal with known, empty links, and the production
-// resolver, unchanged, resolves its token to that tenant. A second tenant
-// (organization or group) refuses it on the next sync and the next token.
+// ADR-007-A3 (TICK-1898, CI-N3) against the compose Keycloak and a real
+// PostgreSQL (the CI-5 environment): a host backend's confidential client,
+// registered and enabled under the release before, signs in with
+// client_credentials. Retiring it refuses the token it already holds at once,
+// and one real group sync closes its principal, never recording it as a person.
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
-// registerIntegration writes the registry row the operator route (TICK-822)
-// writes after Keycloak created the client, with its platform_audit_log
-// entry in the same transaction (the registry's commit check, ADR-004-A3).
-func registerIntegration(t *testing.T, e *ci5Env, clientID string) {
+// registerIntegration writes the registry row of a host backend's client in
+// state, with its platform_audit_log entry in the same transaction (the
+// registry's commit check, ADR-004-A3).
+func registerIntegration(t *testing.T, e *ci5Env, clientID, state string) {
 	t.Helper()
 	if _, err := platformtest.Exec(context.Background(), e.super, subjects.PlatformEmbeddingClientRegistry, clientID, platformtest.Create,
-		`INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES ($1, $1, 'integration', 'tick-821-test')`,
-		clientID); err != nil {
+		`INSERT INTO embedding_client_registry (client_id, display_name, kind, state, created_by) VALUES ($1, $1, 'integration', $2, 'tick-1898-test')`,
+		clientID, state); err != nil {
 		t.Fatalf("register %s: %v", clientID, err)
 	}
 }
 
+// integrationRetiredCheck is the CHECK of the migration that retires them.
+const integrationRetiredCheck = "embedding_client_registry_integration_retired_check"
+
 // hostBackend registers a confidential client with only the service-account
 // grant and the default scopes spike S2 proved (basic, roles, organization,
-// nava-api-audience), as the operator route (TICK-822) will. It returns the
+// nava-api-audience), as an operator could before ADR-007-A3. It returns the
 // clientId, its secret and the service-account user's id; the client, and
 // with it the user, are deleted after the test.
 func hostBackend(t *testing.T) (clientID, secret, saUser string) {
@@ -77,89 +85,94 @@ func hostBackend(t *testing.T) (clientID, secret, saUser string) {
 
 func TestIntegrationPrincipalSync(t *testing.T) {
 	e := newCI5Env(t)
-	rootA, rootB := "/t/"+tenantA.String(), "/t/"+tenantB.String()
 	clientID, secret, sa := hostBackend(t)
-	// The operator route (TICK-822) records the client in the registry after
-	// Keycloak created it; sync confirms the service account against it.
-	registerIntegration(t, e, clientID)
-	token := func(scope string) string {
+	token := func() string {
 		t.Helper()
-		form := url.Values{"grant_type": {"client_credentials"}, "client_id": {clientID}, "client_secret": {secret}}
-		if scope != "" {
-			form.Set("scope", scope)
-		}
-		return mustToken(t, form)
+		return mustToken(t, url.Values{"grant_type": {"client_credentials"}, "client_id": {clientID}, "client_secret": {secret}})
 	}
-	group := func(method, path string) {
+	h := gatedHandler(t, e)
+	get := func(tok string) *httptest.ResponseRecorder {
 		t.Helper()
-		if code, b := adminRealm(t, "nava", method, "/users/"+sa+"/groups/"+kcGroupID(t, path), nil); code != http.StatusNoContent {
-			t.Fatalf("%s service account in %s: %d %s", method, path, code, b)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/me", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	refused := func(when, tok string, status int, code problem.Code) {
+		t.Helper()
+		rec := get(tok)
+		var b problem.Body
+		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil || rec.Code != status || b.Code != code {
+			t.Fatalf("%s: %d %s, want %d %s", when, rec.Code, rec.Body, status, code)
 		}
 	}
-	// What a later step would leave behind in the shared realm.
-	t.Cleanup(func() { adminRealm(t, "nava", http.MethodDelete, "/users/"+sa+"/groups/"+kcGroupID(t, rootB), nil) })
 
-	// Provisioning (spike S2): one organization and that tenant's root group.
+	// The release before: an active, enabled client that one sync recorded.
+	mustExec(t, e.super, "ALTER TABLE embedding_client_registry DROP CONSTRAINT "+integrationRetiredCheck)
+	registerIntegration(t, e, clientID, "active")
 	addOrgMember(t, e.orgA, sa)
-	group(http.MethodPut, rootA)
+	if code, b := adminRealm(t, "nava", http.MethodPut, "/users/"+sa+"/groups/"+kcGroupID(t, "/t/"+tenantA.String()), nil); code != http.StatusNoContent {
+		t.Fatalf("place the service account in tenant A: %d %s", code, b)
+	}
 	e.sync(t)
+	principal := e.principalID(t, tenantA, sa)
+	mustExec(t, e.super, "ALTER TABLE embedding_client DISABLE TRIGGER embedding_client_audit_commit_check")
+	mustExec(t, e.super, `INSERT INTO embedding_client (tenant_id, client_id, state, created_by) VALUES ($1, $2, 'enabled', $3)`, tenantA, clientID, principal)
+	mustExec(t, e.super, "ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check")
+	before := token()
+	if rec := get(before); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), tenantA.String()) {
+		t.Fatalf("control, before the retirement: %d %s, want 200 in tenant A", rec.Code, rec.Body)
+	}
 
-	var kind, links string
-	var email *string
-	if err := e.super.QueryRow(t.Context(), `SELECT kind, federated_links::text, email FROM principals
-		WHERE tenant_id = $1 AND keycloak_user_id = $2 AND enabled AND deleted_at IS NULL`, tenantA, sa).Scan(&kind, &links, &email); err != nil {
-		t.Fatalf("the service account's principal in tenant A: %v", err)
+	// The upgrade: the row is retired and the CHECK is back.
+	if _, err := platformtest.Exec(t.Context(), e.super, subjects.PlatformEmbeddingClientRegistry, clientID, platformtest.StateChange,
+		`UPDATE embedding_client_registry SET state = 'retired' WHERE client_id = $1`, clientID); err != nil {
+		t.Fatalf("retire %s: %v", clientID, err)
 	}
-	if kind != identity.PrincipalKindIntegration || links != "[]" || email != nil {
-		t.Fatalf("principal kind=%q federated_links=%s email=%v, want integration, [], NULL", kind, links, email)
+	mustExec(t, e.super, "ALTER TABLE embedding_client_registry ADD CONSTRAINT "+integrationRetiredCheck+" CHECK (kind <> 'integration' OR state = 'retired')")
+	refused("the token issued before, after the retirement", before, http.StatusForbidden, problem.ClientNotEnabled)
+
+	// The next sync closes the principal: no person takes its place.
+	e.sync(t)
+	refused("the token issued before, after the sync", before, http.StatusUnauthorized, problem.TenantUnresolved)
+	var closed, others int
+	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE id = $2 AND kind = 'integration' AND NOT enabled AND deleted_at IS NOT NULL),
+		count(*) FILTER (WHERE id <> $2) FROM principals WHERE keycloak_user_id = $1`, sa, principal).Scan(&closed, &others); err != nil {
+		t.Fatal(err)
 	}
-	p, err := e.resolver.Resolve(t.Context(), token(""))
+	if closed != 1 || others != 0 {
+		t.Fatalf("closed integration principals = %d, other rows of the account = %d, want 1 and 0", closed, others)
+	}
+	// Keycloak still signs the account in until its client is deleted
+	// (docs/operator/retire-integration-accounts.md): no use to it here.
+	refused("a new token", token(), http.StatusUnauthorized, problem.TenantUnresolved)
+}
+
+// gatedHandler is nava-core's handler with the real client gate, over e's
+// resolver and database.
+func gatedHandler(t *testing.T, e *ci5Env) http.Handler {
+	t.Helper()
+	tel, err := telemetry.New(t.Context(), config.Telemetry{})
 	if err != nil {
-		t.Fatalf("Resolve the service-account token: %v", err)
+		t.Fatal(err)
 	}
-	if p.TenantID != tenantA || p.PrincipalID != e.principalID(t, tenantA, sa) || p.ClientID != clientID {
-		t.Fatalf("Resolve = %+v, want tenant A, the integration principal, azp %s", p, clientID)
+	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
+	cfg := e.app.Config().Copy()
+	if err := tenancy.AllocPoolConfig(cfg); err != nil {
+		t.Fatal(err)
 	}
-
-	// A second organization: the next sync tombstones the principal and the
-	// next token is refused (Keycloak also leaves the organization claim out).
-	addOrgMember(t, e.orgB, sa)
-	e.sync(t)
-	var n int
-	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM principals WHERE keycloak_user_id = $1
-		AND deleted_at IS NULL`, sa).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("live principals of a two-organization service account = %d (%v), want 0", n, err)
+	alloc, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.resolver.Resolve(t.Context(), token("")); !errors.Is(err, identity.ErrTenantUnresolved) {
-		t.Fatalf("two organizations: Resolve err = %v, want ErrTenantUnresolved (401)", err)
+	t.Cleanup(alloc.Close)
+	h, err := server.NewHandler(slog.New(slog.DiscardHandler), tel, e.resolver, pgstore.New(e.app),
+		server.WithFirstPartyClients([]string{"nava-web"}), server.WithPool(e.app), server.WithAllocatorPool(alloc))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := e.resolver.Resolve(t.Context(), token("organization:tenant-a")); !errors.Is(err, identity.ErrTenantUnresolved) {
-		t.Fatalf("two organizations, organization:tenant-a: Resolve err = %v, want ErrTenantUnresolved (401)", err)
-	}
-
-	// Back to one organization: the same principal is revived.
-	if code, b := adminRealm(t, "nava", http.MethodDelete, "/organizations/"+e.orgB+"/members/"+sa, nil); code != http.StatusNoContent {
-		t.Fatalf("remove the service account from tenant-b: %d %s", code, b)
-	}
-	e.sync(t)
-	if p, err := e.resolver.Resolve(t.Context(), token("")); err != nil || p.TenantID != tenantA {
-		t.Fatalf("one organization again: Resolve = %+v, %v, want tenant A", p, err)
-	}
-
-	// Spike S2 finding 3: the group placement is what keeps tenant B closed.
-	// A service account also placed in tenant B's root group is refused in
-	// both tenants, whatever organization it asks for.
-	group(http.MethodPut, rootB)
-	e.sync(t)
-	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM principals WHERE keycloak_user_id = $1
-		AND deleted_at IS NULL`, sa).Scan(&n); err != nil || n != 0 {
-		t.Fatalf("live principals of a service account in two tenants' groups = %d (%v), want 0", n, err)
-	}
-	for _, scope := range []string{"", "organization:tenant-a"} {
-		if _, err := e.resolver.Resolve(t.Context(), token(scope)); !errors.Is(err, identity.ErrTenantUnresolved) {
-			t.Fatalf("two tenants' groups, scope %q: Resolve err = %v, want ErrTenantUnresolved (401)", scope, err)
-		}
-	}
+	return h
 }
 
 // TestServiceAccountUsernameSquat pins the Keycloak behaviour the
@@ -167,8 +180,8 @@ func TestIntegrationPrincipalSync(t *testing.T) {
 // an admin-created person named service-account-<x> never becomes the
 // integration principal of client <x>.
 //  1. Keycloak refuses to create client <x> while the username is taken
-//     (409), and no client <x> exists afterwards, so the operator route can
-//     never register <x> over a squatted username.
+//     (409), and no client <x> exists afterwards, so a registry row <x>
+//     never belongs to a squatted username.
 //  2. Even if a registry row for <x> appears (by hand), the squatter, synced
 //     earlier as kind = user, is tombstoned, never promoted: kind is
 //     INSERT-only and a mismatch fails closed.
@@ -219,7 +232,7 @@ func TestServiceAccountUsernameSquat(t *testing.T) {
 		t.Fatalf("unregistered squatter: kind = %q (%v), want a live user row", kind, err)
 	}
 	// A registry row for <x> appears: the squatter is tombstoned, not promoted.
-	registerIntegration(t, e, x)
+	registerIntegration(t, e, x, "retired")
 	e.sync(t)
 	var live int
 	if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM principals WHERE keycloak_user_id = $1

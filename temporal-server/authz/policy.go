@@ -57,6 +57,7 @@ var allowList = map[Identity][]string{
 		wf + "RecordActivityTaskHeartbeat",
 		wf + "RespondQueryTaskCompleted",
 		wf + "GetWorkflowExecutionHistory",
+		wf + "DescribeWorkflowExecution", // the hourly check for dead runs (ADR-024 D7)
 		wf + "RecordWorkerHeartbeat",
 	},
 	// The nava-offboard command (ADR-022 D10). Both requests are inspected
@@ -280,6 +281,12 @@ var deniedByDefault = []string{
 // start it as a child or continue as it, and no run can start another
 // outside the lock.
 //
+// run.check is the hourly check for runs that ended without telling us
+// (ADR-024 D7, TICK-1946), on nava-tq with the start rules of date.sweep:
+// nava-relay starts it under a `t:<tenant>:run.check:<outbox id>` id. It is in
+// startOnlyWorkflowTypes: no worker command may start it as a child or
+// continue as it, so every check is a relay start of an outbox row.
+//
 // nava.agent is the agent loop (ADR-012 D1a, RFC-030 D3-ADK, TICK-1339): a
 // child of an interpreter run, never a relay start, so it is in
 // childOnlyWorkflowTypes with its own parent rule (checkChildOnlyParent). It
@@ -325,13 +332,13 @@ const agentTaskQueue = "nava-agent-gadk1.0.0-adk2.8.0"
 
 func platformWorkflowTypes() map[string]struct{} {
 	return set("nava.interpreter", "audit.seal", "field_index.coordinator", "field_index.backfill.run", "field_index.remove.run",
-		"field_index.promote.run", "field_index.demote.run", "schema.backfill", "date.sweep", agentWorkflowType)
+		"field_index.promote.run", "field_index.demote.run", "schema.backfill", "date.sweep", "run.check", agentWorkflowType)
 }
 
 // startOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a
 // relay start may name; a child or continue-as-new of one is denied.
 func startOnlyWorkflowTypes() map[string]struct{} {
-	return set("audit.seal", "schema.backfill", "date.sweep")
+	return set("audit.seal", "schema.backfill", "date.sweep", "run.check")
 }
 
 // childOnlyWorkflowTypes is a subset of platformWorkflowTypes that only a

@@ -1,0 +1,33 @@
+meta {
+  name: S90.12 Alice saves: 403
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d8
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

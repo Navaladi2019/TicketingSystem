@@ -40,7 +40,7 @@ const opaqueMessage = "error withheld from the history; the worker log has its s
 const sideEffectDenied = "\x00nava.TenantGuard: side effect withheld"
 
 // resultOK reports whether an activity, workflow or update result may be
-// recorded: nil (or a typed nil value, which encodes as null), or a value
+// recorded: nil (or a typed nil value, which records no data), or a value
 // argOK accepts. With directive set (the result of an activity, not a local
 // one), a Directive is accepted too if directiveOK passes its encoding, and a
 // typed nil *Directive is refused: it goes to directiveResultOK, which fails
@@ -68,7 +68,9 @@ func resultOK(v any, directive bool) bool {
 	if err != nil {
 		return false
 	}
-	return string(p.GetData()) == "null" || argOK(v)
+	// A nil pointer has an encoding of its own, with no data at all.
+	return string(p.GetMetadata()[converter.MetadataEncoding]) == converter.MetadataEncodingNil ||
+		string(p.GetData()) == "null" || argOK(v)
 }
 
 // sideEffectValueOK reports whether a SideEffect value may be recorded: nil,

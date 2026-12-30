@@ -58,6 +58,36 @@
   "getWorkflowDefinition": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
+  "listWorkflowDefinitions": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "listWorkflowDefinitionVersions": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getWorkflowDefinitionVersion": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putWorkflowDefinitionDraft": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getWorkflowDefinitionDraft": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "deleteWorkflowDefinitionDraft": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "listWorkflowStepTypes": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "checkWorkflowDefinitionDraft": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "publishWorkflowDefinitionDraft": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putWorkflowDefinitionState": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
   "createRecord": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
@@ -211,8 +241,17 @@
     "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
+  "listAdapters": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putAdapter": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
   "putEmbeddingClient": {
-    "422": "Needs a body with a duplicate member name or invalid UTF-8; the boundary middleware answers it (apihttp.StrictBody), asserted by TestStrictBodyRefusalsCoverTheContract.",
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."

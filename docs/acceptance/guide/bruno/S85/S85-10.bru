@@ -1,0 +1,28 @@
+meta {
+  name: S85.10 putAdapter 422: a setting the connector does not have
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{core_url}}/api/v1/adapters/webhook.generic
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s85_version}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"enabled": true, "adapter_version": 1, "config": {"color": "red"}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('adapter_config_invalid', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/config/color'));
+}

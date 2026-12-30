@@ -1,0 +1,16 @@
+meta {
+  name: S85.5 listAdapters 401: no token
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{core_url}}/api/v1/adapters
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

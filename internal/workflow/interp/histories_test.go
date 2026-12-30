@@ -1124,7 +1124,7 @@ func isDirectiveJSON(raw json.RawMessage) bool {
 		return false
 	}
 	switch d.Kind {
-	case workerguard.KindTimer, workerguard.KindWaitSignal, workerguard.KindUpdateRecord, workerguard.KindEnd:
+	case workerguard.KindTimer, workerguard.KindWaitSignal, workerguard.KindUpdateRecord, workerguard.KindApply, workerguard.KindEnd:
 		return true
 	}
 	return false

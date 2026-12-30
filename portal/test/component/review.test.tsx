@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { cleanup } from "vitest-browser-react"
 
-import { CONFIG, ME, problem, SCHEMA, signedIn, signedOut, ticket, type Route } from "./fake"
+import { CONFIG, ME, problem, SCHEMA, signedIn, signedOut, ticket, type Answer, type Route } from "./fake"
 import { expectAccessible, open, text } from "./harness"
 
 const h1 = (name: string) => page.getByRole("heading", { level: 1, name })
@@ -17,10 +17,22 @@ const commentsPath = `/api/v1/records/delivery/${ticket().id}/comments`
 const second = ticket({ id: "44444444-4444-4444-8444-444444444444", number: "CASE-0001", updated_at: "2026-12-01T00:00:00Z" })
 const reply = (over: Record<string, unknown>) => ({ id: crypto.randomUUID(), record_id: ticket().id, visibility: "public", author_id: null, author_label: "Acme Help", created_at: "2026-12-21T10:02:00Z", body: "", ...over })
 
+// The app reads only a few things at a time (`inTurn`), and every test in this file shares that limit: a read that is
+// never answered keeps its turn for good. So a held read is answered when its test ends.
+const releases: (() => void)[] = []
+/** A route that waits for `answer()` or for the end of the test. A request that arrives later is answered at once. */
+function held(reply: Answer = problem(404, "not_found")) {
+  let answer = () => {}
+  const replied = new Promise<Answer>((done) => (answer = () => done(reply)))
+  releases.push(answer)
+  return { route: () => replied, answer }
+}
+
 beforeEach(() => window.localStorage.clear())
 afterEach(async () => {
   vi.restoreAllMocks()
   await cleanup()
+  releases.splice(0).forEach((answer) => answer())
   await page.viewport(1280, 800)
 })
 
@@ -292,7 +304,7 @@ describe("Raise", () => {
   })
 
   it("greys the busy button, keeps a normal space before (required) and 24px above the form", async () => {
-    await open(signedIn({ "POST /api/v1/records/delivery": () => new Promise(() => {}) }), "/portal/raise/delivery")
+    await open(signedIn({ "POST /api/v1/records/delivery": held().route }), "/portal/raise/delivery")
     await fill()
     const label = document.querySelector("label")!
     const mark = label.querySelector("span")!
@@ -352,10 +364,10 @@ describe("Ticket", () => {
     const titles: string[] = []
     const observer = new MutationObserver(() => titles.push(document.title))
     observer.observe(document.head, { subtree: true, childList: true, characterData: true })
-    let release = () => {}
+    const read = held({ body: second })
     await open(
       signedIn({
-        [`GET /api/v1/records/delivery/${second.id}`]: () => new Promise((r) => (release = () => r({ body: second }))),
+        [`GET /api/v1/records/delivery/${second.id}`]: read.route,
         [`GET /api/v1/records/delivery/${second.id}/comments`]: { body: { items: [] } },
       }),
       at,
@@ -364,7 +376,7 @@ describe("Ticket", () => {
     window.history.pushState(null, "", `/portal/tickets/delivery/${second.id}`)
     window.dispatchEvent(new PopStateEvent("popstate"))
     await expect.poll(() => document.title).toBe("Ticket - Acme")
-    release()
+    read.answer()
     await expect.poll(() => document.title).toBe("CASE-0001 - Acme")
     observer.disconnect()
     expect(titles).toContain("Ticket - Acme")
@@ -439,7 +451,7 @@ describe("My tickets", () => {
   const paged: Record<string, Route> = { "GET /api/v1/records/delivery": (c) => ({ body: c.search.get("cursor") ? { items: [second] } : { items: [ticket()], next_cursor: "n" } }) }
 
   it("draws the screen's layout while loading, in blocks that show against the page", async () => {
-    await open(signedIn({ "GET /api/v1/records/delivery": () => new Promise(() => {}) }))
+    await open(signedIn({ "GET /api/v1/records/delivery": held().route }))
     await expect.element(page.getByRole("status")).toHaveTextContent("Loading your tickets")
     const blocks = document.querySelectorAll('[data-slot="skeleton"]')
     expect(blocks).toHaveLength(16)
@@ -449,26 +461,19 @@ describe("My tickets", () => {
   it.each([
     ["/portal/raise/delivery", "/api/v1/entity-types/delivery", 6],
     [at, `/api/v1/records/delivery/${ticket().id}`, 10],
-  ])("draws the layout of %s while loading", async (path, held, count) => {
-    await open(signedIn({ [`GET ${held}`]: () => new Promise(() => {}) }), path)
+  ])("draws the layout of %s while loading", async (path, slow, count) => {
+    await open(signedIn({ [`GET ${slow}`]: held().route }), path)
     await expect.element(page.getByRole("status")).toBeInTheDocument()
     expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(count)
   })
 
   it("draws three rows of three lines while loading on a narrow screen", async () => {
     await page.viewport(320, 800)
-    // Answered at the end: a read that never settles keeps one of the app's few turns for the tests after this one.
-    let answer = () => {}
-    try {
-      await open(signedIn({ "GET /api/v1/records/delivery": () => new Promise((r) => (answer = () => r({ body: { items: [] } }))) }))
-      await expect.element(page.getByRole("status")).toBeInTheDocument()
-      const shown = [...document.querySelectorAll('[data-slot="skeleton"]')].filter((b) => b.getClientRects().length)
-      expect(shown).toHaveLength(9)
-      expect(new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top))).size).toBe(9)
-    } finally {
-      answer()
-      await page.viewport(1280, 800)
-    }
+    await open(signedIn({ "GET /api/v1/records/delivery": held().route }))
+    await expect.element(page.getByRole("status")).toBeInTheDocument()
+    const shown = [...document.querySelectorAll('[data-slot="skeleton"]')].filter((b) => b.getClientRects().length)
+    expect(shown).toHaveLength(9)
+    expect(new Set(shown.map((b) => Math.round(b.getBoundingClientRect().top))).size).toBe(9)
   })
 
   it("says when more tickets can't be loaded, above the button", async () => {

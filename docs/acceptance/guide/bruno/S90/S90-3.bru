@@ -1,0 +1,43 @@
+meta {
+  name: S90.3 Publish s90_flow: 201
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90_flow/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-flow
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "incident"
+    },
+    "start": "done",
+    "steps": [
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}
+
+docs {
+  One step, `end`. A second pass replays version 1.
+}

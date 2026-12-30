@@ -1331,11 +1331,15 @@ runs in 2026-11), so that choice no longer holds.
   above (TICK-1890), and pulls the registry images
   with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
   refused its build on PRs #1472 and #1484 (run 51945798854).
+  When the operator profile starts, it also runs `pull-openobserve.sh`, so
+  OpenObserve has its second source in the kits too (TICK-1678; ECR Public refused it
+  in run 52643568179). Each source gets one try, as in the `stack` job.
   It stops at the start if only `.env` sets `COMPOSE_FILE`: export it, because the
   bake doesn't read it from there.
 
 Not covered: an acceptance workflow that does not start its stack with
-`fresh-stack.sh`, and a plain `docker compose up`, pull as before.
+`fresh-stack.sh` (`acceptance-s21`), and a plain `docker compose up`, which is also
+the second start of `acceptance-s23`, pull as before.
 
 Tests: `tools/ci/pullimages` runs the real script and
 `scripts/ci/test-integration.sh` against a fake `docker` on PATH (in `make

@@ -182,8 +182,19 @@ const (
 	// ADR-023 D7 (TICK-1666): the installation has no pepper file, or no public
 	// key file for the secret's pair.
 	SecretStoreNotAvailable Code = "secret_store_not_available"
+	// ADR-024 D5 (TICK-1883): a draft part over its limit, and the tenant's
+	// limit on drafts.
+	DraftTooLarge Code = "draft_too_large"
+	TooManyDrafts Code = "too_many_drafts"
+	// VersionChanged is the 409 of publishing a workflow draft when another
+	// version was published since it was made (ADR-024 D1).
+	VersionChanged Code = "version_changed"
 	// TICK-1645: the audit diff of the change would pass jsondiff.MaxBytes.
 	ChangeTooLarge Code = "change_too_large"
+	// ADR-023 D16 (TICK-1667): connectors.
+	AdapterVersionUnsupported Code = "adapter_version_unsupported"
+	AdapterConfigInvalid      Code = "adapter_config_invalid"
+	AdapterDisabled           Code = "adapter_disabled"
 )
 
 // Codes lists every Code constant.
@@ -209,6 +220,8 @@ func Codes() []Code {
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
 		SecretStoreNotAvailable, ChangeTooLarge,
+		DraftTooLarge, TooManyDrafts, VersionChanged,
+		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
 	}
 }
 

@@ -1,0 +1,299 @@
+{
+  "Table": [
+    [
+      "Statistics target",
+      "Company with",
+      "Count, p50 / p95 ms",
+      "Buffers",
+      "Company arm, rows planned",
+      "Real rows",
+      "Off by",
+      "ANALYZE records, s",
+      "Limits of case 1"
+    ],
+    [
+      "100",
+      "200000",
+      "3.21 / 7.01 (noisy)",
+      "984",
+      "98127",
+      "199975",
+      "2.0",
+      "0.7",
+      "pass"
+    ],
+    [
+      "100",
+      "10000",
+      "2.81 / 3.86",
+      "986",
+      "4926",
+      "9975",
+      "2.0",
+      "0.7",
+      "pass"
+    ],
+    [
+      "100",
+      "100",
+      "1.71 / 2.14",
+      "121",
+      "8",
+      "75",
+      "9.4",
+      "0.7",
+      "pass"
+    ],
+    [
+      "200",
+      "200000",
+      "4.20 / 6.16 (noisy)",
+      "984",
+      "98730",
+      "199975",
+      "2.0",
+      "1.2",
+      "pass"
+    ],
+    [
+      "200",
+      "10000",
+      "3.99 / 7.16 (noisy)",
+      "986",
+      "4681",
+      "9975",
+      "2.1",
+      "1.2",
+      "pass"
+    ],
+    [
+      "200",
+      "100",
+      "1.89 / 4.11 (noisy)",
+      "121",
+      "6",
+      "75",
+      "12.5",
+      "1.2",
+      "MISS: estimate of company"
+    ]
+  ],
+  "Notes": [
+    "The target of 100 is section 6 as written, the default. 200 is the candidate."
+  ],
+  "Cells": [
+    {
+      "Cell": "case1-200000-target100",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 3.208844,
+        "P95": 7.008219,
+        "Max": 8.237307,
+        "Noisy": true
+      },
+      "Rows": 0,
+      "Total": "capped 1000",
+      "Buffers": 984,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 36,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 98127,
+          "Actual": 199975
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-10000-target100",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 2.814191,
+        "P95": 3.858682,
+        "Max": 8.662065,
+        "Noisy": false
+      },
+      "Rows": 0,
+      "Total": "capped 1000",
+      "Buffers": 986,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 36,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 4926,
+          "Actual": 9975
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-100-target100",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 1.712244,
+        "P95": 2.1357,
+        "Max": 2.239731,
+        "Noisy": false
+      },
+      "Rows": 0,
+      "Total": "exact 125",
+      "Buffers": 121,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 36,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 8,
+          "Actual": 75
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-200000-target200",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 4.19593,
+        "P95": 6.160344,
+        "Max": 7.842329,
+        "Noisy": true
+      },
+      "Rows": 0,
+      "Total": "capped 1000",
+      "Buffers": 984,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 30,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 98730,
+          "Actual": 199975
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-10000-target200",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 3.99094,
+        "P95": 7.164658,
+        "Max": 7.820611,
+        "Noisy": true
+      },
+      "Rows": 0,
+      "Total": "capped 1000",
+      "Buffers": 986,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 30,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 4681,
+          "Actual": 9975
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": true
+    },
+    {
+      "Cell": "case1-100-target200",
+      "What": "count",
+      "Time": {
+        "N": 200,
+        "P50": 1.891813,
+        "P95": 4.112115,
+        "Max": 4.799349,
+        "Noisy": true
+      },
+      "Rows": 0,
+      "Total": "exact 125",
+      "Buffers": 121,
+      "SortInBranch": false,
+      "Indexes": [
+        "records_list_requester",
+        "records_list_shared_customer"
+      ],
+      "Estimate": [
+        {
+          "Branch": "own",
+          "Planned": 30,
+          "Actual": 50
+        },
+        {
+          "Branch": "company",
+          "Planned": 6,
+          "Actual": 75
+        }
+      ],
+      "LimitMS": 50,
+      "BufferLimit": 2500,
+      "Judged": true,
+      "Pass": false,
+      "Misses": [
+        "estimate of company"
+      ]
+    }
+  ]
+}

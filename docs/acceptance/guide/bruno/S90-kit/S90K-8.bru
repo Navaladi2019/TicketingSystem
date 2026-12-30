@@ -1,0 +1,93 @@
+meta {
+  name: S90K.8 Setup, tenant A: the ticket type
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "s90k_ticket_{{s90k_run}}",
+    "name": "S90 ticket {{s90k_run}}",
+    "number_prefix": "{{s90k_prefix}}",
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "pending",
+              "closed"
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "none",
+              "approve",
+              "refuse",
+              "wait",
+              "corrected"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          }
+        }
+      },
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "open",
+        "states": [
+          "open",
+          "pending",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "open",
+            "to": "pending"
+          },
+          {
+            "from": "pending",
+            "to": "closed"
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  // A number prefix is letters only.
+  bru.setVar('s90k_prefix', 'K' + String(bru.getVar('s90k_run') || bru.getEnvVar('s90k_run')).slice(0, 5).replace(/[0-9a-f]/g, c => 'ABCDEFGHIJKLMNOP'[parseInt(c, 16)]));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

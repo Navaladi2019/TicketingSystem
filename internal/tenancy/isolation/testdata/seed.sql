@@ -325,6 +325,16 @@ FROM (VALUES
         '{"format": "v1"}', '0b000000-0000-4000-8000-0000000006b2', '0b000000-0000-4000-8000-0000000003b1')
 ) AS v (tenant_id, id, definition_id, version, body, entity, published_by);
 
+-- workflow_drafts (TICK-1882, ADR-024 D5): both tenants have a draft of triage,
+-- with the same id, and only tenant B has one of escalate.
+INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 1,
+        '0a000000-0000-4000-8000-0000000003a1', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 2,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'escalate', '0b000000-0000-4000-8000-0000000018b2', '{}', 0,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1');
+
 -- workflow_cause (P3-40, D-3-29): outbox id 0d…9d5 is a delivery in both
 -- tenants, so a lookup by it alone would find tenant B's row. Each names its
 -- own tenant's seeded workflow_ref.
@@ -500,7 +510,7 @@ INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_sys
 RESET ROLE;
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
-    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
+    ('host-b-only', 'Sample host app', 'browser', 'seed-operator');
 COMMIT;
 -- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
 -- in their own transaction, and back on before it commits.
@@ -630,4 +640,25 @@ ALTER TABLE portal_address ENABLE TRIGGER portal_address_platform_audit_commit_c
 ALTER TABLE external_customer ENABLE TRIGGER external_customer_audit_commit_check;
 ALTER TABLE external_customer_domain ENABLE TRIGGER external_customer_domain_audit_commit_check;
 ALTER TABLE external_connection ENABLE TRIGGER external_connection_audit_commit_check;
+COMMIT;
+
+-- TICK-1664 (S85 P23-02): one secret, one wrap and one connector per tenant,
+-- all under the same key and names. Not real ciphertext.
+-- Tenant B's second secret (...28b2) has no wrap (TICK-1665), so that no foreign
+-- key refuses its delete: only the tenant check can.
+BEGIN;
+ALTER TABLE tenant_secret DISABLE TRIGGER tenant_secret_audit_commit_check;
+ALTER TABLE tenant_adapter DISABLE TRIGGER tenant_adapter_audit_commit_check;
+INSERT INTO tenant_secret (tenant_id, id, kind, version, ciphertext) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b2', 'inbound_hmac', 1, sha256('value'));
+INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key'));
+INSERT INTO tenant_adapter (tenant_id, adapter_key, id, enabled, adapter_version) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'webhook.generic', '0a000000-0000-4000-8000-0000000029a1', true, 1),
+    ('0b000000-0000-4000-8000-00000000000b', 'webhook.generic', '0b000000-0000-4000-8000-0000000029b1', true, 1);
+ALTER TABLE tenant_secret ENABLE TRIGGER tenant_secret_audit_commit_check;
+ALTER TABLE tenant_adapter ENABLE TRIGGER tenant_adapter_audit_commit_check;
 COMMIT;

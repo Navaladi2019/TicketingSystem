@@ -13,9 +13,9 @@
 -- audit_log and one of the others deadlocks with one of them, whatever its
 -- order (TestTICK1644MigrateBesideACreate).
 --
--- audit_log_subject_type_check is replaced as a whole. If another story's
--- migration replaces it too (S85 adds tenant_secret and tenant_adapter), the one
--- merged second lists the values of both, in Up and in Down.
+-- audit_log_subject_type_check is replaced as a whole. S85's migration replaced
+-- it before this one, so Up and Down also list its tenant_secret and
+-- tenant_adapter.
 -- TestP510bSubjectTypesMirrorRegistry fails otherwise.
 --
 -- Locks, held to COMMIT; lock_timeout bounds each wait for one, not how long it
@@ -37,7 +37,7 @@ ALTER TABLE audit_log ADD CONSTRAINT audit_log_subject_type_check CHECK (subject
     'tenant_setting', 'tenant_limits', 'comment', 'record_link', 'embedding_client', 'audit_export',
     'audit_chain', 'erasure_request', 'access_change_request', 'date_sweep', 'external_access_settings',
     'external_customer', 'external_user', 'external_invitation', 'external_connection',
-    'entity_actions', 'action_run')) NOT VALID;
+    'tenant_secret', 'tenant_adapter', 'entity_actions', 'action_run')) NOT VALID;
 
 ALTER TABLE audit_log DROP CONSTRAINT audit_log_action_check;
 ALTER TABLE audit_log ADD CONSTRAINT audit_log_action_check CHECK (action IN (
@@ -75,4 +75,5 @@ ALTER TABLE audit_log ADD CONSTRAINT audit_log_subject_type_check CHECK (subject
     'record', 'cascade_key', 'entity_definition', 'acl_policy', 'workflow_definition', 'number_format',
     'tenant_setting', 'tenant_limits', 'comment', 'record_link', 'embedding_client', 'audit_export',
     'audit_chain', 'erasure_request', 'access_change_request', 'date_sweep', 'external_access_settings',
-    'external_customer', 'external_user', 'external_invitation', 'external_connection')) NOT VALID;
+    'external_customer', 'external_user', 'external_invitation', 'external_connection',
+    'tenant_secret', 'tenant_adapter')) NOT VALID;
