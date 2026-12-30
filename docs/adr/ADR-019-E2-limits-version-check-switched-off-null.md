@@ -8,12 +8,13 @@ issue: TICK-1964
 rfc: "none (records what S80 built and what was decided on TICK-1646, TICK-1647, TICK-1649 and TICK-1950)"
 supersedes: none
 amends: "[[ADR-019-A3-actions-on-the-record-type]] A3-14 (E2-1), 'Order of checks' (E2-2), A3-4 and 'Publishing, and what it reports' (E2-4); [[ADR-019-tenant-ontology]] D5 (E2-2, E2-3) and D7 (E2-4, workflow conditions); [[ADR-024-workflow-builder-and-run-view]] D5 (E2-3, E2-4)"
-evidence: "Read from main at 931f3275 (S80, PR #1617, CI green). Tests are named under 'Evidence'. Timings: TICK-1646, TICK-1950 and docs/architecture/entity-actions.md"
+evidence: "Read from main at 931f3275 (S80, PR #1617, CI green). Tests are named under 'Evidence'. Timings: TICK-1646, TICK-1950 and docs/architecture/entity-actions.md. Critique: docs/adr/ADR-019/E2/critique/"
+deciders: "Solution Architect (author); Technical Architect (round 1 ACCEPT WITH CHANGES, all three changes taken in)"
 ---
 
 # ADR-019 erratum E2: four rules of named actions that the design left out
 
-**Status: PROPOSED, 2026-12-30.** Waits for the Technical Architect's critique. Changes no code: for people who run an action, all of it is in `main`. What it says about workflows and AI is for the stories that build them.
+**Status: PROPOSED, 2026-12-30.** The Technical Architect accepts it with three changes to the text, which are in ([critique](ADR-019/E2/critique/technical-architect-round1.md)). The verdict follows. Changes no code: for people who run an action, all of it is in `main`. What it says about workflows and AI is for the stories that build them.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead; see [below](#invariant-check-adr-001).
 
@@ -33,7 +34,7 @@ evidence: "Read from main at 931f3275 (S80, PR #1617, CI green). Tests are named
 
 | # | Decision |
 |---|---|
-| **E2-1 · limits** (amends A3-14) | A3-14 keeps its numbers. [`docs/architecture/entity-actions.md`](../architecture/entity-actions.md) is the full list, and the [table below](#the-limits-a3-14-leaves-out-e2-1) gives what A3-14 leaves out, as of 2026-12-30. If they ever differ, the page wins. Limits of the **format** can be raised but not lowered in `Parse`. Limits of a **run** can change either way without breaking a stored document. |
+| **E2-1 · limits** (amends A3-14) | A3-14 keeps its numbers. [`docs/architecture/entity-actions.md`](../architecture/entity-actions.md) is the full list, and the [table below](#the-limits-a3-14-leaves-out-e2-1) gives what A3-14 leaves out, as of 2026-12-30. If they ever differ, the page wins. Limits of the **format** can be raised but not lowered in `Parse`. Limits of a **run** aren't part of a stored document, but lowering one can break a published workflow. |
 | **E2-2 · the version check** (amends A3 "Order of checks", ADR-019 D5) | For a person, `If-Match` is checked after "may read the record" (step 1, 404) and before "may write it" (step 2, 403): 428 if it is missing, 412 if it is out of date. Workflow steps, AI steps and accepters send none; [they work on the record as it is](#who-is-checked-on-which-version-e2-2). |
 | **E2-3 · a switched-off workflow** (amends ADR-024 D5 and ADR-019 D5) | An action that starts a workflow which is switched off **still saves and answers 200**. That workflow doesn't start, no start is claimed, there is no `cascade_cycle` entry, and its key is in `refused`. The action's other workflows start as usual. **The same holds whoever runs the action:** an `action` or `rules` step goes on by `next`, not `on_rejected`, and an AI step or an accepter isn't refused for it. A3-10 still applies: a person approves the action even while the workflow is off, because it may be on again when the action runs. |
 | **E2-4 · no `null` in a condition** (amends A3-4, A3 "Publishing", D7) | Publishing refuses `null` as the `value` of a `field` or `param` condition, and as an element of an `in` list: 422 `invalid_actions`, rule `null_comparison`, pointing at the `null`. `Check` refuses it, never `Parse`, so a stored document stays readable. S82 does the same for the conditions of rule sets. [Workflow conditions](#null-in-workflow-conditions-e2-4) get the rule too. |
@@ -56,16 +57,28 @@ evidence: "Read from main at 931f3275 (S80, PR #1617, CI green). Tests are named
 The times are single runs without the limit, on developers' machines, so read them as orders of magnitude. With all limits, the slowest check of a run's inputs that I found took 0.8 to 1.4 s.
 
 - **Why a format limit can't be lowered in `Parse`:** `Parse` also reads stored documents. One that no longer fits would make each of its actions answer 500. If new documents need a lower limit, it goes into `Check`.
-- **Raising one takes two releases, as D14 does for new steps:** first `Parse` accepts more while `Check` still refuses it, then `Check` accepts it too. Otherwise a rollback would meet documents that the older program can't read.
-- **The limits of a run** apply to every run, also from a workflow step or AI. Lowering one can refuse inputs that pass today, but breaks no document.
+- **Raising one takes two releases, as D14 does for new steps:** first `Parse` accepts more while `Check` still refuses it, then `Check` accepts it too. Otherwise a rollback would meet documents that the older program can't read. **This also covers parts that aren't built yet:** S81 moves the `not_available` refusal of `rule_sets`, `finished_states` and `paused_states` from `Parse` to `Check`, and S82 then removes it from `Check`. Each release is fully rolled out to the API and the workers before the next one.
+- **The limits of a run** apply to every run, also from a workflow step or AI. Lowering one can refuse inputs that pass today, but every document stays readable. **For a workflow,** lowering one can make an `action` step whose inputs are fixed fail on every run, until the workflow is published again. S81 says which way out that step takes, and a lower limit follows D14's two releases.
 
 ### Who is checked on which version (E2-2)
 
 | Who | Version check | What protects them from a change in between |
 |---|---|---|
 | **A person** running an action | 404, then **428 or 412**, then 403, inputs, criteria | `If-Match`. The save uses the version that the criteria were checked on, so a save in between gives 412 too |
-| **A workflow step** (S81), **an AI step** when it runs its action (S40) | None. Nobody was looking at an older version | It locks the record first (A1-5), then checks, then saves that same version. A save in between has to wait, so there is no 412 |
+| **A workflow step** (S81), **an AI step** when it runs its action (S40) | None. Nobody was looking at an older version | It locks the record first (A1-5), then checks, then saves that same version. A save in between has to wait. [**S81 must build this lock**](#the-lock-that-s81-must-build-e2-2) |
 | **An accepter** (S40) | None. Accepting doesn't write the record | A3-7 checks the record as it is now, once on accepting and again when the step runs. If the ticket has changed so that the criteria fail, nothing is written |
+
+#### The lock that S81 must build (E2-2)
+
+Today's `update_record` step doesn't lock first: it reads the version, and if another save comes in between, it gets a version conflict and is tried again. That is safe, but it doesn't wait. The new steps do this instead:
+
+1. Before the record is read for the criteria, lock it with `SELECT version FROM records WHERE tenant_id = $1 AND id = $2 FOR NO KEY UPDATE`, without a version in the condition. The pipeline's own lock (`lockRecordSQL`) names a version, so it would give a conflict and not a wait.
+2. Check the criteria on that version, and save it as `ExpectedVersion`.
+3. A version conflict that happens anyway stays retryable and never takes `on_rejected`.
+
+`actionrun.Runner` can't be called for this as it is: it accepts only runs by a person and requires a version.
+
+#### Notes on the order
 
 - **428 and 412 before 403 give nothing away.** The person has passed step 1, so they can read the record, and its version with it.
 - **Before step 1** come only, in this order, the `Idempotency-Key` (a used key gives the stored answer or 409) and the form of the body (400, 422). Neither depends on the record.
@@ -89,7 +102,7 @@ flowchart LR
 The comparison is shared, so workflows have the same trap in a trigger's `when`, a `condition` step and a `branch` step.
 
 - **Decided, not built yet:** publishing a workflow, and `draft:check` (the check of an unpublished one), will refuse `null` there too, with 422 `workflow_definition_invalid` and the same rule `null_comparison`. TICK-1966 builds it, before the first installation exists.
-- **Published versions keep running unchanged,** and a draft can still be saved with `null`.
+- **Only publish and `draft:check` refuse it, never the parsing that the worker runs.** So published versions keep running unchanged, and a draft can still be saved with `null`.
 - **Until TICK-1966 is in `main`,** a workflow can still be published with such a condition.
 
 **Why `null` is a trap:** an empty field, or an input that wasn't given, is missing from what a condition reads. A missing value equals nothing, not even `null`. So "assignee is not `null`" is true for a ticket without an assignee too: it looks like a safeguard and protects nothing. "Assignee is `null`" doesn't find such a ticket.
@@ -110,7 +123,7 @@ The comparison is shared, so workflows have the same trap in a trigger's `when`,
 
 ## Consequences
 
-- **No code changes from this erratum.** S81 builds E2-2 and E2-3 for the `action` step, and S82 lets administrators publish it. S82 builds E2-4 for rule sets, S40 builds E2-2 and E2-3 for AI, TICK-1966 builds E2-4 for workflows.
+- **No code changes from this erratum.** S81 builds E2-2, with its lock, and E2-3 for the `action` step, and moves the `not_available` refusals (E2-1), and S82 lets administrators publish it. S82 builds E2-4 for rule sets, S40 builds E2-2 and E2-3 for AI, TICK-1966 builds E2-4 for workflows.
 - **An action can't yet require "someone is assigned" or "nobody is assigned".** A condition "is empty" can be added later without breaking a stored document. *Look again when* a customer needs it.
 
 ## Tests
