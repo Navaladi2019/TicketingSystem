@@ -201,7 +201,9 @@ ON CONFLICT (tenant_id, dedupe_key) DO NOTHING
 RETURNING id`
 	// signal_seq takes its default 0, the start row's own target_seq.
 	// An interpreter run also names its definition ($5) and is marked as one
-	// whose position is saved from its first step (ADR-021, TICK-1589).
+	// whose position is saved from its first step (ADR-021, TICK-1589). $8 is
+	// the version its payload names (startVersion), so the API can tell what the
+	// run may show before it walks. step_id stays NULL until the first save.
 	//
 	// Both starter columns are the chain of starters (ADR-024 D8, TICK-1946),
 	// topmost first. $6 is the run whose write this start comes from: its own
@@ -217,8 +219,9 @@ RETURNING id`
     WHERE tenant_id = $1 AND outbox_id = $6::uuid
       AND starter_version_ids IS NOT NULL AND starter_step_ids IS NOT NULL
       AND definition_version_id IS NOT NULL AND step_id IS NOT NULL)
-INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked, starter_version_ids, starter_step_ids)
-VALUES ($1, $2, $3, $4, $5::uuid, $5::uuid IS NOT NULL,
+INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked, definition_version_id,
+    starter_version_ids, starter_step_ids)
+VALUES ($1, $2, $3, $4, $5::uuid, $5::uuid IS NOT NULL, $8::uuid,
     CASE WHEN $6::uuid IS NOT NULL THEN (SELECT versions FROM parent) WHEN $7::boolean THEN '{}'::uuid[] END,
     CASE WHEN $6::uuid IS NOT NULL THEN (SELECT steps FROM parent) WHEN $7::boolean THEN '{}'::uuid[] END)`
 	insertCauseSQL = `INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origin_id, causation_depth)
@@ -293,8 +296,9 @@ func lockAtVersion(ctx context.Context, tx pgx.Tx, record uuid.UUID, version int
 // signal to its run. A dedupe key already in use is
 // ErrInvalidEntry, because the claim's id would then name no row.
 //
-// The start's workflow_ref row names the claim's definition and is marked
-// position_tracked: the run saves its position from its first step (TICK-1589).
+// The start's workflow_ref row names the claim's definition and the payload's
+// version, and is marked position_tracked: the run saves its position from its
+// first step (TICK-1589).
 //
 // by is the run whose own write this start comes from (its workflow_ref outbox
 // id, pipeline.Event.WorkflowRef), or uuid.Nil for none. It gives the row its
@@ -710,7 +714,11 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 		if o.by != uuid.Nil {
 			by = &o.by
 		}
-		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition, by, e.Causation.Depth == 0); err != nil {
+		runs, err := startVersion(t.Kind, payload)
+		if err != nil {
+			return uuid.Nil, false, err
+		}
+		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition, by, e.Causation.Depth == 0, runs); err != nil {
 			return uuid.Nil, false, fmt.Errorf("outbox: insert workflow_ref: %w", err)
 		}
 	}
@@ -723,6 +731,21 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 		}
 	}
 	return id, true, nil
+}
+
+// startVersion is the definition version the start's validated payload names,
+// nil for every kind but InterpreterKind.
+func startVersion(kind string, payload json.RawMessage) (*uuid.UUID, error) {
+	if kind != InterpreterKind {
+		return nil, nil
+	}
+	var p struct {
+		Version *uuid.UUID `json:"definition_version_id"`
+	}
+	if err := json.Unmarshal(payload, &p); err != nil || p.Version == nil {
+		return nil, fmt.Errorf("%w: the start names no definition version", ErrInvalidEntry)
+	}
+	return p.Version, nil
 }
 
 // validate checks everything that needs no database, and returns the payload

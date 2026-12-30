@@ -589,6 +589,10 @@ func TestTICK1946_SweepStartsWithNoStarters(t *testing.T) {
 		t.Fatalf("%d starts, want 1", n)
 	}
 	if n := count(t, e.super, `SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND record_id = $2
+		AND definition_version_id = $3 AND step_id IS NULL`, f.id, r, d.version); n != 1 {
+		t.Errorf("%d runs that name their version and no step, want 1", n)
+	}
+	if n := count(t, e.super, `SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND record_id = $2
 		AND starter_version_ids = '{}' AND starter_step_ids = '{}'`, f.id, r); n != 1 {
 		t.Errorf("%d runs with an empty chain of starters, want 1", n)
 	}

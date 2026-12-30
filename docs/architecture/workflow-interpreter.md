@@ -190,7 +190,8 @@ Every `NextStep` call saves where its run is on the run's `workflow_ref` row, be
 
 | Column | What it holds |
 |---|---|
-| `step_id`, `cause`, `definition_version_id` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`, the version |
+| `step_id`, `cause` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`. Only `step_id` tells whether a position was saved |
+| `definition_version_id` | the version the run follows. The start writes it from its own payload (TICK-1946), and each save writes the same one. Null for a run that an older producer started and that has not saved yet |
 | `wait_until` | the database's clock plus the wait, set when the step changes. A retry, or the first call after a continue-as-new, keeps it. Null for `update_record`, `apply` and `end` |
 | `record_changed_signal_id` | the `record_changed` signal the run waits on, or null (D-3-29) |
 | `signal_taken_seq` | the number of the last signal the run took; it never goes down |

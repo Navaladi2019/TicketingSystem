@@ -15,6 +15,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
 
 // starters is one run's chain; nil is "not recorded".
@@ -30,14 +31,19 @@ func (s starters) String() string {
 // noStarters: no workflow started the run.
 func noStarters() starters { return starters{[]uuid.UUID{}, []uuid.UUID{}} }
 
-// startersOf is the chain of the one run of version on record.
+// startersOf is the chain of the one run of version on record, which has not
+// walked yet. Its row must name the version all the same, and no step.
 func startersOf(t *testing.T, e env, tenant, record, version uuid.UUID) (run uuid.UUID, s starters) {
 	t.Helper()
-	if err := e.super.QueryRow(context.Background(), `SELECT r.outbox_id, r.starter_version_ids, r.starter_step_ids
+	var named, step *uuid.UUID
+	if err := e.super.QueryRow(context.Background(), `SELECT r.outbox_id, r.starter_version_ids, r.starter_step_ids, r.definition_version_id, r.step_id
 		FROM workflow_ref r JOIN outbox o ON o.tenant_id = r.tenant_id AND o.id = r.outbox_id
 		WHERE r.tenant_id = $1 AND r.record_id = $2 AND o.payload ->> 'definition_version_id' = $3::text`,
-		tenant, record, version.String()).Scan(&run, &s.versions, &s.steps); err != nil {
+		tenant, record, version.String()).Scan(&run, &s.versions, &s.steps, &named, &step); err != nil {
 		t.Fatalf("the run of version %s on %s: %v", version, record, err)
+	}
+	if named == nil || *named != version || step != nil {
+		t.Errorf("a run that has not walked: version %v, step %v; want %s and no step", named, step, version)
 	}
 	return run, s
 }
@@ -139,6 +145,49 @@ func TestTICK1946_StartersThatAreNotKnown(t *testing.T) {
 	runWrite(t, e, p, f, r, uuid.Nil, workflowCausation(), map[string]any{"summary": "x"})
 	_, got := startersOf(t, e, f.id, r.RecordID, v)
 	wantStarters(t, "a deeper save that names no run", got, starters{})
+}
+
+// A parent that has not saved a step gives its child no chain, although its row
+// names its version from the start.
+func TestTICK1946_AParentThatHasNotWalkedGivesNoChain(t *testing.T) {
+	e := migrated(t)
+	f := seedDueTenant(t, e)
+	p := newPipeline(e, dueSink(dueNow()))
+	_, va := publishRecord(t, e, f, "record.created", "")
+	_, vb := publishRecord(t, e, f, "record.updated", "")
+	r := mustCreate(t, e, p, f, map[string]any{"title": "printer"})
+	a, _ := startersOf(t, e, f.id, r.RecordID, va)
+	c := recordCause(t, e, r.RecordID)
+	c.Depth++
+	runWrite(t, e, p, f, r, a, c, map[string]any{"summary": "by A"})
+	_, got := startersOf(t, e, f.id, r.RecordID, vb)
+	wantStarters(t, "the child", got, starters{})
+}
+
+// The version a start writes is the one every walk saves.
+func TestTICK1946_TheFirstSaveKeepsTheVersion(t *testing.T) {
+	e := migrated(t)
+	f := seedDueTenant(t, e)
+	_, version := publishRecord(t, e, f, "record.created", "")
+	r := mustCreate(t, e, newPipeline(e, dueSink(dueNow())), f, map[string]any{"title": "printer"})
+	ref, _ := startersOf(t, e, f.id, r.RecordID, version)
+	w := newWorker(t, e)
+	run := &interpRun{logs: &guardLog{}, tenant: f.id, record: r.RecordID, ref: ref, w: w, v: interpVersion(t, positionDefinition)}
+	run.start = outbox.Delivery{OutboxID: ref, KindVersion: 1}
+	if err := e.super.QueryRow(context.Background(), "SELECT payload FROM outbox WHERE id = $1", ref).Scan(&run.start.Payload); err != nil {
+		t.Fatal(err)
+	}
+	run.wire(t)
+	saves := saving(t, e, w, run)
+	run.env.ExecuteWorkflow(interp.WorkflowType, run.start)
+	if len(saves.rows) == 0 {
+		t.Fatalf("no position saved; the workflow ended with %v", run.env.GetWorkflowError())
+	}
+	for i, row := range saves.rows {
+		if row["definition_version_id"] != version.String() || row["step_id"] == nil {
+			t.Errorf("save %d: version %v, step %v; want %s and a step", i, row["definition_version_id"], row["step_id"], version)
+		}
+	}
 }
 
 // A date trigger fired by a save: of a person, none; of a run, the run's chain.
