@@ -2,9 +2,9 @@
 title: "8. Workflows"
 section: tour
 status: delivered
-sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go]
+sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, docs/acceptance/S87/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go]
 adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019, ADR-024]
-stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90]
+stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90, S87]
 tables: [outbox, workflow_drafts]
 operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes]
 packages: [internal/workflow/interp, internal/workflow/steptype, cmd/nava-worker, internal/configsurface]
@@ -12,11 +12,11 @@ packages: [internal/workflow/interp, internal/workflow/steptype, cmd/nava-worker
 
 ## In plain words
 
-A workflow is a set of automatic steps attached to a record: wait two days, send it to a manager if the amount is high, wait for an approval, then mark it approved. An administrator publishes a workflow for a record type, and from then on every new record of that type (or every change, if the workflow says so) starts it. The steps run in the background and change the record the same way a person would, and the record's history shows that the workflow made the change. Workflows can wait, branch on a record's values and update the record. There is no screen to build them yet: an administrator sends the definition to the API, either at once or as a draft that is checked and published later.
+A workflow is a set of automatic steps attached to a record: wait two days, send it to a manager if the amount is high, wait for an approval, then mark it approved. An administrator publishes a workflow for a record type, and from then on every new record of that type (or every change, if the workflow says so) starts it. The steps run in the background and change the record the same way a person would, and the record's history shows that the workflow made the change. Workflows can wait, branch on a record's values and update the record. An administrator builds them on a screen in the console, or sends the definition to the API.
 
 ## What you do
 
-As the tenant administrator, publish a workflow definition with `publishWorkflowDefinitionVersion` (`POST /api/v1/workflow-definitions/{key}/versions`). Then create a record of the type it names (step 9) and watch the record change on its own. To work on one in several sittings, or with a colleague, [save it as a draft](#save-check-and-publish-a-draft-s90) first.
+As the tenant administrator, publish a workflow definition with `publishWorkflowDefinitionVersion` (`POST /api/v1/workflow-definitions/{key}/versions`). Then create a record of the type it names (step 9) and watch the record change on its own. Or [build it on the screen](#build-one-on-the-screen-s87), without the API. To work on one in several sittings through the API, or with a colleague, [save it as a draft](#save-check-and-publish-a-draft-s90) first.
 
 ## Try it
 
@@ -73,6 +73,20 @@ Each record write also writes a row to a work queue (the "outbox") in the same d
 
 Details: [workflow interpreter](../workflows/nava-interpreter.md), [outbox, relay and worker](../workflows/outbox-relay-worker.md), [S11b](../stories/s11b.md).
 
+## Build one on the screen (S87)
+
+Since [S87](../stories/s87.md) an administrator can do all of this in the console, in a window at least 1024 pixels wide.
+
+1. Open **Admin**, then **Workflows** (`/admin/workflows`), and choose **New workflow**. Give it a name, say which record type starts it and when, and choose **Create draft**.
+2. Add steps with **+** on a line, for example **Update record**, **Timer** and **End**. Select a step to fill in its form. **Outline** shows the same workflow as a list that works with the keyboard alone.
+3. Wait for "Saved". The draft is the same one the API calls below use, so you can go on from another computer.
+4. Choose **Check and publish**. Each problem names its step, and **Go to step** opens it. Without problems, choose **Publish version 1**.
+5. Create a matching record. It starts the workflow.
+
+**Switch off** and **Discard draft** are in the row's menu in the list. How it saves, and what it says when something is refused: [The admin console](../system/console-admin.md#workflows-s87).
+
+**What the screen can't do yet:** choose a person in a step, edit the start (its record type, a `when` condition, or a number of days before or after a date), or edit a step with a [policy test](#the-named-policy-test). It shows such a step read-only and keeps what the API set.
+
 ## Save, check and publish a draft (S90)
 
 Since [S90](../stories/s90.md) (ADR-024 D1, D4) an administrator can save an unfinished workflow and publish it later. A workflow has **one** draft, shared by all the tenant's administrators. An auditor sees no drafts.
@@ -120,7 +134,7 @@ curl -i -X PUT "$CORE/api/v1/workflow-definitions/tour_draft/draft" \
   "open_runs": [], "open_runs_capped": false }
 ```
 
-It finds what a publish would find, with the same codes ([list](../system/api-errors.md#workflow-draft-codes-s90)). For a published workflow it also counts the open runs of each version, up to 1,000.
+It finds what a publish would find, with the same codes ([list](../system/api-errors.md#workflow-draft-codes-s90)). One thing it doesn't find: a condition whose value doesn't fit its operator. A list under `eq` passes, and the condition is then never true; use `in` for a list. For a published workflow it also counts the open runs of each version, up to 1,000.
 
 A value that looks like a secret, such as an address with a password in it, isn't in the list of problems. If the draft has no other problem and is based on the current version, the check answers 422 `config_secret_in_content` instead of 200, as the publish would. It says where the value is, and never repeats it. Saving a draft doesn't look for secrets, so don't paste one in.
 
@@ -212,7 +226,7 @@ What each failure line means: [Troubleshooting](../operations/troubleshooting.md
 
 ## Not built yet
 
-- A workflow builder screen.
+- A screen that shows a run, and the step types **Action** and **Rules** in the builder.
 - Deleting a published workflow. You can [switch it off](#switch-a-workflow-off-s90).
 - Stopping an open run, or retrying a failed one. Only our operators can stop one, in Temporal.
 - An API to send a signal (such as `approve`) to a running workflow, so approvals are not a product feature yet.

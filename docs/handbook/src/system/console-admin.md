@@ -2,19 +2,19 @@
 title: "The admin console"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, docs/acceptance/S55/README.md, docs/acceptance/S55/tools/seed.mjs, console/src/admin/LayoutTab.tsx, console/src/admin/layoutModel.ts, console/src/admin/ImpactPanel.tsx, console/src/admin/approval.ts, console/src/admin/ChangeRequests.tsx, console/src/admin/ChangeRequestDetail.tsx, console/src/admin/AccessView.tsx, console/src/admin/TwoPerson.tsx, console/e2e/s55-kit.spec.ts]
-adrs: [ADR-013, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-012-A1, ADR-014, ADR-015]
-stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52, S53, S54, S55]
-operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme, listGroups, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, docs/acceptance/S55/README.md, docs/acceptance/S55/tools/seed.mjs, console/src/admin/LayoutTab.tsx, console/src/admin/layoutModel.ts, console/src/admin/ImpactPanel.tsx, console/src/admin/approval.ts, console/src/admin/ChangeRequests.tsx, console/src/admin/ChangeRequestDetail.tsx, console/src/admin/AccessView.tsx, console/src/admin/TwoPerson.tsx, console/e2e/s55-kit.spec.ts, console/src/admin/workflows/route.tsx, console/src/admin/workflows/api.ts, console/src/admin/workflows/useDraftSaving.ts, console/src/admin/workflows/CheckPage.tsx, docs/acceptance/S87/README.md]
+adrs: [ADR-013, ADR-024, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-012-A1, ADR-014, ADR-015]
+stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52, S53, S54, S55, S87]
+operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme, listGroups, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, listWorkflowStepTypes, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState]
 packages: [internal/server, internal/authz, internal/audit]
 invariants: [I1, I2, I5]
 ---
 
-Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md). The [impact panel and approvals](#the-impact-of-a-change-s55) and the [Layout tab](#layout-s55) are [S55](../stories/s55.md). This page covers the admin screens; [The console](console.md) covers the app they run in.
+Built by [S49](../stories/s49.md) (TICK-1372, story PR #1312); the [Categories tab](#categories-s61) by [S61](../stories/s61.md). The [Portal theme](#portal-theme-s52) screen is [S52](../stories/s52.md). The [impact panel and approvals](#the-impact-of-a-change-s55) and the [Layout tab](#layout-s55) are [S55](../stories/s55.md). The [workflow builder](#workflows-s87) is [S87](../stories/s87.md). This page covers the admin screens; [The console](console.md) covers the app they run in.
 
 ## In plain words
 
-A tenant's administrators get their own part of the console. There they look at and change the fields of each ticket type, decide who may see and do what, ask why a given person can or can't see a given ticket, and read and download the log of every change. They also choose the portal's colours, corners and font (S52). Before this, all of it needed a developer and the API.
+A tenant's administrators get their own part of the console. There they look at and change the fields of each ticket type, decide who may see and do what, ask why a given person can or can't see a given ticket, and read and download the log of every change. They also build the workflows that run by themselves (S87) and choose the portal's colours, corners and font (S52). Before this, all of it needed a developer and the API.
 
 The screens have no special rights. The server already had every route, and it checks every request again.
 
@@ -36,6 +36,8 @@ The audit API also accepts members of the tenant's auditors group. The console d
 | Access change requests (S55) | `/admin/access-change-requests` | Changes waiting for a second administrator, and the decided ones. The side menu shows how many can be approved now. |
 | One request (S55) | `/admin/access-change-requests/<id>` | What would change, the impact, and the buttons this person may use. |
 | Two-person approval (S55) | `/admin/settings/two-person` | The switch for the rule. In the side menu under **Embedding & settings**. |
+| Workflows (S87) | `/admin/workflows` | Every workflow: what starts it, its version, and whether it is on. **New workflow**, and a menu on each row. |
+| One workflow (S87) | `/admin/workflows/<key>` | The builder, with **Check and publish**. Only in a window at least 1024 pixels wide. |
 | Audit log | `/admin/audit` | The timeline, one entry's details, and **Export**. |
 | Portal theme (S52) | `/admin/theme` | The portal's colours, corner sizes and font, with a preview and a contrast check. In the side menu under **Embedding & settings**. |
 
@@ -53,10 +55,12 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 | Access change requests | `listAccessChangeRequests`, 50 a page; `listPrincipals` |
 | One request | `getAccessChangeRequest`, `getEntityTypeAccess`, `getEntityType`, `evaluateEntityTypeAccess`, then `approveAccessChangeRequest`, `rejectAccessChangeRequest` or `withdrawAccessChangeRequest` |
 | Two-person approval | `getTenantAccessTwoPerson`, `putTenantAccessTwoPerson` to turn it on, `createAccessSettingChangeRequest` to turn it off |
+| Workflows | `listWorkflowDefinitions`, `putWorkflowDefinitionDraft` to create, `getWorkflowDefinitionDraft` and `deleteWorkflowDefinitionDraft` to discard, `putWorkflowDefinitionState`; `listEntityTypes`, `getEntityType` and `listGroups` for the record types, fields and teams; `getMe` |
+| One workflow | `getWorkflowDefinitionDraft`, or without a draft `listWorkflowDefinitionVersions` and `getWorkflowDefinitionVersion`; `listWorkflowStepTypes`; `putWorkflowDefinitionDraft` with `If-Match`; `checkWorkflowDefinitionDraft`; `publishWorkflowDefinitionDraft` with `If-Match`; the same type and team calls |
 | Audit log | `listAuditEntries`, `exportAuditEntries`, `listPrincipals` for names |
 | Portal theme | `getTenantTheme`, `putTenantTheme` with `If-Match` |
 
-<!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals,getTenantTheme,putTenantTheme,listGroups,evaluateEntityTypeAccess,createAccessChangeRequest,createAccessSettingChangeRequest,listAccessChangeRequests,getAccessChangeRequest,approveAccessChangeRequest,rejectAccessChangeRequest,withdrawAccessChangeRequest,getTenantAccessTwoPerson,putTenantAccessTwoPerson -->
+<!-- gen:operations ids=listEntityTypes,getEntityType,createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,listAuditEntries,exportAuditEntries,listPrincipals,getTenantTheme,putTenantTheme,listGroups,evaluateEntityTypeAccess,createAccessChangeRequest,createAccessSettingChangeRequest,listAccessChangeRequests,getAccessChangeRequest,approveAccessChangeRequest,rejectAccessChangeRequest,withdrawAccessChangeRequest,getTenantAccessTwoPerson,putTenantAccessTwoPerson,listWorkflowDefinitions,listWorkflowDefinitionVersions,getWorkflowDefinitionVersion,listWorkflowStepTypes,getWorkflowDefinitionDraft,putWorkflowDefinitionDraft,deleteWorkflowDefinitionDraft,checkWorkflowDefinitionDraft,publishWorkflowDefinitionDraft,putWorkflowDefinitionState -->
 
 ## Entity types
 
@@ -275,6 +279,52 @@ Give it a record id and a user id. It answers for the type of the page:
 
 **Where the ids come from.** The record id is the last part of the ticket's address. A person's id comes from **Copy id**, the small button beside each name in a ticket's history and comments, in the [portal](console-portal.md) and the [workspace](console-workspace.md#copy-a-persons-id-s49). There is no people search.
 
+## Workflows (S87)
+
+Built by [S87](../stories/s87.md) on the API of [S90](../stories/s90.md) ([ADR-024](../adr/adr-024.md) D1 to D5). The code is in `console/src/admin/workflows/`.
+
+### Canvas and outline
+
+Both edit the same draft in memory (`model.ts`), so a change in one is in the other.
+
+- **Canvas:** the only component that uses React Flow (`WorkflowCanvas.tsx`). **+** on a line adds a step there.
+- **Outline:** a tree of the same steps, for the keyboard. A step that two paths lead to appears once; the other path says "Continues at: …".
+- **No loops:** "Next, go to" doesn't list a step that would make one.
+- **See runs** and **See versions** in the row's menu are there but off: their pages come later.
+- **Undo and redo** work on every change. A workflow has at most 200 steps.
+
+**Step forms** are drawn from what `listWorkflowStepTypes` says about each type, not written for each type. The page shows a step read-only if it has a [policy test](../tour/08-workflows.md#the-named-policy-test) or a control this console doesn't know. A person, another id, a list or a secret field set through the API is shown in a read-only box and kept. A secret field's value isn't in the page: the box says "Hidden value".
+
+### Saving
+
+There is one draft per workflow, on the server, shared by the tenant's administrators. The builder saves it one second after the last change, with `If-Match`.
+
+| What happens | What the page does |
+|---|---|
+| No answer, or a server error | "Not saved. Trying again.", three more tries, then **Try again** |
+| A colleague saved first (412) | Says who and when, and stops saving. Their draft is never overwritten |
+| A colleague published or discarded the draft (404) | "This draft no longer exists". **Keep as a new draft** saves your edits |
+| 500 drafts already, or the draft is too large (422) | Says so, and doesn't send it again by itself |
+| You leave or reload with a change that isn't saved | Asks first |
+| The window gets narrower than 1024 pixels | Opens the list; with a change that isn't saved, asks you to widen the window |
+| The address of a workflow that doesn't exist, or of another tenant's | "We can't find this workflow". Both look the same |
+
+Long numbers stay exactly as they were written, because the page reads and sends the workflow as text ([SDK](../operations/sdk.md#workflow-calls-s87)).
+
+### Check and publish
+
+| What the server answers | What the page shows |
+|---|---|
+| Problems | One row each, with the step's name and a sentence. **Go to step** opens the step and marks it. **Publish** is off |
+| No problems | "No problems found", and **Publish version N** |
+| Someone published meanwhile (409 `version_changed`) | Who and which version. Nothing was published and the draft stays |
+| A value looks like a secret (422 `config_secret_in_content`) | Where it is, one place at a time. The page shows no name from the draft, because the same secret could be in a name |
+| The change is too large (422 `change_too_large`) | Nothing was published; remove steps or shorten values |
+| You are no longer an administrator (403) | Nothing was published; ask an administrator |
+| No clear answer | "We couldn't confirm that version N was published". **Try again** sends the same `Idempotency-Key`, so it can't publish twice |
+
+Codes: [API errors](api-errors.md#workflow-draft-codes-s90).
+
 ## Audit log
 
 Every change to tickets and to configuration, newest first, 50 at a time. Filter by domain (`record`, `config`, `audit`), by subject, or by "After seq #", which keeps only sealed entries above that number. The title, **Export** and the filters stay in place while a new filter loads or fails; only the list below them shows the loading or the error. A signed-out answer still replaces the page.
@@ -358,6 +408,9 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | Access rules: impact and approval (S55) | [Editing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=481dad0881be46a58a6d36bb064f9d25), [Narrowing](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=bb950d189e4d45458dac004185cbbcb2), [Rule problem](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6fbe4fa814ce4b3a98ecbea93688e53d), [Needs second approval](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee109e955ff54af6a7398b2af627c115), [Request filed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=241fc6cb05244bb6b46a83cd270f08e1) |
 | Access change requests (S55) | [List](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9efa0e2cbc0a4dc7b50ff78351f7bcd9), [Empty](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f53f19322eca419a8d95adf23a041d26), [One request](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=989e0da0920345d5ba89f4db1edff886), [As the requester](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=54091ac12fb84cffa0d6647f0a776cfa), [Stale or expired](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=544ccbec3b28492499e1c0563f7737ad), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2ee824871e104966902e5f048b96f908), [Approved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a1dcb25687c6426db990fd3010378ce0) |
 | Two-person approval (S55) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6923f5edb9824691aafea48c55b1b9b5), [Pending](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9ea87460fb0a4084bd280718dee275fd) |
+| Workflows (S87) | [List](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=839a32227b02497d83097b6821ec9ced), [Empty](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dd6d7a135dd74efdad7ad49be263c60c), [Row menu](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6b2322b4c3d643f8aaf28a54f20b4ceb), [New workflow](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9c6c850d09494ff3a2bc1cbff31ca132), [Switch off](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9449e2d55a7841a0a5631db1a3b696a8), [Discard draft](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1311a37a0b484553b544477652526d26) |
+| One workflow: the builder (S87) | [Canvas](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e8d0989f9663482b88e05016247c6497), [Outline](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=33952fc42f3b4a5ea47d17d4e91a5cca), [Step forms](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=670dcdc659ca472a8fbdb123c937b16c), [Save and limit states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=bbf57a4270c94686baac903259c833ad), [Draft changed by someone else](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=996a6de26dd44dd69af8debc2be3f960), [Field can't be edited](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=14c7bb3fd07b40fc9180dd39556dec82), [Not found](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d256209d3e45476285e02146c04a8eae) |
+| One workflow: check and publish (S87) | [Problems](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b2892d459e5b42e4956e47cd7da28bb7), [Ready](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d18b6e99edfc4268b7ae0f6d162afb4d), [Someone else published](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d452cb9b6aca44beae356f2e34907502), [Secret found](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=623dac27674d4c6dac1047a349b76ae8), [Change too large](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=98ab2cc53d23413dbe6279ad9d97ee2c), [Publish refused](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b967fe4aae9749f199dd6d99cfaf3318) |
 | Audit log | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11e102a6f27148718514adbddafd35c7), [Audit Log & Verifiable Export](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=2eaa120faead493d957abc742443c263) |
 | Export | [Export dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1b47d593b9234cf6ab4001b516e98e32) |
 | Portal theme (S52) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=56003028db944e1b892b9b6da9b5b8de), [Contrast failure](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=034a3e9372c54084acf22043ec5cc568), [Server refusal](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee92c71aef38481e9eced96dea2d0986), [Changed elsewhere](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a3369648753948eba06f9e19d713c2fd), [Saved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b4b845db597c420e96bb182b1a009921), [Loading](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0a501ba7f8764dc1b8a319dcf87ebe73), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c8a68d627aed46a9b135fa6ceb5d0bdf) |
@@ -366,7 +419,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 
 Stitch has no screen for New entity type, the rule and mask forms, or the States and Versions tabs. Those, and the loading, empty and conflict states, follow `epic26-ux-spec.md`, attached on TICK-1367.
 
-Some things Stitch draws are not built: number formats, workflows and host apps in the menu; "Retry" on failed backfill records; a page-wide date filter on the audit log; picking a person by name in Explain access.
+Some things Stitch draws are not built: number formats and host apps in the menu; the read-only page of an old workflow version, and the workflow steps **Action** and **Rules**; "Retry" on failed backfill records; a page-wide date filter on the audit log; picking a person by name in Explain access.
 
 ## Known limits
 
@@ -375,6 +428,7 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 - **The Fields tab shows shared fields only.** A category's fields are on the Categories tab.
 - States and transitions are read-only.
 - A type with the key `new`, created through the API, can't be opened in the console: `/admin/types/new` is the create page. The console refuses the key; the API does not.
+- **In the workflow builder** you can't choose a person or edit the start; [the rest](../stories/s87.md#known-limits).
 - **Explain access** answers for one person and one ticket, from the published rules only, never from the draft.
 - An administrator who loses the role keeps seeing the type's definition already on screen until they reload (`AR-S55-01`). The server checks their rights on every read of the masks and every publish.
 
@@ -390,6 +444,8 @@ Some things Stitch draws are not built: number formats, workflows and host apps 
 | The Layout tab: moves, limits, refusals, a failed refresh, masked fields (S55) | `console/test/component/admin-layout.test.tsx`, `admin-layout-categories.test.tsx` (category fields), `console/test/unit/admin-layout-model.test.ts` |
 | Both journeys on a real stack, as two administrators, a requester and tenant B (S55) | `console/e2e/s55-kit.spec.ts`, run by the `acceptance-s55` workflow |
 | The log, the diff, filters, every export state, the 31-day cap | `console/test/component/admin-audit.test.tsx` |
+| Workflows: editing, forms, saving, refusals, check and publish (S87) | `console/test/component/admin-workflows.test.tsx`, `admin-workflow-forms.test.tsx`, `admin-workflow-recovery.test.tsx`, `admin-workflow-refusals.test.tsx`, `admin-workflow-publish.test.tsx`, `admin-workflow-review.test.tsx`; `console/test/unit/workflow*.test.ts` |
+| The workflow builder in a browser (S87) | on the stub, `console/e2e/admin-workflows-stub.spec.ts`; on the real stack, by mouse and by keyboard alone, with tenant B, `console/e2e/s87-kit.spec.ts` |
 | Portal theme: preview, every check and refusal, the `412`, keyboard (S52) | `console/test/component/theme.test.tsx`, `console/test/unit/theme.test.ts` |
 | Portal theme saved, then seen in the portal and not by tenant B (S52) | `console/e2e/theme-stub.spec.ts` in three browsers; on the real stack in Chromium, `console/e2e/theme-stack.spec.ts` |
 | The editors' rules and the date checks | `console/test/unit/admin-model.test.ts`, `console/test/unit/audit.test.ts` |

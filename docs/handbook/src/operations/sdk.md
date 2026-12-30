@@ -4,7 +4,7 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md, sdk/ts/src/portal.ts, api/portal.openapi.yaml]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85]
+stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85, S87]
 operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries]
 packages: [sdk/ts]
 ---
@@ -87,6 +87,24 @@ Most are for tenant admins only; anyone else gets a 403 `NavaProblem`. The excep
 Pass the same `idempotencyKey` when you retry a submit, and a new one after any edit.
 
 <!-- gen:operations ids=createEntityType,publishEntityTypeVersion,getEntityTypeVersion,listEntityTypeBackfillFailures,getEntityTypeAccess,putEntityTypeAccess,explainAccess,exportAuditEntries -->
+
+## Workflow calls (S87)
+
+`workflows` has the calls of the [workflow builder](../system/console-admin.md#workflows-s87). All are for tenant admins; auditors may use `list`, `versions`, `version` and `stepTypes`.
+
+| Call | Request |
+|---|---|
+| `workflows.list({ cursor, limit })` | `GET /api/v1/workflow-definitions` |
+| `workflows.versions(key, { limit })`, `workflows.version(key, n)` | `GET .../{key}/versions`, `GET .../{key}/versions/{n}` |
+| `workflows.stepTypes()` | `GET /api/v1/workflow-step-types` |
+| `workflows.draft(key)` | `GET .../{key}/draft`, with its `etag` |
+| `workflows.saveDraft(key, json, { etag, idempotencyKey })` | `PUT .../{key}/draft`; `etag: null` creates one |
+| `workflows.discardDraft(key, { etag, idempotencyKey })` | `DELETE .../{key}/draft` |
+| `workflows.check(key)` | `POST .../{key}/draft:check` |
+| `workflows.publishDraft(key, { etag, includeAlreadyDue, idempotencyKey })` | `POST .../{key}/draft:publish` |
+| `workflows.setEnabled(key, enabled, { idempotencyKey })` | `PUT .../{key}/state` |
+
+**`version` and `draft` return the answer as text, and `saveDraft` takes text.** `JSON.parse` rounds long numbers such as `9007199254740993`, so a workflow that was parsed and sent back could change without anyone touching it.
 
 ## List totals: `describeTotal`
 
