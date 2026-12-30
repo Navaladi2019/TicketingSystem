@@ -117,8 +117,9 @@ func TestStopWorkflowRun(t *testing.T) {
 		t.Errorf("the repeat wrote:\n%v\n%v", before, after)
 	}
 	// The same key for another run.
-	if rec := e.stop(t, "admin-a", other, "stop-1"); rec.Code < 400 || e.closedRuns(t, other) != 0 {
-		t.Errorf("a key reused for another run = %d: %s", rec.Code, rec.Body)
+	wantProblem(t, e.stop(t, "admin-a", other, "stop-1"), http.StatusConflict, problem.IdempotencyKeyReuse)
+	if e.closedRuns(t, other) != 0 || e.stopEntries(t, other) != 0 {
+		t.Error("a key reused for another run stopped it")
 	}
 	// A new key.
 	wantProblem(t, e.stop(t, "admin-a", id, "stop-2"), http.StatusConflict, problem.RunClosed)
@@ -195,13 +196,7 @@ func TestStopWaitsForAStepThatIsWriting(t *testing.T) {
 			t.Fatal("the run is open and the step may not write")
 		}
 		go func() { done <- e.stop(t, "admin-a", id, "race") }()
-		deadline := time.Now().Add(20 * time.Second)
-		for e.countOf(t, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE workflow_ref SET closed_at%'") == 0 {
-			if time.Now().After(deadline) {
-				t.Fatal("the stop never waited for the step")
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
+		e.waitForClosers(t, 1)
 		return nil
 	}); err != nil {
 		t.Fatal(err)
@@ -211,13 +206,88 @@ func TestStopWaitsForAStepThatIsWriting(t *testing.T) {
 	}
 }
 
+// waitForClosers returns when n transactions wait for a lock to close a run.
+func (e *runEnv) waitForClosers(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for e.countOf(t, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE workflow_ref SET closed_at%'") != n {
+		if time.Now().After(deadline) {
+			t.Fatalf("there were never %d transactions waiting to close the run", n)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// finish ends the run as its own last step does, and reports whether it was
+// still open.
+func (e *runEnv) finish(t *testing.T, worker *pgxpool.Pool, id uuid.UUID) (finished bool) {
+	t.Helper()
+	if err := tenancy.InTenantTx(t.Context(), worker, e.a.id, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(t.Context(), "UPDATE workflow_ref SET closed_at = now(), outcome = 'completed' WHERE outbox_id = $1 AND closed_at IS NULL", id)
+		finished = tag.RowsAffected() == 1
+		return err
+	}); err != nil {
+		t.Error(err)
+	}
+	return finished
+}
+
+// ADR-024-E1 test 5, without agents, in each order: a held lock makes the stop
+// and the run's own end wait, and they get the row in the order they came.
+// covers: stopWorkflowRun 200 409
+func TestStopAndFinishInEachOrder(t *testing.T) {
+	e := newRunEnv(t)
+	worker := e.workerPool(t)
+	for _, stopFirst := range []bool{true, false} {
+		id := e.run(t, runRow{version: e.open, step: "a"})
+		stopped, finished := make(chan *httptest.ResponseRecorder, 1), make(chan bool, 1)
+		stop := func() { stopped <- e.stop(t, "admin-a", id, "order-"+id.String()) }
+		finish := func() { finished <- e.finish(t, worker, id) }
+		first, second := finish, stop
+		if stopFirst {
+			first, second = stop, finish
+		}
+		if err := tenancy.InTenantTx(t.Context(), worker, e.a.id, func(tx pgx.Tx) error {
+			if !holdOpen(t, tx, id) {
+				t.Fatal("the run isn't open")
+			}
+			go first()
+			e.waitForClosers(t, 1)
+			go second()
+			e.waitForClosers(t, 2)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		rec, own := <-stopped, <-finished
+		if own == stopFirst {
+			t.Errorf("stop first %v: the run's own end won %v", stopFirst, own)
+		}
+		want, outcome := 1, "stopped"
+		if stopFirst {
+			if rec.Code != http.StatusOK {
+				t.Errorf("the stop that came first = %d: %s", rec.Code, rec.Body)
+			}
+		} else {
+			want, outcome = 0, "completed"
+			wantProblem(t, rec, http.StatusConflict, problem.RunClosed)
+		}
+		if n := e.stopEntries(t, id); n != want {
+			t.Errorf("stop first %v: %d entries, want %d", stopFirst, n, want)
+		}
+		if e.countOf(t, "SELECT count(*) FROM workflow_ref WHERE outbox_id = $1 AND outcome = $2", id, outcome) != 1 {
+			t.Errorf("stop first %v: the run isn't %s", stopFirst, outcome)
+		}
+	}
+}
+
 // ADR-024-E1 test 5, without agents: two stops and the run's own end at once.
-// One of them wins, and the audit log has an entry only if a stop did.
+// One of them wins, whichever it is, and the audit log has an entry only if a
+// stop did. TestStopAndFinishInEachOrder proves each order.
 // covers: stopWorkflowRun 200 409
 func TestStopAndFinishAtOnce(t *testing.T) {
 	e := newRunEnv(t)
 	worker := e.workerPool(t)
-	won := map[string]int{}
 	for i := range 30 {
 		id := e.run(t, runRow{version: e.open, step: "a"})
 		var (
@@ -234,15 +304,7 @@ func TestStopAndFinishAtOnce(t *testing.T) {
 		}
 		wg.Go(func() {
 			<-start
-			time.Sleep(time.Duration(i) * time.Millisecond) // later each round, so that both sides win some
-			err := tenancy.InTenantTx(t.Context(), worker, e.a.id, func(tx pgx.Tx) error {
-				tag, err := tx.Exec(t.Context(), "UPDATE workflow_ref SET closed_at = now(), outcome = 'completed' WHERE outbox_id = $1 AND closed_at IS NULL", id)
-				finished = tag.RowsAffected() == 1
-				return err
-			})
-			if err != nil {
-				t.Error(err)
-			}
+			finished = e.finish(t, worker, id)
 		})
 		close(start)
 		wg.Wait()
@@ -260,13 +322,9 @@ func TestStopAndFinishAtOnce(t *testing.T) {
 		if finished {
 			want, outcome = 0, "completed"
 		}
-		won[outcome]++
 		if stops != want || e.stopEntries(t, id) != want ||
 			e.countOf(t, "SELECT count(*) FROM workflow_ref WHERE outbox_id = $1 AND outcome = $2", id, outcome) != 1 {
 			t.Errorf("round %d: %d stops won, %d entries, finished %v", i, stops, e.stopEntries(t, id), finished)
 		}
-	}
-	if won["stopped"] == 0 || won["completed"] == 0 {
-		t.Errorf("won: %v, want some of both", won)
 	}
 }

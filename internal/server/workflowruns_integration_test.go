@@ -684,9 +684,39 @@ func TestWorkflowRunAtAHiddenChoice(t *testing.T) {
 				t.Errorf("%s: the page has %s: %s", name, no, gone)
 			}
 		}
-		if !strings.Contains(gone, `"further_steps_hidden":true`) || !strings.Contains(gone, `"key":"peek"`) || !strings.Contains(gone, `"ended_at":null`) {
+		// A failed run is cut before the walk to the choice (TICK-1963).
+		if !strings.Contains(gone, `"further_steps_hidden":true`) || strings.Contains(gone, `"key":"peek"`) == (name == "failed") || !strings.Contains(gone, `"ended_at":null`) {
 			t.Errorf("%s: %s", name, gone)
 		}
+	}
+
+	// A condition is decided before anything is saved: a run that failed there
+	// has no log row for it, one that got past has.
+	e.policy(t)
+	version = e.publish(t, "admin-a", "decides", `{"key": "a", "type": "timer", "duration": "PT1H", "next": "pick"},
+		{"key": "pick", "type": "condition", "field": "/note", "op": "eq", "value": "x", "then": "late", "else": "z"},
+		{"key": "late", "type": "timer", "duration": "PT1H", "next": "z"}, {"key": "z", "type": "end"}`)
+	before := []logged{{steps: []string{"a"}}}
+	after := append(slices.Clone(before), logged{"a", workerguard.ExitNext, []string{"pick", "late"}})
+	fails := map[string]runRow{
+		"deciding it":             {step: "a", outcome: "failed", failed: "pick", code: "step_invalid", log: before},
+		"after it":                {step: "late", outcome: "failed", failed: "late", code: "timeout", log: after},
+		"hourly check, before it": {step: "a", outcome: "failed", log: before},
+		"hourly check, after it":  {step: "late", outcome: "failed", log: after},
+	}
+	if page(fails["deciding it"]) == page(fails["after it"]) {
+		t.Error("control: with nothing hidden the two failed pages must differ")
+	}
+	e.policy(t, "note")
+	want := page(fails["deciding it"])
+	for name, r := range fails {
+		if got := page(r); got != want {
+			t.Errorf("failed %s:\n%s\ndeciding it:\n%s", name, got, want)
+		}
+	}
+	if !strings.Contains(want, `"failure":null`) || !strings.Contains(want, `"further_steps_hidden":true`) ||
+		!strings.Contains(want, `"key":"a"`) || strings.Contains(want, `"key":"pick"`) {
+		t.Errorf("failed at a hidden condition: %s", want)
 	}
 
 	// A mask of a field the type doesn't have, as after the field was removed:

@@ -38,7 +38,12 @@ func ptr[T any](v T) *T { return &v }
 
 func newVersion(t *testing.T) *Version {
 	t.Helper()
-	d, err := def.Parse([]byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"gate","steps":[` + steps + `]}`))
+	return versionOf(t, "gate", steps)
+}
+
+func versionOf(t *testing.T, start, steps string) *Version {
+	t.Helper()
+	d, err := def.Parse([]byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"` + start + `","steps":[` + steps + `]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +160,11 @@ func TestPageSteps(t *testing.T) {
 		"stopped past a hidden choice": {run: Run{step: id("save"), closedAt: closed, outcome: ptr(stopped)}, hidden: []string{"b"}, walks: []Walk{first},
 			want: "gate done then@1, pick stopped -@1, …"},
 		"failed past a hidden choice": {run: Run{step: id("save"), closedAt: closed, outcome: ptr(failed), failedStep: id("save"), failureCode: ptr("validation")},
-			hidden: []string{"b"}, walks: []Walk{first}, want: "gate done then@1, pick done -@1, …"},
+			hidden: []string{"b"}, walks: []Walk{first}, want: "…"},
 		"finished past a hidden choice": {run: Run{step: id("no"), closedAt: closed, outcome: ptr(completed)}, hidden: []string{"b"},
 			walks: []Walk{walk(v, 1, "", "", "gate", "pick", "no")}, want: "gate done then@1, pick done -@1, …"},
 		"failed at a hidden choice, before the log had it": {run: Run{closedAt: closed, outcome: ptr(failed), failedStep: id("gate"), failureCode: ptr("step_invalid")},
-			hidden: []string{"a"}, want: "gate done -@0, …"},
+			hidden: []string{"a"}, want: "…"},
 		// The failure is stored at the start of the walk, and can be of pick.
 		"failed in a walk that meets a hidden choice": {run: Run{closedAt: closed, outcome: ptr(failed), failedStep: id("gate"), failureCode: ptr("step_invalid")},
 			hidden: []string{"b"}, want: "…"},
@@ -222,6 +227,81 @@ func TestNothingChangesPastAHiddenChoice(t *testing.T) {
 	} {
 		if there, gone := answer(c.there, at1), answer(c.gone, past...); there != gone {
 			t.Errorf("%s:\nat it   %s\npast it %s", name, there, gone)
+		}
+	}
+}
+
+// The same for a run that failed (TICK-1963). While it decides a condition or a
+// branch it saves nothing, so a run that failed there has no log row of that
+// walk; one that got past has. The hourly check closes a run without a failed
+// step.
+func TestAFailedRunDoesNotShowThatItPassedAHiddenChoice(t *testing.T) {
+	const pick = `{"key":"pick","type":"condition","field":"/b","op":"eq","value":1,"then":"late","else":"no"},
+{"key":"late","type":"update_record","set":{"c":1},"next":"no"},{"key":"no","type":"end"}`
+	afterTimer := versionOf(t, "first", `{"key":"first","type":"timer","duration":"PT1H","next":"pick"},`+pick)
+	afterGate := versionOf(t, "first", `{"key":"first","type":"timer","duration":"PT1H","next":"gate"},
+{"key":"gate","type":"condition","field":"/a","op":"eq","value":1,"then":"pick","else":"no"},`+pick)
+	atStart := versionOf(t, "pick", pick)
+	// Refusing the change is a choice that the run is saved at.
+	saved := versionOf(t, "first", `{"key":"first","type":"timer","duration":"PT1H","next":"ask"},
+{"key":"ask","type":"update_record","set":{"c":1},"next":"late","on_rejected":"no"},{"key":"late","type":"update_record","set":{"c":1},"next":"no"},{"key":"no","type":"end"}`)
+	first := func(v *Version) Walk { return walk(v, 1, "", "", "first") }
+	next := func(v *Version, keys ...string) Walk { return walk(v, 7, "first", workerguard.ExitNext, keys...) }
+	asked := func(v *Version) []Walk { return []Walk{first(v), next(v, "ask")} }
+
+	type ended struct {
+		step, failed string // "" is NULL
+		walks        []Walk
+	}
+	for name, c := range map[string]struct {
+		v    *Version
+		want string
+		runs map[string]ended
+	}{
+		"after a timer": {afterTimer, "first done -@1, …", map[string]ended{
+			"deciding it":                     {"first", "pick", []Walk{first(afterTimer)}},
+			"after it":                        {"late", "late", []Walk{first(afterTimer), next(afterTimer, "pick", "late")}},
+			"its walk was saved all the same": {"late", "pick", []Walk{first(afterTimer), next(afterTimer, "pick", "late")}},
+			"hourly check, before it":         {"first", "", []Walk{first(afterTimer)}},
+			"hourly check, after it":          {"late", "", []Walk{first(afterTimer), next(afterTimer, "pick", "late")}},
+		}},
+		"after another condition": {afterGate, "first done -@1, …", map[string]ended{
+			"deciding it":             {"first", "gate", []Walk{first(afterGate)}},
+			"after it":                {"late", "late", []Walk{first(afterGate), next(afterGate, "gate", "pick", "late")}},
+			"hourly check, before it": {"first", "", []Walk{first(afterGate)}},
+			"hourly check, after it":  {"late", "", []Walk{first(afterGate), next(afterGate, "gate", "pick", "late")}},
+		}},
+		"at the start": {atStart, "…", map[string]ended{
+			"deciding it":             {"", "pick", nil},
+			"after it":                {"late", "late", []Walk{walk(atStart, 1, "", "", "pick", "late")}},
+			"hourly check, before it": {"", "", nil},
+			"hourly check, after it":  {"late", "", []Walk{walk(atStart, 1, "", "", "pick", "late")}},
+		}},
+		"a choice the run is saved at": {saved, "first done -@1, …", map[string]ended{
+			"at it":                   {"ask", "ask", asked(saved)},
+			"leaving it":              {"ask", "late", asked(saved)},
+			"after it":                {"late", "late", append(asked(saved), walk(saved, 9, "ask", workerguard.ExitNext, "late"))},
+			"hourly check, before it": {"first", "", []Walk{first(saved)}},
+			"hourly check, at it":     {"ask", "", asked(saved)},
+			"hourly check, after it":  {"late", "", append(asked(saved), walk(saved, 9, "ask", workerguard.ExitNext, "late"))},
+		}},
+	} {
+		shown := map[string]bool{}
+		for when, r := range c.runs {
+			run := Run{closedAt: ptr(at(9)), outcome: ptr(failed)}
+			if r.step != "" {
+				run.step = ptr(c.v.StepIDs[r.step])
+			}
+			if r.failed != "" {
+				run.failedStep, run.failureCode = ptr(c.v.StepIDs[r.failed]), ptr("step_invalid")
+			}
+			if got := say(page(visible(c.v, run, "b"), r.walks...)); got != c.want {
+				t.Errorf("%s, failed %s:\ngot  %s\nwant %s", name, when, got, c.want)
+			}
+			shown[say(page(visible(c.v, run), r.walks...))] = true
+		}
+		if len(shown) < 2 {
+			t.Errorf("%s: control: with nothing hidden the pages must differ: %v", name, shown)
 		}
 	}
 }

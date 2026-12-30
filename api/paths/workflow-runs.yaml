@@ -11,7 +11,9 @@ paths:
         depends on a hidden field isn't in `steps`, and
         `further_steps_hidden` is true. From the moment the run reaches such a
         choice, the answer stays the same until the run ends, and neither the
-        way out nor the time of leaving is given.
+        way out nor the time of leaving is given. A failed run doesn't show
+        the choice either, nor the steps it took on the way there from the
+        last step it stopped at.
 
 
         The 404 is the same, byte for byte, for an unknown run, another
@@ -168,7 +170,9 @@ components:
           description: >
             Why the run failed. Null for a run that didn't fail; with `state`
             `failed`, null means that the failed step is hidden from the
-            caller.
+            caller, or that the run may have failed at a hidden step or at a
+            choice that depends on something hidden from them. Then
+            `further_steps_hidden` is true.
           required: [code, step, exact]
           properties:
             code:

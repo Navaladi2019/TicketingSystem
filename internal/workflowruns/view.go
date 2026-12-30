@@ -147,13 +147,22 @@ func (v *Visible) EndedAt() *time.Time {
 
 // Page is the run with the steps of its log. From the moment the run reaches a
 // hidden choice nothing here changes but what follows from the run's own state
-// (ADR-012-A3 D8-b).
+// (ADR-012-A3 D8-b). A failed run is cut before the walk that came to
+// the choice, because one that failed at a condition has no log row for it
+// (TICK-1963).
 func (r *Reader) Page(v *Visible, walks []Walk) Page {
 	b := pageBuilder{Reader: r, v: v}
 	start := v.Version.StepIDs[v.Version.Definition.Start]
 	b.EarlierMissing = v.retryOf == nil && v.step != nil
 	if len(walks) > 0 {
 		b.EarlierMissing = v.retryOf == nil && walks[0].Start != start
+	}
+	if v.ended(failed) {
+		// A run that failed while it decided a condition saved no row for that
+		// walk. A row with a hidden choice would show that the run got past.
+		if i := slices.IndexFunc(walks, b.meetsHidden); i >= 0 {
+			walks, b.FurtherHidden = walks[:i], true
+		}
 	}
 	last := b.reached(walks)
 	if last != nil {
@@ -284,35 +293,56 @@ func (b *pageBuilder) wayNamed(key string, id uuid.UUID) *steptype.WayOut {
 	return nil
 }
 
-// fail adds why the run failed, or nothing but FurtherHidden if it failed where
-// the reader may not know.
+// meetsHidden reports whether the walk came to a hidden choice or a hidden step.
+func (b *pageBuilder) meetsHidden(w Walk) bool {
+	return slices.ContainsFunc(w.Steps, func(id uuid.UUID) bool {
+		key, ok := b.v.Version.key(id)
+		return !ok || b.v.seen.StepHidden(key) || b.v.seen.HiddenChoice(key)
+	})
+}
+
+// fail adds why the run failed, or nothing but FurtherHidden if it failed, or
+// may have failed, where the reader may not know.
 //
 // A run without a stored failed step was closed by the hourly check: the step
 // it was at, or the start step, stands in. Failure.Exact needs the run to have
 // been at the stored step, that is, to have saved it as its position. Otherwise
 // it failed in the walk that began there, at that step or after it (RFC-050 D7).
 func (b *pageBuilder) fail() {
-	r, seen := b.v.Run, b.v.seen
+	if b.FurtherHidden {
+		return
+	}
+	r, d := b.v.Run, b.v.Version.Definition
 	at, code := r.failedStep, otherCode
 	if r.failureCode != nil {
 		code = *r.failureCode
 	}
 	exact := at != nil && r.step != nil && *at == *r.step
-	key, ok := b.v.Version.Definition.Start, true
 	if at == nil {
 		at = r.step
 	}
+	key, ok := d.Start, true
 	if at != nil {
 		key, ok = b.v.Version.key(*at)
 	}
-	i := slices.IndexFunc(b.Steps, func(s Step) bool { return s.Key == key })
-	if !ok || seen.StepHidden(key) || seen.HiddenChoice(key) || (r.failedStep != nil && !exact && b.walkMeetsHiddenChoice(key)) {
-		if ok && seen.HiddenChoice(key) && !seen.StepHidden(key) && i < 0 {
-			b.Steps = append(b.Steps, b.step(key, r.StartedAt))
+	// walk is where the walk began in which the run may have failed.
+	var walk []string
+	switch {
+	case exact:
+	case r.failedStep == nil && r.step != nil:
+		if s, found := d.Step(key); found {
+			for _, e := range s.Edges() {
+				walk = append(walk, e.To)
+			}
 		}
+	default:
+		walk = []string{key}
+	}
+	if !ok || b.v.seen.StepHidden(key) || b.v.seen.HiddenChoice(key) || b.walkCanMeetHidden(walk) {
 		b.FurtherHidden = true
 		return
 	}
+	i := slices.IndexFunc(b.Steps, func(s Step) bool { return s.Key == key })
 	if i < 0 {
 		b.Steps = append(b.Steps, b.step(key, r.StartedAt))
 		i = len(b.Steps) - 1
@@ -323,18 +353,20 @@ func (b *pageBuilder) fail() {
 	b.Failure = &Failure{Code: code, Step: key, Exact: exact}
 }
 
-// walkMeetsHiddenChoice reports whether a walk from the step can come to a
-// hidden choice before the run stops at a step. A run that failed in such a
-// walk may have failed at that choice, and then its code may not be shown.
-func (b *pageBuilder) walkMeetsHiddenChoice(key string) bool {
-	looked, todo := map[string]bool{}, []string{key}
+// walkCanMeetHidden reports whether a walk from one of the steps todo can come
+// to a hidden choice or a hidden step before or where the run stops. A run that
+// failed in such a walk may have failed there, and then its code may not be
+// shown.
+func (b *pageBuilder) walkCanMeetHidden(todo []string) bool {
+	looked := map[string]bool{}
 	for len(todo) > 0 {
+		var key string
 		key, todo = todo[len(todo)-1], todo[:len(todo)-1]
 		if looked[key] {
 			continue
 		}
 		looked[key] = true
-		if b.v.seen.HiddenChoice(key) {
+		if b.v.seen.StepHidden(key) || b.v.seen.HiddenChoice(key) {
 			return true
 		}
 		s, ok := b.v.Version.Definition.Step(key)
