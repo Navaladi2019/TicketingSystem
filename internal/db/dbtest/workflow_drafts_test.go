@@ -501,7 +501,7 @@ func TestTICK1882UpDownUp(t *testing.T) {
 			t.Errorf("%s: the lookups find\n%s\nwant\n%s", when, got, oldLookups)
 		}
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, migrationsThrough(t, "20261229230700_workflow_ref_open_index.sql")); err != nil {
 		t.Fatalf("up: %v", err)
 	}
 	applied("up")
@@ -522,7 +522,7 @@ func TestTICK1882UpDownUp(t *testing.T) {
 	if got := lookups(); got != oldLookups {
 		t.Errorf("after down the lookups find\n%s\nwant\n%s", got, oldLookups)
 	}
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	if _, err := migrateFS(t, m, migrationsThrough(t, "20261229230700_workflow_ref_open_index.sql")); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	applied("up again")
