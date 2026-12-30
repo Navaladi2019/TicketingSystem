@@ -40,7 +40,7 @@ func wantRefused(t *testing.T, what string, rec *httptest.ResponseRecorder, code
 	var p etProblem
 	want := []problem.FieldError{{Pointer: pointer, Rule: rule}}
 	if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || rec.Code != http.StatusUnprocessableEntity || p.Code != code || !slices.Equal(p.Errors, want) {
-		t.Errorf("%s = %d: %.400s; want 422 %s, rule %s at %s", what, rec.Code, rec.Body, code, rule, pointer)
+		t.Errorf("%s = %d: %.400s; want 422 %s, rule %s at %q", what, rec.Code, rec.Body, code, rule, pointer)
 	}
 }
 
@@ -130,6 +130,41 @@ func TestTypeWithNumberOutOfRange(t *testing.T) {
 		const pointer = "/definition/schema/properties/n/maximum"
 		wantRefused(t, number+": create", create, problem.InvalidDefinition, pointer, "invalid")
 		wantRefused(t, number+": publish", publish, problem.InvalidDefinition, pointer, "invalid")
+	}
+	if after := rowCounts(t, e); after != before {
+		t.Errorf("rows %s after the refusals, want %s", after, before)
+	}
+}
+
+// A record with a NUL character in a text or a name is refused at its place, on
+// a create and an update, and nothing is stored: jsonb can't hold one, so it
+// was a 500 (TICK-1956). The text \u0000, six characters, is no such
+// character and is saved.
+// covers: createRecord 201 422
+// covers: patchRecord 422
+func TestRecordWithNULCharacter(t *testing.T) {
+	e := newETEnv(t)
+	schema := strings.Replace(etSchema, `"properties": {`, `"properties": {"serial": {"x-nava-unique": true}, "any": {}, `, 1)
+	if rec := etCreateWithSchema(t, e, "incident", "INC", "type", schema); rec.Code != http.StatusCreated {
+		t.Fatalf("create the type = %d: %s", rec.Code, rec.Body)
+	}
+	made := e.do(t, http.MethodPost, "/api/v1/records/incident", "user-a", "made", `{"data": {"short_description": "x", "note": "a\\u0000b"}}`)
+	if made.Code != http.StatusCreated {
+		t.Fatalf("create = %d: %s", made.Code, made.Body)
+	}
+	id := path.Base(made.Header().Get("Location"))
+	before := rowCounts(t, e)
+	for i, tc := range []struct{ name, member, pointer string }{
+		{"a text", `"note": "a\u0000b"`, "/data/note"},
+		{"a unique text", `"serial": "\u0000"`, "/data/serial"},
+		{"inside a list and an object", `"any": [1, {"a": "\u0000"}]`, "/data/any/1/a"},
+		{"a name", `"any": {"a\u0000b": 1}`, "/data/any/a\x00b"},
+	} {
+		body := `{"data": {"short_description": "x", ` + tc.member + `}}`
+		create := e.do(t, http.MethodPost, "/api/v1/records/incident", "user-a", fmt.Sprintf("create-%d", i), body)
+		wantRefused(t, tc.name+": create", create, problem.RecordInvalid, tc.pointer, "characters")
+		patch, _ := e.recPatch(t, "user-a", id, 1, body)
+		wantRefused(t, tc.name+": patch", patch, problem.RecordInvalid, tc.pointer, "characters")
 	}
 	if after := rowCounts(t, e); after != before {
 		t.Errorf("rows %s after the refusals, want %s", after, before)
