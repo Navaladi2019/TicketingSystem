@@ -1,0 +1,34 @@
+meta {
+  name: S90.10 Save on a version that does not exist: 422
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d6
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 7,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('workflow_definition_invalid', 422);
+  N.fieldError('/base_version');
+}

@@ -1,0 +1,21 @@
+meta {
+  name: S90K.76 Check 6: tenant B's list has none of tenant A's workflows
+  type: http
+  seq: 76
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions?limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  N.noLeak('_' + N.v('s90k_run'));
+}

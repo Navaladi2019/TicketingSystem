@@ -2,7 +2,7 @@
 title: "Migration history"
 section: database
 status: delivered
-stories: [S31, S85]
+stories: [S31, S85, S90]
 sources: [db/migrations, db/migrations/README.md, docs/data/entity-versions-org-unit-id-reserved.md, docs/handbook/src/database/migration-history.json, docs/handbook/build/build.py, docs/data/secret-store.md]
 adrs: [ADR-001, ADR-010, ADR-023]
 ---
@@ -76,6 +76,15 @@ The rollback of `20261228150100_secret_store.sql` drops the three tables of
 - **If a rollback is refused half-way,** no data is lost. Run the migrate job to restore what was already rolled back.
 
 The upgrade itself has no such deadlock: it locks `audit_log` and `tenants` in separate transactions (TICK-1937, `TestTICK1937MigrateBesideASettingsChange`).
+
+## Upgrading to S90
+
+`20261229230000` to `20261229230700` change nothing that is stored, and no
+existing row can make them stop. Order: run the migrations, then replace
+**every** relay, worker and API process before anyone publishes a step with
+`on_rejected` ([why](../workflows/nava-interpreter.md#a-refused-change-that-goes-on-s90)).
+Going back is refused while a draft, a workflow that is off, a retry or a
+`no_write` key exists ([Workflow state](workflow-state.md#drafts-on-and-off-and-retries-s90)).
 
 ## Every migration
 

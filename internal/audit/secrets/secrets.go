@@ -170,8 +170,9 @@ var secretShape = regexp.MustCompile(
 
 // Check rejects diff when it carries a secret (see the package doc). It
 // returns *ErrSecretInDiff for a secret, an error wrapping jsondiff.ErrTooLarge
-// for a diff that costs too much to check, one wrapping patchwalk.ErrMalformed
-// for a diff it cannot walk completely, and one wrapping ErrInvalidInput for a
+// for a diff that costs too much to check or is nested deeper than
+// patchwalk.MaxDepth, one wrapping patchwalk.ErrMalformed for a diff it cannot
+// walk completely, too deep included, and one wrapping ErrInvalidInput for a
 // bad domain or secret path.
 func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 	switch domain {
@@ -188,7 +189,7 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 	var opPath patchwalk.Pointer // its names are scanned already
 	var passed []string          // the tokens of the path or from scanned last
 	var pointerText, rescanText int
-	return patchwalk.Walk(diff, func(op patchwalk.Op, ptr patchwalk.Pointer, v json.RawMessage) error {
+	err := patchwalk.Walk(diff, func(op patchwalk.Op, ptr patchwalk.Pointer, v json.RawMessage) error {
 		reject := func(at patchwalk.Pointer, r Reason) error {
 			return &ErrSecretInDiff{Path: at, Op: op.Index, Reason: r}
 		}
@@ -267,6 +268,10 @@ func Check(diff []byte, secretPaths []patchwalk.Pointer, domain Domain) error {
 		}
 		return nil
 	})
+	if errors.Is(err, patchwalk.ErrTooDeep) {
+		return fmt.Errorf("secrets: %w: %w", jsondiff.ErrTooLarge, err)
+	}
+	return err
 }
 
 // tooLarge is the error for a diff that costs too much to check. It names no

@@ -1,0 +1,51 @@
+meta {
+  name: S90.50 Create a draft with two problems: 200
+  type: http
+  seq: 50
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-p1
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "incident"
+      },
+      "start": "wait",
+      "steps": [
+        {
+          "key": "wait",
+          "type": "timer",
+          "duration": "P31D",
+          "next": "wait"
+        }
+      ]
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90_etag', N.header('ETag'));
+}
+
+docs {
+  Its timer goes back to itself and waits longer than 30 days.
+}

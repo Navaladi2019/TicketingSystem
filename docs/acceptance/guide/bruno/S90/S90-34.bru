@@ -1,0 +1,28 @@
+meta {
+  name: S90.34 Switch a malformed key: 422
+  type: http
+  seq: 34
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/Bad-Key/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-s4
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": true
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('workflow_definition_invalid', 422);
+}

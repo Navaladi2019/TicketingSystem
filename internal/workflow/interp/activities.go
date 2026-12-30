@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/activity"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
 )
 
 // Activities are NextStep, ApplyStep and AwaitTenantActive (hold.go). Register
@@ -260,109 +262,83 @@ func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, 
 		if !ok {
 			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
 		}
-		switch s.Type {
-		case def.TypeCondition:
-			key = s.Else
-			holds := false
-			if s.Policy != nil {
-				holds, err = a.policyHolds(ctx, tenant, ref.RecordID, s)
-				if err != nil {
-					return workerguard.Directive{}, 0, err
-				}
-			} else {
-				holds = s.Holds(record)
-			}
-			if holds {
-				key = s.Then
-			}
-			continue
-		case def.TypeBranch:
-			key = s.Default
-			for _, c := range s.Cases {
-				if c.Holds(record) {
-					key = c.Next
-					break
-				}
-			}
-			continue
-		case def.TypeTimer, def.TypeWaitSignal, def.TypeUpdateRecord, def.TypeEnd:
-			d, err := l.directive(s)
+		t, ok := registry.ByName(s.Type)
+		if !ok {
+			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
+		}
+		if t.Decision == nil {
+			d, err := t.Directive(s, l.id)
 			return d, version, err
 		}
-		return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
+		holds := false
+		if t.Reads(s).Policy != nil {
+			if holds, err = a.policyHolds(ctx, tenant, ref.RecordID, s); err != nil {
+				return workerguard.Directive{}, 0, err
+			}
+		}
+		key = t.Decide(s, record, holds)
 	}
 	// Unreachable for a definition Parse accepted.
 	return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
 }
 
-// directive builds the Directive for an action step. Every value comes from
-// the definition and its step-id map: WaitSeconds is the parsed duration or
-// timeout (def.Step.WaitSeconds), never a record field.
-func (l *loaded) directive(s *def.Step) (workerguard.Directive, error) {
-	step, err := l.id(s.Key)
-	if err != nil {
-		return workerguard.Directive{}, err
-	}
-	d := workerguard.Directive{Step: *step}
-	switch s.Type {
-	case def.TypeTimer:
-		d.Kind, d.WaitSeconds = workerguard.KindTimer, s.WaitSeconds()
-		d.Next, err = l.id(s.Next)
-	case def.TypeWaitSignal:
-		d.Kind, d.WaitSeconds = workerguard.KindWaitSignal, s.WaitSeconds()
-		if d.Next, err = l.id(s.Next); err == nil {
-			if d.OnTimeout, err = l.id(s.OnTimeout); err == nil {
-				d.Signal, err = l.id(def.SignalKey(s.Name))
-			}
-		}
-	case def.TypeUpdateRecord:
-		d.Kind = workerguard.KindUpdateRecord
-		d.Next, err = l.id(s.Next)
-	case def.TypeEnd:
-		d.Kind = workerguard.KindEnd
-	case def.TypeCondition, def.TypeBranch:
-		return workerguard.Directive{}, workerguard.Rejected(workerguard.RejectStep)
-	}
-	if err != nil {
-		return workerguard.Directive{}, err
-	}
-	return d, nil
-}
-
 // ApplyStep performs the update_record step ref.Step: it loads the step's set
-// itself and calls RecordWriter.Write with IdempotencyKey(workflow id, step).
+// itself and calls RecordWriter with IdempotencyKey(workflow id, step), which
+// the writer replaces at the start step of a retried run (ADR-024 D9).
+//
+// For a step with on_rejected it returns where the run goes on: at next if the
+// change was saved, at on_rejected if the record's own rules refused it. For a
+// step without it it returns nil, and a refused change is an error.
+//
 // A business rejection is a non-retryable Rejection with fixed text, so the
 // run fails instead of retrying forever; any other error is retried, and the
 // guard withholds its text.
-func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) error {
+func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) (*ApplyResult, error) {
 	if err := a.refuseSuspended(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	tenant, l, err := a.load(ctx, ref)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	key, ok := l.keyOf[ref.Step]
 	if !ok {
-		return workerguard.Rejected(workerguard.RejectNotFound)
+		return nil, workerguard.Rejected(workerguard.RejectNotFound)
 	}
 	s, ok := l.Definition.Step(key)
 	if !ok || s.Type != def.TypeUpdateRecord {
-		return workerguard.Rejected(workerguard.RejectStep)
+		return nil, workerguard.Rejected(workerguard.RejectStep)
 	}
 	set, err := decodeSet(s.Set)
 	if err != nil {
-		return workerguard.Rejected(workerguard.RejectStep)
+		return nil, workerguard.Rejected(workerguard.RejectStep)
 	}
 	idem := IdempotencyKey(activity.GetInfo(ctx).WorkflowExecution.ID, ref.Step)
-	if err := a.write(ctx, tenant, ref, idem, set); err != nil {
-		return rejection(err)
+	exit, err := a.write(ctx, tenant, ref, idem, set, s.OnRejected != "")
+	if err != nil {
+		return nil, rejection(err)
 	}
 	afterCommit(ctx, idem)
-	return nil
+	if s.OnRejected == "" {
+		return nil, nil //nolint:nilnil // no result: the run follows the Directive's Next
+	}
+	to := s.Next
+	switch exit {
+	case workerguard.ExitNext:
+	case workerguard.ExitOnRejected:
+		to = s.OnRejected
+	default:
+		return nil, fmt.Errorf("interp: the writer answered the way out %q", exit)
+	}
+	next, err := l.id(to)
+	if err != nil {
+		return nil, err
+	}
+	return &ApplyResult{Next: *next, Exit: workerguard.ExitID(exit)}, nil
 }
 
-// write calls Writer.Write with ref.Cause. If a newer delivery reached the
+// write calls the Writer with ref.Cause: Apply for a step with on_rejected,
+// else Write, whose way out is ExitNext. If a newer delivery reached the
 // run mid-step, so the cause is stale and the key never committed
 // (ErrStaleCause), it asks Causes for the run's newest cause and writes with
 // that, up to MaxStaleCauseRetries times (TICK-784). The newest cause is a
@@ -372,26 +348,32 @@ func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) error {
 // the refusal stands (ErrForbidden). If the newest cause keeps moving past
 // MaxStaleCauseRetries the attempt fails retryably, and the retry looks the
 // newest cause up again.
-func (a *Activities) write(ctx context.Context, tenant uuid.UUID, ref StepRef, idem string, set map[string]any) error {
+func (a *Activities) write(ctx context.Context, tenant uuid.UUID, ref StepRef, idem string, set map[string]any, onRejected bool) (workerguard.Exit, error) {
 	cause := ref.Cause
 	for try := 0; ; try++ {
-		err := a.Writer.Write(ctx, tenant, ref.RecordID, ref.Step, cause, idem, set)
+		var err error
+		exit := workerguard.ExitNext
+		if onRejected {
+			exit, err = a.Writer.Apply(ctx, tenant, ref.RecordID, ref.Step, cause, idem, set)
+		} else {
+			err = a.Writer.Write(ctx, tenant, ref.RecordID, ref.Step, cause, idem, set)
+		}
 		if !errors.Is(err, ErrStaleCause) || a.Causes == nil {
-			return err
+			return exit, err
 		}
 		if try >= MaxStaleCauseRetries {
-			return errStaleCauseRetries
+			return "", errStaleCauseRetries
 		}
 		newest, nerr := a.Causes.NewestCause(ctx, tenant)
 		if nerr != nil {
 			if errors.Is(nerr, workerguard.ErrCauseNotFound) || errors.Is(nerr, workerguard.ErrForeignCause) {
-				return err
+				return "", err
 			}
-			return nerr
+			return "", nerr
 		}
 		if newest == cause {
 			// No newer row than the one refused: nothing to retry with.
-			return err
+			return "", err
 		}
 		cause = newest
 	}
