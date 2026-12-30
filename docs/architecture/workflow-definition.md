@@ -189,6 +189,10 @@ sequenceDiagram
   ([AR-TICK-1883-02](../security/accepted-risks.md)).
 - Tenant admins only. The list and published versions are also for auditors,
   who see neither drafts nor keys that have only a draft.
+- For a key that has only a draft, the list reads what starts it from the
+  draft's body, in Go (`draftTrigger`): a `json` body may hold U+0000, which
+  PostgreSQL refuses when it reads a member. A missing or malformed member
+  makes the value null.
 
 ## On and off (ADR-024 D5)
 
