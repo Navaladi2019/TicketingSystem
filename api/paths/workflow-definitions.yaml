@@ -504,8 +504,9 @@ paths:
         `open_runs` counts the open runs of this workflow by version, newest
         first, of at most 1,000 runs: with more, `open_runs_capped` is true
         and the counts are those of the runs read. Runs on records the caller
-        can't read are counted too. A run whose version is not saved yet is
-        left out.
+        can't read are counted too. A run is counted from its start. Only one
+        that started before this release can still have no version, and is left
+        out.
 
 
         `warnings` never block a publish. `result_hidden_for_some`: a field

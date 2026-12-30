@@ -435,8 +435,9 @@ func (s Store) hiddenResults(ctx context.Context, tx pgx.Tx, c *checked) ([]Prob
 }
 
 // openRuns counts the open runs of a workflow by version, on the index
-// workflow_ref_open and at most maxOpenRuns of them. A run whose version is
-// not saved yet is read but not counted. It counts runs on records the caller
+// workflow_ref_open and at most maxOpenRuns of them. A new run is
+// counted from its start. Only one that started before S89 can still have no
+// version; it is read but not counted. It counts runs on records the caller
 // may not read (docs/security/accepted-risks.md, ADR-024).
 func openRuns(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID) (out []VersionCount, capped bool, err error) {
 	rows, err := tx.Query(ctx, `

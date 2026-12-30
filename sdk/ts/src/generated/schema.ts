@@ -1265,7 +1265,7 @@ export interface paths {
          *
          *     What a publish refuses for another reason than such a problem is refused here too, with the same 422: `config_secret_in_content` for a value that looks like a secret, and `change_too_large` for one that is too large or nested too deep (about 250 levels) to check. The draft's `name`, labels and `layout` are checked like its body; `errors[].pointer` is then `/name`, `/labels/{step}`, `/result_labels/{result}` or a place in `/layout`. All this is checked only when there are no problems and the draft's `base_version` is current, since a publish stops there first.
          *
-         *     `open_runs` counts the open runs of this workflow by version, newest first, of at most 1,000 runs: with more, `open_runs_capped` is true and the counts are those of the runs read. Runs on records the caller can't read are counted too. A run whose version is not saved yet is left out.
+         *     `open_runs` counts the open runs of this workflow by version, newest first, of at most 1,000 runs: with more, `open_runs_capped` is true and the counts are those of the runs read. Runs on records the caller can't read are counted too. A run is counted from its start. Only one that started before this release can still have no version, and is left out.
          *
          *     `warnings` never block a publish. `result_hidden_for_some`: a field mask of the record type's current access policy hides from somebody the `result` of this `end` step. There is one for each such step. They are worked out only when there are no problems.
          *
