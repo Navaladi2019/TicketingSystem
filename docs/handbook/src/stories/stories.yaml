@@ -719,6 +719,18 @@ stories:
     evidence:
       - docs/acceptance/S78/README.md
       - docs/acceptance/S78/fresh-stack-run.txt
+  - id: S80
+    issue: TICK-1569
+    title: Named actions on a record type, and why a record changed
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1569 VERDICT: ACCEPTED; fresh-stack run acceptance-s80 on the story PR"
+    bruno: S80
+    evidence:
+      - docs/acceptance/S80/README.md
+      - docs/acceptance/S80/fresh-stack-run.txt
+      - docs/acceptance/S80/bruno-run.txt
   - id: S85
     issue: TICK-1661
     title: "A safe place for other systems' keys, and connectors a customer can switch on"
@@ -736,7 +748,7 @@ stories:
     status: delivered
     verdict: ACCEPTED
     date: 2026-12-30
-    verdict_comment: "TICK-1679 VERDICT: ACCEPTED; fresh-stack run 52721289852"
+    verdict_comment: "TICK-1679 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s87 on the story PR into main"
     evidence:
       - docs/acceptance/S87/README.md
       - docs/acceptance/S87/fresh-stack-run.txt

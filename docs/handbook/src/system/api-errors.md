@@ -2,12 +2,12 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go, internal/server/adapters.go, internal/platform/idempotency/secret.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71, S85, S90, S87]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection, listAdapters, putAdapter, putWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionState]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go, internal/server/adapters.go, internal/platform/idempotency/secret.go, internal/server/entityactions.go, internal/server/records_actions.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024, ADR-019, ADR-019-A3]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71, S85, S90, S87, S80]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection, listAdapters, putAdapter, putWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionState, putEntityTypeActions, runRecordAction]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong, TestProblemCodes, TestWorkflowDraftSizeLimits, TestWorkflowDraftLimitPerTenant, TestWorkflowDraftPublishAfterAnotherVersion, TestWorkflowDraftETag, TestWorkflowCheckAndPublishSayTheSame, TestWorkflowBlankSetValue, TestWorkflowSecretField, TestWorkflowStoredVersionWithASecretField]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong, TestProblemCodes, TestWorkflowDraftSizeLimits, TestWorkflowDraftLimitPerTenant, TestWorkflowDraftPublishAfterAnotherVersion, TestWorkflowDraftETag, TestWorkflowCheckAndPublishSayTheSame, TestWorkflowBlankSetValue, TestWorkflowSecretField, TestWorkflowStoredVersionWithASecretField, TestPutActionsOrderOfAnswers, TestPutActionsChecksTheDocument, TestPutActionsRefusesASecretShapedValue, TestPutActionsRefusesAChangeTooLargeToRecord, TestActionRefusalsWriteNothing, TestConfigurationWritesRefuseASecretShapedValue]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -66,6 +66,8 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | `putTenantTimeZone`, `putMyTimeZone` | `invalid_time_zone` |
 | `putTenantTheme` (S50) | `theme_invalid` |
 | `putAdapter` (S85) | `adapter_config_invalid` |
+| `putEntityTypeActions` (S80) | `invalid_actions`, rule `duplicate_key` or `invalid`. Unlike the others it can list several problems, at most 100 |
+| `runRecordAction` (S80) | `action_inputs_invalid` |
 | `createRecord`, `patchRecord`, `transitionRecord` (S50) | `record_invalid` |
 
 ```mermaid
@@ -168,7 +170,7 @@ Built by [S78](../stories/s78.md) ([ADR-019](../adr/adr-019.md) D10, D11). One n
 | `workflow_definition_invalid` | 422 | A `when` names a property the record type lacks (inside `/trigger/when`) | `unknown_field` |
 | `workflow_definition_invalid` | 422 | `include_already_due=true` without a date trigger (`/trigger/on`) | `invalid` |
 
-The S77 rule `not_available` on `/trigger/on` and `/trigger/when` is gone. A malformed workflow body lists at most 100 places. The whole publish route: [Date sweep](../workflows/date-sweep.md#publish-one).
+The S77 rule `not_available` on `/trigger/on` and `/trigger/when` is gone, with one exception since [S80](../stories/s80.md): the condition `linked` inside `/trigger/when` answers `not_available`, because conditions on linked records are planned but not built. Any other unknown condition stays `invalid`. A malformed workflow body lists at most 100 places. The whole publish route: [Date sweep](../workflows/date-sweep.md#publish-one).
 
 ## Workflow draft codes (S90)
 
@@ -314,6 +316,23 @@ version_conflict` with the current `ETag`. An outdated `If-Match` together with
 a value that looks like a credential is 412. `403 forbidden` answers anyone but
 an administrator who is a person, and also an administrator who comes through a
 host app.
+
+## Action codes (S80)
+
+Added by [S80](../stories/s80.md) ([ADR-019-A3](../adr/adr-019-a3.md)). A refusal writes nothing, not even the `Idempotency-Key`.
+
+| Code | Status | When |
+|---|---|---|
+| `invalid_actions` | 422 | `putEntityTypeActions`: the document isn't accepted. `errors[]` lists each problem's place and rule, at most 100 ([all rules](../../../architecture/entity-actions.md)) |
+| `action_inputs_invalid` | 422 | `runRecordAction`: an input is missing, unknown or of the wrong type, names a person or team that doesn't exist, or looks like a secret. `errors[]` points to the input below `/inputs`, or to `/inputs` for a problem with all of them, and never repeats a value. A repeated member name is at `/body/inputs/…`, rule `duplicate` |
+| `action_criteria_failed` | 422 | `runRecordAction`: the action's conditions aren't met. It never says which ([why](../workflows/named-actions.md#why-a-refusal-doesnt-say-which-condition-failed)) |
+
+The form of the body is checked first: a repeated member or invalid UTF-8 is 422 with the codes above, and an unknown member beside `inputs` is 400 `unknown_field`. After that, in this order:
+
+- **Publishing:** 403 `forbidden`, 404 `not_found`, 428 `if_match_required`, 412 `version_conflict`, then 422 `invalid_actions`, `config_secret_in_content` or `change_too_large` (`TestPutActionsOrderOfAnswers`).
+- **Running:** 404 `not_found`, 428, 412, 403, then the two codes above, then what the save itself refuses, as for a `PATCH`.
+
+**Secrets in settings (PR #1574).** Access rules, access change requests, number formats, the display name, embedding clients and workflow publishing now answer 422 `config_secret_in_content` for a value that looks like a secret. They answered 500 before (`TestConfigurationWritesRefuseASecretShapedValue`).
 
 ## Suspension codes (S67)
 

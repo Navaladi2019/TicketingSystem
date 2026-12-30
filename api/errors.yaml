@@ -132,6 +132,14 @@ codes:
     status: 422
     title: Workflow definition invalid
     detail: The workflow definition is not accepted. See errors for the failing positions; step keys are named, values never.
+  - code: action_inputs_invalid
+    status: 422
+    title: Action inputs invalid
+    detail: The action's inputs are not accepted. Nothing was written. See errors for the failing inputs.
+  - code: action_criteria_failed
+    status: 422
+    title: Action not possible
+    detail: This action's conditions aren't met.
   - code: record_invalid
     status: 422
     title: Record invalid
@@ -184,6 +192,10 @@ codes:
     status: 422
     title: Invalid access policy
     detail: The access policy is not accepted. Nothing was published. See errors for the failing fields.
+  - code: invalid_actions
+    status: 422
+    title: Invalid actions
+    detail: The action document is not accepted. Nothing was published. See errors for the failing places.
   - code: export_in_progress
     status: 409
     title: Export in progress

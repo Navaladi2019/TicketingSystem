@@ -3,10 +3,10 @@ title: "1. Onboard a tenant"
 section: tour
 status: delivered
 sources: [docs/operator/onboarding.md, docs/acceptance/S65/README.md, operator-console/src/screens/Onboard.tsx, docs/acceptance/operator-onboards-tenant.md, docs/acceptance/guide/bruno/S4/S4-8.bru, internal/onboard/store.go, internal/operatorcli/run.go]
-adrs: [ADR-001, ADR-010-A7, ADR-018]
+adrs: [ADR-001, ADR-010-A7, ADR-018, ADR-019-A3]
 operations: [onboardTenant, abandonTenant]
 tables: [tenants, tenant_email_domain, tenant_identity_binding, pending_invite, tenant_admin_group, audit_chain_head]
-stories: [S62, S63, S67, S65, S75]
+stories: [S62, S63, S67, S65, S75, S80]
 packages: [internal/onboard, internal/operatorcli]
 ---
 
@@ -98,6 +98,8 @@ admins group    1 pointer row
 ```
 
 The `incident` type also has a default access rule; `request` and `change` have none, so nobody can read their records until an administrator publishes one (step 7).
+
+Each of the three types also has two ready-made [actions](../workflows/named-actions.md#the-two-ready-made-actions), "Assign to team" and "Assign to person" (S80).
 
 In that default the admins and the service desk write every incident field. A requester reads their own incidents and, while one is `new`, may change only its `short_description` and `description` (`default-requester-new` with `fields`, ADR-010-A7); they cannot set the assignee, team or priority. A tenant onboarded before this change gets the same limit from `nava-onboard reconcile-default-acl <tenant-id>`, which upgrades only a default onboarding itself published and reports it as `upgraded` ([nava-onboard](../system/nava-onboard.md#default-access-rules-and-reconcile-default-acl)).
 

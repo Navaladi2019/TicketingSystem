@@ -163,7 +163,7 @@ func newCI8(t *testing.T, wrap func(*keycloak.Directory) onboard.Directory) *ci8
 		dir = wrap(c.dir)
 	}
 	svc, err := onboard.New(onboard.Options{
-		Store: c.st, Directory: dir, Finder: c.dir, Domains: c.st, ACL: noACL{}, Index: noIndex{}, Specs: specs, Resolver: publicResolver{},
+		Store: c.st, Directory: dir, Finder: c.dir, Domains: c.st, ACL: noACL{}, Actions: noActions{}, Index: noIndex{}, Specs: specs, Resolver: publicResolver{},
 		Issuer: baseURL() + "/realms/nava", Log: slog.New(slog.NewJSONHandler(c.logs, nil)),
 	})
 	if err != nil {

@@ -1,0 +1,62 @@
+meta {
+  name: S80.13 putEntityTypeActions 404: unknown type
+  type: http
+  seq: 13
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/s80_nothing/actions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('HTTP 404 problem+json, code not_found, no instance', () => {
+    expect(res.getStatus()).to.eql(404);
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+}

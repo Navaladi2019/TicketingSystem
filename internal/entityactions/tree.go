@@ -35,6 +35,18 @@ func (n *node) pointer() string {
 
 func (n *node) at(member string) string { return n.pointer() + "/" + escape(member) }
 
+// pointers adds up the length of the pointer of n, which is given, and those
+// of all values inside n. It builds none of them.
+func (n *node) pointers(length int) int {
+	sum := length
+	for _, children := range [][]*node{n.members, n.items} {
+		for _, c := range children {
+			sum += c.pointers(length + 1 + len(escape(c.token)))
+		}
+	}
+	return sum
+}
+
 func (n *node) member(name string) *node {
 	for _, m := range n.members {
 		if m.token == name {
@@ -114,11 +126,14 @@ func (r *reader) value(parent *node, token string, level int) *node {
 	return n
 }
 
-// container reads an object or an array, from its opening bracket.
+// container reads an object or an array, from its opening bracket, or as far
+// as the last problem that is reported.
 func (r *reader) container(n *node, level int) {
 	seen := map[string]bool{}
 	r.i++
-	for {
+	// After MaxProblems problems the document is refused with those, so
+	// reading more would only build pointers that nobody sees.
+	for r.bad.seen < MaxProblems {
 		r.space()
 		switch r.b[r.i] {
 		case '}', ']':
@@ -202,6 +217,20 @@ func (r *reader) str() (s, rule string) {
 	}
 	_ = json.Unmarshal(r.b[start:r.i], &s) // json.Valid accepted it
 	return s, rule
+}
+
+// smallNumber reports whether a JSON number is within MaxNumber and
+// MaxExponent. Such a number is a comparableNumber too.
+func smallNumber(number string) bool {
+	if len(number) > MaxNumber {
+		return false
+	}
+	i := strings.IndexAny(number, "eE")
+	if i < 0 {
+		return true
+	}
+	exp, err := strconv.Atoi(number[i+1:])
+	return err == nil && exp >= -MaxExponent && exp <= MaxExponent
 }
 
 // comparableNumber reports whether Go compares the number safely and cheaply: it is

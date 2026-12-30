@@ -151,6 +151,9 @@ func tenantCalls() []call {
 		{"GetRecordHistory", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
+		{"ListRecordDecisions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordDecisions(ctx, api.ListRecordDecisionsRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
 		{"AddRecordComment", func(ctx context.Context, h *handlers) (any, error) {
 			return h.AddRecordComment(ctx, api.AddRecordCommentRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
@@ -255,6 +258,12 @@ func TestRecordHandlersAnswerNotFoundForImpossibleKeysAndIDs(t *testing.T) {
 		},
 		"history, key too long": func() (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: long, Id: uuid.NewString()})
+		},
+		"decisions, key too long": func() (any, error) {
+			return h.ListRecordDecisions(ctx, api.ListRecordDecisionsRequestObject{Entity: long, Id: uuid.NewString()})
+		},
+		"decisions, bad id": func() (any, error) {
+			return h.ListRecordDecisions(ctx, api.ListRecordDecisionsRequestObject{Entity: "incident", Id: "x"})
 		},
 		"history, bad id": func() (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: "incident", Id: "x"})

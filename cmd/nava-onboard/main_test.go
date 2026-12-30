@@ -37,6 +37,16 @@ func TestReconcileAuditorsRefusesBadInput(t *testing.T) {
 	}
 }
 
+func TestReconcileDefaultActionsRefusesBadInput(t *testing.T) {
+	lookup := func(string) (string, bool) { return "", false }
+	if err := reconcileDefaultActions(t.Context(), lookup, io.Discard, nil); err == nil || !strings.Contains(err.Error(), "reconcile-default-actions TENANT_ID") {
+		t.Fatalf("no tenant ids: %v, want the usage", err)
+	}
+	if err := reconcileDefaultActions(t.Context(), lookup, io.Discard, []string{"00000000-0000-4000-8000-0000000000a1"}); err == nil {
+		t.Fatal("ran with no configuration")
+	}
+}
+
 func TestWarnDevIdPHosts(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))

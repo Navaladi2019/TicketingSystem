@@ -4,13 +4,13 @@ section: security
 status: delivered
 sources: [docs/security/audit-erasure-export-isolation.md, internal/server/audit_erasure_isolation_integration_test.go, internal/server/audit_export.go, internal/server/audit_export_fieldmask_integration_test.go, internal/audit, docs/api/audit-export-v1.md, docs/adr/ADR-004-audit-log.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/security/accepted-risks.md]
 evidence: [docs/security/audit-erasure-export-isolation.md]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E10, ADR-015]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E10, ADR-015, ADR-019-A3]
 invariants: [I1, I3]
-stories: [S13, S16, S31, S59]
+stories: [S13, S16, S31, S59, S80]
 operations: [exportAuditEntries]
 tables: [audit_log, audit_chain_head]
 packages: [internal/audit, internal/server]
-tests: [TestCIA4EraseNeverCrossesTenants, TestCIA4NoTenantContextReachesNothing, TestCIA4ExportAndStubsNeverCrossTenants, TestCIA4ExportLeaseIsPerTenant, TestCIA4ReseedReadsOnlyItsOwnHead, TestCIA5ExportBytesCarryNoCanary, TestCIA7AppAndWorkerCannotErase, TestCIA7SecondEraseIsRejected, TestCIA7ErasureCannotReadDiff, TestCIA7NulledDiffWithoutEraseEntryIsTampered, TestCIA7EraseVerifiesPendingThenPass, TestNoBinaryLinksTheEraseHelper, TestP510bErasureCannotReadDiff, TestReseedGateIsTenantScoped, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestExportWithMaskedFieldsStillVerifies, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestExportGateComesBeforeTheMaskRead]
+tests: [TestCIA4EraseNeverCrossesTenants, TestCIA4NoTenantContextReachesNothing, TestCIA4ExportAndStubsNeverCrossTenants, TestCIA4ExportLeaseIsPerTenant, TestCIA4ReseedReadsOnlyItsOwnHead, TestCIA5ExportBytesCarryNoCanary, TestCIA7AppAndWorkerCannotErase, TestCIA7SecondEraseIsRejected, TestCIA7ErasureCannotReadDiff, TestCIA7NulledDiffWithoutEraseEntryIsTampered, TestCIA7EraseVerifiesPendingThenPass, TestNoBinaryLinksTheEraseHelper, TestP510bErasureCannotReadDiff, TestReseedGateIsTenantScoped, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestExportWithMaskedFieldsStillVerifies, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestExportGateComesBeforeTheMaskRead, TestMaskRedactsEveryActionRun, TestOnlyDecisionsReadsRawActionRuns]
 ---
 
 ## Boundary
@@ -122,6 +122,14 @@ Built by [S59](../stories/s59.md) (ADR-015 R2). When a ticket changes category, 
 - **A person's data export** (Epic 30) must include `dormant_data`, marked as set aside.
 - **The audit export** is not affected: `dormant_data` is in no entry's diff. The value is in the diff of the entry that last wrote it into `data`, which the audit erasure already covers.
 - **A hidden category** redacts the whole diff of an entry that touches it, in the export too ([Audit log](../database/audit.md#a-category-change-in-a-record-entry-s59)).
+
+## Inputs of named actions (S80)
+
+An `action_run` entry holds what someone filled in when they ran a [named action](../workflows/named-actions.md).
+
+- **The export never shows it.** The whole `diff` is `{"redacted":"diff"}` without a salt, for every caller (`TestMaskRedactsEveryActionRun`). The chain still verifies, but that diff's own hash can't be checked from the file.
+- **One route reads the inputs,** `GET …/decisions`. `TestOnlyDecisionsReadsRawActionRuns` fails when any other code does.
+- **Erasure** of a person's data (Epic 30) must include `action_run` entries, not only `record`. Both have the record's id as subject.
 
 ## Accepted risks
 

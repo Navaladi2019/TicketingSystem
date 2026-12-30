@@ -249,7 +249,7 @@ func newIDEnv(t *testing.T, appPoolOverride *pgxpool.Pool) *idEnv {
 		t.Fatal(err)
 	}
 	svc, err := onboard.New(onboard.Options{
-		Store: store, Directory: dir, Finder: dir, Domains: onboard.NewRegistry(pool), ACL: onboard.ACLStore{Pool: pool}, Index: onboard.IndexStore{Pool: pool},
+		Store: store, Directory: dir, Finder: dir, Domains: onboard.NewRegistry(pool), ACL: onboard.ACLStore{Pool: pool}, Actions: onboard.NewOnboardingActions(pool, slog.New(slog.DiscardHandler)), Index: onboard.IndexStore{Pool: pool},
 		Specs: onboard.NewSpecs(), Resolver: pubResolver{}, Issuer: realm.Issuer(), Log: slog.New(slog.NewTextHandler(testLogWriter{t, logs}, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	if err != nil {

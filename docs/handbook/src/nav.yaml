@@ -128,6 +128,8 @@
       label: "Schema backfill"
     - page: workflows/date-sweep.md
       label: "Date sweep"
+    - page: workflows/named-actions.md
+      label: "Named actions"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -645,6 +647,8 @@
             label: "Workflows start on a date (built, off)"
           - page: stories/s78.md
             label: "Publish a workflow that starts on a date"
+          - page: stories/s80.md
+            label: "Named actions on a record type, and why a record changed"
           - page: stories/s85.md
             label: "Stored secrets and connectors (in progress)"
           - page: stories/s87.md

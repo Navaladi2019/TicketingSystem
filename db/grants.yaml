@@ -215,6 +215,8 @@ roles:
         UPDATE: [body, layout, name, labels, result_labels, base_version, version, updated_by, updated_at]
         DELETE: []
       workflow_cause: { SELECT: [], INSERT: [] }
+      # TICK-1644 (ADR-019-A3): a type's action document. Versions are immutable.
+      entity_action_versions: { SELECT: [], INSERT: [] }
       # Field index (ADR-006 D14, P7-01, TICK-741, 20261127110000): the side
       # tables are written as DELETE then INSERT, never UPDATE (P7-02's trigger
       # runs as the record writer). Publish (P7-04) creates a registry row and
@@ -424,6 +426,8 @@ roles:
       workflow_definitions: { SELECT: [] }
       workflow_definition_versions: { SELECT: [] }
       workflow_cause: { SELECT: [], INSERT: [] }
+      # TICK-1644 (ADR-019-A3): the document a workflow version is pinned to.
+      entity_action_versions: { SELECT: [] }
       # Field index (ADR-006 D14, P7-01, TICK-741): the trigger as the record
       # writer, the backfill (D10) and the removal (D11). The worker moves a
       # registry row's state and progress and deletes it once its side rows

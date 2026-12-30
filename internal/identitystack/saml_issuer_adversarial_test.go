@@ -261,7 +261,7 @@ func TestSAMLAnswerFromAnotherIssuerIsRefused(t *testing.T) {
 			dir := newDirectory(t, newRegistry(), true, specs.Source)
 			st := &resumeStore{domains: map[string]uuid.UUID{}}
 			svc, err := onboard.New(onboard.Options{
-				Store: st, Directory: dir, Finder: dir, Domains: st, ACL: noACL{}, Index: noIndex{}, Specs: specs, Resolver: publicResolver{},
+				Store: st, Directory: dir, Finder: dir, Domains: st, ACL: noACL{}, Actions: noActions{}, Index: noIndex{}, Specs: specs, Resolver: publicResolver{},
 				Issuer: baseURL() + "/realms/nava", Log: slog.New(slog.DiscardHandler),
 			})
 			if err != nil {
