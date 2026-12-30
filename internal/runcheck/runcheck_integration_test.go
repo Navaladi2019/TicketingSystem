@@ -116,6 +116,7 @@ func setup(ctx context.Context, url string) (itEnv, error) {
 			return itEnv{}, err
 		}
 		cfg.ConnConfig = as(role)
+		cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec // as the worker's, behind PgBouncer
 		if *pool, err = pgxpool.NewWithConfig(ctx, cfg); err != nil {
 			return itEnv{}, err
 		}

@@ -149,7 +149,7 @@ WHERE r.tenant_id = $1::uuid AND r.outbox_id = $2::uuid AND r.kind = $3::text
 const (
 	// logWalkSQL logs a walk that came from a step.
 	logWalkSQL = `INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps, from_step_id, from_exit)
-VALUES ($1, $2, $3, $4, $5, $6)
+VALUES ($1, $2, $3, $4::uuid[], $5, $6)
 ON CONFLICT (tenant_id, run_id, walk_step_id) DO UPDATE SET steps = EXCLUDED.steps`
 	// logFirstWalkSQL logs a walk that came from no step: the run's first, if
 	// the run has no row yet or this walk's own. Otherwise the run continued
@@ -218,11 +218,17 @@ func (w WaitTracker) save(ctx context.Context, workflowID string, tenantID, reco
 // logWalk logs the walk p, whose position tx has just saved. The run's row is
 // locked, so nothing else logs a walk of this run meanwhile.
 func logWalk(ctx context.Context, tx pgx.Tx, tenant, ref uuid.UUID, p Position) error {
+	// Text: behind PgBouncer pgx sends arguments without asking for their types
+	// (QueryExecModeExec), and then it cannot encode a []uuid.UUID.
+	steps := make([]string, len(p.Steps))
+	for i, s := range p.Steps {
+		steps[i] = s.String()
+	}
 	var err error
 	if p.From != nil && p.FromExit != nil {
-		_, err = tx.Exec(ctx, logWalkSQL, tenant, ref, p.Walk.Step, p.Steps, p.From, p.FromExit)
+		_, err = tx.Exec(ctx, logWalkSQL, tenant, ref, p.Walk.Step, steps, p.From, p.FromExit)
 	} else {
-		_, err = tx.Exec(ctx, logFirstWalkSQL, tenant, ref, p.Walk.Step, p.Steps)
+		_, err = tx.Exec(ctx, logFirstWalkSQL, tenant, ref, p.Walk.Step, steps)
 	}
 	if err != nil {
 		return fmt.Errorf("workerguard: log the walk: %w", err)
