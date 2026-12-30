@@ -266,7 +266,7 @@ export function CheckPage(props: CheckProps) {
               <li key={i} className="flex items-start justify-between gap-3 py-2">
                 <div>
                   <p className="text-sm font-semibold">{name(p.step)}</p>
-                  <p className="text-sm">{problemText(t, draft.body, draft.labels, props.stepTypes, p)}</p>
+                  <p className="text-sm">{problemText(t, draft.body, draft.labels, props.stepTypes, p, fields)}</p>
                 </div>
                 <Button variant="link" className="h-11 shrink-0" aria-label={`${t("admin.wf.check.goTo")}: ${name(p.step)}`} onClick={() => goTo(p.step)}>
                   {t("admin.wf.check.goTo")}

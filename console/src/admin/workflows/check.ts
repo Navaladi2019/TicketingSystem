@@ -23,7 +23,7 @@ function controlLabel(form: Control[], path: string): string | undefined {
 
 const PLAIN = ["unreachable", "duplicate_key", "unknown_entity", "entity_change", "entity_type_mismatch", "date_field_required", "not_available", "key"]
 
-export function problemText(t: Translate, body: WorkflowBody, labels: Record<string, string>, stepTypes: StepType[], problem: Problem): string {
+export function problemText(t: Translate, body: WorkflowBody, labels: Record<string, string>, stepTypes: StepType[], problem: Problem, fields: RecordField[] = []): string {
   const step = problem.step === null ? undefined : findStep(body, problem.step)
   const path = below(problem.pointer)
   switch (problem.code) {
@@ -37,7 +37,10 @@ export function problemText(t: Translate, body: WorkflowBody, labels: Record<str
       return t("admin.wf.problem.duration_out_of_range")
     case "required": {
       if (step?.type === "wait_signal" && path === "/name") return t("admin.wf.problem.event")
-      const label = controlLabel(stepTypes.find((x) => x.type === step?.type)?.form ?? [], path)
+      // A blank value in `set` is named by its field, not by the control that holds every field.
+      const set = /^\/set\/(.+)$/.exec(path)?.[1]
+      const field = set === undefined ? undefined : fields.find((f) => f.key === unescaped(set))?.label
+      const label = field ?? controlLabel(stepTypes.find((x) => x.type === step?.type)?.form ?? [], path)
       return label ? t("admin.wf.problem.required", { field: label }) : t("admin.wf.problem.invalid")
     }
     case "unknown_field": {

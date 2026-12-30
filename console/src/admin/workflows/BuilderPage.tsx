@@ -230,7 +230,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const fields = loaded.records.find((r) => r.key === draft.body.trigger.entity)?.fields ?? []
   const problems: Record<string, string> = {}
   for (const { problem, step } of found) {
-    if (problem.step !== null && step && draft.body.steps.includes(step)) problems[problem.step] ??= problem.text ?? problemText(t, draft.body, draft.labels, loaded.stepTypes, problem)
+    if (problem.step !== null && step && draft.body.steps.includes(step)) problems[problem.step] ??= problem.text ?? problemText(t, draft.body, draft.labels, loaded.stepTypes, problem, fields)
   }
   const shared = { rules: loaded.stepTypes, problems, t, body: draft.body, labels: draft.labels, trigger, types, selected: shown, onSelect: setSelected, onAdd: add }
   const mark = (list: Mark[]) => setFound(list.map((problem) => ({ problem, step: draft.body.steps.find((s) => s.key === problem.step) })))
