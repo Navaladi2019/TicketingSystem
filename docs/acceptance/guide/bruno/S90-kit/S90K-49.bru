@@ -1,11 +1,11 @@
 meta {
-  name: S90K.49 Check 5: and has ended
+  name: S90K.49 Check 5: its open run went on
   type: http
   seq: 49
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check
+get {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_open}}
   body: none
   auth: none
 }
@@ -17,11 +17,12 @@ headers {
 script:pre-request {
   const N = require('./lib/nava')({ bru });
   const K = require('./lib/s90')(N, bru);
-  await K.until('POST', '/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check', b => b.open_runs.reduce((s, r) => s + r.count, 0) === 0);
+  await K.until('GET', '/records/s90k_ticket_{{s90k_run}}/{{s90k_open}}', b => b.data.outcome);
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  test('open runs', () => expect(N.json().open_runs).to.eql([]));
+  test('what the workflow wrote', () => expect(N.json().data.outcome).to.eql('went on'));
+  test('the ticket is pending', () => expect(N.json().state).to.eql('pending'));
 }

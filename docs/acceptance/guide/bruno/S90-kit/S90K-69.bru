@@ -1,11 +1,11 @@
 meta {
-  name: S90K.69 Check 6: tenant B's administrator reads version 4: 404
+  name: S90K.69 Check 6: tenant B's administrator lists the versions: 404
   type: http
   seq: 69
 }
 
 get {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions/4
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
   body: none
   auth: none
 }
