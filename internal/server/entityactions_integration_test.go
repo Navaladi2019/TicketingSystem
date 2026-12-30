@@ -303,7 +303,7 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 	version := 0
 	for i, tc := range []struct {
 		name, doc string
-		want      string // "pointer rule"; "" when accepted
+		want      string // every "pointer rule"; "" when accepted
 	}{
 		{"own team, person and workflow", actionsDoc(`"params":` + noInputs + `,"edits":[{"set":{"field":"team","value":"` + group + `"}},{"set":{"field":"owner","value":"` + user + `"}}],
 			"side_effects":[{"start_workflow":{"workflow":"own_flow"}}],"criteria":{"member_of":{"groups":["` + group + `"],"users":["` + user + `"]}}`), ""},
@@ -332,7 +332,7 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 		{"finished_states", `{"format":"nava.actions/v1","actions":{},"finished_states":["closed"]}`, "/finished_states not_available"},
 		{"paused_states", `{"format":"nava.actions/v1","actions":{},"paused_states":["new"]}`, "/paused_states not_available"},
 		{"open_states", `{"format":"nava.actions/v1","actions":{},"open_states":["new"]}`, "/open_states unknown_member"},
-		{"an empty object", `{}`, "/actions required"},
+		{"an empty object", `{}`, "/actions required, /format required"},
 		{"state input, a real state", state("to", "eq", `"closed"`), ""},
 		{"state input, real states", state("to", "in", `["new","closed"]`), ""},
 		{"state input, misspelt", state("to", "ne", `"closd"`), crit + "/param/value unknown_state"},
@@ -361,8 +361,8 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 			for _, path := range []string{actionsPath, actionsPath + "?dry_run=true"} {
 				rec := e.access(t, http.MethodPut, path, "admin-a", key, ifMatch, tc.doc)
 				wantProblem(t, rec, http.StatusUnprocessableEntity, problem.InvalidActions)
-				if got := pointerRules(t, rec); !slices.Equal(got, []string{tc.want}) {
-					t.Errorf("%s: errors %q, want only %q", path, got, tc.want)
+				if got := strings.Join(pointerRules(t, rec), ", "); got != tc.want {
+					t.Errorf("%s: errors %q, want exactly %q", path, got, tc.want)
 				}
 				for _, value := range []string{"closd", foreignGroup, foreignUser, missingGroup} {
 					if strings.Contains(withoutInstance(t, rec), value) {

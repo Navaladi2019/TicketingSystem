@@ -89,7 +89,7 @@ It needs at least one edit or one workflow. All actions of one record type are i
 | `member_of` | the person running the action is one of these people, or in one of these teams |
 | `in_group_param` | the person chosen in one input is in the team chosen in another. A removed or disabled person counts as not in the team |
 
-- **An empty field:** `ne` ("doesn't equal") is true for it; `eq` and `in` are false. So don't compare with `null`: `eq null` doesn't find an empty field, and `ne null` is true for every record.
+- **An empty field:** `ne` ("doesn't equal") is true for it; `eq` and `in` are false. So `eq null` wouldn't find an empty field, and `ne null` would be true for every record. Publishing refuses `null` in a comparison (`null_comparison`), also in the list of an `in` and for an input. For now a condition can't say "is empty" or "is filled in".
 - **An input can't be compared with a field of the record.** Compare each with a fixed value instead.
 
 The full format, with every reason a document can be refused, is in [`docs/architecture/entity-actions.md`](../../../architecture/entity-actions.md).

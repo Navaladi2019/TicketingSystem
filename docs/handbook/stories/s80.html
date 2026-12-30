@@ -189,6 +189,7 @@
 <li><strong>No screen.</strong> Actions are defined and run through the API.</li>
 <li><strong>The audit log screen can't filter by action.</strong> The API accepts the subject types <code>action_run</code> and <code>entity_actions</code>; the console's filter doesn't offer them. They come with the next change to that screen, which needs a design first.</li>
 <li><strong>Nobody is told when a workflow didn't start because it is switched off.</strong> The action saves and answers 200, no loop is recorded, and no API route shows that the workflow was skipped (<a href="../../../docs/delivery/decisions/2026-12-30-action-with-a-switched-off-workflow.md">decision</a>).</li>
+<li><strong>An action can't require "someone is assigned" or "nobody is assigned".</strong> No condition says that a field is empty or filled in, and publishing refuses a comparison with <code>null</code>, because it wouldn't mean that.</li>
 <li><strong>Workflows, rules and AI can't run actions yet:</strong> S81, S82 and S40.</li>
 <li><strong>Three large documents of one tenant can slow down others</strong> (AR-TICK-1646-01, Medium). It must be looked at before S81 or before AI runs actions.</li>
 <li><strong>A very large change needs up to 291 MiB of memory</strong> while it is checked (AR-TICK-1645-01, Low). Plan the server's memory for it.</li>

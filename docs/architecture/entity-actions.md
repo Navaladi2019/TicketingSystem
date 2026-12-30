@@ -197,7 +197,8 @@ safely. PostgreSQL's `jsonb` holds larger ones. The numbers of an `enum`,
 | Rule | When |
 |---|---|
 | `unknown_field`, `secret_field` | An edit or a criterion names a field the type lacks, or a secret one |
-| `unknown_state` | A literal set on the state field, an `enum` value of the input that sets it, a literal that a `field` leaf compares the state with, or a literal that a `param` leaf compares the input that sets it with, isn't a state of the type. `null` isn't one either |
+| `unknown_state` | A literal set on the state field, an `enum` value of the input that sets it, a literal that a `field` leaf compares the state with, or a literal that a `param` leaf compares the input that sets it with, isn't a state of the type. In an edit or an `enum`, `null` isn't one either |
+| `null_comparison` | A `field` or `param` leaf compares with `null`: as its `value` (`eq`, `ne`), or as an element of an `in` list. A missing field or input equals nothing, not even `null`, so `ne null` would be true for every record. Points to the `value` or the element, and is the only problem there. `null` deeper inside a list or object value is allowed. `Parse` accepts all of these, so a stored document stays readable |
 | `invalid_value` | A literal's JSON type doesn't fit the field. Only edits are checked; a criterion of another type is never equal |
 | `unknown_reference` | One of the ids listed below isn't this tenant's. The answer is the same for another tenant's |
 | `required_reference_input` | An input sets the type's team field without `x-nava-ref: group`, or a person field without `x-nava-ref: principal`. The input may be optional. Points to the edit's `param` |
@@ -209,8 +210,9 @@ The ids that `References` lists and `Check` looks for:
 |---|---|---|
 | `member_of` | Refused by `Parse` | Allowed |
 | A literal set on a team or person field | Allowed: it clears the field | Allowed |
-| A literal that a `field` leaf compares a team or person field with | Allowed: "nobody" | `unknown_reference` |
-| A literal that a `param` leaf compares an `x-nava-ref` input with, or a value of that input's `enum` | `unknown_reference`: an input is never `null` | Allowed |
+| A literal that a `field` leaf compares a team or person field with | `null_comparison` | `unknown_reference` |
+| A literal that a `param` leaf compares an `x-nava-ref` input with | `null_comparison` | Allowed |
+| A value of that input's `enum` | `unknown_reference`: an input is never `null` | Allowed |
 
 For state, team and person, a `field` leaf counts only if its path is exactly
 that field. A problem in an `in` list points to the one value.
