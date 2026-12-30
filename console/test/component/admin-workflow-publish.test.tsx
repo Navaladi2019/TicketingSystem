@@ -6,6 +6,7 @@ import { axeViolations, fakeApi, renderState } from "./harness"
 import { BuilderPage } from "~/admin/workflows/BuilderPage"
 import { WorkflowError, type CheckResult, type Problem } from "~/admin/workflows/client"
 import { createMockWorkflowClient, type MockWorkflowClient } from "./workflows-fake/mock"
+import { readBody, writeBody } from "~/admin/workflows/model"
 import { WorkflowsPage } from "~/admin/workflows/WorkflowsPage"
 
 const KEY = "network_incident_escalation"
@@ -46,7 +47,7 @@ describe("draft: check", () => {
     ["unknown_entity", { step: "step_1", pointer: "/trigger/entity", code: "unknown_entity" }, "This record type no longer exists. Create a new workflow for another record type."],
     ["entity_change", { step: "step_1", pointer: "/trigger/entity", code: "entity_change" }, "The record type can't change after the first publish. Create a new workflow instead."],
     ["entity_type_mismatch", { step: "step_1", pointer: "/steps/0/policy", code: "entity_type_mismatch" }, "This step tests an access policy of another record type. Remove the step."],
-    ["date_field_required", { step: "step_1", pointer: "/trigger/field", code: "date_field_required" }, "Choose a date field for the start."],
+    ["date_field_required", { step: "step_1", pointer: "/trigger/field", code: "date_field_required" }, "This workflow can't start on the date field it names. You can't change the start here, so create a new workflow with another date field."],
     ["not_available", { step: "step_5", pointer: "/steps/4/result", code: "not_available" }, "This can't be published yet. Remove it and check again."],
     ["key", { step: "step_5", pointer: "/steps/4/key", code: "key" }, "This step's key isn't valid. Remove the step and add it again."],
     ["invalid", { step: "step_5", pointer: "/steps/4", code: "invalid" }, "Something here isn't valid. Check it and try again."],
@@ -98,7 +99,14 @@ describe("draft: check", () => {
   it("asks about records already due, and sends the choice", async () => {
     const client = createMockWorkflowClient()
     const publish = vi.spyOn(client, "publishDraft")
-    await open(client, "contract_renewal_reminder", "Contract renewal reminder")
+    // Switched on, with a draft that starts on another day than the live version: only then does the choice count.
+    const key = "contract_renewal_reminder"
+    await client.setEnabled(key, true)
+    client.touch(key, { id: "u2", display_name: "Sam" })
+    const { draft, etag } = await client.draft(key)
+    const body = readBody(draft.body)
+    await client.saveDraft(key, { ...draft, base_version: 1, body: writeBody({ ...body, trigger: { ...body.trigger, offset: "-P7D" } }) }, etag)
+    await open(client, key, "Contract renewal reminder")
     await check()
     await expect.element(page.getByRole("radio", { name: "Start only for records that become due after you publish" })).toBeChecked()
     await page.getByRole("radio", { name: "Also start for the 12 records already due" }).click()

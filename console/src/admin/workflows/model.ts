@@ -93,6 +93,15 @@ export const literalNumber = (typed: string): string | number => (NUMBER.test(ty
 /** What to hold for text typed into a form: marked as text where it starts with U+0000, so it is never taken for a
  * number that was read. */
 export const literalText = (typed: string): string => (typed.startsWith(NUL) ? TEXT_MARK + typed : typed)
+/** A text that a number field can't take; an empty one is no value at all. */
+export const notNumber = (value: unknown): boolean => typeof value === "string" && plainText(value) !== "" && !NUMBER.test(plainText(value))
+
+/** A date start's days before (negative) or after the date, by the API's rule: whole days, 3,650 at most. Else NaN. */
+export function offsetDays(offset: unknown): number {
+  const m = typeof offset === "string" ? /^([+-]?)P(0|[1-9]\d{0,3})D$/.exec(offset) : null
+  const days = m ? Number(m[2]) : NaN
+  return days <= 3650 ? (m![1] === "-" ? -days : days) : NaN
+}
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v !== "" ? v : undefined)
 const cases = (step: Step): Array<Record<string, unknown>> => (Array.isArray(step.cases) ? (step.cases as Array<Record<string, unknown>>) : [])

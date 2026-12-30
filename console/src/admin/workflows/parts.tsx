@@ -6,7 +6,7 @@ import { BellIcon, CirclePlayIcon, FlagIcon, HourglassIcon, NetworkIcon, SplitIc
 
 import type { MessageId, Translate } from "~/i18n/i18n"
 import type { RecordType } from "./client"
-import { canInsert, findStep, MAX_STEPS, plainText, type Ref, type WorkflowBody } from "./model"
+import { offsetDays, canInsert, findStep, MAX_STEPS, plainText, type Ref, type WorkflowBody } from "./model"
 
 const TYPES = ["condition", "branch", "timer", "wait_signal", "update_record", "action", "rules", "end"] as const
 type KnownType = (typeof TYPES)[number]
@@ -46,12 +46,11 @@ export function triggerName(t: Translate, trigger: { on: string; entity: string;
   const label = type?.label ?? trigger.entity
   if (trigger.on === "date.due") {
     const field = type?.date_fields?.find((f) => f.key === trigger.field)?.label ?? String(trigger.field ?? "")
-    const offset = typeof trigger.offset === "string" ? trigger.offset : ""
-    // The API's rule for an offset: whole days, 3,650 at most. Anything else claims no day; the check reports it.
-    const days = Number(/^[+-]?P(0|[1-9]\d{0,3})D$/.exec(offset)?.[1] ?? NaN)
-    if (!(days <= 3650)) return t("admin.wf.trigger.date", { type: label, field })
+    const days = offsetDays(trigger.offset)
+    // An offset the API refuses claims no day; the check reports it.
+    if (Number.isNaN(days)) return t("admin.wf.trigger.date", { type: label, field })
     if (days === 0) return t("admin.wf.trigger.due", { type: label, field })
-    return t(offset.startsWith("-") ? "admin.wf.trigger.before" : "admin.wf.trigger.after", { n: days, type: label, field })
+    return t(days < 0 ? "admin.wf.trigger.before" : "admin.wf.trigger.after", { n: Math.abs(days), type: label, field })
   }
   return t(trigger.on === "record.updated" ? "admin.wf.trigger.updated" : "admin.wf.trigger.created", { type: label })
 }

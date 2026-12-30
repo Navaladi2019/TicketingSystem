@@ -9,6 +9,8 @@ export interface RecordField {
   kind: "text" | "number" | "choice" | "person" | "value" | "hidden"
   /** The values of a choice; a number is written into the body as a number. */
   options?: Array<{ value: string | number | boolean; label: string }>
+  /** A plain text that takes an empty value, so a step that sets it blank clears the field. */
+  clears?: boolean
 }
 
 /** A field whose value a form shows and keeps, and never edits. */
@@ -104,8 +106,8 @@ export interface RecordType {
 export interface WorkflowSummary {
   key: string
   name: string
-  /** Null when the draft of a never-published workflow does not say. */
-  /** `offset` is a date start's days before (`-P30D`) or after (`P7D`) the date. */
+  /** The live version's start, else the draft's; null when the draft does not say. `offset` is a date start's days
+   * before (`-P30D`) or after (`P7D`) the date. */
   trigger: { on: string; entity: string; field?: string; offset?: string } | null
   /** False when switched off. */
   enabled: boolean

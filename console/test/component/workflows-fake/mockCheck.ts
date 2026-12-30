@@ -7,6 +7,12 @@ import { STEP_TYPES } from "./stepTypes"
 
 const filled = (v: unknown) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)
 
+/** The fields a start condition tests, with where each is named: `{ field: { path } }` leaves, however deep. */
+function tested(node: unknown, pointer: string): Array<[string, unknown]> {
+  if (node === null || typeof node !== "object") return []
+  return Object.entries(node).flatMap(([k, v]) => (k === "field" ? [[`${pointer}/field/path`, (v as { path?: unknown }).path] as [string, unknown]] : tested(v, `${pointer}/${k}`)))
+}
+
 export function checkBody(body: WorkflowBody, type: RecordType | undefined): Problem[] {
   const out: Problem[] = []
   const byKey = new Map<string, Step>()
@@ -14,6 +20,9 @@ export function checkBody(body: WorkflowBody, type: RecordType | undefined): Pro
   const add = (step: string | null, pointer: string, code: string) => out.push({ step, pointer, code })
   if (!type) add(null, "/trigger/entity", "unknown_entity")
   if (!body.steps.some((s) => s.key === body.start)) add(null, "/start", "missing_target")
+  // A secret field is refused wherever it is named (ADR-004 R6).
+  const secret = (pointer: unknown) => field(pointer)?.kind === "hidden"
+  for (const [pointer, name] of tested(body.trigger.when, "/trigger/when")) if (secret(name)) add(null, pointer, "secret_field")
 
   body.steps.forEach((step, i) => {
     const at = `/steps/${i}`
@@ -32,23 +41,21 @@ export function checkBody(body: WorkflowBody, type: RecordType | undefined): Pro
         for (const [key, literal] of entries) {
           const f = field(`/${key}`)
           if (!f) add(step.key, `${here}/${key}`, "unknown_field")
+          else if (f.kind === "hidden") add(step.key, `${here}/${key}`, "secret_field")
+          // A plain text takes an empty one: it clears the field.
+          else if (literal === "" && f.clears) continue
           else if (!filled(literal)) add(step.key, `${here}/${key}`, "required")
-          else if (f.kind === "number" && typeof literal === "string" && !literal.startsWith("\u0000number:")) add(step.key, `${here}/${key}`, "invalid")
         }
         return
       }
       if (!filled(v)) return void (control.required ? add(step.key, here, "required") : null)
       if (control.control === "record_field" && !field(v)) add(step.key, here, "unknown_field")
+      if (control.control === "record_field" && secret(v)) add(step.key, here, "secret_field")
       if (control.control === "key" && !new RegExp(control.pattern!).test(String(v))) add(step.key, here, "invalid")
       if (control.control === "duration") {
         const seconds = durationSeconds(v)
         if (seconds === null) add(step.key, here, "invalid")
         else if (seconds < control.min_seconds! || seconds > control.max_seconds!) add(step.key, here, "duration_out_of_range")
-      }
-      if (control.control === "record_value") {
-        const f = field(getAt(holder, control.field_path!))
-        const values = Array.isArray(v) ? v : [v]
-        if (f?.kind === "number" && values.some((x) => typeof x === "string" && !x.startsWith("\u0000number:"))) add(step.key, here, "invalid")
       }
     }
     STEP_TYPES.find((t) => t.type === step.type)?.form.forEach((c) => value(c, step, at))

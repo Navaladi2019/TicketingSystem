@@ -25,7 +25,7 @@ export const NO_RECORD_ROUTES: Readonly<Record<string, string>> = {
   "/admin/types/$key/edit": "the type's definition, not a record",
   "/admin/settings/two-person": "one on/off setting and the pending request's status and expiry: configuration, no record",
   "/admin/types/$key/access": "the policy's rules, mask field names and group ids, and an explainer that reads no record's data",
-  "/admin/workflows": "workflow names, triggers, versions and states: configuration, no record",
+  "/admin/workflows": "workflow names, triggers, versions and states, record types' schemas and team names: configuration, no record",
   "/admin/workflows/$key": "a workflow's definition, record types' schemas and team names; its check adds only counts of records and runs",
 }
 

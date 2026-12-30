@@ -25,7 +25,7 @@ describe("sample check", () => {
     ["duplicate_key", body(timer("a", "z"), end, end), ["z", "duplicate_key"]],
     ["required", body({ key: "a", type: "wait_signal", timeout: "P1D", next: "z", on_timeout: "z" }, end), ["a", "required"]],
     ["unknown_field", body({ key: "a", type: "update_record", set: { site: "x" }, next: "z" }, end), ["a", "unknown_field"]],
-    ["invalid", body({ key: "a", type: "update_record", set: { priority: "high" }, next: "z" }, end), ["a", "invalid"]],
+    ["invalid", body({ key: "a", type: "update_record", set: {}, next: "z" }, end), ["a", "invalid"]],
   ])("reports %s", (_, b, expected) => expect(codes(b)).toContainEqual(expected))
 
   it("reports a record type that is gone, with no step", () => expect(checkBody(body(end), undefined)[0]).toMatchObject({ step: null, code: "unknown_entity" }))

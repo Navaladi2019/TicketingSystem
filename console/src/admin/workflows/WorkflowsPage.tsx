@@ -234,7 +234,7 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
                       row.name
                     )}
                   </TableCell>
-                  <TableCell>{row.trigger ? triggerName(t, row.trigger, data.types) : t("admin.wf.none")}</TableCell>
+                  <TableCell className="min-w-48 break-words whitespace-normal">{row.trigger ? triggerName(t, row.trigger, data.types) : t("admin.wf.none")}</TableCell>
                   <TableCell>
                     <Status t={t} row={row} />
                   </TableCell>
