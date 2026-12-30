@@ -5,16 +5,23 @@ import { Button } from "@nava/ui"
 import { PlusIcon, Trash2Icon } from "lucide-react"
 
 import type { MessageId, Translate } from "~/i18n/i18n"
-import type { Control, RecordField, StepType } from "./client"
+import { isKept, type Control, type RecordField, type StepType } from "./client"
 import { getAt, joinDuration, resultKey, setAt, splitDuration, durationSeconds, UNITS, type Unit } from "./form"
-import { allowedTargets, literalNumber, literalText, plainText, targetOf, type Ref, type Step, type WorkflowBody } from "./model"
+import { allowedTargets, literalNumber, literalText, plainText, targetOf, writeBody, type Ref, type Step, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, stepName } from "./parts"
 
 export const input = "h-11 w-full rounded-md border border-input bg-card px-3 text-sm"
 const link = "h-11 justify-self-start px-1 text-primary"
 
-/** The fields to choose from: a person only where the draft already holds it. */
-const offered = (fields: RecordField[], held: (field: RecordField) => boolean) => fields.filter((f) => f.kind !== "person" || held(f))
+/** The help under a value that no form can edit, where it is set and where it is tested. */
+const KEPT = {
+  person: ["admin.wf.form.personInSet", "admin.wf.form.personInCondition"],
+  value: ["admin.wf.form.valueInSet", "admin.wf.form.valueInCondition"],
+  hidden: ["admin.wf.form.hiddenInSet", "admin.wf.form.hiddenInCondition"],
+} as const
+
+/** The fields to choose from: one that can't be edited only where the draft already holds it. */
+const offered = (fields: RecordField[], held: (field: RecordField) => boolean) => fields.filter((f) => !isKept(f) || held(f))
 
 export interface FormProps {
   t: Translate
@@ -126,7 +133,9 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
               const held = getAt(h, c.path)
               if (held === undefined) return h
               const many = c.many_if!.equals === chosen
-              return setAt(h, c.path, many === Array.isArray(held) ? held : many ? [held] : (held as unknown[])[0])
+              const kept = form.fields.some((f) => isKept(f) && `/${f.key}` === getAt(h, c.field_path!))
+              if (many === Array.isArray(held) || (kept && !many && (held as unknown[]).length > 1)) return h
+              return setAt(h, c.path, many ? [held] : (held as unknown[])[0])
             }, holder)
             scope.write(setAt(next, control.path, chosen || undefined))
           }}
@@ -146,13 +155,15 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
       if (control.many_if && getAt(holder, control.many_if.path) === control.many_if.equals) {
         return <ManyValues t={t} label={control.label} field={field} value={Array.isArray(value) ? value : []} onChange={write} />
       }
-      const person = field?.kind === "person"
-      return wrap(
-        <>
-          <Literal t={t} id={id} field={field} value={value} describedBy={person ? `${id}-person` : undefined} onChange={(v, typed) => write(v === "" ? undefined : v, typed)} />
-          {person ? <Help id={`${id}-person`} text={t("admin.wf.form.personInCondition")} /> : null}
-        </>,
-      )
+      if (field && isKept(field)) {
+        return wrap(
+          <>
+            <Kept t={t} id={id} field={field} value={value} describedBy={`${id}-kept`} />
+            <Help id={`${id}-kept`} text={t(KEPT[field.kind][1])} />
+          </>,
+        )
+      }
+      return wrap(<Literal t={t} id={id} field={field} value={value} onChange={(v, typed) => write(v === "" ? undefined : v, typed)} />)
     }
     case "field_values":
       return <FieldValues scope={scope} control={control} />
@@ -243,13 +254,11 @@ function Literal({ t, id, field, value, onChange, label, describedBy }: { t: Tra
   }
   // A list or an object was written outside the builder: shown, and kept as it is.
   const structured = value !== null && typeof value === "object"
-  // A person's id is kept too: typing over it would put another person there, or nobody.
-  const kept = structured || field?.kind === "person"
   return (
     <input
       id={id}
-      className={kept && field?.kind === "person" ? `${input} bg-muted text-muted-foreground` : input}
-      readOnly={kept}
+      className={input}
+      readOnly={structured}
       inputMode={field?.kind === "number" ? "decimal" : "text"}
       value={structured ? JSON.stringify(value) : plainText(value)}
       onChange={(e) => onChange(field?.kind === "number" && e.target.value !== "" ? literalNumber(e.target.value) : literalText(e.target.value), true)}
@@ -258,17 +267,50 @@ function Literal({ t, id, field, value, onChange, label, describedBy }: { t: Tra
   )
 }
 
+/** A value as a person reads it: a list of plain values with commas, anything else with a shape as JSON. */
+function readable(value: unknown): string {
+  const plain = (v: unknown) => v === null || typeof v !== "object"
+  if (plain(value)) return plainText(value)
+  return Array.isArray(value) && value.every(plain) ? value.map(plainText).join(", ") : writeBody(value as WorkflowBody)
+}
+
+/** A value that is set and can't be edited: Tab reaches it, the box grows with it, and a secret is never in it. */
+function Kept({ t, id, field, value, label, describedBy }: { t: Translate; id?: string; field: RecordField; value: unknown; label?: string; describedBy: string }) {
+  const box = React.useRef<HTMLTextAreaElement>(null)
+  const shown = field.kind === "hidden" ? t("admin.wf.form.hiddenValue") : readable(value)
+  React.useLayoutEffect(() => {
+    const el = box.current!
+    el.style.height = "auto"
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
+  }, [shown])
+  return (
+    <textarea
+      ref={box}
+      id={id}
+      rows={1}
+      readOnly
+      className={`min-h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-muted px-3 py-2.5 text-sm break-all text-muted-foreground ${field.kind === "hidden" ? "italic" : ""}`}
+      value={shown}
+      aria-describedby={describedBy}
+      {...(label ? { "aria-label": label } : {})}
+    />
+  )
+}
+
 function ManyValues({ t, label, field, value, onChange }: { t: Translate; label: string; field: RecordField | undefined; value: unknown[]; onChange(value: unknown[], typed?: boolean): void }) {
   const focus = useRowFocus()
   const help = React.useId()
-  if (field?.kind === "person") {
+  if (field && isKept(field)) {
     return (
       <fieldset className="col-span-full grid gap-1">
         <legend className="text-sm font-medium">{label}</legend>
-        {value.map((v, i) => (
-          <Literal key={i} t={t} field={field} value={v} label={t("admin.wf.form.valueN", { label, n: i + 1 })} describedBy={help} onChange={() => {}} />
-        ))}
-        <Help id={help} text={t("admin.wf.form.personInCondition")} />
+        {/* One box for a secret, so the number of values stays hidden too. */}
+        {field.kind === "hidden" ? (
+          <Kept t={t} field={field} value={value} label={label} describedBy={help} />
+        ) : (
+          value.map((v, i) => <Kept key={i} t={t} field={field} value={v} label={t("admin.wf.form.valueN", { label, n: i + 1 })} describedBy={help} />)
+        )}
+        <Help id={help} text={t(KEPT[field.kind][1])} />
       </fieldset>
     )
   }
@@ -369,8 +411,14 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
                 </Button>
               ) : null}
             </div>
-            {key !== null ? <Literal t={t} field={field} value={set[key]} label={t("admin.wf.form.value")} describedBy={field?.kind === "person" ? `${help}-${key}` : undefined} onChange={(v, typed) => write({ ...set, [key]: v }, typed ? `form:${scope.at}:${control.path}/${key}` : undefined)} /> : null}
-            {field?.kind === "person" ? <Help id={`${help}-${key}`} text={t("admin.wf.form.personInSet")} /> : null}
+            {key === null ? null : field && isKept(field) ? (
+              <>
+                <Kept t={t} field={field} value={set[key]} label={t("admin.wf.form.value")} describedBy={`${help}-${key}`} />
+                <Help id={`${help}-${key}`} text={t(KEPT[field.kind][0])} />
+              </>
+            ) : (
+              <Literal t={t} field={field} value={set[key]} label={t("admin.wf.form.value")} onChange={(v, typed) => write({ ...set, [key]: v }, typed ? `form:${scope.at}:${control.path}/${key}` : undefined)} />
+            )}
           </div>
         )
       })}

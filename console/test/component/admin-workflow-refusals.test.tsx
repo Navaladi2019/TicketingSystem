@@ -103,8 +103,8 @@ describe("draft: a refused check or publish", () => {
       await expect.element(text("This workflow")).toBeVisible()
       expect(everything()).not.toContain(SECRET)
     } else {
-      // The workflow's own name is another place, so it stays where it always is.
-      expect(everything().split(SECRET).length - 1).toBe(2)
+      // The same value is the workflow's name, so that is hidden too.
+      expect(everything()).not.toContain(SECRET)
     }
   })
 

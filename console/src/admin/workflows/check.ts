@@ -1,6 +1,6 @@
 // The sentence for each code of `draft:check` (Stitch "Problems" b2892d459e5b42e4956e47cd7da28bb7).
 import type { MessageId, Translate } from "~/i18n/i18n"
-import type { Control, Problem, StepType } from "./client"
+import { isKept, type Control, type Problem, type StepType } from "./client"
 import { findStep, plainText, targetOf, type WorkflowBody } from "./model"
 import { stepName, wayName } from "./parts"
 import type { RecordField } from "./client"
@@ -23,9 +23,17 @@ function controlLabel(form: Control[], path: string): string | undefined {
 
 const PLAIN = ["unreachable", "duplicate_key", "unknown_entity", "entity_change", "entity_type_mismatch", "date_field_required", "not_available", "key"]
 
+/** For a field a step sets and no form can edit: removing it is the one thing to do. */
+function removeText(t: Translate, fields: RecordField[], key: string | undefined): string | undefined {
+  const field = key === undefined ? undefined : fields.find((f) => f.key === unescaped(key))
+  return field && isKept(field) ? t("admin.wf.problem.readOnly", { field: field.label }) : undefined
+}
+
 export function problemText(t: Translate, body: WorkflowBody, labels: Record<string, string>, stepTypes: StepType[], problem: Problem, fields: RecordField[] = []): string {
   const step = problem.step === null ? undefined : findStep(body, problem.step)
   const path = below(problem.pointer)
+  const remove = removeText(t, fields, /^\/set\/([^/]+)/.exec(path)?.[1])
+  if (remove) return remove
   switch (problem.code) {
     case "loop": {
       const to = step && targetOf(body, { from: step.key, way: wayOf(problem.pointer) })
@@ -54,6 +62,20 @@ export function problemText(t: Translate, body: WorkflowBody, labels: Record<str
   }
 }
 
+type Named = { body: WorkflowBody; name?: string; labels: Record<string, string>; result_labels?: Record<string, string>; layout?: string }
+
+/** The texts at a refused pointer, to keep them out of the names the page shows. */
+export function refusedValues(draft: Named, pointer: string): string[] {
+  const [, root = "", ...rest] = pointer.split("/")
+  let at: unknown =
+    root === "steps" || root === "trigger" ? draft.body[root] : root === "layout" ? JSON.parse(draft.layout ?? "null") : draft[root as "name" | "labels" | "result_labels"]
+  for (const token of rest) at = (at as Record<string, unknown> | undefined)?.[unescaped(token)]
+  const texts = (v: unknown): string[] => (typeof v === "string" ? [plainText(v)] : typeof v === "object" && v !== null ? Object.values(v).flatMap(texts) : [])
+  return texts(at).filter((v) => v !== "")
+}
+
+export const holdsAny = (text: string, values: string[]) => values.some((v) => text.includes(v))
+
 export interface SecretRow {
   title: string
   text: string
@@ -69,7 +91,7 @@ const unescaped = (token: string) => token.replace(/~1/g, "/").replace(/~0/g, "~
  * The one place a `config_secret_in_content` names, in words (specs of the refusal, 2026-12-29). Never the value, the
  * pointer or a key of the draft. Unlike a problem's pointer, `/steps/1` is the second step of the list.
  */
-export function secretRow(t: Translate, draft: { body: WorkflowBody; labels: Record<string, string> }, stepTypes: StepType[], fields: RecordField[], pointer: string): SecretRow | null {
+export function secretRow(t: Translate, draft: Named, stepTypes: StepType[], fields: RecordField[], pointer: string): SecretRow | null {
   const [, root = "", second, ...rest] = pointer.split("/")
   const change = t("admin.wf.secret.setting")
   if (root === "steps") {
@@ -80,7 +102,11 @@ export function secretRow(t: Translate, draft: { body: WorkflowBody; labels: Rec
       rest[0] === "set" && rest[1] !== undefined
         ? fields.find((f) => f.key === unescaped(rest[1]!))?.label
         : controlLabel(stepTypes.find((x) => x.type === step.type)?.form ?? [], `/${rest.join("/")}`)
-    return { title: stepName(draft.labels, step.key), text: label ? t("admin.wf.secret.value", { field: label }) : change, step: step.key }
+    const name = stepName(draft.labels, step.key)
+    // The same value may be the step's name, which must not show it either.
+    const title = holdsAny(name, refusedValues(draft, pointer)) ? t("admin.wf.secret.stepName") : name
+    const text = removeText(t, fields, rest[0] === "set" ? rest[1] : undefined) ?? (label ? t("admin.wf.secret.value", { field: label }) : change)
+    return { title, text, step: step.key }
   }
   // The builder can't edit what starts a workflow, so there is no link.
   if (root === "trigger") return { title: t("admin.wf.secret.start"), text: t("admin.wf.secret.layoutText") }

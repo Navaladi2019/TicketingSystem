@@ -6,7 +6,7 @@ import { Button, Skeleton } from "@nava/ui"
 import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
 
 import type { Translate } from "~/i18n/i18n"
-import { problemText, secretRow } from "./check"
+import { holdsAny, problemText, refusedValues, secretRow } from "./check"
 import { WorkflowError, type CheckResult, type Problem, type RecordType, type StepType, type WorkflowClient } from "./client"
 import { findStep } from "./model"
 import { stepName } from "./parts"
@@ -34,6 +34,9 @@ type State =
   | { kind: "unconfirmed"; result: CheckResult; publishing?: boolean }
   | { kind: "published-meanwhile"; error: WorkflowError }
   | { kind: "refused"; code: string; pointer: string }
+  /** A clear "no": the account lost the role, or the request itself was refused. Nothing was published. */
+  | { kind: "forbidden" }
+  | { kind: "rejected"; version: number }
 
 export interface CheckProps {
   t: Translate
@@ -67,6 +70,8 @@ export interface CheckProps {
 }
 
 const card = "grid gap-2 rounded-lg border bg-card p-6"
+/** A suspended organisation is a 403 too, and has its own full-screen notice. */
+const forbidden = (error: unknown) => error instanceof WorkflowError && error.status === 403 && error.code !== "tenant_suspended"
 const notice = {
   danger: "rounded-lg border border-destructive/40 bg-nava-danger-subtle p-6",
   success: "rounded-lg border border-nava-success/40 bg-nava-success-subtle p-6",
@@ -97,6 +102,7 @@ export function CheckPage(props: CheckProps) {
     } catch (error) {
       if (error instanceof WorkflowError && error.status === 404) return latest.current.onGone()
       if (error instanceof WorkflowError && REFUSED.includes(error.code)) return setState({ kind: "refused", code: error.code, pointer: error.detail.pointer ?? "" })
+      if (forbidden(error)) return setState({ kind: "forbidden" })
       setState({ kind: "failed" })
     }
   }, [client, workflowKey])
@@ -121,16 +127,16 @@ export function CheckPage(props: CheckProps) {
       const status = error instanceof WorkflowError ? error.status : 0
       // A refusal answers the publish; anything else leaves it open.
       // Another 409 is about the Idempotency-Key, so the first send may still be under way.
-      const refused = [404, 412, 422].includes(status) || (error instanceof WorkflowError && error.code === "version_changed")
+      const refused = [400, 403, 404, 412, 422, 428].includes(status) || (error instanceof WorkflowError && error.code === "version_changed")
       props.unanswered.current = refused ? null : sent
       props.onPublishing(false)
       if (status === 404) return props.onGone()
       if (error instanceof WorkflowError && status === 412) return props.onConflict(error)
       if (error instanceof WorkflowError && error.code === "version_changed") return setState({ kind: "published-meanwhile", error })
       if (error instanceof WorkflowError && REFUSED.includes(error.code)) return setState({ kind: "refused", code: error.code, pointer: error.detail.pointer ?? "" })
-      if (error instanceof WorkflowError && error.status === 422) {
-        return setState(error.detail.problems?.length ? { kind: "result", result: { ...result, problems: error.detail.problems } } : { kind: "failed" })
-      }
+      if (status === 422 && error instanceof WorkflowError && error.detail.problems?.length) return setState({ kind: "result", result: { ...result, problems: error.detail.problems } })
+      if (forbidden(error)) return setState({ kind: "forbidden" })
+      if ([400, 422, 428].includes(status)) return setState({ kind: "rejected", version })
       setState({ kind: "unconfirmed", result })
     }
   }
@@ -154,8 +160,8 @@ export function CheckPage(props: CheckProps) {
   const fields = records.find((r) => r.key === draft.body.trigger.entity)?.fields ?? []
   const secret = state.kind === "refused" && state.code === "config_secret_in_content" ? secretRow(t, draft, props.stepTypes, fields, state.pointer) : null
   const marks: Mark[] | undefined = secret?.step ? [{ step: secret.step, pointer: "", code: "secret", text: secret.text }] : undefined
-  // The name may be the value that was refused.
-  const hidden = state.kind === "refused" && state.pointer === "/name"
+  // The name may be the value that was refused, or hold it.
+  const hidden = state.kind === "refused" && (state.pointer === "/name" || holdsAny(draft.name, refusedValues(draft, state.pointer)))
   const toDraft = () => props.onBack(state.kind === "result" ? problems : marks)
   const back = (primary: boolean) => (
     <Button variant={primary ? "default" : "outline"} className={primary ? "h-11" : "h-11 bg-card"} disabled={publishing} onClick={toDraft}>
@@ -231,6 +237,13 @@ export function CheckPage(props: CheckProps) {
             publisher ? t("admin.wf.check.meanwhile", { name: publisher, n: conflictVersion }) : t("admin.wf.check.meanwhileNoName", { n: conflictVersion }),
           )}
           <p className="text-sm">{t("admin.wf.check.meanwhileText", { base: draft.base_version, n: conflictVersion })}</p>
+        </div>
+      ) : null}
+
+      {state.kind === "forbidden" || state.kind === "rejected" ? (
+        <div className={`${notice.danger} grid gap-3`}>
+          {title(<CircleAlertIcon aria-hidden="true" className="size-5" />, state.kind === "forbidden" ? t("admin.wf.check.forbidden") : t("admin.wf.check.rejected", { n: state.version }), "text-destructive")}
+          <p className="text-sm">{t(state.kind === "forbidden" ? "admin.wf.check.forbiddenText" : "admin.wf.check.rejectedText")}</p>
         </div>
       ) : null}
 
@@ -333,7 +346,18 @@ export function CheckPage(props: CheckProps) {
       ) : null}
 
       <div className="flex flex-wrap justify-end gap-3">
-        {state.kind === "published-meanwhile" ? (
+        {state.kind === "forbidden" ? (
+          <Button className="h-11" onClick={props.onList}>
+            {t("admin.wf.gone.list")}
+          </Button>
+        ) : state.kind === "rejected" ? (
+          <>
+            {back(false)}
+            <Button className="h-11" onClick={() => void check()}>
+              {t("admin.wf.check.again")}
+            </Button>
+          </>
+        ) : state.kind === "published-meanwhile" ? (
           <>
             {back(false)}
             <Button

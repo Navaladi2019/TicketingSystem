@@ -38,15 +38,15 @@ export function draftRequest(draft: WorkflowDraft): string {
     name: draft.name,
     labels: draft.labels,
     result_labels: draft.result_labels ?? {},
-    ...(draft.layout === undefined ? {} : { layout: draft.layout }),
   })
-  return `{"body":${draft.body},${rest.slice(1)}`
+  const layout = draft.layout === undefined ? "" : `"layout":${draft.layout},`
+  return `{"body":${draft.body},${layout}${rest.slice(1)}`
 }
 
 function draftFrom(key: string, text: string, base?: number): WorkflowDraft {
   const raw = rawMembers(text)
   const member = <T,>(name: string): T | undefined => (raw[name] === undefined ? undefined : ((JSON.parse(raw[name]) ?? undefined) as T | undefined))
-  const layout = member<unknown>("layout")
+  const layout = raw.layout === "null" ? undefined : raw.layout
   return {
     body: raw.body!,
     name: member<string>("name") ?? key,
@@ -90,31 +90,37 @@ export interface Words {
 }
 
 /**
- * The fields a step can set or test, from the record type's published schema. The API lists no users, so a person
- * field is a "person": named where the draft already holds one, and nothing to pick from.
+ * The fields a step can set or test, from the record type's published schema and its categories. One that no form
+ * can edit is still named, so a value the draft already holds is shown as what it is and kept.
  */
-export function recordFields(type: { schema: unknown; fixed_columns: Record<string, string>; states: unknown }, teams: NonNullable<RecordField["options"]>, words: Words): Pick<RecordType, "fields" | "date_fields"> {
+export function recordFields(type: { schema: unknown; fixed_columns: Record<string, string>; states: unknown; categories?: unknown }, teams: NonNullable<RecordField["options"]>, words: Words): Pick<RecordType, "fields" | "date_fields"> {
   const fields: RecordField[] = []
   const dates: NonNullable<RecordType["date_fields"]> = []
   const states = obj(type.states).states
-  for (const [key, value] of Object.entries(obj(obj(type.schema).properties))) {
+  const add = (key: string, value: unknown, ofCategory: boolean) => {
+    if (fields.some((f) => f.key === key)) return
     const p = obj(value)
     const column = type.fixed_columns[key]
     const person = column === "assignee_id" ? words.assignee : column === "requester_id" ? words.requester : undefined
     const label = typeof p.title === "string" && p.title !== "" ? p.title : (person ?? key)
-    if (p["x-nava-secret"] === true) continue
+    const as = (kind: RecordField["kind"]) => void fields.push({ key, label, kind })
     const choice = (options: NonNullable<RecordField["options"]>) => fields.push({ key, label, kind: "choice", options })
-    if (person !== undefined) fields.push({ key, label, kind: "person" })
+    if (p["x-nava-secret"] === true || p.writeOnly === true) as("hidden")
+    else if (person !== undefined) as("person")
     else if (column === "state" && Array.isArray(states)) choice((states as string[]).map((s) => ({ value: s, label: s.replaceAll("_", " ") })))
     else if (column === "assignment_group_id") choice(teams)
+    // A category's field depends on the record's category, so no form offers it.
+    else if (ofCategory) as("value")
     else if (Array.isArray(p.enum)) choice((p.enum as Array<string | number>).map((v) => ({ value: v, label: String(v) })))
     else if (p.type === "boolean") choice([{ value: true, label: words.yes }, { value: false, label: words.no }])
-    else if (p.type === "integer" || p.type === "number") fields.push({ key, label, kind: "number" })
+    else if (p.type === "integer" || p.type === "number") as("number")
     else if (p.type === "string" && p.format !== "uuid") {
-      fields.push({ key, label, kind: "text" })
+      as("text")
       if (p.format === "date" && p["x-nava-filterable"] === true) dates.push({ key, label })
-    }
+    } else as("value")
   }
+  for (const [key, value] of Object.entries(obj(obj(type.schema).properties))) add(key, value, false)
+  for (const item of Object.values(obj(obj(type.categories).items))) for (const [key, value] of Object.entries(obj(obj(item).properties))) add(key, value, true)
   return { fields, ...(dates.length > 0 ? { date_fields: dates } : {}) }
 }
 
@@ -135,31 +141,15 @@ async function pages<T>(read: (cursor?: string) => Promise<{ items: T[]; next_cu
   return out
 }
 
-/** A few at a time: a tenant may have 500 drafts, and each draft-only row is one read. */
-async function inTurns<T, R>(items: T[], read: (item: T) => Promise<R>, at = 6): Promise<R[]> {
-  const out: R[] = []
-  for (let i = 0; i < items.length; i += at) out.push(...(await Promise.all(items.slice(i, i + at).map(read))))
-  return out
-}
-
 export function createWorkflowClient(api: NavaClient, words: Words): WorkflowClient {
+  /** A create that may or may not have reached the server. */
+  let unanswered: { wanted: string; key: string; request: string; idempotencyKey: string } | undefined
   const definitions = () => pages<WorkflowDefinitionSummary>((cursor) => api.workflows.list({ ...(cursor ? { cursor } : {}), limit: 100 }))
   const refused = async <T,>(work: Promise<T>): Promise<T> => {
     try {
       return await work
     } catch (error) {
       throw refusal(error)
-    }
-  }
-
-  /** A workflow with only a draft says in its body what starts it: the list does not. */
-  async function draftTrigger(key: string): Promise<WorkflowSummary["trigger"]> {
-    try {
-      const { trigger } = readBody(rawMembers((await api.workflows.draft(key)).text).body!)
-      const field = typeof trigger.field === "string" ? { field: trigger.field } : {}
-      return { on: trigger.on, entity: trigger.entity, ...field }
-    } catch {
-      return null
     }
   }
 
@@ -183,12 +173,11 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
     list: () =>
       refused(
         definitions().then((rows) =>
-          inTurns(
-            rows,
-            async (r): Promise<WorkflowSummary> => ({
+          rows.map(
+            (r): WorkflowSummary => ({
               key: r.key,
               name: r.name ?? r.key,
-              trigger: r.trigger ? { on: r.trigger.on, entity: r.entity ?? "", ...(r.trigger.field ? { field: r.trigger.field } : {}) } : await draftTrigger(r.key),
+              trigger: r.trigger ? { on: r.trigger.on, entity: r.entity ?? "", ...(r.trigger.field ? { field: r.trigger.field } : {}) } : null,
               enabled: r.enabled,
               has_draft: r.draft !== null,
               published: r.current_version > 0 ? { version: r.current_version, at: r.published_at! } : null,
@@ -219,19 +208,31 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
     createDraft: ({ name, entity, on, field }) =>
       refused(
         (async () => {
-          // A key in use must not be taken: a create on a published workflow without a draft would succeed.
-          const used = new Set((await definitions()).map((d) => d.key))
+          const wanted = JSON.stringify([name, entity, on, field ?? null])
+          // After a lost answer the same request goes again, so it can't make a second draft.
+          let attempt = unanswered?.wanted === wanted ? unanswered : undefined
+          let used: Set<string> | undefined
           const slug = keyFrom(name)
           const body = writeBody({ format: FORMAT, trigger: { on, entity, ...(field ? { field, offset: "-P30D" } : {}) }, start: "", steps: [] })
-          for (let n = 1, tries = 0; ; n++) {
-            const key = n === 1 ? slug : `${slug}_${n}`
-            if (used.has(key)) continue
+          for (let n = 1, tries = 0; ; ) {
+            if (!attempt) {
+              // A key in use must not be taken: a create on a published workflow without a draft would succeed.
+              used ??= new Set((await definitions()).map((d) => d.key))
+              const key = n === 1 ? slug : `${slug}_${n}`
+              n++
+              if (used.has(key)) continue
+              attempt = { wanted, key, request: draftRequest({ name, base_version: 0, body, labels: {} }), idempotencyKey: globalThis.crypto.randomUUID() }
+            }
             try {
-              await api.workflows.saveDraft(key, draftRequest({ name, base_version: 0, body, labels: {} }), { etag: null })
-              return { key }
+              await api.workflows.saveDraft(attempt.key, attempt.request, { etag: null, idempotencyKey: attempt.idempotencyKey })
+              unanswered = undefined
+              return { key: attempt.key }
             } catch (error) {
+              const answered = error instanceof NavaProblem && error.status < 500 && error.status !== 429 && !error.code.startsWith("idempotency_")
+              unanswered = answered ? undefined : attempt
               // Someone else created this key meanwhile.
               if (!(error instanceof NavaProblem && error.status === 412) || ++tries > 3) throw error
+              attempt = undefined
             }
           }
         })(),

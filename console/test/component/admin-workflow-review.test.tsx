@@ -179,3 +179,154 @@ describe("the Failed runs column", () => {
     expect(page.getByRole("row").nth(1).getByRole("cell").elements()).toHaveLength(5)
   })
 })
+
+describe("a refused publish", () => {
+  const refuse = (status: number, code: string) => new WorkflowError(status, code)
+  const open = async (client: MockWorkflowClient, onBack = () => {}) => {
+    await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={KEY} onBack={onBack} timing={FAST} />)
+    await button("Check and publish").click()
+  }
+  const forbidden = async (onBack: () => void) => {
+    await expect.element(page.getByRole("heading", { name: "You can't publish this workflow" })).toHaveFocus()
+    await expect.element(page.getByText(/your account no longer has that role/)).toBeVisible()
+    expect(button("Try again").elements()).toHaveLength(0)
+    expect(button(/^Publish version/).elements()).toHaveLength(0)
+    expect(await axeViolations()).toEqual([])
+    await button("Go to workflows").click()
+    expect(onBack).toHaveBeenCalled()
+  }
+
+  it("403 on publish says so, and leads to the list", async () => {
+    const client = createMockWorkflowClient()
+    client.fail("publishDraft", refuse(403, "forbidden"))
+    const onBack = vi.fn()
+    await open(client, onBack)
+    await button("Publish version 5").click()
+    await forbidden(onBack)
+  })
+
+  it("403 on the check shows the same", async () => {
+    const client = createMockWorkflowClient()
+    client.fail("checkDraft", refuse(403, "forbidden"))
+    const onBack = vi.fn()
+    await open(client, onBack)
+    await forbidden(onBack)
+  })
+
+  it.each([
+    [400, "invalid_request"],
+    [428, "precondition_required"],
+    [422, "something_else"],
+  ])("%i ends the attempt, and the next publish has a new key", async (status, code) => {
+    const client = createMockWorkflowClient()
+    const publish = client.publishDraft
+    const keys: string[] = []
+    client.publishDraft = async (key, req) => {
+      keys.push(req.idempotencyKey)
+      if (keys.length === 1) throw refuse(status, code)
+      return publish(key, req)
+    }
+    await open(client)
+    await button("Publish version 5").click()
+    await expect.element(page.getByRole("heading", { name: "Version 5 wasn't published" })).toHaveFocus()
+    await expect.element(page.getByText("Nothing was published, and your draft is safe. Check the draft again, then publish it.")).toBeVisible()
+    await expect.element(button("Back to the draft")).toBeVisible()
+    expect(button(/^Publish version/).elements()).toHaveLength(0)
+    await button("Check again").click()
+    await button("Publish version 5").click()
+    await expect.poll(() => keys.length).toBe(2)
+    expect(keys[1]).not.toBe(keys[0])
+  })
+})
+
+const PARENT = "9c2e7d10-5b3a-4f7e-8a61-0d4c5e6f2222"
+const DOOR = "4711-SECRET"
+const EXTRA = [
+  { key: "parent", label: "Parent record", kind: "value" as const },
+  { key: "sites", label: "Affected sites", kind: "value" as const },
+  { key: "door", label: "Door code", kind: "hidden" as const },
+]
+async function withFixed(steps: Record<string, Record<string, unknown>>) {
+  const client = await withPeople(steps)
+  const types = client.recordTypes
+  client.recordTypes = async () => (await types()).map((r) => (r.key === "incident" ? { ...r, fields: [...r.fields, ...EXTRA] } : r))
+  return client
+}
+/** The page's text, attributes and boxes. */
+const everywhere = () => document.body.innerHTML + [...document.querySelectorAll("input, textarea, select")].map((e) => (e as HTMLInputElement).value).join(" ")
+
+describe("a field that is set and can't be edited", () => {
+  const plainHelp = "This value was set through the API and can't be changed here."
+  const hiddenHelp = "This value is hidden. It was set through the API and can't be changed here."
+
+  it.each([
+    ["parent", "Parent record", PARENT, PARENT, plainHelp],
+    ["sites", "Affected sites", ["Berlin", "Chennai"], "Berlin, Chennai", plainHelp],
+    ["door", "Door code", DOOR, "Hidden value", hiddenHelp],
+  ])("%s in Update record", async (key, label, value, shown, help) => {
+    const client = await withFixed({ step_2: { set: { [key]: value } } })
+    await open(client)
+    await card("Assign to the network team").click()
+    await expect.element(select("Field")).toHaveValue(key)
+    expect(offered("Field")).toContain(label)
+    await readOnly("Value", shown)
+    await expect.element(page.getByText(`${help} You can remove the field.`)).toBeVisible()
+    if (key === "door") expect(everywhere()).not.toContain(DOOR)
+    await rename(client)
+    expect(step(client, "step_2").set).toEqual({ [key]: value })
+  })
+
+  it.each([
+    ["parent", PARENT, PARENT, plainHelp],
+    ["sites", ["Berlin", "Chennai"], "Berlin, Chennai", plainHelp],
+    ["door", DOOR, "Hidden value", hiddenHelp],
+  ])("%s in Condition", async (key, value, shown, help) => {
+    const client = await withFixed({ step_1: { field: `/${key}`, op: "eq", value } })
+    await open(client)
+    await card("Is it a network incident?").click()
+    await readOnly("Value", shown)
+    await expect.element(page.getByText(`${help} You can choose another field.`)).toBeVisible()
+    if (key === "door") expect(everywhere()).not.toContain(DOOR)
+    await select("Operator").selectOptions("ne")
+    await rename(client)
+    expect(step(client, "step_1").value).toEqual(value)
+  })
+
+  it("shows one box for a secret in is one of, and keeps every value when the operator changes", async () => {
+    const client = await withFixed({ step_1: { field: "/door", op: "in", value: [DOOR, "0000-SECRET"] } })
+    await open(client)
+    await card("Is it a network incident?").click()
+    await readOnly("Value", "Hidden value")
+    expect(everywhere()).not.toContain("SECRET")
+    await select("Operator").selectOptions("eq")
+    await rename(client)
+    expect(step(client, "step_1").value).toEqual([DOOR, "0000-SECRET"])
+  })
+
+  it("says to remove the field where the check finds a problem in it", async () => {
+    const client = await withFixed({ step_2: { set: { parent: "" } } })
+    client.checkDraft = async () => ({ problems: [{ step: "step_2", pointer: "/steps/step_2/set/parent", code: "required" }], warnings: [], date_trigger: null, base_version: 4, current_version: 4, open_runs: [], open_runs_capped: false })
+    await open(client)
+    await button("Check and publish").click()
+    await expect.element(page.getByText('Remove the field "Parent record". Its value can\'t be changed here.')).toBeVisible()
+    await expect.element(button("Go to step: Assign to the network team")).toBeVisible()
+  })
+})
+
+describe("a refused secret that is also a name", () => {
+  it("shows the value nowhere on the check page", async () => {
+    const client = createMockWorkflowClient()
+    const SECRET = "hunter2-SECRET"
+    const { draft, etag } = await client.draft(KEY)
+    const body = readBody(draft.body)
+    body.steps = body.steps.map((s) => (s.key === "step_2" ? ({ ...s, set: { assignment_group: SECRET } } as Step) : s))
+    await client.saveDraft(KEY, { ...draft, body: writeBody(body), name: `Rotate ${SECRET}`, labels: { ...draft.labels, step_2: SECRET } }, etag)
+    client.checkDraft = async () => Promise.reject(new WorkflowError(422, "config_secret_in_content", { pointer: "/steps/1/set/assignment_group" }))
+    await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={KEY} onBack={() => {}} timing={FAST} />)
+    await button("Check and publish").click()
+    await expect.element(page.getByText("A step's name", { exact: true })).toBeVisible()
+    await expect.element(page.getByText("This workflow", { exact: true })).toBeVisible()
+    await expect.element(button("Go to step: A step's name")).toBeVisible()
+    expect(everywhere()).not.toContain(SECRET)
+  })
+})

@@ -51,15 +51,66 @@ describe("the workflow client", () => {
     expect(draft).toMatchObject({ body: BODY, name: "a_b", base_version: 4, labels: { step_1: "One" } })
   })
 
-  it("lists every page, and reads what starts a never-published workflow from its draft", async () => {
+  it("lists every page from the list's own answer, and reads no draft", async () => {
     const summary = { enabled: true, current_version: 0, published_at: null, trigger: null, entity: null, name: null, draft: { base_version: 0 } }
-    const { client } = server(({ path }) => {
-      if (path.endsWith("/draft")) return { body: DRAFT, etag: '"e"' }
+    const { client, calls } = server(({ path }) => {
+      if (path.endsWith("/draft")) return { status: 429, body: { code: "rate_limited" } }
       return { body: { items: [{ ...summary, key: "a_b" }, { ...summary, key: "c_d", name: "Live", current_version: 3, published_at: "2026-01-01T00:00:00Z", entity: "request", trigger: { on: "record.updated" }, draft: null }] } }
     })
     expect(await client.list()).toEqual([
-      { key: "a_b", name: "a_b", trigger: { on: "record.created", entity: "incident" }, enabled: true, has_draft: true, published: null, failed_runs: null },
+      { key: "a_b", name: "a_b", trigger: null, enabled: true, has_draft: true, published: null, failed_runs: null },
       { key: "c_d", name: "Live", trigger: { on: "record.updated", entity: "request" }, enabled: true, has_draft: false, published: { version: 3, at: "2026-01-01T00:00:00Z" }, failed_runs: null },
+    ])
+    expect(calls).toHaveLength(1)
+  })
+
+  it.each([
+    ["no answer", undefined],
+    ["a server error", 503],
+  ])("tries a create again after %s under the same key, with the same request", async (_, status) => {
+    let lost = true
+    const { client, calls } = server(({ method }) => {
+      // The first send was taken, so its key is in the list from then on.
+      if (method === "GET") return { body: { items: lost ? [] : [{ key: "new_one" }] } }
+      if (!lost) return { body: DRAFT, etag: '"e"' }
+      lost = false
+      if (status === undefined) throw new TypeError("connection lost")
+      return { status, body: { code: "unavailable" } }
+    })
+    const create = () => client.createDraft({ name: "New one", entity: "incident", on: "record.created" })
+    await expect(create()).rejects.toThrow()
+    expect(await create()).toEqual({ key: "new_one" })
+    const [first, second] = calls.filter((c) => c.method === "PUT")
+    expect(second!.path).toBe(first!.path)
+    expect(second!.body).toBe(first!.body)
+    expect(second!.headers.get("Idempotency-Key")).toBe(first!.headers.get("Idempotency-Key"))
+    expect(second!.headers.get("If-None-Match")).toBe("*")
+  })
+
+  it("keeps a long number in the layout", async () => {
+    const { client, calls } = server(() => ({ body: DRAFT.replace('"layout":null', `"layout":{"x":${BIG}}`), etag: '"e1"' }))
+    const { draft, etag } = await client.draft("a_b")
+    await client.saveDraft("a_b", draft, etag)
+    expect(rawMembers(calls[1]!.body).layout).toBe(`{"x":${BIG}}`)
+  })
+
+  it("marks the fields no form can edit, those of categories included", () => {
+    const fields = recordFields(
+      {
+        schema: { properties: { parent: { type: "string", format: "uuid", title: "Parent record" }, sites: { type: "array", title: "Affected sites" }, door: { type: "string", title: "Door code", "x-nava-secret": true } } },
+        categories: { field: "kind", items: { a: { properties: { pin: { type: "string", title: "PIN", "x-nava-secret": true }, note: { type: "string", title: "Note" } } } } },
+        fixed_columns: {},
+        states: {},
+      },
+      [],
+      WORDS,
+    )
+    expect(fields.fields.map((f) => [f.key, f.label, f.kind])).toEqual([
+      ["parent", "Parent record", "value"],
+      ["sites", "Affected sites", "value"],
+      ["door", "Door code", "hidden"],
+      ["pin", "PIN", "hidden"],
+      ["note", "Note", "value"],
     ])
   })
 
@@ -130,6 +181,8 @@ describe("the workflow client", () => {
       ["vip", "vip", "choice"],
       ["risk", "risk", "choice"],
       ["end_date", "end_date", "text"],
+      ["token", "token", "hidden"],
+      ["tags", "tags", "value"],
     ])
     expect(fields.date_fields).toEqual([{ key: "end_date", label: "end_date" }])
   })

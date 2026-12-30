@@ -3,12 +3,17 @@
 export interface RecordField {
   key: string
   label: string
-  /** What a value of the field looks like. A team picker and a yes/no are a "choice". A "person" is shown where one is
-   * already set and never offered: the API lists no users. */
-  kind: "text" | "number" | "choice" | "person"
+  /** What a value of the field looks like. A team picker and a yes/no are a "choice". The last three can't be edited:
+   * a form never offers them, and shows what the draft already holds. A "person" is one because the API lists no
+   * users, a "value" is another id, a list or an object, and a "hidden" one is a secret field, never shown. */
+  kind: "text" | "number" | "choice" | "person" | "value" | "hidden"
   /** The values of a choice; a number is written into the body as a number. */
   options?: Array<{ value: string | number | boolean; label: string }>
 }
+
+/** A field whose value a form shows and keeps, and never edits. */
+export const isKept = (field: RecordField): field is RecordField & { kind: "person" | "value" | "hidden" } =>
+  field.kind === "person" || field.kind === "value" || field.kind === "hidden"
 
 export interface Control {
   control: string
@@ -118,7 +123,8 @@ export interface WorkflowDraft {
   name: string
   labels: Record<string, string>
   result_labels?: Record<string, string>
-  layout?: unknown
+  /** JSON text, kept as the server wrote it. */
+  layout?: string
   /** The published version the draft started from; 0 when never published. */
   base_version: number
 }
