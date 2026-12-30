@@ -896,7 +896,7 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		after[w.def.StateProperty()] = w.def.InitialState()
 	}
-	if fe := entryErrors(w.def, after, w.def.Validate(after)); fe != nil {
+	if fe := entryErrors(w.def, after, validate(w.def, after)); fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
 	}
 	if state, _ := after[w.def.StateProperty()].(string); state != w.def.InitialState() {
@@ -1288,7 +1288,7 @@ func materialized(def *metadata.Compiled, before map[string]any, apply func(map[
 	if err := immutableChanges(def, before, after); err != nil {
 		return nil, false, err
 	}
-	if fe := def.Validate(after); fe != nil {
+	if fe := validate(def, after); fe != nil {
 		return nil, false, &ErrValidation{Fields: fe}
 	}
 	return after, true, nil

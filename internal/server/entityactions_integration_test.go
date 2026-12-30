@@ -326,6 +326,8 @@ func TestPutActionsChecksTheDocument(t *testing.T) {
 		{"default", inputsDoc(`"n":{"type":"string","default":"x"}`, ``, `"edits":[{"set":{"field":"note","param":"n"}}]`), "/actions/a/params/properties/n/default input_default"},
 		{"duplicate key", `{"format":"nava.actions/v1","actions":{},"actions":{}}`, "/actions duplicate_key"},
 		{"NUL", edit("note", `"a\u0000"`), set + "/value nul_character"},
+		{"a number too large for jsonb", edit("tags", `[1, 1e999999]`), set + "/value/1 invalid"},
+		{"a number with too many decimals for jsonb", criteriaDoc(field("/tags", "eq", `1e-16384`)), crit + "/field/value invalid"},
 		{"half a surrogate pair", edit("note", `"\ud800"`), set + "/value invalid"},
 		{"rule sets", `{"format":"nava.actions/v1","actions":{},"rule_sets":{"r":{}}}`, "/rule_sets not_available"},
 		{"link", actionsDoc(`"params":` + noInputs + `,"edits":[],"side_effects":[{"link":{}}]`), "/actions/a/side_effects/0/link not_available"},
