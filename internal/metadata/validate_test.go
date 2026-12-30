@@ -137,3 +137,43 @@ func TestApplyDefaultsProperties(t *testing.T) {
 		}
 	}
 }
+
+// TICK-1903.
+func TestAcceptsEmptyText(t *testing.T) {
+	s := baseSchema()
+	s["$defs"] = map[string]any{"team": map[string]any{"type": "string", "format": "uuid"}}
+	// Refuses a blank note, but only by what the rest of the record holds.
+	s["if"] = map[string]any{"properties": map[string]any{"state": map[string]any{"const": "closed"}}}
+	s["then"] = map[string]any{"properties": map[string]any{"note": map[string]any{"minLength": 1}}}
+	for name, p := range map[string]map[string]any{
+		"note":     {"type": "string", "maxLength": 80},
+		"optional": {"type": []any{"string", "null"}},
+		"listed":   {"type": "string", "enum": []any{"", "a"}},
+		"day":      {"type": "string", "format": "date"},
+		"fixed":    {"const": "a"},
+		"empty":    {"const": ""},
+		"mixed":    {"enum": []any{1, "a"}},
+		"pattern":  {"type": "string", "pattern": "^A"},
+		"team":     {"$ref": "#/$defs/team"},
+		"flag":     {"type": "boolean"},
+		"tags":     {"type": "array", "items": map[string]any{"type": "string"}},
+	} {
+		props(s)[name] = p
+	}
+	check := func(c *metadata.Compiled, want map[string]bool) {
+		t.Helper()
+		for name, w := range want {
+			if got, err := c.AcceptsEmptyText(name); err != nil || got != w {
+				t.Errorf("%s: %v, %v; want %v", name, got, err, w)
+			}
+		}
+	}
+	check(mustCompile(t, baseDefinition(t, s)), map[string]bool{
+		"note": true, "code": true, "optional": true, "listed": true, "empty": true,
+		"title": false, "state": false, "priority": false, "requester": false, "day": false, "pattern": false, "team": false, "flag": false, "tags": false, "fixed": false, "mixed": false, "ghost": false,
+	})
+	check(mustCompileNew(t, catDefinition(t, items(`"hardware":{"properties":{"model":{"type":"string"},"bought":{"type":"string","format":"date"}}},
+"software":{"properties":{"release":{"type":"integer"}}}`))), map[string]bool{
+		"model": true, "bought": false, "release": false, "category": false, "ghost": false,
+	})
+}
