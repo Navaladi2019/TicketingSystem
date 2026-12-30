@@ -37,7 +37,7 @@ func (c *checker) validate(v any) error {
 // reads a number replaced. The library gives the same *Schema for the same
 // place each time, so what was replaced is kept here with it.
 type documentCompiler struct {
-	compiler *jsonschema.Compiler
+	compiler *jsonschema.Compiler // has doc with its long numbers replaced (withStandIns)
 	doc      map[string]any
 	replaced map[*jsonschema.Schema]bool
 	divisor  *big.Int // see checker
@@ -46,7 +46,7 @@ type documentCompiler struct {
 // newDocumentCompiler registers doc as schemaURL in a compiler of its own.
 func newDocumentCompiler(doc map[string]any) (*documentCompiler, error) {
 	c := newSchemaCompiler()
-	if err := c.AddResource(schemaURL, doc); err != nil {
+	if err := c.AddResource(schemaURL, withStandIns(doc)); err != nil {
 		return nil, err
 	}
 	return &documentCompiler{compiler: c, doc: doc, replaced: map[*jsonschema.Schema]bool{}}, nil
@@ -74,11 +74,12 @@ func (d *documentCompiler) replaceChecks(s *jsonschema.Schema) error {
 		return nil
 	}
 	d.replaced[s] = true
+	source := subschemaAt(d.doc, s.Location)
 	if integers := integersOnly(s); integers || s.Const != nil || s.Enum != nil {
-		s.Format = comparingFormat(s, integers)
+		s.Format = comparingFormat(s, source, integers)
 		s.Const, s.Enum = nil, nil
 	}
-	rules, divisors, err := takeNumberRules(s, d.doc)
+	rules, divisors, err := takeNumberRules(s, source)
 	if err != nil {
 		return err
 	}
@@ -110,14 +111,16 @@ func (d *documentCompiler) cover(core *big.Int) {
 }
 
 // comparingFormat is a format that checks that a number is an integer, if
-// integers is set, then s's const, its enum and its own format.
-func comparingFormat(s *jsonschema.Schema, integers bool) *jsonschema.Format {
+// integers is set, then s's const, its enum and its own format. source is s in
+// the document: s itself may have stand-ins among its values.
+func comparingFormat(s *jsonschema.Schema, source map[string]any, integers bool) *jsonschema.Format {
 	var fixed, enum *allowedValues
 	if s.Const != nil {
-		fixed = newAllowedValues([]any{*s.Const})
+		fixed = newAllowedValues([]any{source["const"]})
 	}
 	if s.Enum != nil {
-		enum = newAllowedValues(s.Enum.Values)
+		values, _ := source["enum"].([]any)
+		enum = newAllowedValues(values)
 	}
 	next := s.Format
 	f := &jsonschema.Format{Validate: func(v any) error {

@@ -92,6 +92,10 @@ func TestLongNumbersInATypeAreJudgedByValue(t *testing.T) {
 			map[string]any{"required": []any{json.Number("1e70"), json.Number("1e71")}},
 			[]string{at + "/required/0", at + "/required/1"},
 		},
+		"equal to a short number": {
+			map[string]any{"required": []any{json.Number("100"), json.Number("1e2")}},
+			[]string{at + "/required", at + "/required/0", at + "/required/1"},
+		},
 		"no schema":                   {map[string]any{"not": json.Number("1e70")}, []string{at + "/not"}},
 		"no text":                     {map[string]any{"title": json.Number("1e70")}, []string{at + "/title"}},
 		"too large to read, length":   {map[string]any{"maxLength": json.Number("1e2000000")}, []string{at + "/maxLength"}},
