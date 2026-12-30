@@ -151,11 +151,9 @@ type numberRule struct {
 
 type numberRules []numberRule
 
-// takeNumberRules moves the rules out of s. doc is the document s is part of:
-// the rules read their numbers there, because turning a big.Rat back into a
-// decimal is slow.
-func takeNumberRules(s *jsonschema.Schema, doc map[string]any) (rules numberRules, divisors []jsonnum.Divisor, _ error) {
-	source := subschemaAt(doc, s.Location)
+// takeNumberRules moves the rules out of s. They read their numbers in source,
+// which is s in the document: s itself may have stand-ins (withStandIns).
+func takeNumberRules(s *jsonschema.Schema, source map[string]any) (rules numberRules, divisors []jsonnum.Divisor, _ error) {
 	var missing error
 	take := func(limit **big.Rat, keyword string) (jsonnum.Number, bool) {
 		if *limit == nil {

@@ -58,3 +58,45 @@ FROM outbox WHERE tenant_id = $1 AND kind = $2`, e.a.id, outbox.InterpreterKind)
 		t.Errorf("started versions %q, want only %s", started, matches)
 	}
 }
+
+// A record whose unique field holds a 100,000-digit number is saved cheaply,
+// and the value stays unique however it is written (TICK-1953). So is a list
+// of numbers with a huge exponent, up to the point where PostgreSQL refuses
+// them: writing out each took 0.3 seconds.
+// covers: createRecord 201
+func TestRecordWithLongUniqueNumber(t *testing.T) {
+	e := newETEnv(t)
+	schema := strings.Replace(etSchema, `"properties": {`, `"properties": {"serial": {"x-nava-unique": true, "maximum": 1e100000}, `, 1)
+	if rec := etCreateWithSchema(t, e, "incident", "INC", "serial", schema); rec.Code != http.StatusCreated {
+		t.Fatalf("create the type = %d: %s", rec.Code, rec.Body)
+	}
+	long := "7" + strings.Repeat("3", 99_999)
+	tiny := "0." + strings.Repeat("0", 1000) + "1"
+	for i, tc := range []struct {
+		name, serial string
+		want         int
+	}{
+		{"long", long, http.StatusCreated},
+		{"the same with a fraction of 0", long + ".0", http.StatusConflict},
+		{"the last digit differs", long[:99_999] + "4", http.StatusCreated},
+		{"short", "1", http.StatusCreated},
+		{"the same, written long", "1." + strings.Repeat("0", 1000), http.StatusConflict},
+		{"small", tiny, http.StatusCreated},
+		{"the same with an exponent", "1e-1001", http.StatusConflict},
+		{"a list of huge exponents", "[" + strings.Repeat("1e999999,", 199) + "1e999999]", 0},
+	} {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		rec := e.do(t, http.MethodPost, "/api/v1/records/incident", "user-a", "unique-"+strconv.Itoa(i), fmt.Sprintf(`{"data": {"short_description": "x", "serial": %s}}`, tc.serial))
+		runtime.ReadMemStats(&after)
+		if tc.want == 0 && rec.Code == http.StatusCreated {
+			t.Errorf("%s: the record is saved, but jsonb can't hold it", tc.name)
+		}
+		if tc.want != 0 && rec.Code != tc.want {
+			t.Errorf("%s: create = %d, want %d: %.300s", tc.name, rec.Code, tc.want, rec.Body)
+		}
+		if n := (after.TotalAlloc - before.TotalAlloc) >> 20; n > 100 {
+			t.Errorf("%s: the create allocates %d MB, want at most 100", tc.name, n)
+		}
+	}
+}

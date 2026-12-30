@@ -92,6 +92,53 @@ func Decode(s string) Number {
 	return Number{negative: negative, digits: digits[:e], exponent: exponent}
 }
 
+// Plain is n's shortest text without an exponent, and false when that has
+// limit bytes or more.
+func (n Number) Plain(limit int) (string, bool) {
+	if n.digits == "" {
+		return "0", true
+	}
+	sign := ""
+	if n.negative {
+		sign = "-"
+	}
+	// Bounds what is written below, and keeps the sums far from an overflow.
+	if len(n.digits) >= limit || n.exponent >= int64(limit) || n.exponent <= -int64(limit) {
+		return "", false
+	}
+	var text string
+	switch point := len(n.digits) + int(n.exponent); {
+	case n.exponent >= 0:
+		text = sign + n.digits + strings.Repeat("0", int(n.exponent))
+	case point > 0:
+		text = sign + n.digits[:point] + "." + n.digits[point:]
+	default:
+		text = sign + "0." + strings.Repeat("0", -point) + n.digits
+	}
+	if len(text) >= limit {
+		return "", false
+	}
+	return text, true
+}
+
+// Low64 is the lowest 64 bits of an integer n without its sign.
+func (n Number) Low64() uint64 {
+	if n.exponent >= 64 {
+		return 0 // a multiple of 2^64
+	}
+	var low uint64 // every step keeps the lowest 64 bits
+	for i := range len(n.digits) {
+		low = low*10 + uint64(n.digits[i]-'0')
+	}
+	for range n.exponent {
+		low *= 10
+	}
+	return low
+}
+
+// IsNegative reports whether n is less than 0.
+func (n Number) IsNegative() bool { return n.sign() < 0 }
+
 // IsInteger reports whether n has no fraction.
 func (n Number) IsInteger() bool { return n.exponent >= 0 }
 

@@ -162,3 +162,39 @@ func TestDividesAgreesOnEveryLength(t *testing.T) {
 		}
 	}
 }
+
+// Plain gives a number's shortest text without an exponent, when it is shorter
+// than the limit, and Low64 what is left of an integer in 64 bits. Both agree
+// with big.Rat.
+func TestPlainAndLow64AgreeWithBigRat(t *testing.T) {
+	for _, s := range append(numbers(), "1e63", "1e64", "-12e61", "1e-61", "1e-62", "12.5e3", "18446744073709551617", "9e30") {
+		n, ok := Parse(s)
+		r, _ := new(big.Rat).SetString(s)
+		if !ok {
+			continue
+		}
+		if plain, short := n.Plain(64); short {
+			back, ok := new(big.Rat).SetString(plain)
+			if !ok || back.Cmp(r) != 0 || len(plain) >= 64 {
+				t.Errorf("%.80s: Plain = %q", s, plain)
+			}
+		} else if len(s) < 64 && !strings.ContainsAny(s, "eE") {
+			t.Errorf("%s: has a short text, Plain found none", s)
+		}
+		if r.IsInt() {
+			if got, want := n.Low64(), new(big.Int).And(new(big.Int).Abs(r.Num()), new(big.Int).SetUint64(math.MaxUint64)).Uint64(); got != want {
+				t.Errorf("%.80s: Low64 = %d, want %d", s, got, want)
+			}
+		}
+	}
+	for s, want := range map[string]string{
+		"1e62": "1" + strings.Repeat("0", 62), "1e63": "", "-1e61": "-1" + strings.Repeat("0", 61), "-1e62": "",
+		"1e-61": "0." + strings.Repeat("0", 60) + "1", "1e-62": "", "-0.0": "0", "1." + strings.Repeat("0", 1000): "1",
+		"-12.50e1": "-125", "12.5e-3": "0.0125", "0.1e2": "10", "1234e-2": "12.34",
+	} {
+		n, _ := Parse(s)
+		if got, ok := n.Plain(64); got != want || ok != (want != "") {
+			t.Errorf("%.20s: Plain = %q, %t, want %q", s, got, ok, want)
+		}
+	}
+}
