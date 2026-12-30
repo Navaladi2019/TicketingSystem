@@ -282,6 +282,10 @@ func tokenBytes(name string) int64 {
 // text is what building the pointer of the place costs.
 func (at place) text() int64 { return 4*at.depth + at.bytes/16 }
 
+// name counts what looking a member's name up costs, in a map of the library or
+// here: it takes longer for a longer name. It comes before the name is read.
+func (w *workCounter) name(name string) { w.add(int64(len(name)) / 8) }
+
 // missing counts the errors for names that a member of the place may lack.
 func (w *workCounter) missing(names nameList, at place) {
 	w.add(names.count*(nameWork+at.text()) + names.bytes/16)
@@ -349,6 +353,9 @@ func (w *workCounter) visit(p *workPlan, v any, base int, at place, tracked bool
 	case map[string]any:
 		if tracked || p.tracksFields {
 			w.add(trackWork * int64(len(v)))
+			for name := range v {
+				w.name(name)
+			}
 		}
 	}
 	// It looks for a cycle the same way, and stops at one.
@@ -464,12 +471,14 @@ func (w *workCounter) object(p *workPlan, object map[string]any, base int, at pl
 	w.missing(p.required, at)
 	w.add(memberWork * int64(len(object)+len(p.needs)+len(p.dependent)))
 	for name, needs := range p.needs {
+		w.name(name)
 		if _, ok := object[name]; ok {
 			w.fail(1, at)
 			w.missing(needs, at)
 		}
 	}
 	for name, sub := range p.dependent {
+		w.name(name)
 		if _, ok := object[name]; ok {
 			w.visit(sub, object, base, at, tracked || p.tracksFields)
 		}
@@ -478,6 +487,7 @@ func (w *workCounter) object(p *workPlan, object map[string]any, base int, at pl
 		if w.over() {
 			return
 		}
+		w.name(name)
 		below := at.below(tokenBytes(name))
 		if p.names != nil {
 			w.visit(p.names, name, len(w.open), at, false)

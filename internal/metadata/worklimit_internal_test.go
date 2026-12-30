@@ -129,6 +129,8 @@ func TestWorkGrowsWithTheValue(t *testing.T) {
 		`{"unevaluatedProperties":true,"minProperties":1}`:           `{"` + text + `":1,"` + text + `b":1}`,
 		`{"required":[` + `"` + text[:5000] + `"` + `,"b","c","d"]}`: `{}`,
 		`{"dependentRequired":{"a":["b","c","d","e","f"]}}`:          `{"a":1}`,
+		`{"dependentRequired":{"` + text + `":[]}}`:                  `{"a":1}`,
+		`{"dependentSchemas":{"` + text + `":true}}`:                 `{"a":1}`,
 	} {
 		c := limitedType(t, schema)
 		base := c.schema.work(map[string]any{"l": nil}, maxWork)
