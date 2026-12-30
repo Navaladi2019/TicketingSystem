@@ -95,7 +95,7 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 		}
 		_, had := before[f]
 		if had {
-			fe = appendField(fe, missing(f))
+			fe = metadata.AddFieldError(fe, missing(f))
 		} else if _, sent := patch[f]; sent {
 			nulled = append(nulled, f)
 		}
@@ -105,7 +105,7 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 		return nil, err
 	}
 	for _, f := range hidden {
-		fe = appendField(fe, missing(f))
+		fe = metadata.AddFieldError(fe, missing(f))
 	}
 	return fe, nil
 }
@@ -116,11 +116,11 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 func entryErrors(def *metadata.Compiled, after map[string]any, fe []metadata.FieldError) []metadata.FieldError {
 	category := def.CategoryOf(after)
 	if def.Retired(category) {
-		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(def.Selector()), Code: "category_retired"})
+		fe = metadata.AddFieldError(fe, metadata.FieldError{Path: "/" + escape(def.Selector()), Code: "category_retired"})
 	}
 	for _, f := range def.RequiredIn(category) {
 		if _, has := after[f]; !has {
-			fe = appendField(fe, missing(f))
+			fe = metadata.AddFieldError(fe, missing(f))
 		}
 	}
 	return fe

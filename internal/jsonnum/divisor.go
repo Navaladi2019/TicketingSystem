@@ -42,6 +42,9 @@ func NewDivisor(n Number) Divisor {
 // caller must not change it.
 func (d Divisor) Core() *big.Int { return d.core }
 
+// LastDigits is the most of a number's last digits that Divides may read.
+func (d Divisor) LastDigits() int64 { return max(d.twos, d.fives) }
+
 // Rest is the rest of n's digits, taken as a whole number, divided by by: its
 // bytes, the most significant first, and never none. It takes time
 // proportional to the length of n times that of by.
