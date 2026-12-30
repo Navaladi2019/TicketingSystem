@@ -164,7 +164,7 @@ func TestReferencesThatMultiplyOrNestAreRefused(t *testing.T) {
 		"multiply":           {twice, `1`, []FieldError{notChecked()}},
 		"nest":               {deep, nested(9000), []FieldError{notChecked()}},
 		"nest less":          {deep, nested(50), nil},
-		"a deep value alone": {`{"items":{"$ref":"#/properties/l"}}`, nested(9000), nil},
+		"a deep value alone": {`{"items":{"$ref":"#/properties/l"}}`, nested(3000), nil},
 		"itself":             {`{"allOf":[{"$ref":"#/properties/l"}]}`, `1`, []FieldError{{"/l", "schema"}}},
 		"itself, dependent":  {`{"dependentSchemas":{"a":{"$ref":"#/properties/l"}}}`, `{"a":1}`, []FieldError{{"/l", "schema"}}},
 	} {
@@ -192,6 +192,19 @@ func TestDeepestNestingIsSafe(t *testing.T) {
 	}
 	if got := c.Validate(map[string]any{"l": v}); !slices.Equal(got, []FieldError{notChecked()}) {
 		t.Errorf("nested deeper: %v, want only %v", got, notChecked())
+	}
+}
+
+// For a $dynamicRef the library looks at every open schema, also those around
+// other values.
+func TestDynamicReferenceCountsTheOpenSchemas(t *testing.T) {
+	nested := func(depth int) any { return decoded(t, strings.Repeat("[", depth)+strings.Repeat("]", depth)) }
+	work := func(schema string, depth int) int64 {
+		return limitedType(t, schema).schema.work(map[string]any{"l": nested(depth)}, maxWork)
+	}
+	const dynamic, plain = `{"items":{"$ref":"#/properties/l"},"allOf":[{"$dynamicRef":"#dyn"}]}`, `{"items":{"$ref":"#/properties/l"},"allOf":[{"$ref":"#/$defs/dyn"}]}`
+	if d, p := work(dynamic, 100), work(plain, 100); d < p+100*100*scopeWork {
+		t.Errorf("$dynamicRef: %d steps, $ref: %d, want at least %d more", d, p, 100*100*scopeWork)
 	}
 }
 

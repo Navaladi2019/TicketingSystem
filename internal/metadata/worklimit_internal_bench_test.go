@@ -39,6 +39,12 @@ func BenchmarkAtTheLimit(b *testing.B) {
 		"a long text's format":   {`{"allOf":[`, `{"format":"uri-reference"}`, `]}`, `"` + strings.Repeat("a", 500_000) + `"`},
 		"missing members":        {`{"items":{"anyOf":[`, `{"required":["b","c","d","e","f","g"]}`, `]}}`, "[" + repeatedText("{}", 5000) + "]"},
 		"unknown members":        {`{"items":{"anyOf":[`, `{"additionalProperties":false}`, `]}}`, "[" + repeatedText(`{"a":1,"b":2,"c":3}`, 5000) + "]"},
+		"a unique object":        {`{"allOf":[`, `{"uniqueItems":true}`, `]}`, "[" + differentMembers(80_000) + "]"},
+		"a pattern of loops":     {`{"allOf":[`, `{"pattern":"(x*)*(y*)*(a*)*(b*)*$c"}`, `]}`, `"` + strings.Repeat("ab", 50_000) + `"`},
+		"a format of long runes": {`{"allOf":[`, `{"format":"uri-reference"}`, `]}`, `"` + strings.Repeat("é", 250_000) + `"`},
+		"unevaluated branches":   {`{"unevaluatedItems":true,"allOf":[`, `true`, `]}`, numbers(20_000)},
+		"names of slashes":       {`{"items":{"anyOf":[`, `{"required":["` + strings.Repeat("/", 1000) + `"]}`, `]}}`, "[" + repeatedText("{}", 1000) + "]"},
+		"cycles":                 {`{"items":{"$ref":"#/properties/l"},"anyOf":[true,`, `{"$ref":"#/properties/l"}`, `]}`, strings.Repeat("[", 300) + strings.Repeat("]", 300)},
 		"items at a long name":   {`{"additionalProperties":{"anyOf":[`, `{"items":{"type":"string"}}`, `]}}`, `{"` + strings.Repeat("n", 50_000) + `":` + numbers(1000) + `}`},
 		"items nested deeply":    {`{"anyOf":[`, `{"$ref":"#/$defs/deep"}`, `]}`, strings.Repeat("[1,", 2000) + "1" + strings.Repeat("]", 2000)},
 	} {

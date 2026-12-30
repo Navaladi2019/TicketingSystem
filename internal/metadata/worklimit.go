@@ -18,9 +18,9 @@ import (
 // the library is called, and a record that takes more than maxWork is refused.
 //
 // The count walks the schema and the record as the library does, and adds an
-// estimate for each rule that it applies to a value. It is an upper bound: it
-// doesn't know which rules fail, so it assumes that each one that can fail
-// does, and that every branch of an anyOf is tried. It counts and never
+// estimate for each rule that it applies to a value. It is meant to be too high
+// rather than too low: it doesn't know which rules fail, so it assumes that
+// each one that can fail does, and that every branch of an anyOf is tried. It counts and never
 // measures time, so a record gets the same answer on every server. It stops as
 // soon as the limit is passed, so counting is cheap as well.
 
@@ -44,18 +44,20 @@ const (
 	errorWork  = 120 // to build an error and to collect it
 	numberWork = 10  // to read a short number, or look a value up in an enum
 	keyWork    = 30  // to write one value of a list for uniqueItems
-	trackWork  = 15  // to keep track of one member or item for unevaluated*
+	trackWork  = 30  // to keep track of one member or item for unevaluated*
 	memberWork = 5   // to look at one member of an object
-	nameWork   = 20  // to report one missing or unknown member
+	nameWork   = 20  // to report one missing or unknown member, but for its name
+	scopeWork  = 5   // to look at one open schema for a $dynamicRef
+	cycleWork  = 60  // to write one open schema into the error of a cycle
 )
 
 // What a text costs for each byte, in tenths of a step.
 const (
-	lengthWork      = 1     // minLength and maxLength
-	formatWork      = 5     // a format
+	lengthWork      = 2     // minLength and maxLength
+	formatWork      = 10    // a format
 	regexFormatWork = 15000 // format "regex": 7 bytes such as a{1000} compile to 1,000 instructions
 	patternWork     = 20    // a pattern
-	instructionWork = 5     // each instruction of a compiled pattern
+	instructionWork = 10    // each instruction of a compiled pattern
 )
 
 // valueKind is a set of kinds of JSON value.
@@ -101,11 +103,13 @@ type workPlan struct {
 	divisors     []divisorWork
 	textWork     int64 // for each byte, in tenths of a step
 	unique       bool
-	required     int
-	needs        map[string]int // dependentRequired: how many names
-	closed       bool           // additionalProperties is false
-	tracksItems  bool           // it has unevaluatedItems
-	tracksFields bool           // it has unevaluatedProperties
+	required     nameList
+	needs        map[string]nameList // dependentRequired
+	dynamic      bool                // it has a $dynamicRef
+	location     int                 // how long the schema's own location is
+	closed       bool                // additionalProperties is false
+	tracksItems  bool                // it has unevaluatedItems
+	tracksFields bool                // it has unevaluatedProperties
 
 	same       []*workPlan          // apply to the value itself
 	dependent  map[string]*workPlan // and those only when it has the member
@@ -116,6 +120,17 @@ type workPlan struct {
 	prefix     []*workPlan
 	items      *workPlan
 	everyItem  []*workPlan // contains and unevaluatedItems
+}
+
+// nameList are names of which each may be reported as missing.
+type nameList struct{ count, bytes int64 }
+
+func newNameList(names []string) nameList {
+	list := nameList{count: int64(len(names))}
+	for _, name := range names {
+		list.bytes += tokenBytes(name)
+	}
+	return list
 }
 
 type patternPlan struct {
@@ -132,7 +147,8 @@ type divisorWork struct {
 // replaceChecks took out of s.
 func planWork(s *jsonschema.Schema, integers bool, allowed []*allowedValues, rules int, divisors []jsonnum.Divisor) *workPlan {
 	p := &workPlan{
-		integers: integers, allowed: allowed, unique: s.UniqueItems, required: len(s.Required),
+		integers: integers, allowed: allowed, unique: s.UniqueItems, required: newNameList(s.Required),
+		dynamic: s.DynamicRef != nil, location: len(s.Location),
 		tracksItems: s.UnevaluatedItems != nil, tracksFields: s.UnevaluatedProperties != nil,
 		numberRules: int64(rules), numberErrors: int64(rules),
 	}
@@ -178,9 +194,9 @@ func planWork(s *jsonschema.Schema, integers bool, allowed []*allowedValues, rul
 		p.closed = !additional
 	}
 	if len(s.DependentRequired) > 0 {
-		p.needs = make(map[string]int, len(s.DependentRequired))
+		p.needs = make(map[string]nameList, len(s.DependentRequired))
 		for name, needs := range s.DependentRequired {
-			p.needs[name] = len(needs)
+			p.needs[name] = newNameList(needs)
 		}
 	}
 	return p
@@ -251,13 +267,25 @@ type workCounter struct {
 	open []*workPlan
 }
 
-// place is where a value is in the record: errors carry it.
+// place is where a value is in the record: errors carry it. bytes is as
+// tokenBytes counts them.
 type place struct{ depth, bytes int64 }
 
-func (at place) below(token int) place { return place{at.depth + 1, at.bytes + int64(token) + 1} }
+func (at place) below(tokenBytes int64) place { return place{at.depth + 1, at.bytes + tokenBytes} }
+
+// tokenBytes is the length of a member's name in a pointer. A "/" or "~"
+// counts as 48 more: escaping one takes as long as copying those.
+func tokenBytes(name string) int64 {
+	return int64(1 + len(name) + 48*(strings.Count(name, "/")+strings.Count(name, "~")))
+}
 
 // text is what building the pointer of the place costs.
-func (at place) text() int64 { return at.depth + at.bytes/16 }
+func (at place) text() int64 { return 4*at.depth + at.bytes/16 }
+
+// missing counts the errors for names that a member of the place may lack.
+func (w *workCounter) missing(names nameList, at place) {
+	w.add(names.count*(nameWork+at.text()) + names.bytes/16)
+}
 
 // work is the work of checking v, or some number above limit when it is more
 // than that.
@@ -312,12 +340,27 @@ func (w *workCounter) visit(p *workPlan, v any, base int, at place, tracked bool
 		w.done = w.limit + 1
 		return
 	}
-	// The library looks for a cycle the same way, and stops at one.
+	// The library lists the members or items first, whatever p is.
+	switch v := v.(type) {
+	case []any:
+		if tracked || p.tracksItems {
+			w.add(trackWork * int64(len(v)))
+		}
+	case map[string]any:
+		if tracked || p.tracksFields {
+			w.add(trackWork * int64(len(v)))
+		}
+	}
+	// It looks for a cycle the same way, and stops at one.
 	above := w.open[base:]
 	w.add(visitWork + at.depth/4 + int64(len(above))/4)
 	if slices.Contains(above, p) {
 		w.fail(1, at)
+		w.cycle(p)
 		return
+	}
+	if p.dynamic {
+		w.add(scopeWork * int64(len(w.open)))
 	}
 	kind := kindOf(v)
 	switch {
@@ -337,7 +380,7 @@ func (w *workCounter) visit(p *workPlan, v any, base int, at place, tracked bool
 		w.fail(p.textErrors, at)
 		w.add(int64(len(v)) * p.textWork / 10)
 	case []any:
-		w.list(p, v, at, tracked)
+		w.list(p, v, at)
 	case map[string]any:
 		w.object(p, v, base, at, tracked)
 	case nil, bool:
@@ -348,6 +391,19 @@ func (w *workCounter) visit(p *workPlan, v any, base int, at place, tracked bool
 		w.visit(sub, v, base, at, tracked || p.tracksItems || p.tracksFields)
 	}
 	w.open = w.open[:len(w.open)-1]
+}
+
+// cycle counts the error for a cycle at p. It has the path of all open schemas,
+// twice, and for each schema the library copies the path so far.
+func (w *workCounter) cycle(p *workPlan) {
+	var path, copied int64
+	below := p.location
+	for i := len(w.open) - 1; i >= 0; i-- {
+		path += int64(max(below-w.open[i].location, len("/$dynamicRef")))
+		copied += path
+		below = w.open[i].location
+	}
+	w.add(2 * (cycleWork*int64(len(w.open)) + copied/16))
 }
 
 func (w *workCounter) number(p *workPlan, v any, at place) {
@@ -377,11 +433,8 @@ func (w *workCounter) number(p *workPlan, v any, at place) {
 	}
 }
 
-func (w *workCounter) list(p *workPlan, list []any, at place, tracked bool) {
+func (w *workCounter) list(p *workPlan, list []any, at place) {
 	w.fail(p.listErrors, at)
-	if tracked || p.tracksItems {
-		w.add(trackWork * int64(len(list)))
-	}
 	if p.unique {
 		w.key(list)
 	}
@@ -392,7 +445,7 @@ func (w *workCounter) list(p *workPlan, list []any, at place, tracked bool) {
 		if w.over() {
 			return
 		}
-		below := at.below(6) // the length of most positions
+		below := at.below(7) // most positions have up to 6 digits
 		switch {
 		case i < len(p.prefix):
 			w.visit(p.prefix[i], item, len(w.open), below, false)
@@ -408,15 +461,12 @@ func (w *workCounter) list(p *workPlan, list []any, at place, tracked bool) {
 // object counts the rules for objects. base is as in visit.
 func (w *workCounter) object(p *workPlan, object map[string]any, base int, at place, tracked bool) {
 	w.fail(p.objectErrors, at)
-	w.add(int64(p.required) * (nameWork + at.text()))
+	w.missing(p.required, at)
 	w.add(memberWork * int64(len(object)+len(p.needs)+len(p.dependent)))
-	if tracked || p.tracksFields {
-		w.add(trackWork * int64(len(object)))
-	}
 	for name, needs := range p.needs {
 		if _, ok := object[name]; ok {
 			w.fail(1, at)
-			w.add(int64(needs) * (nameWork + at.text()))
+			w.missing(needs, at)
 		}
 	}
 	for name, sub := range p.dependent {
@@ -428,7 +478,7 @@ func (w *workCounter) object(p *workPlan, object map[string]any, base int, at pl
 		if w.over() {
 			return
 		}
-		below := at.below(len(name))
+		below := at.below(tokenBytes(name))
 		if p.names != nil {
 			w.visit(p.names, name, len(w.open), at, false)
 			w.fail(1, at)
@@ -478,7 +528,7 @@ func (w *workCounter) key(v any) {
 func (a *allowedValues) work(v any) int64 {
 	switch v := v.(type) {
 	case []any, map[string]any:
-		return numberWork * (1 + a.containerValues)
+		return numberWork * (1 + 2*a.containerValues)
 	case string:
 		return numberWork + int64(len(v))/64
 	case json.Number:
