@@ -180,3 +180,10 @@ pending request, and the requester's display name carries CANARY-V. Under "mask 
 both screens turn red. They are stub only, like `categories:`: a request on the real stack needs a second admin's
 approval path the single seeded admin cannot file. `/admin/settings/two-person` shows one setting, no record, and is in
 `NO_RECORD_ROUTES`.
+
+## Workflow runs (S89, TICK-1947)
+
+The `runs:` screen is the run page (`/admin/workflow-runs/$id`). It shows the record's number and title, so it has a
+screen and no `NO_RECORD_ROUTES` entry. The stub serves one run whose record title is CANARY-V. Under "mask removed" the
+title also holds CANARY-M, and under "record not loaded" the run is a 404. It is stub only, like `categories:` and
+`approvals:`: the real canary stack starts no workflow run.
