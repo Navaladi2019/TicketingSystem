@@ -105,7 +105,8 @@ export interface WorkflowSummary {
   key: string
   name: string
   /** Null when the draft of a never-published workflow does not say. */
-  trigger: { on: string; entity: string; field?: string } | null
+  /** `offset` is a date start's days before (`-P30D`) or after (`P7D`) the date. */
+  trigger: { on: string; entity: string; field?: string; offset?: string } | null
   /** False when switched off. */
   enabled: boolean
   has_draft: boolean

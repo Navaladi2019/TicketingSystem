@@ -177,7 +177,7 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
             (r): WorkflowSummary => ({
               key: r.key,
               name: r.name ?? r.key,
-              trigger: r.trigger && r.entity ? { on: r.trigger.on, entity: r.entity, ...(r.trigger.field ? { field: r.trigger.field } : {}) } : null,
+              trigger: r.trigger && r.entity ? { on: r.trigger.on, entity: r.entity, ...(r.trigger.field ? { field: r.trigger.field } : {}), ...(r.trigger.offset ? { offset: r.trigger.offset } : {}) } : null,
               enabled: r.enabled,
               has_draft: r.draft !== null,
               published: r.current_version > 0 ? { version: r.current_version, at: r.published_at! } : null,
@@ -213,7 +213,7 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
           let attempt = unanswered?.wanted === wanted ? unanswered : undefined
           let used: Set<string> | undefined
           const slug = keyFrom(name)
-          const body = writeBody({ format: FORMAT, trigger: { on, entity, ...(field ? { field, offset: "-P30D" } : {}) }, start: "", steps: [] })
+          const body = writeBody({ format: FORMAT, trigger: { on, entity, ...(field ? { field, offset: "P0D" } : {}) }, start: "", steps: [] })
           for (let n = 1, tries = 0; ; ) {
             if (!attempt) {
               // A key in use must not be taken: a create on a published workflow without a draft would succeed.
