@@ -1,0 +1,27 @@
+meta {
+  name: S90.26 Version 1: 200 with its body
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90_flow/versions/1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the body, and no names yet', () => {
+    expect(b.version).to.eql(1);
+    expect(b.body.format).to.eql('nava.workflow/v1');
+    expect(b.name).to.eql(null);
+    expect(b.labels).to.eql({});
+  });
+}

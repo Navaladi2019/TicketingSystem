@@ -97,7 +97,7 @@ func TestApplyStep_NewCauseMidStepWritesWithTheNewestDepth(t *testing.T) {
 		Causes:  workerguard.CauseTracker{Pool: w.pool},
 	}
 	ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: r.RecordID, Step: v.StepIDs["apply"], Cause: c1}
-	if err := asRun(t, a.id, run, func(ctx context.Context) error { return acts.ApplyStep(ctx, ref) }); err != nil {
+	if err := asRun(t, a.id, run, func(ctx context.Context) error { _, err := acts.ApplyStep(ctx, ref); return err }); err != nil {
 		t.Fatalf("ApplyStep with a cause gone stale mid-step: %v, want the step to complete", err)
 	}
 	if got := versionOf(t, e, r.RecordID); got != r.Version+1 {
@@ -113,7 +113,7 @@ func TestApplyStep_NewCauseMidStepWritesWithTheNewestDepth(t *testing.T) {
 	}
 
 	// The same step retried (its completion lost) is a replay: nothing more.
-	if err := asRun(t, a.id, run, func(ctx context.Context) error { return acts.ApplyStep(ctx, ref) }); err != nil {
+	if err := asRun(t, a.id, run, func(ctx context.Context) error { _, err := acts.ApplyStep(ctx, ref); return err }); err != nil {
 		t.Fatalf("replay: %v", err)
 	}
 	if got := len(historyOf(t, e, a.id, r.RecordID)); got != len(hist) {
@@ -134,7 +134,7 @@ func TestApplyStep_StaleCauseWithNoRowOfItsOwnIsRefused(t *testing.T) {
 	v := interpVersion(t, applyDefinition)
 	acts := &interp.Activities{Tenants: workerguard.TenantStates{Pool: w.pool}, Definitions: hookedDefinitions{v: v}, Records: w.reader, Writer: w.writer, Causes: workerguard.CauseTracker{Pool: w.pool}}
 	ref := interp.StepRef{DefinitionVersionID: uuid.New(), RecordID: r.RecordID, Step: v.StepIDs["apply"], Cause: foreign}
-	err := asRun(t, a.id, run, func(ctx context.Context) error { return acts.ApplyStep(ctx, ref) })
+	err := asRun(t, a.id, run, func(ctx context.Context) error { _, err := acts.ApplyStep(ctx, ref); return err })
 	if err == nil {
 		t.Fatal("another run's cause was accepted")
 	}

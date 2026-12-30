@@ -48,7 +48,7 @@ func (h *harness) wantSaid(want ...said) {
 }
 
 func TestExitIDs(t *testing.T) {
-	for word, e := range map[string]workerguard.Exit{"next": workerguard.ExitNext, "on_timeout": workerguard.ExitOnTimeout} {
+	for word, e := range map[string]workerguard.Exit{"next": workerguard.ExitNext, "on_timeout": workerguard.ExitOnTimeout, "on_rejected": workerguard.ExitOnRejected} {
 		if got := workerguard.ExitID(e); got != exitID(word) {
 			t.Errorf("ExitID(%s) = %s, want %s", word, got, exitID(word))
 		}

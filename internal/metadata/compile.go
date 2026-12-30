@@ -148,7 +148,7 @@ func compileDefinition(d Definition) (_ *Compiled, clashes []string, _ error) {
 		bad.add("schema")
 		return nil, nil, bad.err()
 	}
-	sch, err := c.Compile(schemaURL)
+	sch, err := compileSchema(c, schemaURL)
 	if err != nil {
 		schemaErrorPaths(err, &bad)
 		return nil, nil, bad.err()
@@ -649,7 +649,7 @@ func checkDefaults(c *jsonschema.Compiler, props map[string]map[string]any, bad 
 		if !ok {
 			continue
 		}
-		sub, err := c.Compile(schemaURL + "#" + fragment("properties", name))
+		sub, err := compileSchema(c, schemaURL+"#"+fragment("properties", name))
 		if err != nil || sub.Validate(v) != nil {
 			bad.add("schema", "properties", name, "default")
 			continue

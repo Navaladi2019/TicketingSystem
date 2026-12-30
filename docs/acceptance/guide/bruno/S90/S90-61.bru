@@ -1,0 +1,26 @@
+meta {
+  name: S90.61 Publish without a token: 401
+  type: http
+  seq: 61
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick1883-s90-{{s90_run}}-p10
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

@@ -45,7 +45,8 @@ var historiesDir = filepath.Join("..", "testdata", "histories") //nolint:gocheck
 // failed-apply.json and failed-next.json are runs that failed before a failing
 // run closed its workflow_ref row: they hold no close, and replay only while
 // the close stays behind workflow.GetVersion (TICK-1676); failed-closed.json is
-// such a run with the close. A new
+// such a run with the close. refused-goes-on.json
+// is a run whose refused change went on at on_rejected (kind apply, TICK-1881). A new
 // history is added here and recorded; none is ever removed, except by a
 // tombstone (ADR-003): docs/quality/ci-pipeline.md, "Deploy rules (c)".
 //
@@ -61,6 +62,7 @@ var wantHistories = []string{
 	"failed-closed.json",
 	"failed-next.json",
 	"held.json",
+	"refused-goes-on.json",
 	"signal.json",
 	"timeout.json",
 }

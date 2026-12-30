@@ -1,0 +1,30 @@
+meta {
+  name: S90.9 Save without a body member: 400
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d5
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "base_version": 0
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+  N.fieldError('/body');
+}

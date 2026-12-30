@@ -1,0 +1,20 @@
+meta {
+  name: S90.22 The versions with a made-up cursor: 400
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90_flow/versions?cursor=nonsense
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_cursor', 400);
+}

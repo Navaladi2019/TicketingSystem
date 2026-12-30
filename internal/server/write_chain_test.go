@@ -169,8 +169,12 @@ func TestWriteChainTripwireIsRedOnTheRealHandler(t *testing.T) {
 // readOnlyPosts are the POSTs of the contract that write nothing, so they
 // take no Idempotency-Key (idempotency.Middleware.PassReads). Each needs a test
 // that captures its statements and proves it:
-// TestEvaluateAccessReadsNoRecordAndWritesNothing.
-var readOnlyPosts = []writeOp{{http.MethodPost, "/api/v1/entity-types/{key}/access:evaluate"}} //nolint:gochecknoglobals // a constant list
+// TestEvaluateAccessReadsNoRecordAndWritesNothing,
+// TestWorkflowDraftCheckWritesNothing.
+var readOnlyPosts = []writeOp{ //nolint:gochecknoglobals // a constant list
+	{http.MethodPost, "/api/v1/entity-types/{key}/access:evaluate"},
+	{http.MethodPost, "/api/v1/workflow-definitions/{key}/draft:check"},
+}
 
 type writeOp struct{ Method, Path string }
 

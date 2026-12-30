@@ -1,0 +1,28 @@
+meta {
+  name: S90.62 Publish the draft: 201, version 1
+  type: http
+  seq: 62
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-p11
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  test('version 1', () => expect(N.json().version).to.eql(1));
+}
