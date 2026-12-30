@@ -1,0 +1,55 @@
+meta {
+  name: S80.10 putEntityTypeActions 428: no If-Match
+  type: http
+  seq: 10
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/actions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

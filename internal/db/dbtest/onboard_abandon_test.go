@@ -259,7 +259,7 @@ func hookedService(t *testing.T) (*onboard.Service, *e2eDir, *beginHook) {
 	dir := &e2eDir{orgs: map[uuid.UUID]string{}}
 	svc, err := onboard.New(onboard.Options{
 		Store: st, Directory: dir, Finder: dir, Domains: onboard.NewRegistry(pool),
-		ACL: onboard.ACLStore{Pool: pool}, Index: onboard.IndexStore{Pool: pool}, Specs: onboard.NewSpecs(),
+		ACL: onboard.ACLStore{Pool: pool}, Actions: onboard.NewOnboardingActions(pool, slog.New(slog.DiscardHandler)), Index: onboard.IndexStore{Pool: pool}, Specs: onboard.NewSpecs(),
 		Resolver: e2eResolver{}, Issuer: "https://kc/realms/nava", Log: slog.New(slog.DiscardHandler),
 	})
 	if err != nil {

@@ -185,6 +185,21 @@
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
   },
+  "getEntityTypeActions": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "getEntityTypeActionsVersion": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "putEntityTypeActions": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
   "putEntityTypeAccess": {
     "409": "idempotency_key_reuse needs a second PUT with the same Idempotency-Key and another body, and idempotency_in_flight needs two overlapping requests; the guide sends one request at a time. TestPutAccessReplayWithTheSameKeyWritesOneVersion (internal/server) asserts the reuse.",
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
@@ -378,6 +393,18 @@
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
     "503": "Only for an outside user while the database fails; not caused from outside a healthy stack. TestPortalSessionSurvivesADatabaseFailure (internal/server) asserts it through the real handler."
+  },
+  "listRecordDecisions": {
+    "403": "Needs an outside user, or a token from a Keycloak client that is neither first-party nor an enabled embedding_client of the tenant; the folder's tokens are first-party users'. internal/server/records_decisions_integration_test.go asserts it.",
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/refusals_integration_test.go asserts it on this route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, cursor keys or the audit reader pool."
+  },
+  "runRecordAction": {
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/records_actions_integration_test.go asserts it on this route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys.",
+    "503": "Needs a deadlock or serialization failure between concurrent transactions; not caused from outside a healthy stack."
   },
   "transitionRecord": {
     "200": "Asserted by the Go integration tests (internal/server/records_transitions_integration_test.go), which need exact record states and versions the acceptance kit does not keep.",

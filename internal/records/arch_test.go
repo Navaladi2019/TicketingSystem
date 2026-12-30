@@ -16,9 +16,10 @@
 //     another package of the module, judged by the using file's path, so SQL
 //     parked in an allowed file cannot be run from a forbidden one (TICK-581);
 //   - a pgx.Identifier literal naming a record table (the CopyFrom form);
-//   - an import of internal/records/pipeline outside internal/server,
-//     internal/workflow, internal/onboard and cmd/demo-outbox (the S7 demo,
-//     TICK-411), or of internal/records/store outside the pipeline.
+//   - an import of internal/records/pipeline outside
+//     internal/records/actionrun, internal/server, internal/workflow,
+//     internal/onboard and cmd/demo-outbox (the S7 demo, TICK-411), or of
+//     internal/records/store outside the pipeline.
 //
 // testdata/writers plants every form; TestRecordWriterFixture proves each one
 // is reported, so the check cannot rot into a test that passes on nothing.
@@ -354,8 +355,8 @@ func importAllowed(dir, imp string) bool {
 	case "internal/records/pipeline":
 		// cmd/demo-outbox is the S7 demo: it creates and updates its record
 		// through Write like any other writer (TICK-411).
-		return underAny(dir, "internal/records/pipeline", "internal/server", "internal/workflow", "internal/onboard",
-			"cmd/demo-outbox")
+		return underAny(dir, "internal/records/pipeline", "internal/records/actionrun", "internal/server", "internal/workflow",
+			"internal/onboard", "cmd/demo-outbox")
 	case "internal/records/store":
 		return underAny(dir, "internal/records/store", "internal/records/pipeline")
 	}
@@ -928,7 +929,7 @@ func TestRecordWritersOnlyInPipeline(t *testing.T) {
 			continue
 		}
 		if f.op == "import" {
-			t.Errorf("%s: only internal/server, internal/workflow, internal/onboard and cmd/demo-outbox import internal/records/pipeline, and only the pipeline imports internal/records/store (D-3-6)", f)
+			t.Errorf("%s: only internal/records/actionrun, internal/server, internal/workflow, internal/onboard and cmd/demo-outbox import internal/records/pipeline, and only the pipeline imports internal/records/store (D-3-6)", f)
 			continue
 		}
 		t.Errorf("%s: only internal/records/pipeline and internal/records/store write the record tables; go through pipeline.Write (D-3-6)", f)

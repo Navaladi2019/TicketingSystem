@@ -47,11 +47,19 @@ const sample = `{"format":"nava.workflow/v1","trigger":{"on":"record.created","e
 {"key":"done","type":"end"}]}`
 
 func TestCheckSetsNamesStepAndFieldInOrder(t *testing.T) {
-	d, err := def.Parse([]byte(sample))
-	if err != nil {
-		t.Fatal(err)
+	check := func(body string) []FieldError {
+		t.Helper()
+		d, err := def.Parse([]byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := checkSets(d, namesOf([]byte(body)), compiled(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
 	}
-	got := checkSets(d, namesOf([]byte(sample)), map[string]string{"ok": "string"})
+	got := check(strings.Replace(sample, `"ok"`, `"n"`, 1))
 	want := []FieldError{
 		{Pointer: "/steps/mark/set/a_field", Rule: RuleUnknownField},
 		{Pointer: "/steps/mark/set/b_field", Rule: RuleUnknownField},
@@ -59,8 +67,99 @@ func TestCheckSetsNamesStepAndFieldInOrder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("checkSets = %v, want %v", got, want)
 	}
-	if got := checkSets(d, namesOf([]byte(sample)), map[string]string{"ok": "", "b_field": "", "a_field": ""}); len(got) != 0 {
+	if got := check(strings.NewReplacer(`"ok"`, `"n"`, `"b_field"`, `"title"`, `"a_field"`, `"state"`).Replace(sample)); len(got) != 0 {
 		t.Errorf("every field present: %v", got)
+	}
+}
+
+// TICK-1903: "" is no value for a field whose schema refuses it. Another
+// value is not checked, null and a blank included.
+func TestCheckSetsRefusesABlankValue(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"a","steps":[
+{"key":"a","type":"update_record","set":{"title":"","state": "" ,"plain":"","n":"","ghost":""},"next":"b"},
+{"key":"b","type":"update_record","set":{"state":null,"plain":" ","n":"x","seen":[""]},"next":"z"},
+{"key":"z","type":"end"}]}`
+	d, err := def.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FieldError{
+		{"/steps/a/set/ghost", RuleUnknownField}, {"/steps/a/set/n", def.RuleRequired},
+		{"/steps/a/set/plain", def.RuleRequired}, {"/steps/a/set/state", def.RuleRequired},
+	}
+	if got, err := checkSets(d, namesOf([]byte(body)), compiled(t)); err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v; want %v", got, err, want)
+	}
+}
+
+// TICK-1903: a field marked as a secret, by either keyword, is refused wherever
+// a step or the start uses it, whatever the value. No problem holds the value.
+func TestCheckSecretFields(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket",
+"when":{"any":[{"field":{"path":"/title","op":"eq","value":"x"}},{"not":{"field":{"path":"/code/deep","op":"eq","value":"hunter2"}}}]}},"start":"a","steps":[
+{"key":"a","type":"condition","field":"/pin","op":"in","value":["hunter2"],"then":"b","else":"b"},
+{"key":"b","type":"branch","cases":[{"field":"/title","op":"eq","value":"pin","next":"c"},{"field":"/code/deep","op":"ne","value":null,"next":"c"}],"default":"c"},
+{"key":"c","type":"update_record","set":{"title":"pin","pin":"","code":"hunter2"},"next":"d"},
+{"key":"d","type":"condition","field":"/title","op":"eq","value":"/pin","then":"z","else":"z"},
+{"key":"z","type":"end"}]}`
+	d, err := def.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FieldError{
+		{"/steps/a/field", RuleSecretField}, {"/steps/b/cases/1/field", RuleSecretField},
+		{"/steps/c/set/code", RuleSecretField}, {"/steps/c/set/pin", RuleSecretField},
+		{"/trigger/when/any/1/not/field/path", RuleSecretField},
+	}
+	names := namesOf([]byte(body))
+	if got := checkSecretFields(d, names, compiled(t).SecretProperties()); !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if got := checkSecretFields(d, names, nil); len(got) != 0 {
+		t.Errorf("a record type without a secret field: %v", got)
+	}
+	if got := checkSecretFields(d, names, []string{"a/b~c"}); len(got) != 0 {
+		t.Errorf("a secret field that is not used: %v", got)
+	}
+}
+
+func TestTopLevel(t *testing.T) {
+	for pointer, want := range map[string]string{"": "", "/pin": "pin", "/pin/0/x": "pin", "/a~1b~0c": "a/b~c", "/a~01": "a~1"} {
+		if got := topLevel(pointer); got != want {
+			t.Errorf("topLevel(%q) = %q, want %q", pointer, got, want)
+		}
+	}
+}
+
+// countingType counts how often a field is checked for the empty text.
+type countingType struct {
+	recordType
+	asked map[string]int
+}
+
+func (c countingType) AcceptsEmptyText(name string) (bool, error) {
+	c.asked[name]++
+	return c.recordType.AcceptsEmptyText(name)
+}
+
+// The check of a field may be slow, and a workflow may set it in many steps.
+func TestCheckSetsChecksEachFieldOnce(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"a","steps":[
+{"key":"a","type":"update_record","set":{"title":"","n":""},"next":"b"},
+{"key":"b","type":"update_record","set":{"title":"","n":""},"next":"z"},
+{"key":"z","type":"end"}]}`
+	d, err := def.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	counting := countingType{compiled(t), map[string]int{}}
+	got, err := checkSets(d, namesOf([]byte(body)), counting)
+	want := []FieldError{{"/steps/a/set/n", def.RuleRequired}, {"/steps/b/set/n", def.RuleRequired}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v; want %v", got, err, want)
+	}
+	if want := map[string]int{"title": 1, "n": 1}; !maps.Equal(counting.asked, want) {
+		t.Errorf("checked %v times, want %v", counting.asked, want)
 	}
 }
 
@@ -165,7 +264,8 @@ func compiled(t *testing.T) *metadata.Compiled {
 "required":["title","state"],"properties":{"title":{"type":"string"},"state":{"type":"string","enum":["open","closed"]},
 "due":{"type":"string","format":"date","x-nava-filterable":true},
 "seen":{"type":"string","format":"date-time","x-nava-filterable":true},
-"plain":{"type":"string","format":"date"},"n":{"type":"integer"}}}`
+"plain":{"type":"string","format":"date"},"n":{"type":"integer"},
+"pin":{"type":"string","x-nava-secret":true},"code":{"type":"string","writeOnly":true}}}`
 	c, err := metadata.CompileNew(metadata.Definition{Key: "ticket", Schema: json.RawMessage(schema), NumberPrefix: "TKT",
 		FixedColumns: map[string]string{"state": metadata.ColumnState},
 		States:       metadata.StateModel{Initial: "open", States: []string{"open", "closed"}, Transitions: []metadata.Transition{{From: "open", To: "closed"}}}})

@@ -1,0 +1,30 @@
+meta {
+  name: S80.40 runRecordAction 401: no token
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: s80-{{s80_run}}-anon
+  If-Match: W/"2"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "text": "x"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

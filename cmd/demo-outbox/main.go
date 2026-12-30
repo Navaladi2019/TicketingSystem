@@ -302,7 +302,7 @@ func (s *demoSink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Eve
 		if !claimed {
 			return errors.New("the new record's start key is already claimed")
 		}
-		s.id, err = outbox.EnqueueStart(ctx, tx, c, e)
+		s.id, err = outbox.EnqueueStart(ctx, tx, c, ev.WorkflowRef, e)
 		return err
 	}
 	s.id, err = outbox.EnqueueAtVersion(ctx, tx, e, ev.Version)

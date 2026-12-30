@@ -1,0 +1,22 @@
+meta {
+  name: S80.35 runRecordAction 403: an action that writes a field Alice can't
+  type: http
+  seq: 35
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_note
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-note
+  If-Match: W/"2"
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

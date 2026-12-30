@@ -61,6 +61,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "patchRecord", method: http.MethodPatch, path: "/api/v1/records/ticket/" + id, write: true, want: http.StatusOK,
 			body: `{"data": {"short_description": "patched"}}`},
 		{id: "getRecordHistory", method: http.MethodGet, path: "/api/v1/records/ticket/" + id + "/history", want: http.StatusOK},
+		{id: "listRecordDecisions", method: http.MethodGet, path: "/api/v1/records/ticket/" + id + "/decisions", want: http.StatusOK},
 		{id: "listAuditEntries", method: http.MethodGet, path: "/api/v1/audit/entries", want: http.StatusOK},
 		{id: "getEntityTypeAccess", method: http.MethodGet, path: "/api/v1/entity-types/ticket/access", want: http.StatusOK},
 		// A dry run: a POST that writes nothing and takes no key (TICK-1421).
@@ -72,6 +73,11 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "putEntityTypeAccess", method: http.MethodPut, path: "/api/v1/entity-types/ticket/access", write: true, want: http.StatusOK,
 			body: `{"rules": [{"id": "refusal-allow", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` +
 				e.a.user.PrincipalID.String() + `", "` + e.a.lookalike.PrincipalID.String() + `"]}}]}`},
+		// The publish comes first: a read is 200 only once a version exists.
+		{id: "putEntityTypeActions", method: http.MethodPut, path: "/api/v1/entity-types/ticket/actions", write: true, header: func() (string, string) { return "If-Match", `W/"0"` },
+			want: http.StatusOK, body: `{"format": "nava.actions/v1", "actions": {}}`},
+		{id: "getEntityTypeActions", method: http.MethodGet, path: "/api/v1/entity-types/ticket/actions", want: http.StatusOK},
+		{id: "getEntityTypeActionsVersion", method: http.MethodGet, path: "/api/v1/entity-types/ticket/actions/versions/1", want: http.StatusOK},
 		{id: "explainAccess", method: http.MethodGet, want: http.StatusOK,
 			path: "/api/v1/access/explain?entity=ticket&record=" + id + "&user=" + e.a.user.PrincipalID.String()},
 		// The publish comes first: the read is 200 only once a version exists.
@@ -148,7 +154,7 @@ func (e *etEnv) send(t *testing.T, op refusalOp, token, idemKey string) *httptes
 	case op.method == http.MethodPatch:
 		req.Header.Set("Content-Type", "application/merge-patch+json")
 		req.Header.Set("If-Match", `W/"1"`)
-	case op.method == http.MethodPut: // the ACL of a type that has the one version the test ACL published
+	case op.method == http.MethodPut:
 		req.Header.Set("Content-Type", "application/json")
 		if op.header == nil {
 			req.Header.Set("If-Match", `W/"1"`)
@@ -238,10 +244,14 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: getRecord 401
 // covers: patchRecord 401
 // covers: getRecordHistory 401
+// covers: listRecordDecisions 401
 // covers: listAuditEntries 401
 // covers: getEntityTypeAccess 401
 // covers: listEntityTypeBackfillFailures 401
 // covers: putEntityTypeAccess 401
+// covers: putEntityTypeActions 401
+// covers: getEntityTypeActions 401
+// covers: getEntityTypeActionsVersion 401
 // covers: explainAccess 401
 // covers: evaluateEntityTypeAccess 401
 // covers: publishWorkflowDefinitionVersion 401
@@ -273,10 +283,14 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: getRecord 429
 // covers: patchRecord 429
 // covers: getRecordHistory 429
+// covers: listRecordDecisions 429
 // covers: listAuditEntries 429
 // covers: getEntityTypeAccess 429
 // covers: listEntityTypeBackfillFailures 429
 // covers: putEntityTypeAccess 429
+// covers: putEntityTypeActions 429
+// covers: getEntityTypeActions 429
+// covers: getEntityTypeActionsVersion 429
 // covers: explainAccess 429
 // covers: evaluateEntityTypeAccess 429
 // covers: publishWorkflowDefinitionVersion 429
@@ -320,10 +334,14 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: getRecord 500
 // covers: patchRecord 500
 // covers: getRecordHistory 500
+// covers: listRecordDecisions 500
 // covers: listAuditEntries 500
 // covers: getEntityTypeAccess 500
 // covers: listEntityTypeBackfillFailures 500
 // covers: putEntityTypeAccess 500
+// covers: putEntityTypeActions 500
+// covers: getEntityTypeActions 500
+// covers: getEntityTypeActionsVersion 500
 // covers: explainAccess 500
 // covers: evaluateEntityTypeAccess 500
 // covers: publishWorkflowDefinitionVersion 500
@@ -354,13 +372,17 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"getRecord":                "records",
 		"patchRecord":              "records",
 		"getRecordHistory":         "audit_log",
+		"listRecordDecisions":      "audit_log",
 		"listAuditEntries":         "audit_log",
 		"getEntityTypeAccess":      "acl_versions",
+		"putEntityTypeActions":     "entity_action_versions",
+		"getEntityTypeActions":     "entity_action_versions",
 		"evaluateEntityTypeAccess": "acl_versions",
 
 		"listEntityTypeBackfillFailures": "entity_definitions",
 		"putEntityTypeAccess":            "entity_definitions",
 		"explainAccess":                  "records",
+		"getEntityTypeActionsVersion":    "entity_action_versions",
 
 		"publishWorkflowDefinitionVersion": "workflow_definitions",
 		"getWorkflowDefinition":            "workflow_definitions",

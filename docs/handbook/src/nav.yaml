@@ -128,6 +128,10 @@
       label: "Schema backfill"
     - page: workflows/date-sweep.md
       label: "Date sweep"
+    - page: workflows/run-check.md
+      label: "Hourly run check"
+    - page: workflows/named-actions.md
+      label: "Named actions"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -493,6 +497,8 @@
             label: "E2: late attempts that do no harm"
           - page: adr/adr-024-e3.md
             label: "E3: a repeat keeps the first answer"
+          - page: adr/adr-024-e4.md
+            label: "E4: a failed run hides the choice"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
@@ -560,7 +566,7 @@
           - page: stories/s23.md
             label: "Host apps call the API"
           - page: stories/s24.md
-            label: "Host backends as integration principals"
+            label: "Host backends as integration principals (withdrawn)"
           - page: stories/s26.md
             label: "Records on another company's page"
           - page: stories/s29.md
@@ -643,6 +649,8 @@
             label: "Workflows start on a date (built, off)"
           - page: stories/s78.md
             label: "Publish a workflow that starts on a date"
+          - page: stories/s80.md
+            label: "Named actions on a record type, and why a record changed"
           - page: stories/s85.md
             label: "Stored secrets and connectors (in progress)"
           - page: stories/s90.md
@@ -666,7 +674,7 @@
     - page: operations/host-apps.md
       label: "Registering a host app"
     - page: operations/host-backends.md
-      label: "Registering a host backend"
+      label: "Retiring host backends"
     - page: operations/embedding.md
       label: "Embedding records in your app"
     - page: operations/requester-widget.md

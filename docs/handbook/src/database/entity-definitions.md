@@ -2,11 +2,11 @@
 title: "Entity definitions"
 section: database
 status: delivered
-tables: [entity_definitions, entity_definition_versions]
-adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010, ADR-014, ADR-015]
-stories: [S22, S31, S54, S59]
-sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, db/migrations/20261210130000_entity_definition_versions_layout_check.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql, docs/data/category-fields.md, db/migrations/20261211070000_entity_definition_versions_categories.sql, db/migrations/20261211070100_entity_definition_versions_categories_validate.sql]
-tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs, TestTICK1425GrantsApplyBeforeAndAfterLayout, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestTICK1455LayoutMustBeAnObject]
+tables: [entity_definitions, entity_definition_versions, entity_action_versions]
+adrs: [ADR-001, ADR-004, ADR-005, ADR-006, ADR-010, ADR-014, ADR-015, ADR-019, ADR-019-A3]
+stories: [S22, S31, S54, S59, S80]
+sources: [docs/data/platform-tables.md, docs/data/entity-definition-versions-layout.md, db/migrations/20261210120000_entity_definition_versions_layout.sql, db/migrations/20261210130000_entity_definition_versions_layout_check.sql, docs/data/entity-def-versions-jsonb-check.md, docs/data/entity-versions-org-unit-id-reserved.md, db/migrations/20261120235900_entity_versions_org_unit_id_reserved.sql, docs/data/entity-versions-published-by-system.md, db/migrations/20261127110800_entity_versions_published_by_system.sql, db/migrations/20261127110900_entity_versions_published_by_system_validate.sql, docs/data/category-fields.md, db/migrations/20261211070000_entity_definition_versions_categories.sql, db/migrations/20261211070100_entity_definition_versions_categories_validate.sql, docs/data/entity-actions.md, db/migrations/20261230010100_entity_action_versions.sql]
+tests: [TestTICK1115MigrationRefusesStoredOrgUnitID, TestTICK1115InsertRefusesOrgUnitID, TestTICK1125Repairs, TestTICK1425GrantsApplyBeforeAndAfterLayout, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestTICK1455LayoutMustBeAnObject, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys, TestTICK1644Checks, TestTICK1644AuditAtCommit, TestTICK1644UpDownUp, TestTICK1644MigrateBesideACreate]
 ---
 
 An entity type (`entity_definitions`) is a per-tenant row, not a table, so
@@ -100,6 +100,23 @@ Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md) D1; TICK-1461). 
 | Down | Drops both columns: every category definition is lost for good |
 
 Decision and figures: [category-fields.md](../../../data/category-fields.md). Tests: `TestTICK1461MigrationUpDownUp`, `TestTICK1461CategoriesChecks`, `TestTICK1461Grants`.
+
+## Action documents: `entity_action_versions` (S80)
+
+[S80](../stories/s80.md) ([ADR-019-A3](../adr/adr-019-a3.md); TICK-1644, PR #1528). One row per published version of a record type's [named actions](../workflows/named-actions.md). The highest version is the one people run; `entity_definitions` has no pointer to it.
+
+| Point | How |
+|---|---|
+| Key | `(tenant_id, entity_definition_id, version)`. The foreign key to the type includes the tenant (`TestTICK1644CrossTenantForeignKeys`) |
+| `doc json`, `doc_sha256` | The exact bytes that were sent, and their hash |
+| `published_by` | The administrator. Empty when onboarding or the operator's command wrote the ready-made actions; the audit entry names which |
+| Rights | `nava_app` reads and inserts, `nava_worker` reads. **No role updates or deletes a version** |
+| Tenant isolation | Forced row-level security, a select and an insert policy, both the plain tenant test (`TestTICK1644TenantIsolation`) |
+| Audit | A version without its `publish` entry on `entity_actions` fails at commit (`TestTICK1644AuditAtCommit`) |
+
+A publish locks the type's row in `entity_definitions` first, so two publishes run one after the other. Saves of records don't wait for it.
+
+**Migrations:** `20261230010000` to `20261230010300`. They run as four transactions, so that they can't deadlock with a request that uses the same tables (`TestTICK1644MigrateBesideACreate`). A rollback is refused with `55006` while a document, an action's audit entry or a workflow's pin exists (`TestTICK1644UpDownUp`). Design note: [entity-actions.md](../../../data/entity-actions.md).
 
 ## Diagram
 

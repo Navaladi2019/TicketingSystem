@@ -90,7 +90,7 @@ func TestAnotherTenantsIDLooksUnknown(t *testing.T) {
 		"requester":        func(x string) string { return literal("requester", `"`+x+`"`) },
 		"team field":       func(x string) string { return leaf("field", "path", "/assignment_group", "eq", `"`+x+`"`) },
 		"assignee field":   func(x string) string { return leaf("field", "path", "/assignee", "ne", `"`+x+`"`) },
-		"requester field":  func(x string) string { return leaf("field", "path", "/requester", "in", `[null,"`+x+`"]`) },
+		"requester field":  func(x string) string { return leaf("field", "path", "/requester", "in", `["`+x+`"]`) },
 		"team input":       func(x string) string { return leaf("param", "name", "team", "ne", `"`+x+`"`) },
 		"person input":     func(x string) string { return leaf("param", "name", "person", "in", `["`+x+`"]`) },
 		"team enum":        func(x string) string { return enum("group", x) },

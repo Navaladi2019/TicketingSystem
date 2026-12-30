@@ -725,3 +725,34 @@ for one tenant is logged with its id and reason, the others still run, the
 summary counts `published`, `upgraded`, `unchanged` and `failed` tenants, and the command
 exits non-zero. `request` and `change` get no ACL:
 an admin publishes one with `PUT /api/v1/entity-types/{key}/access`.
+
+## Ready-made actions for tenants that existed before S80 (TICK-1647)
+
+Onboarding writes two actions, "Assign to team" (`assign_to_team`) and "Assign
+to person" (`assign_to_person`), as version 1 of the action document of
+`incident`, `request` and `change`. A tenant onboarded before S80 has none.
+**Run this command once, after the release that ships S80,** from the
+`nava-onboard` container, with the ids of the tenants (list them as the
+superuser: `SELECT id FROM tenants WHERE state IN ('active', 'suspended')`):
+
+```sh
+docker compose exec -T nava-onboard nava-onboard reconcile-default-actions <tenant-id> [<tenant-id>...]
+```
+
+- **A type that has a document is never changed,** also when its administrator
+  removed every action from it. So the command is safe to repeat, and a tenant
+  that doesn't want the actions can remove them.
+- **The actions name the type's own fields:** those mapped to the team
+  (`assignment_group_id`) and to the person (`assignee_id`), whatever they are
+  called. A type that lacks one of the two, and a type the tenant lacks, is
+  skipped with a warning in the log.
+- **A suspended tenant** gets the actions like an active one.
+- **The last log line counts types, not tenants:** `published`, `unchanged`,
+  `skipped` and `failed`. A failure is logged with the tenant and the type, the
+  rest still run, and the command exits non-zero. A tenant id that doesn't
+  exist counts as three failed types.
+- **The audit log tells who wrote a document:** `onboarding` for a new tenant,
+  `reconcile-default-actions` for this command.
+
+If onboarding itself can't write the actions, the setup fails before the tenant
+is active. Send the same request again after the cause is fixed.

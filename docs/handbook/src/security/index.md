@@ -55,7 +55,7 @@ flowchart TD
 | 9 | Record ACL and field masks on the read side | [ACL and masks on reads](09-acl-masks-read.md) |
 | 10 | Audit hash chain | [Audit chain](10-audit-chain.md) |
 | 11 | Host apps: client gate and origin check | [Host apps](11-host-apps.md) |
-| 12 | Host backends as integration principals, one tenant each | [Integration principals](12-integration-principals.md) |
+| 12 | Integration principals: closed, and what keeps them closed | [Integration principals](12-integration-principals.md) |
 | 13 | Console sign-in: PKCE, memory-only tokens, logout in every tab | [Console sign-in](13-console-sign-in.md) |
 | 14 | Outside users: support address, emailed code, company sign-in, session cookie | [Outside-user sign-in](14-outside-user-sign-in.md) |
 | 15 | Customers' stored passwords and keys: who can lock, unlock and rotate | [Stored secrets](15-stored-secrets.md) |
@@ -84,6 +84,19 @@ commit in this page's footer (the security-relevant ids; the function also lists
 | CI-A4 | full (ADR-004, P5-19, P5-42): audit_log through the parent, its DEFAULT partition, audit_chain_head and record_write_keys as every runtime role, with no tenant and with onboarding's pinned policies; GET /api/v1/audit/entries and record history for tenant B's admin, auditor and agent. export, stubs, reseed and erasure (P5-42, TICK-447): TestCIA4* in internal/server (make test-integration), tenant B against tenant A through the real handler, sealer, verifier and nava_erasure |
 | CI-A5 | full (ADR-004, P5-19, P5-42): table bytes of audit_log and entity_definition_versions after record and S8 canaries, the controls uncompressed and under 1,900 bytes stored; export bytes in TestCIA5ExportBytesCarryNoCanary in internal/server (P5-42, make test-integration) |
 | CI-10 | full (P3-42, CTO ruling on TICK-88, 2026-11-01): (f) the start key is per tenant, here; (a)–(e) are TestCI10_* in internal/records/pipeline, (g) the signal ping-pong between two runs on R stopped at depth 9 is TestCI10_G_SignalPingPongBetweenTwoRunsStopsAtDepth9 there, through the real EventSink, and the outbox depth limit is TestCI10_* in internal/outbox, all against real PostgreSQL in make test-integration |
+
+### Staff can't create a sign-in to tickets (ADR-007-A3)
+
+These gates run in other suites, not in `Coverage()`. The attacks and all their tests are on [integration principals](12-integration-principals.md#proving-tests).
+
+| Gate | It fails when | Where |
+|---|---|---|
+| CI-N1 | Registering `kind: integration` is anything but 422, or writes something | `internal/server` |
+| CI-N2 | A database role can add an active integration account or revive a retired one | `internal/db/dbtest` |
+| CI-N3 | The migration leaves an account active or unlogged; an old token still works; a client left in Keycloak isn't reported | `internal/db/dbtest`, `internal/groupsync`; `internal/identitystack` with real Keycloak, only with the label `ci:full`, in the daily run or in a manual one |
+| CI-N4 | A retired account reads a ticket | `internal/server` |
+| CI-N5 | A retired id can be registered as a host app, or a host app's client has a service account | `internal/server`, `internal/identity/keycloak` |
+| CI-N6 | An operator operation doesn't say whether it hands out a sign-in, or its answer can hold a secret. Three operations are listed as open until ADR-007-A4 is built | `api` |
 
 On the S21 story branch (`TICK-739/filterable-fields`, not yet on `main`) six
 more paths are registered for filterable fields: rows 1, 3, 3b, 4 and 5 under

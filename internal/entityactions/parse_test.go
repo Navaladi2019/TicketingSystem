@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // adrExample is the document of ADR-019-A3 "The document", with the two lists
@@ -134,23 +135,22 @@ func TestParseADRExample(t *testing.T) {
 
 func TestParseAccepts(t *testing.T) {
 	for name, s := range map[string]string{
-		"no actions":                             `{"format":"nava.actions/v1","actions":{}}`,
-		"only a side effect":                     effects(`[{"start_workflow":{"workflow":"onboard"}}]`),
-		"longest texts":                          texts(`"title":"` + strings.Repeat("é", 120) + `","description":"` + strings.Repeat("é", 1000) + `"`),
-		"input named default":                    doc(`"params":` + params(`"default":{"type":"string"}`, `"default"`) + `,"edits":[{"set":{"field":"title","param":"default"}}]`),
-		"nested property named default":          input(`{"type":"object","additionalProperties":false,"properties":{"default":{"type":"string"}},"required":["default"]}`),
-		"enum value with a member named default": input(`{"type":"object","additionalProperties":false,"enum":[{"default":1}]}`),
-		"every array and number keyword":         input(`{"type":"array","title":"t","description":"d","minItems":0,"maxItems":3,"items":{"type":"number","minimum":-1.5,"maximum":2e3,"enum":[1,2]}}`),
-		"every string keyword":                   input(`{"type":"string","minLength":1,"maxLength":10,"format":"date-time"}`),
-		"25 enum values":                         input(`{"type":"integer","enum":[` + repeat(25, number) + `]}`),
-		"action key of 48":                       strings.Replace(edits(oneEdit), `"a"`, `"`+strings.Repeat("a", 48)+`"`, 1),
-		"null literal":                           literal("title", `null`),
-		"optional input in an edit":              edits(`[{"set":{"field":"title","param":"p"}}]`),
-		"param":                                  criteria(`{"all":[{"param":{"name":"p","op":"in","value":["a",1]}},{"not":{"param":{"name":"p","op":"ne","value":null}}}]}`),
-		"member_of":                              criteria(`{"any":[{"member_of":{"groups":["` + teamID + `"]}},{"member_of":{"groups":[],"users":["` + userID + `"]}}]}`),
-		"escaped backslash is no NUL":            texts(`"title":"\\u0000"`),
-		"surrogate pair":                         texts(`"title":"\ud83d\ude00"`),
-		"64 levels":                              literal("o", strings.Repeat("[", 58)+strings.Repeat("]", 58)),
+		"no actions":                     `{"format":"nava.actions/v1","actions":{}}`,
+		"only a side effect":             effects(`[{"start_workflow":{"workflow":"onboard"}}]`),
+		"longest texts":                  texts(`"title":"` + strings.Repeat("é", 120) + `","description":"` + strings.Repeat("é", 1000) + `"`),
+		"input named default":            doc(`"params":` + params(`"default":{"type":"string"}`, `"default"`) + `,"edits":[{"set":{"field":"title","param":"default"}}]`),
+		"nested property named default":  input(`{"type":"object","additionalProperties":false,"properties":{"default":{"type":"string"}},"required":["default"]}`),
+		"every array and number keyword": input(`{"type":"array","title":"t","description":"d","minItems":0,"maxItems":3,"items":{"type":"number","minimum":-1.5,"maximum":2e3,"enum":[1,2]}}`),
+		"every string keyword":           input(`{"type":"string","minLength":1,"maxLength":10,"format":"date-time"}`),
+		"25 enum values":                 input(`{"type":"integer","enum":[` + repeat(25, number) + `]}`),
+		"action key of 48":               strings.Replace(edits(oneEdit), `"a"`, `"`+strings.Repeat("a", 48)+`"`, 1),
+		"null literal":                   literal("title", `null`),
+		"optional input in an edit":      edits(`[{"set":{"field":"title","param":"p"}}]`),
+		"param":                          criteria(`{"all":[{"param":{"name":"p","op":"in","value":["a",1]}},{"not":{"param":{"name":"p","op":"ne","value":null}}}]}`),
+		"member_of":                      criteria(`{"any":[{"member_of":{"groups":["` + teamID + `"]}},{"member_of":{"groups":[],"users":["` + userID + `"]}}]}`),
+		"escaped backslash is no NUL":    texts(`"title":"\\u0000"`),
+		"surrogate pair":                 texts(`"title":"\ud83d\ude00"`),
+		"64 levels":                      literal("o", strings.Repeat("[", 58)+strings.Repeat("]", 58)),
 	} {
 		t.Run(name, func(t *testing.T) { mustParse(t, s) })
 	}
@@ -239,6 +239,7 @@ func TestParseRefuses(t *testing.T) {
 		{"unsupported keyword nested", input(`{"type":"array","items":{"type":"string","$ref":"#"}}`), one(p+"/items/$ref", RuleUnsupportedKeyword)},
 		{"title not a string", input(`{"type":"string","title":1}`), one(p+"/title", RuleInvalid)},
 		{"enum empty", input(`{"type":"string","enum":[]}`), one(p+"/enum", RuleInvalid)},
+		{"enum value with a member named default", input(`{"type":"object","additionalProperties":false,"enum":[{"default":1}]}`), one(p+"/enum/0", RuleInvalid)},
 		{"enum of 26", input(`{"type":"integer","enum":[` + repeat(26, number) + `]}`), one(p+"/enum", RuleInvalid)},
 		{"format", input(`{"type":"string","format":"email"}`), one(p+"/format", RuleInvalid)},
 		{"minLength negative", input(`{"type":"string","minLength":-1}`), one(p+"/minLength", RuleInvalid)},
@@ -372,6 +373,122 @@ func TestParseLimits(t *testing.T) {
 	}
 }
 
+// ordinaryActions is a document at every limit of counts, each input with a
+// title, a description and two lengths, each action with ten conditions.
+func ordinaryActions() string {
+	return `{"format":"nava.actions/v1","actions":{` + repeat(MaxActions, func(i int) string {
+		inputs := repeat(MaxInputs, func(j int) string {
+			return fmt.Sprintf(`"input_name_%02d":{"type":"string","title":"The title","description":"What to put here, in a line or so","minLength":1,"maxLength":200}`, j)
+		})
+		return fmt.Sprintf(`"assign_to_person_%02d":{"title":"Assign","description":"Assigns it","params":%s,"criteria":%s,"edits":[%s],"side_effects":[%s]}`, i,
+			params(inputs, `"input_name_00","input_name_01","input_name_02","input_name_03","input_name_04"`),
+			`{"all":[`+repeat(10, func(int) string { return `{"field":{"path":"/state","op":"eq","value":"new"}}` })+`]}`,
+			repeat(MaxEdits, func(j int) string {
+				return fmt.Sprintf(`{"set":{"field":"some_field_%02d","param":"input_name_%02d"}}`, j, j)
+			}),
+			repeat(MaxSideEffects, func(j int) string {
+				return fmt.Sprintf(`{"start_workflow":{"workflow":"some_workflow_%d"}}`, j)
+			}))
+	}) + `}}`
+}
+
+// nested is a document whose input holds this many small schemas under
+// levels names of 128 characters.
+func nested(name string, levels, schemas int) string {
+	object := func(props string) string {
+		return `{"type":"object","additionalProperties":false,"properties":{` + props + `}}`
+	}
+	s := object(repeat(schemas, func(i int) string { return fmt.Sprintf(`"%x":{"type":"array"}`, i) }))
+	for range levels {
+		s = object(`"` + strings.Repeat(name, MaxName) + `":` + s)
+	}
+	return input(s)
+}
+
+// A compiled schema keeps its whole path, and compiling one searches those
+// before it, so the paths in the params of an action are limited together,
+// before they are compiled. Without the limit the first document took 105
+// seconds and 188 MB (TICK-1646).
+func TestParseLimitsPointersOfParams(t *testing.T) {
+	refused := func(what, s string) {
+		t.Helper()
+		start := time.Now()
+		_, got := Parse([]byte(s))
+		if want := []Problem{{"/actions/a/params", RuleLimitExceeded}}; !slices.Equal(got, want) {
+			t.Errorf("%s: %+v, want %+v", what, got, want)
+		}
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("%s: refused after %s", what, took)
+		}
+	}
+	costly := nested("~", 28, 10800)
+	if len(costly) > MaxBytes || len(costly) < MaxBytes*9/10 {
+		t.Fatalf("%d bytes, want just under %d", len(costly), MaxBytes)
+	}
+	refused("long paths", costly)
+
+	mustParse(t, ordinaryActions())
+
+	// exactly is an action whose params have pointers of this total. A
+	// character more in a name adds two, one for its schema and one for its
+	// type, and a title makes an odd rest even.
+	exactly := func(total int) string {
+		build := func(title string, extra int) (whole string, sum int) {
+			p := params(`"p":{`+title+`"type":"object","additionalProperties":false,"properties":{`+repeat(1000, func(i int) string {
+				return fmt.Sprintf(`"%0*d":{"type":"array"}`, 4+(extra+999-i)/1000, i)
+			})+`}}`, ``)
+			return doc(`"params":` + p + `,"edits":` + oneEdit), pointersOf(t, p)
+		}
+		title := ""
+		_, sum := build(title, 0)
+		if (total-sum)%2 != 0 {
+			title = `"title":"t",`
+			_, sum = build(title, 0)
+		}
+		whole, sum := build(title, (total-sum)/2)
+		if sum != total {
+			t.Fatalf("pointers of %d, want %d", sum, total)
+		}
+		return whole
+	}
+	mustParse(t, exactly(MaxParamsPointers))
+	refused("one over", exactly(MaxParamsPointers+1))
+
+	// Each action has the limit to itself, and an edit's value has none.
+	half := `"params":` + params(`"p":{"type":"object","additionalProperties":false,"properties":{`+
+		repeat(900, func(i int) string { return fmt.Sprintf(`"%d":{"type":"array"}`, i) })+`}}`, ``)
+	mustParse(t, `{"format":"nava.actions/v1","actions":{`+repeat(3, func(i int) string {
+		return fmt.Sprintf(`"a%d":{%s,"edits":%s}`, i, half, oneEdit)
+	})+`}}`)
+	mustParse(t, edits(`[{"set":{"field":"o","value":`+strings.Repeat(`{"`+strings.Repeat("k", MaxName)+`":`, 20)+
+		`[`+repeat(1000, number)+`]`+strings.Repeat("}", 20)+`}}]`))
+}
+
+// pointersOf adds up the pointers of all values in s, as they are written.
+func pointersOf(t *testing.T, s string) int {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		t.Fatal(err)
+	}
+	var sum func(pointer string, v any) int
+	sum = func(pointer string, v any) int {
+		total := len(pointer)
+		switch v := v.(type) {
+		case map[string]any:
+			for name, m := range v {
+				total += sum(pointer+"/"+strings.NewReplacer("~", "~0", "/", "~1").Replace(name), m)
+			}
+		case []any:
+			for i, m := range v {
+				total += sum(fmt.Sprintf("%s/%d", pointer, i), m)
+			}
+		}
+		return total
+	}
+	return sum("", v)
+}
+
 func TestProblemListIsStable(t *testing.T) {
 	// 50 actions with three problems each.
 	s := `{"format":"nava.actions/v1","actions":{` + repeat(50, func(i int) string {
@@ -401,6 +518,21 @@ func TestManyDeepProblemsAreCheap(t *testing.T) {
 	}
 	if len(bad) != 100 {
 		t.Errorf("%d problems, want 100", len(bad))
+	}
+}
+
+// Reading stops after MaxProblems problems, so the list holds the first ones
+// of the document, sorted, whatever comes after them.
+func TestReadingStopsAfterTheLastProblem(t *testing.T) {
+	list := func(n int) string { return "[" + repeat(n, func(int) string { return "1e999" }) + "]" }
+	var want []Problem
+	for i := range MaxProblems {
+		want = append(want, Problem{fmt.Sprintf("/actions/a/edits/0/set/value/z/%d", i), RuleInvalid})
+	}
+	slices.SortFunc(want, func(a, b Problem) int { return strings.Compare(a.Pointer, b.Pointer) })
+	_, got := Parse([]byte(literal("o", `{"z":`+list(MaxProblems+50)+`,"a":`+list(5)+`}`)))
+	if !slices.Equal(got, want) {
+		t.Errorf("problems = %+v, want the first %d of the document", got, MaxProblems)
 	}
 }
 

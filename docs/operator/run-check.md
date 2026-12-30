@@ -1,0 +1,64 @@
+# Hourly run check: alerts and repair
+
+A workflow run closes its own row (`workflow_ref`) when it ends. A run that dies in Temporal cannot do that, so its row would look open for ever. The hourly run check (ADR-024 D7) finds such runs: one `run.check` workflow per tenant and hour asks Temporal about every open `nava.interpreter` run that stands still, and closes or flags it.
+
+A run stands still when its wait ended, or its last step or its start was, more than one interval ago. A run that is waiting for a time still to come is not asked about.
+
+| Temporal says | The check writes |
+|---|---|
+| Running, and the workflow task is on attempt 6 or more | `needs_attention_at` = now, if not set |
+| Running otherwise, also continued as new | clears `needs_attention_at` |
+| Failed or timed out | closed, `failed`; `completed` if the run stood at an end step |
+| Terminated or cancelled | closed, `stopped` |
+| Completed | closed, no outcome |
+| Does not know the run | closed, no outcome; nothing while its start is still in the outbox to be sent |
+| Refused, timed out, anything else | nothing; logged and counted |
+
+## Alerts
+
+Rules: `deploy/compose/prometheus/rules/runcheck.yml`; tests: `deploy/compose/prometheus/tests/runcheck_test.yml`. No series has a tenant label; the tenant is on a log line.
+
+| Alert | Fires when | Severity |
+|---|---|---|
+| `WorkflowRunNeedsAttention` | `max(run_check_need_attention) > 0` | critical |
+| `RunCheckNoAnswer` | `sum(increase(run_check_no_answer_total[2h])) > 0` | warning |
+| `RunCheckFailing` | `sum(increase(run_check_failures_total[2h])) > 2` | warning |
+
+`run_check_closed_total{outcome}` counts the runs the check closed. It has no alert: a run that someone terminated by hand is counted too.
+
+### `WorkflowRunNeedsAttention`
+
+Temporal has tried at least five times to continue a run and failed each time. The usual cause is a worker release that cannot replay the run's history.
+
+1. Find the run: the `nava-worker` log line `run check: Temporal keeps failing to continue this workflow run` has `tenant_id` and `outbox_id`. The workflow id is `t:<tenant_id>:nava.interpreter:<outbox_id>`.
+2. Look at the failure of its workflow task in Temporal, and at the worker's log for the same workflow id.
+3. Fix or roll back the worker. The run goes on by itself, and the next check clears the flag. If it cannot be saved, stop the run: its record then has no open run.
+
+With several workers, the one that made the last check of the tenant reports the new number. An older number on another worker goes away after 2 hours at most.
+
+### `RunCheckNoAnswer`
+
+The log line `run check: no answer from Temporal` has the kind of error in `reason`.
+
+- `PermissionDenied`: the Temporal server image is older than the workers and does not let them ask about a run. Deploy the Temporal image first.
+- `DeadlineExceeded`, `Unavailable`: Temporal is down or slow. After three such answers in a row a check stops, and the next one tries again.
+
+### `RunCheckFailing`
+
+The log line `run check failed` has the reason, such as an `SQLSTATE`. The next check is booked before a check starts, so it comes anyway.
+
+## The chain
+
+Each check books the next one first. The first one is booked when a tenant publishes a workflow or switches one on, and by the migration `20261230020300_run_check_rollout.sql` for tenants that already had workflows. A tenant has at most one check per interval: the outbox row's dedupe key is `run.check:<start of the interval>`.
+
+If a tenant's chain breaks (a `run.check` start that is dead in the outbox raises `OutboxRowsDead`), the tenant's next publish or switch-on starts it again, from the next full hour on. Nothing is lost meanwhile: a later check finds every run that died before it.
+
+## Settings
+
+`NAVA_RUN_CHECK_INTERVAL` (worker): the time between two checks and how long a run must have stood still, `1m` to `1h`, default `1h`. A value outside the range stops the worker at start.
+
+## Release order
+
+1. The Temporal server image that allows `run.check` and the describe call (TICK-1946, PR 1579).
+2. The migrations.
+3. The workers.

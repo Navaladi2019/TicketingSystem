@@ -7820,6 +7820,14 @@ def s85():
     return kits_s85.s85(req, token, problem_req)
 
 
+# S80 (TICK-1645, TICK-1646): docs/acceptance/guide/build/kits_s80.py.
+import kits_s80  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s80():
+    return kits_s80.s80(req, token, problem_req, LOAD_PRE, S50_404)
+
+
 # S90's acceptance checks (TICK-1885): docs/acceptance/guide/build/kits_s90.py.
 import kits_s90  # noqa: E402  (build.py puts this folder on sys.path)
 
@@ -7828,7 +7836,7 @@ def s90_kit():
     return kits_s90.s90_kit(req, token)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s89, s90, s90_kit, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s89, s90, s90_kit, s80, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),

@@ -54,6 +54,7 @@ Terms used across the handbook, including every term that appears in a vision-se
 - **Relay.** The process that reads outbox rows and starts or signals workflows. [I6](../vision/durable-path-outbox.md).
 - **Temporal and workflow.** The workflow engine and a durable process it runs. Workflow code is deterministic; side effects run in activities. [I6](../vision/durable-path-outbox.md).
 - **Causation and cascade.** The origin event id and depth carried by every write and outbox row; a cascade is a write that triggers further writes, bounded by a depth limit. [I9](../vision/bounded-cascades.md).
+- **Named action.** A change with a name, inputs and conditions that an administrator defines for a record type and people run on one record in one step. It gives nobody new rights. [Named actions](../workflows/named-actions.md).
 
 ## Process words
 

@@ -3,11 +3,11 @@ title: "Idempotency"
 section: database
 status: delivered
 tables: [idempotency_keys]
-adrs: [ADR-001, ADR-023, ADR-024]
-stories: [S78, S85, S90]
-operations: [publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionDraft]
-tests: [TestPassTrialsStoresNoKey, TestIsWorkflowTrial, TestStoredRequestHashesDoNotChange, TestWorkflowDraftDiscardKeyBelongsToItsIfMatch, TestWorkflowDraftPublishRefusalsAndReplay, TestWorkflowDraftReplaySavesOnce]
-sources: [internal/platform/idempotency/idempotency.go, docs/data/idempotency-lease.md, docs/data/idempotency-response-headers.md, docs/data/purge-indexes.md, internal/platform/idempotency/secret.go, internal/platform/idempotency/hash.go]
+adrs: [ADR-001, ADR-023, ADR-024, ADR-019-A3]
+stories: [S78, S85, S90, S80]
+operations: [publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionDraft, putEntityTypeActions, runRecordAction]
+tests: [TestPassTrialsStoresNoKey, TestIsWorkflowTrial, TestStoredRequestHashesDoNotChange, TestWorkflowDraftDiscardKeyBelongsToItsIfMatch, TestWorkflowDraftPublishRefusalsAndReplay, TestWorkflowDraftReplaySavesOnce, TestActionsTrialRunChangesNoRow, TestActionReplaysItsAnswer, TestActionSentSeveralTimesAtOnceRunsOnce]
+sources: [internal/platform/idempotency/idempotency.go, docs/data/idempotency-lease.md, docs/data/idempotency-response-headers.md, docs/data/purge-indexes.md, internal/platform/idempotency/secret.go, internal/platform/idempotency/hash.go, internal/server/entityactions.go, internal/server/records_actions.go]
 ---
 
 `idempotency_keys` is the replay cache for the HTTP `Idempotency-Key`
@@ -38,6 +38,14 @@ For a route registered with `Middleware.SecretRoutes`, the request hash is keyed
 - **Known limit:** each saved draft's answer is kept for 24 hours and holds the whole draft, up to about 1 MB. One admin who saves again and again can fill this shared table; only the request rate limit slows it down (AR-TICK-1883-01, in the [register](../security/accepted-risks.md)).
 
 This table is about requests. A workflow step's own write key is in [`record_write_keys`](records.md#the-way-out-of-a-workflow-step-s90).
+
+## Named actions (S80)
+
+[S80](../stories/s80.md) (TICK-1645, TICK-1646):
+
+- **Publishing a document and running an action claim their key in their own transaction.** So a refusal stores no key: correct the request and send it again with the same key.
+- **A repeated run answers as the first did** and changes nothing (`TestActionReplaysItsAnswer`). The same request sent several times at once runs once (`TestActionSentSeveralTimesAtOnceRunsOnce`).
+- **A trial publish of actions** (`dry_run=true`) stores no key, like that of a workflow (`TestActionsTrialRunChangesNoRow`).
 
 ## Diagram
 

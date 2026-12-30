@@ -1,0 +1,20 @@
+meta {
+  name: S80.45 listRecordDecisions 400: a forged cursor
+  type: http
+  seq: 45
+}
+
+get {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/decisions?cursor=nonsense
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_cursor', 400);
+}

@@ -42,7 +42,7 @@ func newSvcWithIndex(t *testing.T, idx SeedIndexer) (*Service, *fakeStore) {
 	st := newStore()
 	specs := NewSpecs()
 	dir := &fakeDir{orgs: map[uuid.UUID]string{}, specs: specs}
-	svc, err := New(Options{Store: st, Directory: dir, Finder: dir, Domains: st, ACL: &fakeACL{}, Index: idx, Specs: specs, Resolver: okResolver,
+	svc, err := New(Options{Store: st, Directory: dir, Finder: dir, Domains: st, ACL: &fakeACL{}, Actions: &fakeActions{}, Index: idx, Specs: specs, Resolver: okResolver,
 		Issuer: "https://kc/realms/nava", Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)

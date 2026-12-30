@@ -141,6 +141,7 @@ func onboardServiceWithIndex(t *testing.T, idx onboard.SeedIndexer) (*onboard.Se
 		Finder:    dir,
 		Domains:   onboard.NewRegistry(rolePool(t, "nava_app", 2)),
 		ACL:       onboard.ACLStore{Pool: rolePool(t, "nava_app", 2)},
+		Actions:   onboard.NewOnboardingActions(rolePool(t, "nava_app", 2), slog.New(slog.DiscardHandler)),
 		Index:     idx,
 		Specs:     specs,
 		Resolver:  e2eResolver{},
@@ -223,6 +224,14 @@ func TestP306bServiceOnboardSeedsThreeTypesAndActivates(t *testing.T) {
 		FROM acl_versions a CROSS JOIN jsonb_array_elements(a.rules -> 'policies') p
 		WHERE a.tenant_id = $1 AND a.version = 1`, want); got != "default_admins | default_requester,default_requester_cancel,default_requester_new,default_requester_reopen" {
 		t.Errorf("default ACL policies with internal | without = %q, want the admins | the requester rules", got)
+	}
+	// The ready-made actions (TICK-1647), written while the tenant was provisioning.
+	if got := queryString(t, super, `SELECT coalesce(string_agg(d.key || ' ' || v.version || ' ' || (v.published_by IS NULL) || ' ' || a.actor_system || ' ' || a.source, ', ' ORDER BY d.key), '')
+		FROM entity_action_versions v
+		JOIN entity_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.entity_definition_id
+		JOIN audit_log a ON a.tenant_id = v.tenant_id AND a.subject_type = 'entity_actions' AND a.subject_id = d.id
+		WHERE v.tenant_id = $1`, want); got != "change 1 true onboarding onboarding, incident 1 true onboarding onboarding, request 1 true onboarding onboarding" {
+		t.Errorf("default actions = %q, want version 1 of each type, by onboarding", got)
 	}
 	fp := tenantFootprint(t, want)
 	if fp["entity_definitions"] != 3 || fp["entity_definition_versions"] != 3 {

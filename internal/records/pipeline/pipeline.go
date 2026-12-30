@@ -67,6 +67,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
@@ -1109,7 +1110,7 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		return Result{}, err
 	}
 	if _, ok := after[w.def.StateProperty()]; !ok {
-		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
+		fe = metadata.AddFieldError(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
 	}
 	if fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
@@ -1525,11 +1526,7 @@ func writeCanonical(b *strings.Builder, v any) {
 	case bool:
 		b.WriteString(strconv.FormatBool(x))
 	case json.Number:
-		if r, ok := new(big.Rat).SetString(x.String()); ok {
-			b.WriteString(r.RatString())
-		} else {
-			b.WriteString(x.String())
-		}
+		b.WriteString(canonicalNumber(x.String()))
 	case []any:
 		b.WriteByte('[')
 		for i, e := range x {
@@ -1554,6 +1551,29 @@ func writeCanonical(b *strings.Builder, v any) {
 		j, _ := json.Marshal(x)
 		b.Write(j)
 	}
+}
+
+// canonicalNumber is the same text for every way to write a number. big.Rat
+// takes time quadratic in the digits and writes an exponent out, so it only
+// gets a value that fits in fewer than 64 bytes without one (TICK-1953). Such
+// a value must keep big.Rat's text: servers of two releases that run side by
+// side have to lock the same key. A longer value gets jsonnum's text, which
+// has an "e" and so never equals one of big.Rat's.
+func canonicalNumber(s string) string {
+	const long = 64
+	if len(s) >= long || strings.ContainsAny(s, "eE") {
+		n, ok := jsonnum.Parse(s)
+		if !ok {
+			return s
+		}
+		if s, ok = n.Plain(long); !ok {
+			return n.Encode()
+		}
+	}
+	if r, ok := new(big.Rat).SetString(s); ok {
+		return r.RatString()
+	}
+	return s
 }
 
 func optional(id uuid.UUID) *uuid.UUID {
@@ -1591,19 +1611,6 @@ func normalise(data map[string]any) (map[string]any, error) {
 // escape escapes one JSON pointer token (RFC 6901).
 func escape(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
-}
-
-// appendField adds f unless fe has it, keeping fe sorted by path then code.
-func appendField(fe []metadata.FieldError, f metadata.FieldError) []metadata.FieldError {
-	for i, g := range fe {
-		if g == f {
-			return fe
-		}
-		if g.Path > f.Path || (g.Path == f.Path && g.Code > f.Code) {
-			return append(fe[:i:i], append([]metadata.FieldError{f}, fe[i:]...)...)
-		}
-	}
-	return append(fe, f)
 }
 
 // deepCopy copies a decoded JSON object.

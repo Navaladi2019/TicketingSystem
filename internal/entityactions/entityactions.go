@@ -47,6 +47,21 @@ const (
 	MaxNesting = 64
 	// MaxName is the longest member name, in bytes.
 	MaxName = 128
+	// MaxParamsPointers is the most bytes that the RFC 6901 pointers of all
+	// values in the params of one action may have together, each from params on.
+	// A compiled schema keeps its pointer, and compiling one searches those
+	// before it, so this limits the memory and the time a document takes.
+	MaxParamsPointers = 65_536
+	// MaxInputPointers is the same for the values given as a run's inputs, each
+	// pointer from "/inputs" on. It limits how many values are compared with
+	// an enum, and the pointers that a refusal builds.
+	MaxInputPointers = 65_536
+	// MaxNumber is the most characters, and MaxExponent the largest exponent
+	// either way, of a number in an enum, minimum or maximum and of one given
+	// as an input. For each comparison the schema library reads both numbers
+	// again as exact fractions. A float64 needs at most 24 characters.
+	MaxNumber   = 32
+	MaxExponent = 32
 	// MaxProblems is the most problems one call returns.
 	MaxProblems = 100
 )
@@ -78,10 +93,11 @@ const (
 	RuleInvalidValue     = "invalid_value"
 	RuleUnknownReference = "unknown_reference"
 	RuleUnknownWorkflow  = "unknown_workflow"
+	RuleNullComparison   = condition.RuleNullComparison
 )
 
-// Rules of Action.ValidateInputs' problems, beside RuleUnknownInput and
-// RuleRequired.
+// Rules of Action.ValidateInputs' problems, beside RuleUnknownInput,
+// RuleRequired and RuleLimitExceeded.
 const (
 	RuleType   = "type"
 	RuleEnum   = "enum"
@@ -227,6 +243,12 @@ func (p *problems) add(pointer, rule string) {
 	}
 	p.list = slices.Insert(p.list, i, at)
 	p.list = p.list[:min(len(p.list), MaxProblems)]
+}
+
+// beyond reports whether no problem at pointer or below it can be among the
+// first MaxProblems any more: each sorts after the last one kept.
+func (p *problems) beyond(pointer string) bool {
+	return len(p.list) == MaxProblems && pointer > p.list[MaxProblems-1].Pointer
 }
 
 func escape(token string) string {

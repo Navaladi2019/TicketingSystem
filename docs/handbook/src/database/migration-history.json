@@ -4,7 +4,7 @@
     {
       "file": "00001_global_revokes.sql",
       "on_main": true,
-      "commit": "f2a711c7e",
+      "commit": "f2a711c7e3b",
       "date": "2026-10-18",
       "pr": "17",
       "story": "",
@@ -13,7 +13,7 @@
     {
       "file": "00002_platform_tables.sql",
       "on_main": true,
-      "commit": "ad4923720",
+      "commit": "ad4923720c9",
       "date": "2026-10-24",
       "pr": "44",
       "story": "",
@@ -24,7 +24,7 @@
     {
       "file": "00003_identity_tables.sql",
       "on_main": true,
-      "commit": "58f41d44a",
+      "commit": "58f41d44a8f",
       "date": "2026-10-25",
       "pr": "88",
       "story": "",
@@ -35,7 +35,7 @@
     {
       "file": "00004_tenant_email_domain.sql",
       "on_main": true,
-      "commit": "b7422830c",
+      "commit": "b7422830cc2",
       "date": "2026-10-26",
       "pr": "115",
       "story": "",
@@ -46,7 +46,7 @@
     {
       "file": "00005_purge_indexes.sql",
       "on_main": true,
-      "commit": "842d22436",
+      "commit": "842d2243644",
       "date": "2026-10-26",
       "pr": "128",
       "story": "",
@@ -57,7 +57,7 @@
     {
       "file": "00006_pending_invite.sql",
       "on_main": true,
-      "commit": "75069c737",
+      "commit": "75069c73708",
       "date": "2026-10-28",
       "pr": "215",
       "story": "",
@@ -69,7 +69,7 @@
     {
       "file": "00007_email_domain_release.sql",
       "on_main": true,
-      "commit": "75069c737",
+      "commit": "75069c73708",
       "date": "2026-10-28",
       "pr": "215",
       "story": "",
@@ -81,7 +81,7 @@
     {
       "file": "00008_outbox_payload_references.sql",
       "on_main": true,
-      "commit": "c3671e5e0",
+      "commit": "c3671e5e0e4",
       "date": "2026-10-28",
       "pr": "223",
       "story": "S7",
@@ -92,7 +92,7 @@
     {
       "file": "00009_outbox_payload_keys.sql",
       "on_main": true,
-      "commit": "c3671e5e0",
+      "commit": "c3671e5e0e4",
       "date": "2026-10-28",
       "pr": "223",
       "story": "S7",
@@ -103,7 +103,7 @@
     {
       "file": "00010_principal_tombstone.sql",
       "on_main": true,
-      "commit": "4392c26ce",
+      "commit": "4392c26ceba",
       "date": "2026-10-28",
       "pr": "221",
       "story": "S5",
@@ -114,7 +114,7 @@
     {
       "file": "00011_principal_tombstone_validate.sql",
       "on_main": true,
-      "commit": "4392c26ce",
+      "commit": "4392c26ceba",
       "date": "2026-10-28",
       "pr": "221",
       "story": "S5",
@@ -125,7 +125,7 @@
     {
       "file": "00012_drop_principals_delete_policy.sql",
       "on_main": true,
-      "commit": "4392c26ce",
+      "commit": "4392c26ceba",
       "date": "2026-10-28",
       "pr": "221",
       "story": "S5",
@@ -136,7 +136,7 @@
     {
       "file": "20261028175712_idempotency_lease.sql",
       "on_main": true,
-      "commit": "2cc0f2195",
+      "commit": "2cc0f2195f9",
       "date": "2026-10-29",
       "pr": "266",
       "story": "",
@@ -147,7 +147,7 @@
     {
       "file": "20261031150000_entity_definitions.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -159,7 +159,7 @@
     {
       "file": "20261031160000_tenant_admin_group.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -171,7 +171,7 @@
     {
       "file": "20261101120000_tenant_admin_group_onboard_select.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -183,7 +183,7 @@
     {
       "file": "20261101130000_entity_versions_published_by_check.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -195,7 +195,7 @@
     {
       "file": "20261101130100_entity_versions_published_by_validate.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -207,7 +207,7 @@
     {
       "file": "20261101180000_entity_definition_versions_jsonb_check.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -219,7 +219,7 @@
     {
       "file": "20261101180100_entity_definition_versions_jsonb_check_validate.sql",
       "on_main": true,
-      "commit": "fd4dbe8dd",
+      "commit": "fd4dbe8dd09",
       "date": "2026-11-01",
       "pr": "300",
       "story": "",
@@ -231,7 +231,7 @@
     {
       "file": "20261101190000_records_pipeline.sql",
       "on_main": true,
-      "commit": "4287346d3",
+      "commit": "4287346d3eb",
       "date": "2026-11-02",
       "pr": "390",
       "story": "S9",
@@ -243,7 +243,7 @@
     {
       "file": "20261102100000_cascade_start.sql",
       "on_main": true,
-      "commit": "4287346d3",
+      "commit": "4287346d3eb",
       "date": "2026-11-02",
       "pr": "390",
       "story": "S9",
@@ -255,7 +255,7 @@
     {
       "file": "20261102120000_idempotency_response_headers.sql",
       "on_main": true,
-      "commit": "4287346d3",
+      "commit": "4287346d3eb",
       "date": "2026-11-02",
       "pr": "390",
       "story": "S9",
@@ -267,7 +267,7 @@
     {
       "file": "20261102120100_idempotency_response_headers_validate.sql",
       "on_main": true,
-      "commit": "4287346d3",
+      "commit": "4287346d3eb",
       "date": "2026-11-02",
       "pr": "390",
       "story": "S9",
@@ -279,7 +279,7 @@
     {
       "file": "20261102130000_audit_log_v0.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -291,7 +291,7 @@
     {
       "file": "20261102130100_tenant_auditor_group.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -303,7 +303,7 @@
     {
       "file": "20261102233600_audit_log.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -315,7 +315,7 @@
     {
       "file": "20261103100000_audit_commit_check.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -327,7 +327,7 @@
     {
       "file": "20261103120000_audit_backfill_s8.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -339,7 +339,7 @@
     {
       "file": "20261103150000_audit_commit_check_custom_plan.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -351,7 +351,7 @@
     {
       "file": "20261104013400_groups_tombstone.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -363,7 +363,7 @@
     {
       "file": "20261104013500_groups_tombstone_validate.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -375,7 +375,7 @@
     {
       "file": "20261104043000_groups_contract.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -387,7 +387,7 @@
     {
       "file": "20261104043100_groups_contract_validate.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -399,7 +399,7 @@
     {
       "file": "20261104100000_drop_audit_log_v0.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -411,7 +411,7 @@
     {
       "file": "20261104110000_records_audit_commit_check.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -423,7 +423,7 @@
     {
       "file": "20261104133000_audit_reader_policies.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -435,7 +435,7 @@
     {
       "file": "20261104191200_auditor_group_active_tenant.sql",
       "on_main": true,
-      "commit": "21106dfee",
+      "commit": "21106dfee24",
       "date": "2026-11-05",
       "pr": "471",
       "story": "",
@@ -447,7 +447,7 @@
     {
       "file": "20261105100000_onboard_seal_start.sql",
       "on_main": true,
-      "commit": "f3c0ba22f",
+      "commit": "f3c0ba22f3e",
       "date": "2026-11-08",
       "pr": "505",
       "story": "",
@@ -459,7 +459,7 @@
     {
       "file": "20261107053707_audit_migration_b.sql",
       "on_main": true,
-      "commit": "f3c0ba22f",
+      "commit": "f3c0ba22f3e",
       "date": "2026-11-08",
       "pr": "505",
       "story": "",
@@ -471,7 +471,7 @@
     {
       "file": "20261107100000_audit_chain_head_dead_lineage.sql",
       "on_main": true,
-      "commit": "f3c0ba22f",
+      "commit": "f3c0ba22f3e",
       "date": "2026-11-08",
       "pr": "505",
       "story": "",
@@ -483,7 +483,7 @@
     {
       "file": "20261108120000_record_write_keys_actor.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -494,7 +494,7 @@
     {
       "file": "20261108120100_record_write_keys_actor_key.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -505,7 +505,7 @@
     {
       "file": "20261108124249_acl_tables.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -517,7 +517,7 @@
     {
       "file": "20261108184658_record_shares_typed_principals.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -529,7 +529,7 @@
     {
       "file": "20261109100000_acl_versions_shape_check.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -541,7 +541,7 @@
     {
       "file": "20261109100100_acl_versions_shape_check_validate.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -553,7 +553,7 @@
     {
       "file": "20261109120000_acl_versions_audit_commit_check.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -565,7 +565,7 @@
     {
       "file": "20261109130000_audit_log_subject_acl_policy.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -577,7 +577,7 @@
     {
       "file": "20261109130100_audit_log_subject_acl_policy_validate.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -589,7 +589,7 @@
     {
       "file": "20261109140000_records_list_updated.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -601,7 +601,7 @@
     {
       "file": "20261109140100_records_list_created.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -613,7 +613,7 @@
     {
       "file": "20261109140200_records_list_state.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -625,7 +625,7 @@
     {
       "file": "20261109140300_records_list_group.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -637,7 +637,7 @@
     {
       "file": "20261109140400_records_list_requester.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -649,7 +649,7 @@
     {
       "file": "20261109140500_records_list_assignee.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -661,7 +661,7 @@
     {
       "file": "20261109140600_drop_records_s9_list_indexes.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -673,7 +673,7 @@
     {
       "file": "20261109140700_platform_database_jit_off.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -685,7 +685,7 @@
     {
       "file": "20261110040000_entity_definitions_numbering_mode.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -697,7 +697,7 @@
     {
       "file": "20261110040100_entity_definitions_numbering_mode_validate.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -709,7 +709,7 @@
     {
       "file": "20261110100000_records_list_group_state.sql",
       "on_main": true,
-      "commit": "0e79d828a",
+      "commit": "0e79d828a3e",
       "date": "2026-11-11",
       "pr": "579",
       "story": "",
@@ -721,7 +721,7 @@
     {
       "file": "20261112100000_group_members_group_live_fkey_recheck.sql",
       "on_main": true,
-      "commit": "41275106e",
+      "commit": "41275106ee6",
       "date": "2026-11-12",
       "pr": "588",
       "story": "",
@@ -732,7 +732,7 @@
     {
       "file": "20261112100100_records_assignment_group_fkey_recheck.sql",
       "on_main": true,
-      "commit": "41275106e",
+      "commit": "41275106ee6",
       "date": "2026-11-12",
       "pr": "588",
       "story": "",
@@ -743,7 +743,7 @@
     {
       "file": "20261112193000_record_counters_scope_columns.sql",
       "on_main": true,
-      "commit": "cd6f08cec",
+      "commit": "cd6f08cec8f",
       "date": "2026-11-13",
       "pr": "623",
       "story": "",
@@ -754,7 +754,7 @@
     {
       "file": "20261112193100_record_counters_scope_key_len_validate.sql",
       "on_main": true,
-      "commit": "cd6f08cec",
+      "commit": "cd6f08cec8f",
       "date": "2026-11-13",
       "pr": "623",
       "story": "",
@@ -765,7 +765,7 @@
     {
       "file": "20261112193200_record_counters_scoped_key.sql",
       "on_main": true,
-      "commit": "cd6f08cec",
+      "commit": "cd6f08cec8f",
       "date": "2026-11-13",
       "pr": "623",
       "story": "",
@@ -776,7 +776,7 @@
     {
       "file": "20261112193300_record_counters_period_end.sql",
       "on_main": true,
-      "commit": "cd6f08cec",
+      "commit": "cd6f08cec8f",
       "date": "2026-11-13",
       "pr": "623",
       "story": "",
@@ -787,7 +787,7 @@
     {
       "file": "20261113123300_workflow_definitions.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -798,7 +798,7 @@
     {
       "file": "20261113123310_audit_log_subject_workflow_definition.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -809,7 +809,7 @@
     {
       "file": "20261113123320_audit_log_subject_workflow_definition_validate.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -820,7 +820,7 @@
     {
       "file": "20261113123330_cascade_start_definition_fkey.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -831,7 +831,7 @@
     {
       "file": "20261113123340_cascade_start_definition_fkey_validate.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -842,7 +842,7 @@
     {
       "file": "20261113123350_workflow_ref_record_changed_signal.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -853,7 +853,7 @@
     {
       "file": "20261113123400_workflow_ref_waiting.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -864,7 +864,7 @@
     {
       "file": "20261113180000_workflow_definitions_audit_commit_check.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -875,7 +875,7 @@
     {
       "file": "20261113190000_groups_select_worker.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -886,7 +886,7 @@
     {
       "file": "20261113200000_workflow_cause_ref_newest.sql",
       "on_main": true,
-      "commit": "1dc3992ff",
+      "commit": "1dc3992ff46",
       "date": "2026-11-15",
       "pr": "689",
       "story": "",
@@ -898,7 +898,7 @@
     {
       "file": "20261113210000_record_counters_pkey_scope_key.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -909,7 +909,7 @@
     {
       "file": "20261113210100_number_format_tables.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -920,7 +920,7 @@
     {
       "file": "20261113210200_entity_definition_versions_number_format.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -931,7 +931,7 @@
     {
       "file": "20261113210300_entity_definition_versions_number_format_validate.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -942,7 +942,7 @@
     {
       "file": "20261113210400_tenants_time_zone.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -953,7 +953,7 @@
     {
       "file": "20261113210500_tenants_time_zone_validate.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -964,7 +964,7 @@
     {
       "file": "20261113210600_audit_log_subject_number_format.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -975,7 +975,7 @@
     {
       "file": "20261113210700_audit_log_subject_number_format_validate.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -986,7 +986,7 @@
     {
       "file": "20261113210800_record_counters_purge.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -997,7 +997,7 @@
     {
       "file": "20261113210900_tenants_time_zone_update_policy.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -1008,7 +1008,7 @@
     {
       "file": "20261114090000_audit_log_subject_tenant_setting.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -1020,7 +1020,7 @@
     {
       "file": "20261114090100_audit_log_subject_tenant_setting_validate.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -1032,7 +1032,7 @@
     {
       "file": "20261115090000_audit_log_action_number_space_exhausted.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -1044,7 +1044,7 @@
     {
       "file": "20261115090100_audit_log_action_number_space_exhausted_validate.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -1056,7 +1056,7 @@
     {
       "file": "20261115100000_tenants_select_worker.sql",
       "on_main": true,
-      "commit": "14f8e1e66",
+      "commit": "14f8e1e6651",
       "date": "2026-11-18",
       "pr": "717",
       "story": "S18",
@@ -1068,7 +1068,7 @@
     {
       "file": "20261119100000_acl_rules_valid_format2.sql",
       "on_main": true,
-      "commit": "e53858f50",
+      "commit": "e53858f509f",
       "date": "2026-11-20",
       "pr": "787",
       "story": "S30",
@@ -1080,7 +1080,7 @@
     {
       "file": "20261119100100_acl_versions_bytes_validate.sql",
       "on_main": true,
-      "commit": "e53858f50",
+      "commit": "e53858f509f",
       "date": "2026-11-20",
       "pr": "787",
       "story": "S30",
@@ -1092,7 +1092,7 @@
     {
       "file": "20261120160000_worker_principal_reads.sql",
       "on_main": true,
-      "commit": "e2e039fad",
+      "commit": "e2e039fadda",
       "date": "2026-11-21",
       "pr": "813",
       "story": "",
@@ -1104,7 +1104,7 @@
     {
       "file": "20261120160100_audit_log_action_policy_ref_refused.sql",
       "on_main": true,
-      "commit": "e2e039fad",
+      "commit": "e2e039fadda",
       "date": "2026-11-21",
       "pr": "813",
       "story": "",
@@ -1116,7 +1116,7 @@
     {
       "file": "20261120160200_audit_log_action_policy_ref_refused_validate.sql",
       "on_main": true,
-      "commit": "e2e039fad",
+      "commit": "e2e039fadda",
       "date": "2026-11-21",
       "pr": "813",
       "story": "",
@@ -1128,7 +1128,7 @@
     {
       "file": "20261120235900_entity_versions_org_unit_id_reserved.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1140,7 +1140,7 @@
     {
       "file": "20261121000000_org_unit_members.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1151,7 +1151,7 @@
     {
       "file": "20261121000100_acl_tenant_ids_org_units.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1162,7 +1162,7 @@
     {
       "file": "20261121000200_records_org_unit_id.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1173,7 +1173,7 @@
     {
       "file": "20261121000300_records_org_unit_fkey_validate.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1184,7 +1184,7 @@
     {
       "file": "20261121000400_records_org_unit_index.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1195,7 +1195,7 @@
     {
       "file": "20261121050000_org_unit_closure.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1207,7 +1207,7 @@
     {
       "file": "20261121060000_records_org_unit_entity_definition.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1219,7 +1219,7 @@
     {
       "file": "20261121144100_org_unit_closure_unrooted_warning.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1231,7 +1231,7 @@
     {
       "file": "20261121161036_acl2_under_sets_cap.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1243,7 +1243,7 @@
     {
       "file": "20261121163600_entity_record_estimates.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1255,7 +1255,7 @@
     {
       "file": "20261121163700_binding_lookup_worker.sql",
       "on_main": true,
-      "commit": "4c1deb0f4",
+      "commit": "4c1deb0f488",
       "date": "2026-11-25",
       "pr": "867",
       "story": "",
@@ -1267,7 +1267,7 @@
     {
       "file": "20261126120000_records_list_updated_covering.sql",
       "on_main": true,
-      "commit": "bac4e5950",
+      "commit": "bac4e5950bd",
       "date": "2026-11-26",
       "pr": "930",
       "story": "",
@@ -1278,7 +1278,7 @@
     {
       "file": "20261126150000_audit_log_diff_nul_escaped.sql",
       "on_main": true,
-      "commit": "5dac18591",
+      "commit": "5dac185916e",
       "date": "2026-11-27",
       "pr": "936",
       "story": "",
@@ -1289,7 +1289,7 @@
     {
       "file": "20261127100000_audit_log_nul_escaped_gate_drop.sql",
       "on_main": true,
-      "commit": "d310312f1",
+      "commit": "d310312f135",
       "date": "2026-11-27",
       "pr": "941",
       "story": "",
@@ -1300,7 +1300,7 @@
     {
       "file": "20261127110000_field_index_tables.sql",
       "on_main": true,
-      "commit": "3ced49ee6",
+      "commit": "3ced49ee6db",
       "date": "2026-11-28",
       "pr": "979",
       "story": "",
@@ -1311,7 +1311,7 @@
     {
       "file": "20261127110100_field_index_trigger.sql",
       "on_main": true,
-      "commit": "3ced49ee6",
+      "commit": "3ced49ee6db",
       "date": "2026-11-28",
       "pr": "979",
       "story": "",
@@ -1322,7 +1322,7 @@
     {
       "file": "20261127110200_field_index_sync_read_committed.sql",
       "on_main": true,
-      "commit": "3ced49ee6",
+      "commit": "3ced49ee6db",
       "date": "2026-11-28",
       "pr": "979",
       "story": "",
@@ -1333,7 +1333,7 @@
     {
       "file": "20261127110300_schema_backfill_tables.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1344,7 +1344,7 @@
     {
       "file": "20261127110400_schema_backfill_rollout.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1355,7 +1355,7 @@
     {
       "file": "20261127110500_audit_log_subject_tenant_limits.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1366,7 +1366,7 @@
     {
       "file": "20261127110600_audit_log_subject_tenant_limits_validate.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1377,7 +1377,7 @@
     {
       "file": "20261127110700_tenant_limits.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1388,7 +1388,7 @@
     {
       "file": "20261127110800_entity_versions_published_by_system.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1399,7 +1399,7 @@
     {
       "file": "20261127110900_entity_versions_published_by_system_validate.sql",
       "on_main": true,
-      "commit": "a3f72ea97",
+      "commit": "a3f72ea97b4",
       "date": "2026-11-30",
       "pr": "1011",
       "story": "",
@@ -1410,7 +1410,7 @@
     {
       "file": "20261201120000_audit_log_subject_comment_record_link.sql",
       "on_main": true,
-      "commit": "993d2afa5",
+      "commit": "993d2afa5be",
       "date": "2026-12-02",
       "pr": "1033",
       "story": "",
@@ -1422,7 +1422,7 @@
     {
       "file": "20261201120100_audit_log_subject_comment_record_link_validate.sql",
       "on_main": true,
-      "commit": "993d2afa5",
+      "commit": "993d2afa5be",
       "date": "2026-12-02",
       "pr": "1033",
       "story": "",
@@ -1434,7 +1434,7 @@
     {
       "file": "20261201120200_comments_record_links.sql",
       "on_main": true,
-      "commit": "993d2afa5",
+      "commit": "993d2afa5be",
       "date": "2026-12-02",
       "pr": "1033",
       "story": "",
@@ -1446,7 +1446,7 @@
     {
       "file": "20261201120300_acl_op_internal.sql",
       "on_main": true,
-      "commit": "993d2afa5",
+      "commit": "993d2afa5be",
       "date": "2026-12-02",
       "pr": "1033",
       "story": "",
@@ -1459,7 +1459,7 @@
     {
       "file": "20261202090000_records_px_slots.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1470,7 +1470,7 @@
     {
       "file": "20261202090100_records_px_num_1_indexes.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1481,7 +1481,7 @@
     {
       "file": "20261202090200_records_px_num_2_indexes.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1492,7 +1492,7 @@
     {
       "file": "20261202090300_records_px_text_1_indexes.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1503,7 +1503,7 @@
     {
       "file": "20261202090400_records_px_text_2_indexes.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1514,7 +1514,7 @@
     {
       "file": "20261202090500_records_px_ts_1_indexes.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1525,7 +1525,7 @@
     {
       "file": "20261202091000_field_index_slots.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1536,7 +1536,7 @@
     {
       "file": "20261202092000_field_index_slot_guard.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1547,7 +1547,7 @@
     {
       "file": "20261202093000_records_px_slots_trigger.sql",
       "on_main": true,
-      "commit": "a86c29e25",
+      "commit": "a86c29e25d7",
       "date": "2026-12-03",
       "pr": "1036",
       "story": "",
@@ -1558,7 +1558,7 @@
     {
       "file": "20261203233500_audit_log_subject_embedding_client.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1570,7 +1570,7 @@
     {
       "file": "20261203233600_audit_log_subject_embedding_client_validate.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1582,7 +1582,7 @@
     {
       "file": "20261203233700_embedding_client_tables.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1594,7 +1594,7 @@
     {
       "file": "20261204100000_audit_log_envelope_v2.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1606,7 +1606,7 @@
     {
       "file": "20261204100100_audit_log_envelope_v2_validate.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1618,7 +1618,7 @@
     {
       "file": "20261204100300_audit_log_action_read.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1630,7 +1630,7 @@
     {
       "file": "20261204100400_audit_log_action_read_validate.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1642,7 +1642,7 @@
     {
       "file": "20261204100500_embedding_client_audit_commit_check.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1654,7 +1654,7 @@
     {
       "file": "20261204120000_platform_audit_log.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1666,7 +1666,7 @@
     {
       "file": "20261204130000_embedding_client_registry_registration_hash.sql",
       "on_main": true,
-      "commit": "705054c71",
+      "commit": "705054c7189",
       "date": "2026-12-05",
       "pr": "1091",
       "story": "",
@@ -1678,7 +1678,7 @@
     {
       "file": "20261205120000_tenant_platform_audit_commit_checks.sql",
       "on_main": true,
-      "commit": "a20c09188",
+      "commit": "a20c0918888",
       "date": "2026-12-05",
       "pr": "1114",
       "story": "S33",
@@ -1690,7 +1690,7 @@
     {
       "file": "20261205172632_principal_kind.sql",
       "on_main": true,
-      "commit": "aa02845c7",
+      "commit": "aa02845c76b",
       "date": "2026-12-06",
       "pr": "1124",
       "story": "",
@@ -1701,7 +1701,7 @@
     {
       "file": "20261205172634_principal_kind_validate.sql",
       "on_main": true,
-      "commit": "aa02845c7",
+      "commit": "aa02845c76b",
       "date": "2026-12-06",
       "pr": "1124",
       "story": "",
@@ -1712,7 +1712,7 @@
     {
       "file": "20261206140000_records_acl_group_mcv.sql",
       "on_main": true,
-      "commit": "95895bdca",
+      "commit": "95895bdcacb",
       "date": "2026-12-07",
       "pr": "1131",
       "story": "",
@@ -1723,7 +1723,7 @@
     {
       "file": "20261208210000_principal_display_name.sql",
       "on_main": true,
-      "commit": "c8a36803a",
+      "commit": "c8a36803a6d",
       "date": "2026-12-10",
       "pr": "1198",
       "story": "",
@@ -1735,7 +1735,7 @@
     {
       "file": "20261209120000_tenants_display_name.sql",
       "on_main": true,
-      "commit": "c8a36803a",
+      "commit": "c8a36803a6d",
       "date": "2026-12-10",
       "pr": "1198",
       "story": "",
@@ -1747,7 +1747,7 @@
     {
       "file": "20261209120100_tenants_display_name_validate.sql",
       "on_main": true,
-      "commit": "c8a36803a",
+      "commit": "c8a36803a6d",
       "date": "2026-12-10",
       "pr": "1198",
       "story": "",
@@ -1759,7 +1759,7 @@
     {
       "file": "20261210100000_principals_tenant_id_kind_key.sql",
       "on_main": true,
-      "commit": "b5fe5f18b",
+      "commit": "b5fe5f18b1f",
       "date": "2026-12-10",
       "pr": "1212",
       "story": "",
@@ -1771,7 +1771,7 @@
     {
       "file": "20261210100100_principal_preferences.sql",
       "on_main": true,
-      "commit": "b5fe5f18b",
+      "commit": "b5fe5f18b1f",
       "date": "2026-12-10",
       "pr": "1212",
       "story": "",
@@ -1783,7 +1783,7 @@
     {
       "file": "20261210120000_entity_definition_versions_layout.sql",
       "on_main": true,
-      "commit": "c130205d2",
+      "commit": "c130205d21a",
       "date": "2026-12-10",
       "pr": "1221",
       "story": "",
@@ -1795,7 +1795,7 @@
     {
       "file": "20261210130000_entity_definition_versions_layout_check.sql",
       "on_main": true,
-      "commit": "c9acda9ad",
+      "commit": "c9acda9ad4d",
       "date": "2026-12-10",
       "pr": "1224",
       "story": "",
@@ -1806,7 +1806,7 @@
     {
       "file": "20261210130100_entity_definition_versions_layout_check_validate.sql",
       "on_main": true,
-      "commit": "c9acda9ad",
+      "commit": "c9acda9ad4d",
       "date": "2026-12-10",
       "pr": "1224",
       "story": "",
@@ -1817,7 +1817,7 @@
     {
       "file": "20261210130200_acl_op_transition.sql",
       "on_main": true,
-      "commit": "4b50864fb",
+      "commit": "4b50864fba3",
       "date": "2026-12-11",
       "pr": "1246",
       "story": "",
@@ -1828,7 +1828,7 @@
     {
       "file": "20261210140000_tenant_theme.sql",
       "on_main": true,
-      "commit": "4b50864fb",
+      "commit": "4b50864fba3",
       "date": "2026-12-11",
       "pr": "1246",
       "story": "",
@@ -1840,7 +1840,7 @@
     {
       "file": "20261210205000_principals_hide_outside_users.sql",
       "on_main": true,
-      "commit": "e0972fa73",
+      "commit": "e0972fa7339",
       "date": "2026-12-11",
       "pr": "1270",
       "story": "",
@@ -1852,7 +1852,7 @@
     {
       "file": "20261211070000_entity_definition_versions_categories.sql",
       "on_main": true,
-      "commit": "411066ec5",
+      "commit": "411066ec5d2",
       "date": "2026-12-13",
       "pr": "1295",
       "story": "",
@@ -1864,7 +1864,7 @@
     {
       "file": "20261211070100_entity_definition_versions_categories_validate.sql",
       "on_main": true,
-      "commit": "411066ec5",
+      "commit": "411066ec5d2",
       "date": "2026-12-13",
       "pr": "1295",
       "story": "",
@@ -1876,7 +1876,7 @@
     {
       "file": "20261211070200_records_dormant_data.sql",
       "on_main": true,
-      "commit": "411066ec5",
+      "commit": "411066ec5d2",
       "date": "2026-12-13",
       "pr": "1295",
       "story": "",
@@ -1888,7 +1888,7 @@
     {
       "file": "20261213080000_acl_policy_fields.sql",
       "on_main": true,
-      "commit": "7113eb044",
+      "commit": "7113eb0448a",
       "date": "2026-12-14",
       "pr": "1298",
       "story": "",
@@ -1899,7 +1899,7 @@
     {
       "file": "20261214103000_access_change_request.sql",
       "on_main": true,
-      "commit": "49825d945",
+      "commit": "49825d945b6",
       "date": "2026-12-18",
       "pr": "1355",
       "story": "S53",
@@ -1910,7 +1910,7 @@
     {
       "file": "20261214103100_access_change_request_validate.sql",
       "on_main": true,
-      "commit": "49825d945",
+      "commit": "49825d945b6",
       "date": "2026-12-18",
       "pr": "1355",
       "story": "S53",
@@ -1921,7 +1921,7 @@
     {
       "file": "20261214160000_two_person_guard.sql",
       "on_main": true,
-      "commit": "49825d945",
+      "commit": "49825d945b6",
       "date": "2026-12-18",
       "pr": "1355",
       "story": "S53",
@@ -1932,7 +1932,7 @@
     {
       "file": "20261217100000_access_two_person_operator.sql",
       "on_main": true,
-      "commit": "49825d945",
+      "commit": "49825d945b6",
       "date": "2026-12-18",
       "pr": "1355",
       "story": "S53",
@@ -1943,7 +1943,7 @@
     {
       "file": "20261218140000_date_sweep.sql",
       "on_main": true,
-      "commit": "082fd2608",
+      "commit": "082fd26088c",
       "date": "2026-12-19",
       "pr": "1371",
       "story": "",
@@ -1955,7 +1955,7 @@
     {
       "file": "20261218140100_date_sweep_validate.sql",
       "on_main": true,
-      "commit": "082fd2608",
+      "commit": "082fd26088c",
       "date": "2026-12-19",
       "pr": "1371",
       "story": "",
@@ -1967,7 +1967,7 @@
     {
       "file": "20261220020000_tenant_suspension.sql",
       "on_main": true,
-      "commit": "a93ce3f44",
+      "commit": "a93ce3f44c3",
       "date": "2026-12-20",
       "pr": "1394",
       "story": "",
@@ -1979,7 +1979,7 @@
     {
       "file": "20261221170000_external_principals.sql",
       "on_main": true,
-      "commit": "37f105858",
+      "commit": "37f10585844",
       "date": "2026-12-23",
       "pr": "1425",
       "story": "",
@@ -1991,7 +1991,7 @@
     {
       "file": "20261221170100_external_principals_validate.sql",
       "on_main": true,
-      "commit": "37f105858",
+      "commit": "37f10585844",
       "date": "2026-12-23",
       "pr": "1425",
       "story": "",
@@ -2003,7 +2003,7 @@
     {
       "file": "20261222020000_tenant_abandon.sql",
       "on_main": true,
-      "commit": "f2b65c36e",
+      "commit": "f2b65c36ebc",
       "date": "2026-12-24",
       "pr": "1430",
       "story": "",
@@ -2015,7 +2015,7 @@
     {
       "file": "20261224100000_portal_tables.sql",
       "on_main": true,
-      "commit": "e70524348",
+      "commit": "e70524348eb",
       "date": "2026-12-25",
       "pr": "1440",
       "story": "",
@@ -2027,7 +2027,7 @@
     {
       "file": "20261224100100_portal_tables_validate.sql",
       "on_main": true,
-      "commit": "e70524348",
+      "commit": "e70524348eb",
       "date": "2026-12-25",
       "pr": "1440",
       "story": "",
@@ -2039,7 +2039,7 @@
     {
       "file": "20261224110000_external_session_length.sql",
       "on_main": true,
-      "commit": "e70524348",
+      "commit": "e70524348eb",
       "date": "2026-12-25",
       "pr": "1440",
       "story": "",
@@ -2051,7 +2051,7 @@
     {
       "file": "20261225100000_external_connection.sql",
       "on_main": true,
-      "commit": "9abfe75a6",
+      "commit": "9abfe75a64b",
       "date": "2026-12-27",
       "pr": "1503",
       "story": "",
@@ -2063,7 +2063,7 @@
     {
       "file": "20261225100100_external_connection_validate.sql",
       "on_main": true,
-      "commit": "9abfe75a6",
+      "commit": "9abfe75a64b",
       "date": "2026-12-27",
       "pr": "1503",
       "story": "",
@@ -2075,7 +2075,7 @@
     {
       "file": "20261226203312_outbox_retrying_index.sql",
       "on_main": true,
-      "commit": "bb975a6f6",
+      "commit": "bb975a6f6f0",
       "date": "2026-12-27",
       "pr": "1505",
       "story": "",
@@ -2086,7 +2086,7 @@
     {
       "file": "20261227100000_external_address_update.sql",
       "on_main": true,
-      "commit": "cf18f569e",
+      "commit": "cf18f569e9e",
       "date": "2026-12-28",
       "pr": "1525",
       "story": "",
@@ -2097,7 +2097,7 @@
     {
       "file": "20261227110000_workflow_ref_signal_seq.sql",
       "on_main": true,
-      "commit": "bc0bb5941",
+      "commit": "bc0bb594118",
       "date": "2026-12-28",
       "pr": "1551",
       "story": "",
@@ -2108,7 +2108,7 @@
     {
       "file": "20261227110100_outbox_interpreter_target_seq.sql",
       "on_main": true,
-      "commit": "bc0bb5941",
+      "commit": "bc0bb594118",
       "date": "2026-12-28",
       "pr": "1551",
       "story": "",
@@ -2119,7 +2119,7 @@
     {
       "file": "20261227120000_workflow_ref_outcome.sql",
       "on_main": true,
-      "commit": "bc0bb5941",
+      "commit": "bc0bb594118",
       "date": "2026-12-28",
       "pr": "1551",
       "story": "",
@@ -2131,7 +2131,7 @@
     {
       "file": "20261227120100_workflow_ref_outcome_validate.sql",
       "on_main": true,
-      "commit": "bc0bb5941",
+      "commit": "bc0bb594118",
       "date": "2026-12-28",
       "pr": "1551",
       "story": "",
@@ -2143,7 +2143,7 @@
     {
       "file": "20261227190000_workflow_ref_position.sql",
       "on_main": true,
-      "commit": "bc0bb5941",
+      "commit": "bc0bb594118",
       "date": "2026-12-28",
       "pr": "1551",
       "story": "",
@@ -2155,7 +2155,7 @@
     {
       "file": "20261227190100_outbox_purge_taken_signals.sql",
       "on_main": true,
-      "commit": "bc0bb5941",
+      "commit": "bc0bb594118",
       "date": "2026-12-28",
       "pr": "1551",
       "story": "",
@@ -2167,7 +2167,7 @@
     {
       "file": "20261228141500_external_identity_removed_domain.sql",
       "on_main": true,
-      "commit": "664726a03",
+      "commit": "664726a03f3",
       "date": "2026-12-29",
       "pr": "1562",
       "story": "",
@@ -2178,7 +2178,7 @@
     {
       "file": "20261228150000_secret_store_audit_check.sql",
       "on_main": true,
-      "commit": "dbcd0d8fc",
+      "commit": "dbcd0d8fcd4",
       "date": "2026-12-29",
       "pr": "1575",
       "story": "",
@@ -2190,7 +2190,7 @@
     {
       "file": "20261228150100_secret_store.sql",
       "on_main": true,
-      "commit": "dbcd0d8fc",
+      "commit": "dbcd0d8fcd4",
       "date": "2026-12-29",
       "pr": "1575",
       "story": "",
@@ -2201,7 +2201,7 @@
     {
       "file": "20261228150200_secret_store_validate.sql",
       "on_main": true,
-      "commit": "dbcd0d8fc",
+      "commit": "dbcd0d8fcd4",
       "date": "2026-12-29",
       "pr": "1575",
       "story": "",
@@ -2213,7 +2213,7 @@
     {
       "file": "20261229174000_retire_integration_clients.sql",
       "on_main": true,
-      "commit": "7b290136d",
+      "commit": "7b290136dc8",
       "date": "2026-12-30",
       "pr": "1588",
       "story": "",
@@ -2224,7 +2224,7 @@
     {
       "file": "20261229230000_workflow_drafts.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2235,7 +2235,7 @@
     {
       "file": "20261229230100_workflow_definitions_enabled.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2246,7 +2246,7 @@
     {
       "file": "20261229230200_workflow_definition_versions_names.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2257,7 +2257,7 @@
     {
       "file": "20261229230300_workflow_ref_retry.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2268,7 +2268,7 @@
     {
       "file": "20261229230400_record_write_keys_way_out.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2279,7 +2279,7 @@
     {
       "file": "20261229230500_workflow_drafts_checks_validate.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2290,7 +2290,7 @@
     {
       "file": "20261229230600_workflow_ref_retry_of_index.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
@@ -2301,12 +2301,56 @@
     {
       "file": "20261229230700_workflow_ref_open_index.sql",
       "on_main": true,
-      "commit": "06c7b5e35",
+      "commit": "06c7b5e35da",
       "date": "2026-12-30",
       "pr": "1592",
       "story": "",
       "tickets": [
         "TICK-1678"
+      ]
+    },
+    {
+      "file": "20261230010000_entity_actions_audit_checks.sql",
+      "on_main": true,
+      "commit": "931f3275c7a",
+      "date": "2026-12-30",
+      "pr": "1617",
+      "story": "",
+      "tickets": [
+        "TICK-1569"
+      ]
+    },
+    {
+      "file": "20261230010100_entity_action_versions.sql",
+      "on_main": true,
+      "commit": "931f3275c7a",
+      "date": "2026-12-30",
+      "pr": "1617",
+      "story": "",
+      "tickets": [
+        "TICK-1569"
+      ]
+    },
+    {
+      "file": "20261230010200_workflow_action_version_pin.sql",
+      "on_main": true,
+      "commit": "931f3275c7a",
+      "date": "2026-12-30",
+      "pr": "1617",
+      "story": "",
+      "tickets": [
+        "TICK-1569"
+      ]
+    },
+    {
+      "file": "20261230010300_entity_actions_audit_checks_validate.sql",
+      "on_main": true,
+      "commit": "931f3275c7a",
+      "date": "2026-12-30",
+      "pr": "1617",
+      "story": "",
+      "tickets": [
+        "TICK-1569"
       ]
     },
     {
@@ -2319,6 +2363,10 @@
     },
     {
       "file": "20261230020200_workflow_ref_starters_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261230020300_run_check_rollout.sql",
       "on_main": false
     }
   ]

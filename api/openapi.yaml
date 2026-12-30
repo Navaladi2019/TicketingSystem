@@ -78,6 +78,10 @@ paths:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions"
   /api/v1/entity-types/{key}/versions/{n}:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions~1{n}"
+  /api/v1/entity-types/{key}/actions:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1actions"
+  /api/v1/entity-types/{key}/actions/versions/{n}:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1actions~1versions~1{n}"
   /api/v1/entity-types/{key}/access:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access"
   /api/v1/entity-types/{key}/access:evaluate:
@@ -176,6 +180,10 @@ paths:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1history"
   /api/v1/records/{entity}/{id}/comments:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1comments"
+  /api/v1/records/{entity}/{id}/decisions:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1decisions"
+  /api/v1/records/{entity}/{id}/actions/{key}:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1actions~1{key}"
   /api/v1/records/{entity}/{id}/transitions:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1transitions"
   /api/v1/records/{entity}/{id}/links:

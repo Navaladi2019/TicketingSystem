@@ -535,6 +535,8 @@ services:
       NAVA_SCHEMA_BACKFILL_PAUSE_START: ${NAVA_SCHEMA_BACKFILL_PAUSE_START:-}
       # Time between two date-sweep runs, 1m to 1h; empty is 1h (ADR-019 D11). The S77 kit sets 1m.
       NAVA_DATE_SWEEP_INTERVAL: ${NAVA_DATE_SWEEP_INTERVAL:-}
+      # Time between two run.check runs, 1m to 1h; empty is 1h (ADR-024 D7).
+      NAVA_RUN_CHECK_INTERVAL: ${NAVA_RUN_CHECK_INTERVAL:-}
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318

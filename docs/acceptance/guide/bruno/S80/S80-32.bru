@@ -1,0 +1,30 @@
+meta {
+  name: S80.32 runRecordAction 428: no If-Match
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-nomatch
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "text": "x"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

@@ -1,0 +1,22 @@
+meta {
+  name: S80.44 listRecordDecisions 200: the admin sees both
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/decisions?limit=1
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the note', () => expect(N.json().items[0].inputs).to.eql([{ name: 'text', value: 'call the supplier' }]));
+  test('a next page', () => expect(N.json().next_cursor).to.be.a('string'));
+}

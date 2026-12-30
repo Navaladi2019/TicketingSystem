@@ -238,6 +238,9 @@ type harness struct {
 	closes []*workerguard.CloseInput
 	// closeErr is what every CloseWorkflowRef call returns.
 	closeErr error
+	// onClose, if set before the run, is called while a CloseWorkflowRef call
+	// runs.
+	onClose func()
 }
 
 type harnessConfig struct {
@@ -333,6 +336,9 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	interp.RegisterWorkflow(env)
 	acts.Register(env)
 	env.RegisterActivityWithOptions(func(_ context.Context, in *workerguard.CloseInput) error {
+		if h.onClose != nil {
+			h.onClose()
+		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.closes = append(h.closes, in)

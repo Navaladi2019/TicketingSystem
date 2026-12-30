@@ -34,7 +34,7 @@ func TestCLIAllPass(t *testing.T) {
 	if !strings.HasPrefix(stdout, "    detail of "+first+"\n") || !strings.Contains(stdout, "ci6report: wrote ") {
 		t.Errorf("stdout %q", stdout)
 	}
-	if !strings.Contains(md, "**All 43 CI-6 and CI-7 cases pass.**") {
+	if !strings.Contains(md, "**All 44 CI-6 and CI-7 cases pass.**") {
 		t.Errorf("report:\n%s", md)
 	}
 }
