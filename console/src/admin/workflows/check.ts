@@ -3,7 +3,7 @@ import type { MessageId, Translate } from "~/i18n/i18n"
 import { isKept, type Control, type Problem, type StepType } from "./client"
 import { getAt } from "./form"
 import { findStep, plainText, targetOf, type WorkflowBody } from "./model"
-import { stepName, wayName } from "./parts"
+import { stepName, typeName, wayName } from "./parts"
 import type { RecordField } from "./client"
 
 /** The part of a pointer below its step: "/steps/3/cases/0/next" is "/cases/0/next". */
@@ -68,20 +68,6 @@ export function problemText(t: Translate, body: WorkflowBody, labels: Record<str
   }
 }
 
-type Named = { body: WorkflowBody; name?: string; labels: Record<string, string>; result_labels?: Record<string, string>; layout?: string }
-
-/** The texts at a refused pointer, to keep them out of the names the page shows. */
-export function refusedValues(draft: Named, pointer: string): string[] {
-  const [, root = "", ...rest] = pointer.split("/")
-  let at: unknown =
-    root === "steps" || root === "trigger" ? draft.body[root] : root === "layout" ? JSON.parse(draft.layout ?? "null") : draft[root as "name" | "labels" | "result_labels"]
-  for (const token of rest) at = (at as Record<string, unknown> | undefined)?.[unescaped(token)]
-  const texts = (v: unknown): string[] => (typeof v === "string" ? [plainText(v)] : typeof v === "object" && v !== null ? Object.values(v).flatMap(texts) : [])
-  return texts(at).filter((v) => v !== "")
-}
-
-export const holdsAny = (text: string, values: string[]) => values.some((v) => text.includes(v))
-
 export interface SecretRow {
   title: string
   text: string
@@ -95,34 +81,32 @@ const unescaped = (token: string) => token.replace(/~1/g, "/").replace(/~0/g, "~
 
 /**
  * The one place a `config_secret_in_content` names, in words (specs of the refusal, 2026-12-29). Never the value, the
- * pointer or a key of the draft. Unlike a problem's pointer, `/steps/1` is the second step of the list.
+ * pointer, a key or a name of the draft: the refused value may be part of any of them. Unlike a problem's pointer,
+ * `/steps/1` is the second step of the list.
  */
-export function secretRow(t: Translate, draft: Named, stepTypes: StepType[], fields: RecordField[], pointer: string): SecretRow | null {
+export function secretRow(t: Translate, body: WorkflowBody, stepTypes: StepType[], fields: RecordField[], pointer: string): SecretRow | null {
   const [, root = "", second, ...rest] = pointer.split("/")
   const change = t("admin.wf.secret.setting")
   if (root === "steps") {
-    const step = /^\d+$/.test(second ?? "") ? draft.body.steps[Number(second)] : undefined
+    const step = /^\d+$/.test(second ?? "") ? body.steps[Number(second)] : undefined
     if (!step) return null
     // A field a step sets is named by the record type's label, never by its key.
     const label =
       rest[0] === "set" && rest[1] !== undefined
         ? fields.find((f) => f.key === unescaped(rest[1]!))?.label
         : controlLabel(stepTypes.find((x) => x.type === step.type)?.form ?? [], `/${rest.join("/")}`)
-    const name = stepName(draft.labels, step.key)
-    // The same value may be the step's name, which must not show it either.
-    const title = holdsAny(name, refusedValues(draft, pointer)) ? t("admin.wf.secret.stepName") : name
     const text = removeText(t, fields, rest[0] === "set" ? rest[1] : undefined) ?? (label ? t("admin.wf.secret.value", { field: label }) : change)
-    return { title, text, step: step.key }
+    return { title: typeName(t, step.type), text, step: step.key }
   }
   // The builder can't edit what starts a workflow, so there is no link.
   if (root === "trigger") return { title: t("admin.wf.secret.start"), text: t("admin.wf.secret.layoutText") }
   if (root === "name" && second === undefined) return { title: t("admin.wf.secret.workflowName"), text: t("admin.wf.secret.name"), name: true }
   if (root === "labels" && second !== undefined) {
-    const step = findStep(draft.body, unescaped(second))
+    const step = findStep(body, unescaped(second))
     return step ? { title: t("admin.wf.secret.stepName"), text: t("admin.wf.secret.stepRename"), step: step.key } : null
   }
   if (root === "result_labels" && second !== undefined) {
-    const end = draft.body.steps.find((s) => s.type === "end" && s.result === unescaped(second))
+    const end = body.steps.find((s) => s.type === "end" && s.result === unescaped(second))
     return { title: t("admin.wf.secret.resultName"), text: t("admin.wf.secret.resultRename"), ...(end ? { step: end.key } : {}) }
   }
   if (root === "layout") return { title: t("admin.wf.secret.layout"), text: t("admin.wf.secret.layoutText") }

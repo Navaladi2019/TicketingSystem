@@ -67,8 +67,8 @@ describe("draft: a refused check or publish", () => {
   })
 
   it.each<[string, string, string, string | null]>([
-    ["/steps/1/set/assignment_group", "Assign to the network team", 'Change the value of "Assignment team".', "Go to step: Assign to the network team"],
-    ["/steps/1/set/nowhere", "Assign to the network team", "One of this step's settings holds the value. Change it.", "Go to step: Assign to the network team"],
+    ["/steps/1/set/assignment_group", "Update record", 'Change the value of "Assignment team".', "Go to step: Update record"],
+    ["/steps/1/set/nowhere", "Update record", "One of this step's settings holds the value. Change it.", "Go to step: Update record"],
     ["/trigger/when/value", "The workflow's start", "The value was added through the API, so you can't remove it here. Save the draft through the API without it, or discard the draft.", null],
     ["/name", "The workflow's name", "Choose another name.", "Go to name: The workflow's name"],
     ["/labels/step_2", "A step's name", "Choose another name for this step.", "Go to step: A step's name"],
@@ -98,14 +98,9 @@ describe("draft: a refused check or publish", () => {
     await open(client, SECRET)
     await check()
     await expect.element(page.getByRole("heading", { name: SECRET_HEADING })).toBeVisible()
-    if (pointer === "/name") {
-      await expect.element(text("Draft based on version 4")).toBeVisible()
-      await expect.element(text("This workflow")).toBeVisible()
-      expect(everything()).not.toContain(SECRET)
-    } else {
-      // The same value is the workflow's name, so that is hidden too.
-      expect(everything()).not.toContain(SECRET)
-    }
+    await expect.element(text("Draft based on version 4")).toBeVisible()
+    await expect.element(text("This workflow")).toBeVisible()
+    expect(everything()).not.toContain(SECRET)
   })
 
   it("opens the second step for /steps/1, marked with the row's words", async () => {
@@ -113,7 +108,7 @@ describe("draft: a refused check or publish", () => {
     client.checkDraft = async () => Promise.reject(refusal("config_secret_in_content", "/steps/1/set/assignment_group"))
     await open(client)
     await check()
-    await button("Go to step: Assign to the network team").click()
+    await button("Go to step: Update record").click()
     await expect.poll(() => document.activeElement?.getAttribute("data-step-key")).toBe("step_2")
     await expect.element(page.getByRole("button", { name: /Change the value of .Assignment team./ })).toBeInTheDocument()
   })

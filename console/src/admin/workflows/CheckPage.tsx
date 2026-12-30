@@ -6,7 +6,7 @@ import { Button, Skeleton } from "@nava/ui"
 import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
 
 import type { Translate } from "~/i18n/i18n"
-import { holdsAny, problemText, refusedValues, secretRow } from "./check"
+import { problemText, secretRow } from "./check"
 import { WorkflowError, type CheckResult, type Problem, type RecordType, type StepType, type WorkflowClient } from "./client"
 import { findStep } from "./model"
 import { stepName } from "./parts"
@@ -111,6 +111,8 @@ export function CheckPage(props: CheckProps) {
   React.useEffect(() => {
     if (state.kind !== "checking") heading.current?.focus()
   }, [state.kind])
+  // Any name of the draft may be the refused value, or hold it.
+  const hidden = state.kind === "refused" && state.code === "config_secret_in_content"
 
   const publish = async (result: CheckResult) => {
     const version = result.current_version + 1
@@ -161,10 +163,8 @@ export function CheckPage(props: CheckProps) {
   const conflictVersion = state.kind === "published-meanwhile" ? (state.error.detail.current_version ?? draft.base_version + 1) : 0
   const publisher = state.kind === "published-meanwhile" ? state.error.detail.published_by?.display_name : undefined
   const fields = records.find((r) => r.key === draft.body.trigger.entity)?.fields ?? []
-  const secret = state.kind === "refused" && state.code === "config_secret_in_content" ? secretRow(t, draft, props.stepTypes, fields, state.pointer) : null
+  const secret = hidden ? secretRow(t, draft.body, props.stepTypes, fields, state.pointer) : null
   const marks: Mark[] | undefined = secret?.step ? [{ step: secret.step, pointer: "", code: "secret", text: secret.text }] : undefined
-  // The name may be the value that was refused, or hold it.
-  const hidden = state.kind === "refused" && (state.pointer === "/name" || holdsAny(draft.name, refusedValues(draft, state.pointer)))
   const toDraft = () => props.onBack(state.kind === "result" ? problems : marks)
   const back = (primary: boolean) => (
     <Button variant={primary ? "default" : "outline"} className={primary ? "h-11" : "h-11 bg-card"} disabled={publishing} onClick={toDraft}>

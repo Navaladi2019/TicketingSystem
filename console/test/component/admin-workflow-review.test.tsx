@@ -327,21 +327,62 @@ describe("a field that is set and can't be edited", () => {
   })
 })
 
-describe("a refused secret that is also a name", () => {
-  it("shows the value nowhere on the check page", async () => {
+describe("a refused secret: no name from the draft on the check page", () => {
+  const TOKEN = "ghp_SECRET"
+  const INSIDE = `Log in with ${TOKEN} first`
+  const NAMED = `Rotate ${TOKEN}`
+  const UNTOUCHED = "Network incident escalation"
+  const STEP = "Assign to the network team"
+
+  /** The check refuses `pointer` in a draft with `set` in the second step, under these names. */
+  async function refused(pointer: string, { set = {}, name = UNTOUCHED, stepName = STEP }: { set?: Record<string, unknown>; name?: string; stepName?: string }, at = "step_2") {
     const client = createMockWorkflowClient()
-    const SECRET = "hunter2-SECRET"
     const { draft, etag } = await client.draft(KEY)
     const body = readBody(draft.body)
-    body.steps = body.steps.map((s) => (s.key === "step_2" ? ({ ...s, set: { assignment_group: SECRET } } as Step) : s))
-    await client.saveDraft(KEY, { ...draft, body: writeBody(body), name: `Rotate ${SECRET}`, labels: { ...draft.labels, step_2: SECRET } }, etag)
-    client.checkDraft = async () => Promise.reject(new WorkflowError(422, "config_secret_in_content", { pointer: "/steps/1/set/assignment_group" }))
+    body.steps = body.steps.map((s) => (s.key === at ? ({ ...s, set } as Step) : s))
+    await client.saveDraft(KEY, { ...draft, body: writeBody(body), name, labels: { ...draft.labels, step_2: stepName } }, etag)
+    client.checkDraft = async () => Promise.reject(new WorkflowError(422, "config_secret_in_content", { pointer }))
     await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={KEY} onBack={() => {}} timing={FAST} />)
     await button("Check and publish").click()
-    await expect.element(page.getByText("A step's name", { exact: true })).toBeVisible()
-    await expect.element(page.getByText("This workflow", { exact: true })).toBeVisible()
-    await expect.element(button("Go to step: A step's name")).toBeVisible()
-    expect(everywhere()).not.toContain(SECRET)
+    await expect.element(page.getByRole("heading", { name: "Remove a value that looks like a secret" })).toBeVisible()
+    return client
+  }
+  const noNames = async (...names: string[]) => {
+    await expect.element(button("This workflow")).toBeVisible()
+    await expect.element(page.getByText("Draft based on version 4", { exact: true })).toBeVisible()
+    for (const gone of [TOKEN, ...names]) expect(everywhere() + document.title).not.toContain(gone)
+  }
+
+  it.each([
+    ["inside a longer text in a setting, under the workflow's name", "/steps/1/set/assignment_group", { set: { assignment_group: INSIDE }, name: NAMED }],
+    ["inside a longer text in a setting, under the step's name", "/steps/1/set/assignment_group", { set: { assignment_group: INSIDE }, stepName: NAMED }],
+    ["inside a longer step name, under the workflow's name", "/labels/step_2", { stepName: INSIDE, name: NAMED }],
+    ["a key, under the workflow's name", "/steps/1/set", { set: { [TOKEN]: "x" }, name: NAMED }],
+    ["a key, under the step's name", "/steps/1/set", { set: { [TOKEN]: "x" }, stepName: NAMED }],
+  ])("%s", async (_, pointer, draft) => {
+    await refused(pointer, draft)
+    await noNames(UNTOUCHED, STEP)
+  })
+
+  it("titles a setting's row with the step's type", async () => {
+    await refused("/steps/1/set/assignment_group", { set: { assignment_group: TOKEN } })
+    await expect.element(page.getByText("Update record", { exact: true })).toBeVisible()
+    await expect.element(button("Go to step: Update record")).toBeVisible()
+  })
+
+  it("Go to step opens the right one of two steps of the same type", async () => {
+    await refused("/steps/3/set/priority", { set: { priority: TOKEN } }, "step_4")
+    await button("Go to step: Update record").click()
+    await expect.poll(() => document.activeElement?.getAttribute("data-step-key")).toBe("step_4")
+  })
+
+  it("keeps the names for a change that is too large", async () => {
+    const client = createMockWorkflowClient()
+    client.fail("checkDraft", new WorkflowError(422, "change_too_large"))
+    await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={KEY} onBack={() => {}} timing={FAST} />)
+    await button("Check and publish").click()
+    await expect.element(page.getByRole("heading", { name: "This change is too large to publish" })).toBeVisible()
+    await expect.element(button(UNTOUCHED)).toBeVisible()
   })
 })
 
