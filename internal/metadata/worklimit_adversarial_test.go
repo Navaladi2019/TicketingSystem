@@ -113,3 +113,25 @@ func TestWorkGrowsWithTheNamesOfMembers(t *testing.T) {
 		})
 	}
 }
+
+// An enum of objects looks the names of the record's object up in each of its
+// own objects (sameShape). Go hashes the whole name in one of more than 8
+// members, so a long name has to count for each object of the enum.
+func TestWorkOfAnEnumGrowsWithTheNamesOfMembers(t *testing.T) {
+	const objects, length = 100, 1_000_000
+	nine := func(last string) string {
+		return `{"a":1,"b":1,"c":1,"d":1,"e":1,"f":1,"g":1,"h":1,"` + last + `":1}`
+	}
+	enum := make([]string, objects)
+	for i := range enum {
+		enum[i] = nine("i" + strconv.Itoa(i))
+	}
+	c := limitedType(t, `{"enum":[`+strings.Join(enum, ",")+`]}`)
+	work := func(length int) int64 {
+		return c.schema.work(map[string]any{"l": decoded(t, nine(strings.Repeat("n", length)))}, maxWork)
+	}
+	short, long := work(1), work(length)
+	if want := short + objects*length/200; long < want {
+		t.Errorf("%d steps with a name of %d bytes and %d with one of 1, want at least %d", long, length, short, want)
+	}
+}
