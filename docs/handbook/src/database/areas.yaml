@@ -8,7 +8,7 @@ identity: [principals, principal_preferences, groups, group_members, tenant_iden
            portal_address, external_customer, external_customer_domain, external_identity, external_invitation,
            external_challenge, external_code_day, external_bot_proof, external_session, external_consent,
            external_connection, external_login_state]
-entity-definitions: [entity_definitions, entity_definition_versions]
+entity-definitions: [entity_definitions, entity_definition_versions, entity_action_versions]
 records: [records, record_write_keys]
 comments-links: [comments, record_links]
 record-estimates: [entity_record_estimates]

@@ -27,7 +27,7 @@ const (
 	stopMigration         = "20261230020000_workflow_ref_stop_starters.sql"
 	walkLogMigration      = "20261230020100_workflow_walk_log.sql"
 	walkValidateMigration = "20261230020200_workflow_ref_starters_validate.sql"
-	walkBefore            = 20261229230700 // just before the first
+	walkBefore            = 20261230010300 // just before the first
 
 	runOfB   = "0e000000-0000-4000-8000-0000000019b1"
 	walkStep = "0e000000-0000-4000-8000-0000000019c1"

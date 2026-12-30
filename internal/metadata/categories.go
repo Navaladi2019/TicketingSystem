@@ -10,8 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Limits on Definition.Categories (ADR-015 D1). Its depth limit is
@@ -42,7 +40,7 @@ type category struct {
 	retired  bool
 	// schema is the shared schema with props merged in, compiled on first use.
 	// It is safe for concurrent use.
-	schema func() (*jsonschema.Schema, error)
+	schema func() (*checker, error)
 }
 
 // categorySet is a definition's categories. It is read only once built.
@@ -240,12 +238,12 @@ func (cat *category) mergedSchema(doc map[string]any) map[string]any {
 // prepare sets each category's schema, compiled on first use.
 func (s *categorySet) prepare(doc map[string]any) {
 	for _, cat := range s.items {
-		cat.schema = sync.OnceValues(func() (*jsonschema.Schema, error) {
-			c := newSchemaCompiler()
-			if err := c.AddResource(schemaURL, cat.mergedSchema(doc)); err != nil {
+		cat.schema = sync.OnceValues(func() (*checker, error) {
+			c, err := newDocumentCompiler(cat.mergedSchema(doc))
+			if err != nil {
 				return nil, err
 			}
-			return compileSchema(c, schemaURL)
+			return c.compile("")
 		})
 	}
 }
@@ -293,7 +291,7 @@ func (cat *category) definitionPaths(key string, paths []string) []string {
 // forRecord returns the schema that checks a record of the category, the
 // record without the fields of other categories, and one not_in_category error
 // for each of those.
-func (s *categorySet) forRecord(shared *jsonschema.Schema, key string, data map[string]any) (*jsonschema.Schema, map[string]any, []FieldError, error) {
+func (s *categorySet) forRecord(shared *checker, key string, data map[string]any) (*checker, map[string]any, []FieldError, error) {
 	sch := shared
 	var own map[string]map[string]any
 	if cat, ok := s.items[key]; ok {

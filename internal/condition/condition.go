@@ -87,6 +87,11 @@ const (
 	// RuleInputFieldComparison: a leaf that compares an input with a stored
 	// field (ADR-019 D6).
 	RuleInputFieldComparison = "input_field_comparison"
+	// RuleNullComparison: a field or param leaf that compares with null. A
+	// missing value equals nothing, not even null, so such a leaf never says
+	// "is empty". Parse and ParseCriteria accept it, so that what is stored
+	// stays readable; publishing refuses it.
+	RuleNullComparison = "null_comparison"
 )
 
 // Leaf operators.

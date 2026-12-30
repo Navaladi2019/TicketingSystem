@@ -160,10 +160,18 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			e.h.ServeHTTP(w, req)
 			return w
 		},
+		"POST /api/v1/records/{entity}/{id}/actions/{key}": func(key string) *httptest.ResponseRecorder {
+			(&arEnv{etEnv: e}).actions(t, e.a.id, "job", `{"format": "nava.actions/v1", "actions": {"mark": `+arMark(`{"all": [{"field": {"path": "/note", "op": "ne", "value": "ran"}}]}`)+`}}`)
+			fresh := e.mustCreateRec(t, "user-a", "job", key+"-fresh", `{"short_description": "to mark"}`)
+			return e.doIf(t, http.MethodPost, "/api/v1/records/job/"+fresh.ID+"/actions/mark", "user-a", key, `W/"1"`, "")
+		},
 		"PUT /api/v1/entity-types/{key}/access": func(key string) *httptest.ResponseRecorder {
 			// Keeps the seeded principals able to use the types, as the test ACL did.
 			body := `{"rules": [{"id": "k487", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` + e.a.user.PrincipalID.String() + `"]}}]}`
 			return e.access(t, http.MethodPut, "/api/v1/entity-types/incident/access", "admin-a", key, `W/"1"`, body)
+		},
+		"PUT /api/v1/entity-types/{key}/actions": func(key string) *httptest.ResponseRecorder {
+			return e.access(t, http.MethodPut, "/api/v1/entity-types/incident/actions", "admin-a", key, `W/"0"`, emptyDoc)
 		},
 		"POST /api/v1/number-formats": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, nfPath, "admin-a", key, nfMonthly)

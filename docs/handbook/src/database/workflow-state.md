@@ -3,10 +3,10 @@ title: "Workflow state"
 section: database
 status: delivered
 tables: [workflow_definitions, workflow_definition_versions, workflow_drafts, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
-adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024]
-stories: [S11b, S36, S77, S78, S90]
-sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md]
-tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses]
+adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-019-A3]
+stories: [S11b, S36, S77, S78, S90, S80]
+sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md, docs/data/entity-actions.md]
+tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses, TestTICK1644Pin]
 ---
 
 Workflow definitions, and the small tables that track workflow starts:
@@ -205,6 +205,10 @@ In the publish's own transaction, after the version row (`workflowdefs.Store.dat
 | no date trigger | row deleted |
 
 For a date trigger it then calls `datesweep.EnsureChain`, which creates the tenant's `date_sweep_head` or books a new run if its chain had ended. A trial run (`dry_run=true`) writes none of this. Since S90, switching a date workflow on again [may reset the state too](../workflows/date-sweep.md#switch-one-off-and-on-again-s90).
+
+## The action document a workflow is pinned to (S80)
+
+[S80](../stories/s80.md) adds `workflow_definition_versions.action_version`: the version of the record type's [action document](entity-definitions.md#action-documents-entityactionversions-s80) that a workflow version was published with (ADR-019-A3 A3-5). Its foreign key goes through the tenant and `trigger_entity_definition_id`, so a pin can only name a document of the workflow's own record type (`TestTICK1644Pin`). **It is empty in every row for now.** S82 fills it, when workflows can use actions.
 
 ## Diagram
 

@@ -937,6 +937,10 @@ because its audit entry stays.
 
 ## Integration principals (TICK-821)
 
+**Closed by ADR-007-A3 (TICK-1898).** No integration client can be active any
+more, so sync refuses every registered service account and closes the rows it
+recorded earlier. The rules below still run and are what refuses them.
+
 ADR-007 D4: a host backend calls the API with `client_credentials` on a
 confidential client. Its Keycloak service-account user is recorded as a
 `principals` row with `kind = 'integration'`, `federated_links = '[]'` and no

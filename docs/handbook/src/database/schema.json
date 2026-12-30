@@ -2179,6 +2179,131 @@
       "policies": []
     },
     {
+      "name": "entity_action_versions",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "entity_definition_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "doc",
+          "type": "json",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "doc_sha256",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "published_by",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "entity_definition_id",
+        "version"
+      ],
+      "foreign_keys": [
+        {
+          "name": "entity_action_versions_entity_definition_fkey",
+          "columns": [
+            "tenant_id",
+            "entity_definition_id"
+          ],
+          "ref_table": "entity_definitions",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "entity_action_versions_published_by_fkey",
+          "columns": [
+            "tenant_id",
+            "published_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "entity_action_versions_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "version"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "entity_action_versions_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "entity_action_versions_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
       "name": "entity_definition_versions",
       "kind": "table",
       "partition_of": "",
@@ -10673,6 +10798,12 @@
           "type": "jsonb",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "action_version",
+          "type": "integer",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -10681,6 +10812,21 @@
         "version"
       ],
       "foreign_keys": [
+        {
+          "name": "workflow_definition_versions_action_version_fkey",
+          "columns": [
+            "tenant_id",
+            "trigger_entity_definition_id",
+            "action_version"
+          ],
+          "ref_table": "entity_action_versions",
+          "ref_columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "version"
+          ],
+          "on_delete": "NO ACTION"
+        },
         {
           "name": "workflow_definition_versions_definition_fkey",
           "columns": [

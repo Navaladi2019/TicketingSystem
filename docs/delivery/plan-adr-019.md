@@ -30,7 +30,7 @@ owner: Technical Lead
 | 1 | P19-01, S77, S78 | TICK-1574, 1566, 1567 | **Done.** Publish a workflow that starts "30 days before the end date" | — |
 | — | SP-2 | TICK-1583 | **Reported.** Two misses for `least_open`, accepted by the owner. Only a measurement of the date sweep is left, and nothing here waits for it | — |
 | 2 | S79 | TICK-1568 | **Merged into S80** (D-19-12) | — |
-| 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | **started** 2026-12-27 |
+| 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | **Done** 2026-12-30 |
 | 3 | S81 | TICK-1570 | Say who is available for work. The engine learns the two new steps, but publish refuses them | S80 |
 | 3 | S82 | TICK-1571 | Tickets go to people by a table of rules | S81 **deployed** (D-19-1) |
 | 4 | S83, **postponed** | TICK-1572 | Nothing yet: the database and services learn typed links | D-19-11's trigger, S82 |
@@ -53,13 +53,15 @@ owner: Technical Lead
 
 **Phase 2 and 3 tasks.** Each story's issue has the detail.
 
+**Issues of S80** (TICK-1569): P19-11 TICK-1644, P19-12 TICK-1643, P19-13 TICK-1645, P19-15 TICK-1646, P19-16 and P19-14 together TICK-1647, P19-17 TICK-1649. TICK-1648, first opened for P19-14, is cancelled.
+
 | Task | Story | Role | What | Depends on |
 |---|---|---|---|---|
 | P19-11 | S80 | `postgres-dev` | `entity_action_versions`, the empty pin column and its key, the audit values | — |
-| P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team" | P19-11 |
-| P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-12 |
+| P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team". Went straight into `main` (PR #1452) | — |
+| P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-11, P19-12 |
 | P19-14 | S80 | `backend-dev` | Two ready-made actions: onboarding, the operator command; the S80 kit | P19-13, P19-15, P19-16 |
-| P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-12 |
+| P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-11, P19-12 |
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
 | P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, worker rights (the stored way out of a step comes with S90, P24-11) | — |
@@ -78,7 +80,7 @@ P19-14 was S79's handbook task. No issue existed for it, so the number is used a
 
 ```mermaid
 flowchart LR
-  P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions"]
+  P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions<br/>done"]
   HOLD["owner lifts<br/>the hold"] --> S80
   S80 --> S81["S81<br/>rule engine"] -->|deployed| S82["S82<br/>rule tables"]
   S82 -.-> S83["S83<br/>links engine<br/>(postponed)"] -.->|deployed| S84["S84<br/>link types<br/>(postponed)"]
@@ -111,7 +113,7 @@ gantt
   P19-24 and acceptance :o, after n, 1d
 ```
 
-**Estimate:** 34 to 46 agent-days for S80 to S82, counting one review round per task. A guess: the chart adds up to 34 without a surprise, and P19-19 is the widest. Critical path: P19-11, P19-12, P19-15, P19-16, P19-14, then every task of S81 and S82 in a row. Only P19-13 runs beside another task.
+**Estimate:** 34 to 46 agent-days for S80 to S82, counting one review round per task. A guess: the chart adds up to 34 without a surprise, and P19-19 is the widest. Critical path: P19-11, P19-12, P19-15, P19-16, P19-14, then every task of S81 and S82 in a row. Only P19-13 runs beside another task. The chart and the critical path show the plan as approved. In fact P19-12 didn't wait for P19-11.
 
 ## Decisions this plan makes
 

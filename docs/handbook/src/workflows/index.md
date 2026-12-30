@@ -18,6 +18,8 @@ Durable work runs on Temporal, and it is entered only through the transactional 
 
 Start with [the durable path](outbox-relay-worker.md): how a row becomes a workflow start or signal, the relay's outcomes, the idempotency keys and the `workerguard` interceptor every workflow runs behind.
 
+[Named actions](named-actions.md) (S80) aren't a workflow kind. A person runs one through the API, in one save, and it can start `nava.interpreter` workflows.
+
 Onboarding, group sync and purge are batch jobs, not workflows: they import no Temporal package. Onboarding appears on the durable path page only as the producer of a tenant's first `audit.seal` row.
 
 ## How the names are checked

@@ -1,0 +1,42 @@
+package workflowruns
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// ADR-024-E4 E4-7. Uses e4Steps, e4Answer and same from the spike's e4_test.go.
+// Every state of a retried run, wherever it started, one answer per state.
+func TestSecRetriedRunEveryState(t *testing.T) {
+	v := adversarialVersion(t, "pause", e4Steps)
+	id := func(k string) *uuid.UUID { return ptr(v.StepIDs[k]) }
+	of := ptr(uuid.New())
+	starts := map[string][]string{"pause": {"pause"}, "gate": {"gate", "seen"}, "secret": {"secret", "save"}, "save": {"save"}}
+	for state, end := range map[string]Run{
+		"open":      {},
+		"failed":    {closedAt: ptr(at(9)), outcome: ptr(failed), failureCode: ptr("validation")},
+		"stopped":   {closedAt: ptr(at(9)), outcome: ptr(stopped)},
+		"completed": {closedAt: ptr(at(9)), outcome: ptr(completed)},
+	} {
+		t.Run(state, func(t *testing.T) {
+			var want string
+			for _, k := range []string{"pause", "gate", "secret", "save"} {
+				w := starts[k]
+				run := end
+				run.retryOf, run.step = of, id(w[len(w)-1])
+				if state == "completed" {
+					run.step = id(map[string]string{"pause": "z", "gate": "z2", "secret": "z", "save": "z"}[k])
+				}
+				if state == "failed" {
+					run.failedStep = id(k)
+				}
+				got := e4Answer(t, v, run, walk(v, 1, "", "", w...))
+				if want == "" {
+					want = got
+				}
+				same(t, want, got)
+			}
+		})
+	}
+}
