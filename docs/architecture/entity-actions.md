@@ -318,3 +318,19 @@ so a publish counts at once.
   names took 87 times, the most that the limit on paths allows.
 - **So the cache holds 512 KiB of stored documents:** two of the largest size,
   or many ordinary ones. One that was dropped is parsed again on its next run.
+
+## The ready-made actions (TICK-1647)
+
+`defaultActions` in `internal/onboard/actions.go` builds the document with
+"Assign to team" and "Assign to person" for one type, from the type's own names
+of its team and person fields. Onboarding and the command
+`nava-onboard reconcile-default-actions` write it as version 1, through
+`actionstore`, with the same lock and checks as any publish.
+
+- **One transaction per type.** Two runs that take several types in a different
+  order can't deadlock.
+- **`published_by` is empty,** and the audit entry names the writer
+  (`actionstore.System`).
+- **A type that has any version keeps it,** also one without actions.
+- The operator's side is in
+  [the onboarding guide](../operator/onboarding.md#ready-made-actions-for-tenants-that-existed-before-s80-tick-1647).
