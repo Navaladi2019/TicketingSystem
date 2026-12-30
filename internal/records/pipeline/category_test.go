@@ -4,6 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -80,6 +84,62 @@ func TestCategoryReadFailures(t *testing.T) {
 			}
 			if tx.ranAny(sqlUpdate) {
 				t.Fatal("a refused write updated the record")
+			}
+		})
+	}
+}
+
+// What a category requires counts towards the most problems a refused write
+// lists, and a record that takes too much work to check has that one problem
+// only (TICK-1954).
+func TestCategoryProblemsAreLimited(t *testing.T) {
+	names := make([]string, 150)
+	fields := map[string]any{}
+	for i := range names {
+		names[i] = fmt.Sprintf("f%03d", i)
+		fields[names[i]] = map[string]any{"type": "string"}
+	}
+	items, err := json.Marshal(map[string]any{"format": 1, "field": "kind", "items": map[string]any{"laptop": map[string]any{"properties": fields, "required": names}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, err := metadata.Compile(metadata.Definition{
+		Key: "asset", NumberPrefix: "AST", FixedColumns: map[string]string{"status": metadata.ColumnState},
+		Schema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+		  "status":{"type":"string","enum":["active"]},"kind":{"type":"string","enum":["laptop"]},
+		  "tags":{"allOf":[` + strings.Repeat(`{"uniqueItems":true},`, 999) + `{"uniqueItems":true}]}}}`),
+		States:     metadata.StateModel{Initial: "active", States: []string{"active"}},
+		Categories: items,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tags := make([]any, 100_000)
+	for i := range tags {
+		tags[i] = json.Number(strconv.Itoa(i))
+	}
+	for name, tc := range map[string]struct {
+		data map[string]any
+		want []metadata.FieldError
+	}{
+		"many required fields": {map[string]any{"kind": "laptop"}, func() []metadata.FieldError {
+			var first []metadata.FieldError
+			for _, name := range names[:100] {
+				first = append(first, metadata.FieldError{Path: "/" + name, Code: "required"})
+			}
+			return first
+		}()},
+		"too much work": {map[string]any{"kind": "laptop", "tags": tags}, []metadata.FieldError{{Path: "", Code: "schema"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture()
+			_, err := unitPipeline(fakeAuthz{}, fakeDefs{cur: def, curVersion: 1}).Write(t.Context(), f.tx(t), f.create(tc.data))
+			refused, ok := errors.AsType[*pipeline.ErrValidation](err)
+			if !ok {
+				t.Fatalf("Write = %v, want ErrValidation", err)
+			}
+			if !slices.Equal(refused.Fields, tc.want) {
+				t.Errorf("%d problems, want %d:\n%v", len(refused.Fields), len(tc.want), refused.Fields)
 			}
 		})
 	}
