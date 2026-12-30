@@ -87,6 +87,17 @@ describe("the workflow client", () => {
     expect(second!.headers.get("If-None-Match")).toBe("*")
   })
 
+  it("shows a row whose draft names a trigger or a record type, but not both", async () => {
+    const row = { enabled: true, current_version: 0, published_at: null, name: null, draft: { base_version: 0 } }
+    const { client } = server(() => ({ body: { items: [{ ...row, key: "a_b", entity: null, trigger: { on: "record.created" } }, { ...row, key: "c_d", entity: "incident", trigger: null }] } }))
+    expect((await client.list()).map((r) => r.trigger)).toEqual([null, null])
+  })
+
+  it("says 404 for a key with neither a draft nor a version", async () => {
+    const { client } = server(() => ({ status: 404, body: { code: "not_found" } }))
+    expect(await caught(client.draft("a_b"))).toMatchObject({ status: 404 })
+  })
+
   it("keeps a long number in the layout", async () => {
     const { client, calls } = server(() => ({ body: DRAFT.replace('"layout":null', `"layout":{"x":${BIG}}`), etag: '"e1"' }))
     const { draft, etag } = await client.draft("a_b")

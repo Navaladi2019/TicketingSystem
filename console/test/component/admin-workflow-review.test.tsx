@@ -330,3 +330,46 @@ describe("a refused secret that is also a name", () => {
     expect(everywhere()).not.toContain(SECRET)
   })
 })
+
+describe("a workflow that doesn't exist", () => {
+  const open = async (client: MockWorkflowClient, onBack = () => {}) => renderState(fakeApi().api, <BuilderPage client={client} workflowKey="no_such_key" onBack={onBack} timing={FAST} />)
+
+  it("says so, with the focus on the heading and no key, and leads to the list", async () => {
+    const onBack = vi.fn()
+    await open(createMockWorkflowClient(), onBack)
+    await expect.element(page.getByRole("heading", { level: 1, name: "We can't find this workflow" })).toHaveFocus()
+    await expect.element(page.getByText("There's no workflow at this address. The address may be wrong, or the workflow was discarded.")).toBeVisible()
+    expect(button("Try again").elements()).toHaveLength(0)
+    expect(everywhere()).not.toContain("no_such_key")
+    expect(await axeViolations()).toEqual([])
+    await button("Go to workflows").click()
+    expect(onBack).toHaveBeenCalled()
+  })
+
+  it.each([new WorkflowError(500, "internal"), new TypeError("connection lost")])("keeps Could not load after %s", async (error) => {
+    const client = createMockWorkflowClient()
+    client.fail("draft", error)
+    await open(client)
+    await expect.element(page.getByRole("heading", { name: "We couldn't load this draft" })).toBeVisible()
+    await expect.element(button("Try again")).toBeVisible()
+  })
+})
+
+describe("invalid at a setting", () => {
+  const found = async (set: Record<string, unknown>) => {
+    const client = await withPeople({ step_2: { set } })
+    client.checkDraft = async () => ({ problems: [{ step: "step_2", pointer: "/steps/step_2/set", code: "invalid" }], warnings: [], date_trigger: null, base_version: 4, current_version: 4, open_runs: [], open_runs_capped: false })
+    await open(client)
+    await button("Check and publish").click()
+  }
+
+  it("asks for an empty setting to be filled in", async () => {
+    await found({})
+    await expect.element(page.getByText('Fill in "Fields to set".')).toBeVisible()
+  })
+
+  it("keeps the general sentence for a filled one", async () => {
+    await found({ priority: 1 })
+    await expect.element(page.getByText("Something here isn't valid. Check it and try again.")).toBeVisible()
+  })
+})

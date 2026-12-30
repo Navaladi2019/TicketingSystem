@@ -27,7 +27,8 @@ export function checkBody(body: WorkflowBody, type: RecordType | undefined): Pro
       if (control.control === "list") return void (Array.isArray(v) ? v.forEach((item, n) => control.items!.forEach((c) => value(c, item, `${here}/${n}`))) : add(step.key, here, "required"))
       if (control.control === "field_values") {
         const entries = Object.entries((v ?? {}) as Record<string, unknown>)
-        if (entries.length === 0) add(step.key, here, "required")
+        // As the API answers an empty `set`.
+        if (entries.length === 0) add(step.key, here, "invalid")
         for (const [key, literal] of entries) {
           const f = field(`/${key}`)
           if (!f) add(step.key, `${here}/${key}`, "unknown_field")

@@ -902,6 +902,8 @@
   "admin.wf.builder.name": "Workflow name",
   "admin.wf.builder.draft": "Draft",
   "admin.wf.builder.based": "Based on version {n}",
+  "admin.wf.builder.missingTitle": "We can't find this workflow",
+  "admin.wf.builder.missingText": "There's no workflow at this address. The address may be wrong, or the workflow was discarded.",
   "admin.wf.builder.neverPublished": "Never published",
   "admin.wf.builder.saving": "Saving",
   "admin.wf.builder.saved": "Saved {time}",

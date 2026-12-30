@@ -1,6 +1,7 @@
 // The sentence for each code of `draft:check` (Stitch "Problems" b2892d459e5b42e4956e47cd7da28bb7).
 import type { MessageId, Translate } from "~/i18n/i18n"
 import { isKept, type Control, type Problem, type StepType } from "./client"
+import { getAt } from "./form"
 import { findStep, plainText, targetOf, type WorkflowBody } from "./model"
 import { stepName, wayName } from "./parts"
 import type { RecordField } from "./client"
@@ -29,12 +30,17 @@ function removeText(t: Translate, fields: RecordField[], key: string | undefined
   return field && isKept(field) ? t("admin.wf.problem.readOnly", { field: field.label }) : undefined
 }
 
+/** No value, a blank text, or a list or an object with nothing in it. */
+const isEmpty = (value: unknown) => (typeof value === "object" && value !== null ? Object.keys(value).length === 0 : plainText(value).trim() === "")
+
 export function problemText(t: Translate, body: WorkflowBody, labels: Record<string, string>, stepTypes: StepType[], problem: Problem, fields: RecordField[] = []): string {
   const step = problem.step === null ? undefined : findStep(body, problem.step)
   const path = below(problem.pointer)
   const remove = removeText(t, fields, /^\/set\/([^/]+)/.exec(path)?.[1])
   if (remove) return remove
-  switch (problem.code) {
+  // The API says `invalid` for some settings that are only empty, such as a `set` with no field.
+  const empty = problem.code === "invalid" && step !== undefined && path !== "" && isEmpty(getAt(step, path))
+  switch (empty ? "required" : problem.code) {
     case "loop": {
       const to = step && targetOf(body, { from: step.key, way: wayOf(problem.pointer) })
       return to ? t("admin.wf.problem.loop", { step: stepName(labels, to) }) : t("admin.wf.problem.invalid")

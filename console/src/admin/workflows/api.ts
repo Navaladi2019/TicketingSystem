@@ -177,7 +177,7 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
             (r): WorkflowSummary => ({
               key: r.key,
               name: r.name ?? r.key,
-              trigger: r.trigger ? { on: r.trigger.on, entity: r.entity ?? "", ...(r.trigger.field ? { field: r.trigger.field } : {}) } : null,
+              trigger: r.trigger && r.entity ? { on: r.trigger.on, entity: r.entity, ...(r.trigger.field ? { field: r.trigger.field } : {}) } : null,
               enabled: r.enabled,
               has_draft: r.draft !== null,
               published: r.current_version > 0 ? { version: r.current_version, at: r.published_at! } : null,

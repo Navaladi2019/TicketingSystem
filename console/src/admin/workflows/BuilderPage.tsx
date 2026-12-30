@@ -9,7 +9,7 @@ import { useI18n } from "~/i18n/i18n"
 import { useT } from "~/i18n/i18n"
 import { CheckPage, type Mark, type Unanswered } from "./CheckPage"
 import { problemText } from "./check"
-import type { RecordType, StepType, WorkflowClient } from "./client"
+import { WorkflowError, type RecordType, type StepType, type WorkflowClient } from "./client"
 import { connect, incoming, insertStep, MAX_STEPS, newHistory, push, readBody, redo, removeStep, replaceStep, undo, type History, type Ref, type Step } from "./model"
 import { stepName, triggerName, useNarrow } from "./parts"
 import { RemoveStepDialog, StepPanel } from "./StepPanel"
@@ -41,7 +41,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const t = useT()
   const { locale } = useI18n()
   const narrow = useNarrow()
-  const [loaded, setLoaded] = React.useState<Loaded | "error" | "denied" | null>(null)
+  const [loaded, setLoaded] = React.useState<Loaded | "error" | "denied" | "missing" | null>(null)
   const [history, setHistory] = React.useState<History<Draft> | null>(null)
   const [view, setView] = React.useState<"canvas" | "outline">("canvas")
   const [selected, setSelected] = React.useState<string | null>(null)
@@ -67,20 +67,30 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
       (me) => {
         if (!me.admin) return setLoaded("denied")
         // A body that does not read fails the load, as a lost connection does.
-        const read = client.draft(workflowKey).then(({ draft: d, etag }) => ({ draft: { ...d, body: readBody(d.body) } as Draft, etag }))
+        // A 404 here means neither a draft nor a version: the address names no workflow of this organisation.
+        let missing = false
+        const read = client.draft(workflowKey).then(
+          ({ draft: d, etag }) => ({ draft: { ...d, body: readBody(d.body) } as Draft, etag }),
+          (error: unknown) => {
+            missing = error instanceof WorkflowError && error.status === 404
+            throw error
+          },
+        )
         Promise.all([read, client.stepTypes(), client.recordTypes()]).then(
           ([{ draft, etag }, stepTypes, records]) => {
             reset(draft, etag)
             setHistory(newHistory(draft))
             setLoaded({ stepTypes, records, zone: me.time_zone })
           },
-          () => setLoaded("error"),
+          () => setLoaded(missing ? "missing" : "error"),
         )
       },
       () => setLoaded("error"),
     )
   }, [client, workflowKey, reset])
   React.useEffect(load, [load])
+  const missingHeading = React.useRef<HTMLHeadingElement>(null)
+  React.useEffect(() => missingHeading.current?.focus(), [loaded])
 
   /** "Keep as a new draft" is on its way. */
   const [keeping, setKeeping] = React.useState(false)
@@ -192,6 +202,24 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const question = leaving ? <LeaveDialog t={t} onStay={leaving.stay} onLeave={leaving.leave} /> : null
 
   if (leave) return null
+  if (loaded === "missing") {
+    return (
+      <div className="grid justify-items-start gap-2 p-4">
+        <button type="button" className="min-h-6 text-sm text-primary hover:underline" onClick={onBack}>
+          {t("admin.wf.title")}
+        </button>
+        <div className="grid w-full justify-items-start gap-2 rounded-lg border bg-card p-8">
+          <h1 ref={missingHeading} tabIndex={-1} className="font-semibold">
+            {t("admin.wf.builder.missingTitle")}
+          </h1>
+          <p className="text-sm text-muted-foreground">{t("admin.wf.builder.missingText")}</p>
+          <Button className="h-11" onClick={onBack}>
+            {t("admin.wf.gone.list")}
+          </Button>
+        </div>
+      </div>
+    )
+  }
   if (loaded === "error") {
     return (
       <div className="grid justify-items-start gap-2 p-4">
