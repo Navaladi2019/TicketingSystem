@@ -2438,7 +2438,7 @@ type WorkflowDefinitionSummary struct {
 	} `json:"draft"`
 	Enabled bool `json:"enabled"`
 
-	// Entity The key of the trigger entity type.
+	// Entity The key of the trigger entity type. A draft may name one that does not exist.
 	Entity string `json:"entity"`
 	Key    string `json:"key"`
 	Name   string `json:"name"`
