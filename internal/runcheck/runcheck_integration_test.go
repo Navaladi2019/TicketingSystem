@@ -37,9 +37,10 @@ import (
 )
 
 type itEnv struct {
-	super  *pgx.Conn // the platform database as superuser: seeding and reading back
-	worker *pgxpool.Pool
-	app    *pgxpool.Pool
+	super   *pgx.Conn // the platform database as superuser: seeding and reading back
+	worker  *pgxpool.Pool
+	app     *pgxpool.Pool
+	onboard *pgxpool.Pool // suspends a tenant
 }
 
 //nolint:gochecknoglobals // one migrated cluster per package run
@@ -110,7 +111,7 @@ func setup(ctx context.Context, url string) (itEnv, error) {
 	if e.super, err = pgx.ConnectConfig(ctx, platformSuper); err != nil {
 		return itEnv{}, err
 	}
-	for role, pool := range map[string]**pgxpool.Pool{"nava_worker": &e.worker, "nava_app": &e.app} {
+	for role, pool := range map[string]**pgxpool.Pool{"nava_worker": &e.worker, "nava_app": &e.app, "nava_onboard": &e.onboard} {
 		cfg, err := pgxpool.ParseConfig("")
 		if err != nil {
 			return itEnv{}, err

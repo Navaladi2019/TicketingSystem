@@ -323,6 +323,7 @@ UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE i
 	if err != nil {
 		return nil, err
 	}
+	// After the sweep's head, which dateState locks: SetEnabled has the same order.
 	if err := runcheck.EnsureChain(ctx, tx); err != nil {
 		return nil, fmt.Errorf("workflowdefs: %w", err)
 	}

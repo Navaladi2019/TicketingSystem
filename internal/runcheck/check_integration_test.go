@@ -20,7 +20,10 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 	workflowpb "go.temporal.io/api/workflow/v1"
+	"go.temporal.io/sdk/testsuite"
+	"go.temporal.io/sdk/worker"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/runcheck/runchecktest"
@@ -289,6 +292,53 @@ func TestACheckStaysInItsTenant(t *testing.T) {
 		if id := req.GetExecution().GetWorkflowId(); strings.Contains(id, b.String()) || strings.Contains(id, runB.String()) {
 			t.Errorf("asked about %s", id)
 		}
+	}
+}
+
+// A suspended tenant's chain goes on: Book books the next check, and Check
+// leaves the tenant's held run, which Temporal has as running, as it is.
+func TestASuspendedTenantsChainGoesOn(t *testing.T) {
+	e := migrated(t)
+	tenant := e.newTenant(t)
+	run := e.stale(t, tenant)
+	row := func() string {
+		t.Helper()
+		var s string
+		if err := e.super.QueryRow(context.Background(), "SELECT to_jsonb(w)::text FROM workflow_ref w WHERE outbox_id = $1", run).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before := row()
+	if err := platformtest.SetTenantState(context.Background(), e.onboard, tenant, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+
+	c, f := e.checker(t, nil)
+	acts := &runcheck.Activities{Pool: e.worker, Runs: c.Runs}
+	var s testsuite.WorkflowTestSuite
+	env := s.NewTestActivityEnvironment()
+	env.SetWorkerOptions(worker.Options{BackgroundActivityContext: workerguard.ContextWithTenant(context.Background(), tenant)})
+	for _, act := range []func(context.Context) error{acts.Book, acts.Check} {
+		env.RegisterActivity(act)
+		if _, err := env.ExecuteActivity(act); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var next int
+	if err := e.super.QueryRow(context.Background(), `SELECT count(*) FROM outbox
+		WHERE tenant_id = $1 AND kind = 'run.check' AND available_at > now() AND dead_at IS NULL`, tenant).Scan(&next); err != nil {
+		t.Fatal(err)
+	}
+	if next != 1 {
+		t.Errorf("%d checks booked, want 1", next)
+	}
+	if n := len(f.Asks()); n != 1 {
+		t.Errorf("asked about %d runs, want the held one", n)
+	}
+	if after := row(); after != before {
+		t.Errorf("the held run's row is\n%s\nwant it as it was\n%s", after, before)
 	}
 }
 
