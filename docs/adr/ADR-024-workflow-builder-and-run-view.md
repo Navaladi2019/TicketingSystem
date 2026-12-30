@@ -25,6 +25,8 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** D6: a repeat of a walk that has saved returns the saved step and writes nothing; it never reaches the fence. D9: a retry starts at the step that the failed walk saved, if it saved one. CI-11 changes in eight expectations.
 
+> **Erratum [ADR-024-E4](ADR-024-E4-a-failed-run-hides-the-choice.md) (PROPOSED 2026-12-30).** D8: the page of a **failed** run ends before the first step that is, or lies behind, a choice hidden from the reader. A retried run shows no steps to a reader from whom any choice in the workflow is hidden. The board counts a failed run only under "Failed". CI-8 gains cases.
+
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D8, for every step type: a step whose declared fields are hidden from the reader, or can't be resolved, is a hidden choice, however many ways out it has. A run that such a step started is hidden, and leaving such a step doesn't show. D9: Retry is refused if it would start at an AI step whose agent was already created, or if we can't tell whether an AI step's action ran. CI-8 gains cases.
 
 > **Number.** The RFC and the comments on TICK-1563 say "ADR-023". [ADR-023](ADR-023-adapters-and-secrets.md) (connectors and stored secrets) took that number first, so this is ADR-024.
@@ -151,7 +153,7 @@ A reader must first be able to read the record. Otherwise the answer is the 404 
 
 - **The person who raised the request gets no answer about its runs in this release.** `GET /records/{entity}/{id}/runs` answers them 403, and `GET /workflow-runs/{id}` the 404 of an unknown run. A tenant admin or auditor who raised the request does get an answer, since the board shows them the run anyway.
 - **Chain of starters:** one workflow can start another. Each run stores the definition version and step of **every** run above it, not only the last, because older runs are purged. If any of those steps or runs is hidden from a reader, the run is hidden. **So it is if any of those steps is itself a choice hidden from them** *(D8-a, ADR-012-A3)*.
-- **At a hidden choice** *(D8-b, ADR-012-A3)*: from the moment such a step is reached, the run page shows it and "Further steps hidden", and the board counts the run under "hidden step". Neither changes when the run goes on, and the step's failure code is hidden too.
+- **At a hidden choice** *(D8-b, ADR-012-A3)*: from the moment such a step is reached, the run page shows it and "Further steps hidden", and the board counts the run under "hidden step". Neither changes when the run goes on, and the step's failure code is hidden too. **A failed run is different** *(ADR-024-E4)*: its page doesn't show that step, and the board counts it only under "Failed". Retried runs have a rule of their own there.
 - **Needs attention** (Temporal keeps failing to continue the run; see [Dead runs](#dead-runs-d7)): admins see it, if the run isn't hidden from them. Everyone else sees "Status unknown".
 - **Auditors get a new right:** they see what a tenant admin sees of runs and the board, only for records they can read. They can't stop, retry or edit.
 
@@ -204,7 +206,7 @@ The run page links to the audit log for who stopped it.
 |---|---|
 | **5** | A decision that reads a field it doesn't list finds nothing |
 | **7** | A late `ApplyStep` and a retry at once: no deadlock. No reason is given when the failed step is hidden |
-| **8** | A retry of a run started by a hidden step stays hidden. A has a hidden trigger and starts B, B starts C: C is hidden. A hidden result and no result give the same answer. The requester gets 403 on `/runs`. **And the cases for D8-a and D8-b in ADR-012-A3** |
+| **8** | A retry of a run started by a hidden step stays hidden. A has a hidden trigger and starts B, B starts C: C is hidden. A hidden result and no result give the same answer. The requester gets 403 on `/runs`. **And the cases for D8-a and D8-b in ADR-012-A3, and those for failed and retried runs in ADR-024-E4** |
 | **11** | The eleven fence cases: a next walk and a continue-as-new, each with a clock that went backwards; the same walk scheduled again after a suspension; every late attempt refused, except the three cases of ADR-024-E2, which change only `walk_scheduled_at` and `walk_attempt` *(from TICK-1843 on, the third writes nothing: ADR-024-E3)*. **Without the fence it must fail** |
 | **13** | A stopped run whose row was purged during a suspension writes nothing. `run_closed` isn't retried |
 | **14** | A run that died on a writing step is found. An unknown id: start waiting → untouched; start sent, dead or purged → closed without an outcome. A flagged run that recovers into a long wait loses the flag *(ADR-024-E2)* |

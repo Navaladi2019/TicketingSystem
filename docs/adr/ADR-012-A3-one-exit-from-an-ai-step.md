@@ -182,7 +182,7 @@ It applies to every step type and doesn't need the AI step.
 | # | Rule |
 |---|---|
 | **D8-a · a run started by a hidden choice** | A run is hidden from a reader if any step in its chain of starters is hidden from them, **or is itself a hidden choice.** Until now, only the first half held |
-| **D8-b · at a hidden choice** | Leaving it must not show. **From the moment the step is reached,** the run page shows that step and "Further steps hidden", and the board counts the run under "hidden step". Neither changes when the run goes on. **This holds for every step that is a hidden choice. Its failure code is hidden too** |
+| **D8-b · at a hidden choice** | Leaving it must not show. **From the moment the step is reached,** the run page shows that step and "Further steps hidden", and the board counts the run under "hidden step". Neither changes when the run goes on. **This holds for every step that is a hidden choice. Its failure code is hidden too.** *Changed for failed and retried runs by [ADR-024-E4](ADR-024-E4-a-failed-run-hides-the-choice.md) (PROPOSED 2026-12-30)* |
 
 - **"Every field of the record type"** is a value of its own in `Reads`, never a list made at publish: a field added later would be missing from it. It reads as "hidden if any mask hides anything from this reader". That is the AI step's `Reads`, and that of a `condition` on `applied`.
 - **Not affected:** the agent's own child run. It is never listed as a run; the levels above govern it.
