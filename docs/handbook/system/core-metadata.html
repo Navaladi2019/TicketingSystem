@@ -241,6 +241,25 @@ take). See <a href="../system/core-tenancy.html">core-tenancy</a>.</p>
 </table>
 <p>The mapping is in <code>internal/server/entitytypes.go</code>; codes and statuses are in
 <code>api/errors.yaml</code>.</p>
+<h2 id="limits-on-checking-one-record">Limits on checking one record</h2>
+<p>A small record can be slow to check against a type with many rules. Two limits
+in <code>Compiled.Validate</code> keep one check short:</p>
+<ul>
+<li><strong>Work.</strong> The work is counted before the check starts. A record over the limit
+is refused with one problem: path <code>&quot;&quot;</code>, code <code>schema</code>. The count uses steps,
+not time, so every server gives the same answer
+(<code>TestRecordOverTheWorkLimitIsRefused</code>, <code>TestSlowRecordsAreCountedAsSlow</code>).</li>
+<li><strong>Problems.</strong> A refusal lists at most 100 problems: the first by path, then by
+code. This includes the problems the write pipeline adds for categories
+(<code>TestValidateKeepsTheFirstProblems</code>, <code>TestCategoryProblemsAreLimited</code>).</li>
+</ul>
+<p>The default values of a type have the same work limit. Creating or publishing a
+type over it is refused at the path of that default. A type that is already
+published still loads (<code>TestDefaultsOverTheWorkLimit</code>).</p>
+<p>The target is 2 s for one check. The slowest kind of record just under the limit
+took 1.96 s on the server used for the timing; a slower server needs longer. The
+costs and all times are in
+<a href="../../../docs/architecture/metadata-engine.md#limits-on-one-validation">metadata-engine.md</a>.</p>
 <h2 id="compatibility-classes">Compatibility classes</h2>
 <p>The full lists are in the normative note. In short:</p>
 <table>
@@ -698,7 +717,7 @@ them.</li>
 <h3>Invariant I4</h3><ul><li><a href="../database/secret-store.html">Secrets and connectors</a></li><li><a href="../stories/s12.html">S12: Agents comment, write internal work notes, and link records</a></li><li><a href="../stories/s19.html">S19: A record number can carry a branch or other enum code</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s29.html">S29: Old tickets pick up a new default value, and filters find them before the job ends</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../stories/s52.html">S52: A portal in the company&#x27;s own colours, where people reopen or cancel their requests</a></li><li><a href="../stories/s54.html">S54: Form layout in the ticket type definition</a></li><li><a href="../stories/s59.html">S59: A ticket type&#x27;s categories each add their own fields</a></li><li><a href="../stories/s76.html">S76: See and hand out tickets that no team has</a></li><li><a href="../stories/s80.html">S80: Named actions on a record type, and why a record changed</a></li><li><a href="../stories/s85.html">S85: A safe place for other systems&#x27; keys, and connectors a customer can switch on</a></li><li><a href="../system/connectors.html">Connectors</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/tenant-theme.html">The tenant theme</a></li><li><a href="../vision/one-write-pipeline.html">I4: One write pipeline with optimistic concurrency</a></li><li><a href="../workflows/field-index-backfill.html">Field-index workflows: backfill, removal, promote and demote</a></li><li><a href="../workflows/named-actions.html">Named actions</a></li><li><a href="../workflows/schema-backfill.html">Schema backfill (schema.backfill)</a></li></ul>
 <h3>Invariant I8</h3><ul><li><a href="../database/field-index.html">Field index: registry, side tables and the records trigger</a></li><li><a href="../stories/s21.html">S21: Filter a large ticket type on a flagged field in milliseconds</a></li><li><a href="../stories/s21d.html">S21d: An operator promotes a heavy custom field to a fast filter slot</a></li><li><a href="../stories/s22.html">S22: Unflag a filterable field, raise the quota with operator approval, retire the JSONB scan</a></li><li><a href="../stories/s33.html">S33: Tenant onboarding leaves a platform-only audit record</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../stories/s54.html">S54: Form layout in the ticket type definition</a></li><li><a href="../stories/s59.html">S59: A ticket type&#x27;s categories each add their own fields</a></li><li><a href="../system/access-api.html">Access API: publish, read and explain an entity type&#x27;s access</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-numbering.html">Core: record numbering (gaps and gapless)</a></li><li><a href="../system/tenant-theme.html">The tenant theme</a></li><li><a href="../vision/contracts-configuration-advisory-ai.html">I8: Contracts are the boundary; configuration, not code; AI is advisory</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ c24e5ef0de99 (2026-12-30)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 931f3275c7a4 (2026-12-30)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>
