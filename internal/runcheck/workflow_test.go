@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/interceptor"
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
@@ -150,6 +151,20 @@ func TestWorkflowBooksThenChecksAndStartsNothing(t *testing.T) {
 				t.Errorf("activities %v (check ran %d), want Book then Check", rec.order, f.checkCalls)
 			}
 		})
+	}
+}
+
+// A Book that can never succeed, such as one the guard refuses, ends the
+// workflow with its error and without a Check.
+func TestWorkflowEndsWhenBookIsRefused(t *testing.T) {
+	f := &fakeActs{book: func(context.Context) error {
+		return temporal.NewNonRetryableApplicationError("refused", "refused", nil)
+	}}
+	if _, err := runWorkflow(t, f, &recorder{}); err == nil {
+		t.Error("the workflow succeeded")
+	}
+	if f.bookCalls != 1 || f.checkCalls != 0 {
+		t.Errorf("Book ran %d times and Check %d, want 1 and 0", f.bookCalls, f.checkCalls)
 	}
 }
 

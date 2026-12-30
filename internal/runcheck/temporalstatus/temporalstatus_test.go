@@ -3,6 +3,7 @@ package temporalstatus
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -111,6 +112,14 @@ func TestATimeoutHereIsNoAnswer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	if got, want := r.describe(ctx, someID), (runcheck.Answer{Reason: "DeadlineExceeded", Silent: true}); got != want {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+}
+
+// The context's own error, which has no gRPC code, is a timeout too.
+func TestAContextsTimeoutIsNoAnswer(t *testing.T) {
+	want := runcheck.Answer{Reason: "DeadlineExceeded", Silent: true}
+	if got := failed(fmt.Errorf("describe: %w", context.DeadlineExceeded)); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}
 }
