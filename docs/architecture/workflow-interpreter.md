@@ -339,7 +339,25 @@ sequenceDiagram
 - **Timers and signals keep arriving** while a run is held. A signal waits on the channel and each is acted on once, after reactivation. A timeout that passed while the tenant was suspended counts as passed.
 - **The guard must know the type.** `workerguard.ErrTypeTenantSuspended` is in `failureTypeAllowed`. Withheld as `nava.Opaque`, the interpreter could not recognise it and the run would fail for good.
 - **No `workflow.GetVersion`.** No history recorded before the hold can contain the failure that leads to the new branch, so every older history replays unchanged. `held.json` is a held run recorded on a real server.
-- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, audit sealing, and the field-index and schema-backfill jobs.
+- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, the hourly run check, audit sealing, and the field-index and schema-backfill jobs.
+
+## The step log and the starters of a run (TICK-1946)
+
+**Step log (ADR-024 D6).** Every `NextStep` walk adds one row to `workflow_walk_log`, in the transaction that saves the position: a refused save logs nothing. Code: `logWalk` in `internal/workerguard/position.go`.
+
+- `steps` is every step the walk passed, in order; the last one is where the run stands. `from_step_id` and `from_exit` are the step it left and the way out it took. Both are NULL on a run's first walk.
+- The key is the run and the step the walk began at. A repeat of a walk corrects `steps` and keeps its time.
+- A run that continues as new repeats the walk to the step it stands on. That walk is logged already, so nothing is added.
+
+**Starters (ADR-024 D11, E1).** A start writes the chain of runs above it, topmost first, to `starter_version_ids` and `starter_step_ids` on its `workflow_ref` row. Code: `insertRefSQL` in `internal/outbox/outbox.go`.
+
+| The start comes from | The chain |
+|---|---|
+| a save that a run made, also through a date that is already due | that run's chain, then its own version and saved step, read from its row in the same transaction |
+| a save by a person or a system at depth 0, or the date sweep | empty |
+| anything else, or a run whose own chain, version or step is NULL | NULL: not known, so the API hides the run |
+
+**Dead runs** are found by the hourly check: see `docs/operator/run-check.md`.
 
 ## Re-walks inside one attempt (TICK-784)
 

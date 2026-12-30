@@ -128,6 +128,8 @@
       label: "Schema backfill"
     - page: workflows/date-sweep.md
       label: "Date sweep"
+    - page: workflows/run-check.md
+      label: "Hourly run check"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
