@@ -183,7 +183,7 @@ A malformed body reports at most 100 places, the same ones each time.
 
 ## Switch one off and on again (S90)
 
-`PUT /api/v1/workflow-definitions/{key}/state` (`putWorkflowDefinitionState`, tenant admin). While a date workflow is off, neither a save nor the sweep starts it (`TestSwitchedOffIsNotSwept`), and a sweep that is running stops for it (`TestSwitchedOffDuringASweepStopsTheDefinition`). When the tenant's last date workflow is off, the chain ends (`TestChainEndsWhenEveryDateWorkflowIsOff`).
+`PUT /api/v1/workflow-definitions/{key}/state` (`putWorkflowDefinitionState`, tenant admin). While a date workflow is off, neither a save nor the sweep starts it (`TestSwitchedOffIsNotSwept`), and a sweep that is running stops for it (`TestSwitchedOffDuringASweepStopsTheDefinition`). When the tenant's last date workflow is off, the chain ends (`TestChainEndsWhenEveryDateWorkflowIsOff`). While it is off, its date field still can't be removed or made unfilterable (`trigger_reference`), so that it still works when it is switched on again.
 
 Switching it on again starts the chain if needed. What happens to dates that came due meanwhile depends on when it was switched off (`TestSwitchedOnAgainStartsOnlyWhatItShould`, `TestWorkflowDateSwitchedOnAgain`):
 

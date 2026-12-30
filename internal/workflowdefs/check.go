@@ -234,7 +234,7 @@ func checkPolicyEntities(d *def.Definition, names stepNames) []FieldError {
 }
 
 // stepKeyPattern is the shape of a step key (def.validKey).
-var stepKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+var stepKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 // stepNames is how pointers name the submitted steps.
 type stepNames struct {
