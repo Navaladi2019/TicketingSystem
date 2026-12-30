@@ -2,12 +2,14 @@
 title: "Registering a host backend (integration client)"
 section: operations
 status: delivered
-sources: [api/paths/operator.yaml, internal/server/operator_integration.go, internal/identity/keycloak/integrationclient.go, internal/groupsync/groupsync.go, deploy/compose/keycloak/import/realm-nava.json, tools/realm-upgrade/realm-upgrade.mjs, docs/data/identity.md, docs/acceptance/S24/README.md]
+sources: [api/paths/operator.yaml, internal/groupsync/groupsync.go, deploy/compose/keycloak/import/realm-nava.json, tools/realm-upgrade/realm-upgrade.mjs, docs/data/identity.md, docs/acceptance/S24/README.md]
 adrs: [ADR-007]
 stories: [S24]
 operations: [registerEmbeddingClient, putEmbeddingClient]
 tables: [embedding_client_registry, embedding_client, principals, platform_audit_log]
 ---
+
+**Staff can no longer register a program's sign-in ([ADR-007-A3](../adr/adr-007-a3.md)).**
 
 How an operator registers a **host backend**: a host app's server that calls the API on its own, with no user present, as its own **integration principal** (ADR-007 D4). It signs in with `client_credentials` on a confidential Keycloak client bound to exactly one tenant. The security model is on the [integration principals](../security/12-integration-principals.md) page; a browser host app is on [registering a host app](host-apps.md).
 

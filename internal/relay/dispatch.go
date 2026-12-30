@@ -298,6 +298,15 @@ func (d *Dispatcher) dispatch(ctx context.Context, c Claimed, deadline time.Time
 			return
 		}
 	}
+	delivery := outbox.Delivery{OutboxID: c.ID, KindVersion: c.KindVersion, CausationID: c.CausationID,
+		CausationDepth: c.CausationDepth, Payload: c.Payload}
+	var input any = delivery
+	if op == opStart && c.Kind == outbox.InterpreterKind {
+		if input, ok = interpreterInput(delivery); !ok {
+			d.settle(ctx, log, c, op, outcomeInvalidPayload, CauseInvalidPayload)
+			return
+		}
+	}
 	if !d.now().Before(deadline) {
 		d.settle(ctx, log, c, op, outcomeBackoff, CauseLeaseTooShort)
 		return
@@ -305,8 +314,6 @@ func (d *Dispatcher) dispatch(ctx context.Context, c Claimed, deadline time.Time
 
 	tctx, cancel := context.WithDeadline(workerguard.ContextWithTenant(ctx, c.TenantID), deadline)
 	defer cancel()
-	delivery := outbox.Delivery{OutboxID: c.ID, KindVersion: c.KindVersion, CausationID: c.CausationID,
-		CausationDepth: c.CausationDepth, Payload: c.Payload}
 	var err error
 	switch op {
 	case opStart:
@@ -315,7 +322,7 @@ func (d *Dispatcher) dispatch(ctx context.Context, c Claimed, deadline time.Time
 		if c.Kind == outbox.SchemaBackfillKind {
 			o.TaskQueue = schemabackfill.TaskQueue
 		}
-		_, err = d.temporal.ExecuteWorkflow(tctx, o, c.Kind, delivery)
+		_, err = d.temporal.ExecuteWorkflow(tctx, o, c.Kind, input)
 	case opSignalWithStart:
 		d.beforeStart(tctx, c)
 		_, err = d.temporal.SignalWithStartWorkflow(tctx, workflowID, fieldindex.SignalEnqueue, item,
@@ -415,6 +422,22 @@ func coordinatorOptions(workflowID string, tenant uuid.UUID) client.StartWorkflo
 	return o
 }
 
+// interpreterInput is the input of a nava.interpreter start: d as it is, or,
+// for a retried run (ADR-024 D9), a RunInput whose Refs name the step the
+// interpreter resumes at. The step leaves the payload, which the interpreter
+// decodes strictly.
+func interpreterInput(d outbox.Delivery) (any, bool) {
+	payload, step, err := outbox.SplitRetryStart(d.Payload)
+	if err != nil {
+		return nil, false
+	}
+	if step == uuid.Nil {
+		return d, true
+	}
+	d.Payload = payload
+	return workerguard.RunInput{Delivery: d, Refs: json.RawMessage(`{"step":"` + step.String() + `"}`)}, true
+}
+
 // enqueueItem is the coordinator's signal body for a field_index.backfill
 // row (ADR-006 D10, TICK-745), a field_index.remove row (D11, TICK-750),
 // whose op is OpRemove, or a field_index.promote or field_index.demote row
@@ -489,10 +512,11 @@ func WorkflowID(c Claimed) (string, bool) {
 	if !ok || !outbox.ValidKind(kind) {
 		return "", false
 	}
-	if u, err := uuid.Parse(id); err != nil || u == uuid.Nil || u.String() != id {
+	start, err := uuid.Parse(id)
+	if err != nil || start == uuid.Nil || start.String() != id {
 		return "", false
 	}
-	return "t:" + c.TenantID.String() + ":" + c.TargetKey, true
+	return workerguard.WorkflowID(c.TenantID, kind, start), true
 }
 
 // classify maps a Temporal call's error to an outcome and the cause to

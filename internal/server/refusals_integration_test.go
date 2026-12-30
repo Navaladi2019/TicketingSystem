@@ -11,7 +11,7 @@
 package server_test
 
 import (
-	"cmp"
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -26,8 +26,9 @@ import (
 type refusalOp struct {
 	id, method, path, body string
 	write                  bool
-	ifMatch                string // of a PUT; "" is W/"1", the one ACL version the test ACL published
-	want                   int    // status once the request is allowed
+	want                   int // status once the request is allowed
+	// header, when set, is sent instead of the default If-Match.
+	header func() (name, value string)
 }
 
 // refusalOps returns every tenant operation of the bundle against tenant A's
@@ -37,6 +38,12 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 	def := fmt.Sprintf(`"definition": {"schema": %s,
   "fixed_columns": {"state": "state", "group": "assignment_group_id", "assignee": "assignee_id", "requester": "requester_id"},
   "states": {"initial": "new", "states": ["new", "closed"], "transitions": [{"from": "new", "to": "closed"}]}}`, recSchema)
+	// The draft that is checked and published below: a row and not an operation,
+	// because there is one operation of each kind in the list.
+	if _, err := e.super.Exec(context.Background(), `INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by)
+		VALUES ($1, 'refused_publish', gen_random_uuid(), $2::text::json, 0, $3, $3)`, e.a.id, wfBody("ticket", "short_description"), e.a.admin.PrincipalID); err != nil {
+		panic(err)
+	}
 	return []refusalOp{
 		{id: "listEntityTypes", method: http.MethodGet, path: "/api/v1/entity-types", want: http.StatusOK},
 		{id: "createEntityType", method: http.MethodPost, path: "/api/v1/entity-types", write: true, want: http.StatusCreated,
@@ -63,7 +70,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 			body: `{"rules": [{"id": "refusal-allow", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` +
 				e.a.user.PrincipalID.String() + `", "` + e.a.lookalike.PrincipalID.String() + `"]}}]}`},
 		// The publish comes first: a read is 200 only once a version exists.
-		{id: "putEntityTypeActions", method: http.MethodPut, path: "/api/v1/entity-types/ticket/actions", write: true, ifMatch: `W/"0"`,
+		{id: "putEntityTypeActions", method: http.MethodPut, path: "/api/v1/entity-types/ticket/actions", write: true, header: func() (string, string) { return "If-Match", `W/"0"` },
 			want: http.StatusOK, body: `{"format": "nava.actions/v1", "actions": {}}`},
 		{id: "getEntityTypeActions", method: http.MethodGet, path: "/api/v1/entity-types/ticket/actions", want: http.StatusOK},
 		{id: "getEntityTypeActionsVersion", method: http.MethodGet, path: "/api/v1/entity-types/ticket/actions/versions/1", want: http.StatusOK},
@@ -73,7 +80,33 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "publishWorkflowDefinitionVersion", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_flow/versions", write: true,
 			want: http.StatusCreated, body: wfBody("ticket", "short_description")},
 		{id: "getWorkflowDefinition", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow", want: http.StatusOK},
+		{id: "listWorkflowDefinitions", method: http.MethodGet, path: "/api/v1/workflow-definitions", want: http.StatusOK},
+		{id: "listWorkflowDefinitionVersions", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/versions", want: http.StatusOK},
+		{id: "getWorkflowDefinitionVersion", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/versions/1", want: http.StatusOK},
+		{id: "putWorkflowDefinitionState", method: http.MethodPut, path: "/api/v1/workflow-definitions/refused_flow/state", write: true,
+			want: http.StatusOK, body: `{"enabled": false}`},
+		// The save comes first: the read and the discard need its draft.
+		{id: "putWorkflowDefinitionDraft", method: http.MethodPut, path: "/api/v1/workflow-definitions/refused_draft/draft", write: true,
+			want: http.StatusOK, body: `{"body": {}, "base_version": 0}`, header: func() (string, string) { return "If-None-Match", "*" }},
+		{id: "getWorkflowDefinitionDraft", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_draft/draft", want: http.StatusOK},
+		{id: "deleteWorkflowDefinitionDraft", method: http.MethodDelete, path: "/api/v1/workflow-definitions/refused_draft/draft", write: true,
+			want: http.StatusNoContent, header: func() (string, string) { return "If-Match", e.draftETag("refused_draft") }},
+		{id: "listWorkflowStepTypes", method: http.MethodGet, path: "/api/v1/workflow-step-types", want: http.StatusOK},
+		// A check writes nothing and takes no key.
+		{id: "checkWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:check", want: http.StatusOK},
+		{id: "publishWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:publish", write: true,
+			want: http.StatusCreated, body: `{"include_already_due": false}`, header: func() (string, string) { return "If-Match", e.draftETag("refused_publish") }},
 	}
+}
+
+// draftETag is the ETag of tenant A's draft, read from its row because the API
+// may be refusing; one that names no draft when there is none.
+func (e *etEnv) draftETag(key string) string {
+	var tag string
+	if err := e.super.QueryRow(context.Background(), `SELECT '"' || id || '-' || version || '"' FROM workflow_drafts WHERE tenant_id = $1 AND key = $2`, e.a.id, key).Scan(&tag); err != nil {
+		return `"no-draft"`
+	}
+	return tag
 }
 
 func (e *etEnv) send(t *testing.T, op refusalOp, token, idemKey string) *httptest.ResponseRecorder {
@@ -91,9 +124,14 @@ func (e *etEnv) send(t *testing.T, op refusalOp, token, idemKey string) *httptes
 		req.Header.Set("If-Match", `W/"1"`)
 	case op.method == http.MethodPut:
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("If-Match", cmp.Or(op.ifMatch, `W/"1"`))
+		if op.header == nil {
+			req.Header.Set("If-Match", `W/"1"`)
+		}
 	case op.body != "":
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if op.header != nil {
+		req.Header.Set(op.header())
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
@@ -185,6 +223,16 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: evaluateEntityTypeAccess 401
 // covers: publishWorkflowDefinitionVersion 401
 // covers: getWorkflowDefinition 401
+// covers: listWorkflowDefinitions 401
+// covers: listWorkflowDefinitionVersions 401
+// covers: getWorkflowDefinitionVersion 401
+// covers: putWorkflowDefinitionDraft 401
+// covers: getWorkflowDefinitionDraft 401
+// covers: deleteWorkflowDefinitionDraft 401
+// covers: putWorkflowDefinitionState 401
+// covers: listWorkflowStepTypes 401
+// covers: checkWorkflowDefinitionDraft 401
+// covers: publishWorkflowDefinitionDraft 401
 func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	checkRefusals(t, e, http.StatusUnauthorized, problem.InvalidToken, "", func() {}, func() {})
@@ -210,6 +258,16 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: evaluateEntityTypeAccess 429
 // covers: publishWorkflowDefinitionVersion 429
 // covers: getWorkflowDefinition 429
+// covers: listWorkflowDefinitions 429
+// covers: listWorkflowDefinitionVersions 429
+// covers: getWorkflowDefinitionVersion 429
+// covers: putWorkflowDefinitionDraft 429
+// covers: getWorkflowDefinitionDraft 429
+// covers: deleteWorkflowDefinitionDraft 429
+// covers: putWorkflowDefinitionState 429
+// covers: listWorkflowStepTypes 429
+// covers: checkWorkflowDefinitionDraft 429
+// covers: publishWorkflowDefinitionDraft 429
 func TestEveryTenantOperationOverTheLimitIs429AndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	checkRefusals(t, e, http.StatusTooManyRequests, problem.RateLimited, "admin-a",
@@ -247,6 +305,16 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: evaluateEntityTypeAccess 500
 // covers: publishWorkflowDefinitionVersion 500
 // covers: getWorkflowDefinition 500
+// covers: listWorkflowDefinitions 500
+// covers: listWorkflowDefinitionVersions 500
+// covers: getWorkflowDefinitionVersion 500
+// covers: putWorkflowDefinitionDraft 500
+// covers: getWorkflowDefinitionDraft 500
+// covers: deleteWorkflowDefinitionDraft 500
+// covers: putWorkflowDefinitionState 500
+// covers: listWorkflowStepTypes 500
+// covers: checkWorkflowDefinitionDraft 500
+// covers: publishWorkflowDefinitionDraft 500
 func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.T) {
 	// The table each operation reads or writes first in its own store;
 	// renaming it is a database failure in the middle of the request.
@@ -273,6 +341,16 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 
 		"publishWorkflowDefinitionVersion": "workflow_definitions",
 		"getWorkflowDefinition":            "workflow_definitions",
+		"listWorkflowDefinitions":          "workflow_definitions",
+		"listWorkflowDefinitionVersions":   "workflow_definitions",
+		"getWorkflowDefinitionVersion":     "workflow_definitions",
+		"putWorkflowDefinitionState":       "workflow_definitions",
+		"putWorkflowDefinitionDraft":       "workflow_drafts",
+		"getWorkflowDefinitionDraft":       "workflow_drafts",
+		"deleteWorkflowDefinitionDraft":    "workflow_drafts",
+		"listWorkflowStepTypes":            "tenant_admin_group",
+		"checkWorkflowDefinitionDraft":     "workflow_drafts",
+		"publishWorkflowDefinitionDraft":   "workflow_drafts",
 	}
 	e := newRecEnv(t)
 	r := e.mustCreateRec(t, "user-a", "ticket", "seed", `{"short_description": "seed"}`)
@@ -286,6 +364,10 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		table := brokenTable[op.id]
 		if table == "" {
 			t.Fatalf("%s: no table to break", op.id)
+		}
+		if op.header != nil { // read while its table is there
+			name, value := op.header()
+			op.header = func() (string, string) { return name, value }
 		}
 		before := withoutIdempotencyKeys(e.rowCounts(t))
 		rename(table, table+"_broken")

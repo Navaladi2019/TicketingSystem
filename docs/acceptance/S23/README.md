@@ -67,7 +67,7 @@ A fresh stack is not affected. The kit upgrades a stack on purpose, to get real 
 
 - **Browser readability (CI-E3).** S4's spike evidence and the P8-07 handler tests cover it. The kit checks the response headers only.
 - **The widget and the SDK sign-in docs.** They belong to S26 (TICK-803) and TICK-838.
-- **Integration (server-side) host apps.** `kind: integration` is S24 (TICK-804).
+- **Integration (server-side) host apps.** `kind: integration` was S24 (TICK-804). ADR-007-A3 withdrew it: the registration is refused since TICK-1898, and S91 replaces it.
 - **Rate-limit numbers as a budget.** AC5 checks who gets throttled, not latency.
 
 ## Known limits

@@ -1,0 +1,21 @@
+meta {
+  name: S90.6 Read the draft: 200, the same ETag
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the ETag of the last save', () => expect(N.header('ETag')).to.eql(bru.getVar('s90_etag')));
+}

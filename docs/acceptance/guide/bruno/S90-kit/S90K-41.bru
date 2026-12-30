@@ -1,0 +1,71 @@
+meta {
+  name: S90K.41 Check 5: a draft of it, whose check counts the open runs
+  type: http
+  seq: 41
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "s90k_ticket_{{s90k_run}}",
+        "when": {
+          "field": {
+            "path": "/flow",
+            "op": "eq",
+            "value": "wait"
+          }
+        }
+      },
+      "start": "hold",
+      "steps": [
+        {
+          "key": "hold",
+          "type": "wait_signal",
+          "name": "record_changed",
+          "timeout": "P1D",
+          "on_timeout": "late",
+          "next": "write"
+        },
+        {
+          "key": "write",
+          "type": "update_record",
+          "set": {
+            "outcome": "went on"
+          },
+          "next": "done"
+        },
+        {
+          "key": "done",
+          "type": "end"
+        },
+        {
+          "key": "late",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 1
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90k_waits_etag', N.header('ETag'));
+}

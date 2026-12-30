@@ -122,7 +122,29 @@ func TestScanJoinedFindsWhatAScanOfTheWholePointerFinds(t *testing.T) {
 	}
 }
 
-// The same for a diff of many ops, whose paths and froms share leading names
+// A name that holds a "/" is scanned as it is and escaped: "~1" ends no
+// userinfo, so only the escaped name looks like a URL with a password here.
+func TestCheckScansOneNameEscaped(t *testing.T) {
+	const name = "https:a/b@h"
+	if _, bad := scan(name, true); bad {
+		t.Fatalf("%q is refused unescaped, which proves nothing", name)
+	}
+	at, reason, bad := wholeScan([]string{name}, true)
+	if !bad {
+		t.Fatalf("the scan of the whole pointer accepts %q", name)
+	}
+	for field, diff := range map[string]string{
+		"path":  `[{"op":"add","path":"/https:a~1b@h","value":1}]`,
+		"value": `[{"op":"add","path":"","value":{"` + name + `":1}}]`,
+	} {
+		var se *ErrSecretInDiff
+		if err := Check([]byte(diff), nil, DomainConfig); !errors.As(err, &se) || se.Path != at || se.Reason != reason {
+			t.Errorf("%s: Check = %v, want %s at %q", field, err, reason, at)
+		}
+	}
+}
+
+// The comparison for a diff of many ops, whose paths and froms share leading names
 // that Check scans once: the first secret is found at the same op and place.
 func TestCheckOfManyOpsFindsWhatScansOfWholePointersFind(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1645, 2)) // a fixed seed, so a failure repeats

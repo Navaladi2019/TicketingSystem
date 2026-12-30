@@ -12,7 +12,9 @@
 # compose would pull at the start come through pull-stack-images.sh. A base
 # image its registry refuses is built from its next source in docs/pins.md, by
 # the same digest (base-sources.sh, TICK-1890). That takes a bake: docker
-# compose build can't replace a FROM ref from the command line.
+# compose build can't replace a FROM ref from the command line. OpenObserve
+# (operator profile), which pull-stack-images.sh leaves out, comes through
+# pull-openobserve.sh, with its own second source.
 # docs/quality/ci-pipeline.md "Image pulls".
 #
 # Run from the repository root, with the tag exported so later docker compose
@@ -55,6 +57,9 @@ if [ ! -f "$ca" ]; then
     echo "fresh-stack: no dev CA at $ca; running make dev-ca"
     make dev-ca
 fi
+# The same for the secret store's keys (TICK-1668), which a checkout with an older
+# CA lacks.
+sh scripts/dev/secret-keys.sh || { echo "fresh-stack: no keys for the secret store; see above" >&2; exit 2; }
 echo "fresh-stack: project ${COMPOSE_PROJECT_NAME:-nava}, images nava/*:$NAVA_IMAGE_TAG"
 stop() { echo "fresh-stack: $1 failed; the stack was not touched" >&2; exit 1; }
 # bake --print does not read COMPOSE_FILE: one -f for each of its files.
@@ -73,6 +78,10 @@ sh scripts/ci/fetch-base-images.sh "$@" || stop "fetching the base images"
 sh scripts/ci/retry-registry.sh sh scripts/ci/base-sources.sh run docker buildx bake "$@" --load || stop "building the images"
 sh scripts/ci/base-sources.sh report
 sh scripts/ci/pull-stack-images.sh >/dev/null || stop "pulling the registry images"
+if docker compose config --services | grep -qx openobserve; then
+    OPENOBSERVE_REPO=$(sh scripts/ci/pull-openobserve.sh) || stop "pulling OpenObserve"
+    export OPENOBSERVE_REPO
+fi
 docker compose down -v
 docker compose up -d --wait --no-build
 sh scripts/acceptance/check-images.sh

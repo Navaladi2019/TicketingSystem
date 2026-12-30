@@ -2,12 +2,12 @@
 title: "API errors, strict JSON bodies and the request chain"
 section: system
 status: in-progress
-sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go]
-adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71]
-operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection]
+sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go, internal/server/adapters.go, internal/platform/idempotency/secret.go]
+adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71, S85, S90]
+operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection, listAdapters, putAdapter, putWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionState]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong, TestProblemCodes, TestWorkflowDraftSizeLimits, TestWorkflowDraftLimitPerTenant, TestWorkflowDraftPublishAfterAnotherVersion, TestWorkflowDraftETag, TestWorkflowCheckAndPublishSayTheSame]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -61,10 +61,11 @@ The answer is `422` with the code the operation already uses for a bad body; no 
 | `abandonTenant` (S75) | `invalid_abandon_request` |
 | `createEntityType`, `publishEntityTypeVersion` | `invalid_definition` |
 | `putEntityTypeAccess` | `invalid_access_policy` |
-| `publishWorkflowDefinitionVersion` | `workflow_definition_invalid` |
+| `publishWorkflowDefinitionVersion`; since S90 also `putWorkflowDefinitionDraft`, `publishWorkflowDefinitionDraft`, `putWorkflowDefinitionState` | `workflow_definition_invalid` |
 | `createNumberFormat`, `publishNumberFormatVersion`, `republishLinkedTypes` | `number_format_invalid` |
 | `putTenantTimeZone`, `putMyTimeZone` | `invalid_time_zone` |
 | `putTenantTheme` (S50) | `theme_invalid` |
+| `putAdapter` (S85) | `adapter_config_invalid` |
 | `createRecord`, `patchRecord`, `transitionRecord` (S50) | `record_invalid` |
 
 ```mermaid
@@ -169,6 +170,39 @@ Built by [S78](../stories/s78.md) ([ADR-019](../adr/adr-019.md) D10, D11). One n
 
 The S77 rule `not_available` on `/trigger/on` and `/trigger/when` is gone. A malformed workflow body lists at most 100 places. The whole publish route: [Date sweep](../workflows/date-sweep.md#publish-one).
 
+## Workflow draft codes (S90)
+
+Built by [S90](../stories/s90.md) ([ADR-024](../adr/adr-024.md) D1, D4). Three new codes. None of these answers writes anything.
+
+| Code | Status | When | Extra members |
+|---|---|---|---|
+| `version_changed` | 409 | `draft:publish`, and the draft was made from another version than the current one. The draft is kept (`TestWorkflowDraftPublishAfterAnotherVersion`) | which version is current, who published it and when |
+| `draft_too_large` | 422 | a part of a saved draft is over its limit (`TestWorkflowDraftSizeLimits`) | `errors[]` names the part |
+| `if_match_required` (older code) | 428 | saving a draft with neither `If-Match` nor `If-None-Match: *`, or discarding or publishing one without `If-Match` | none |
+| `too_many_drafts` | 422 | a new draft when the tenant has 500 (`TestWorkflowDraftLimitPerTenant`) | none |
+| `version_conflict` (older code) | 412 | the draft isn't the one `If-Match` names, or `If-None-Match: *` found one (`TestWorkflowDraftETag`) | who saved the current draft and when; the current `ETag` is in the header |
+
+`draft_too_large` is about the layout, the name and the labels. A workflow body that is too large never gets it: a request over 1 MiB in total is refused first, with 400 `validation_failed` at `/body` (`max_size`).
+
+**Secrets.** Publishing refuses a value that looks like a secret, in the workflow or in its name, labels or layout, with 422 `config_secret_in_content`, and a change that is too large, or nested more than about 250 levels deep, with 422 `change_too_large`. A trial run (`dry_run=true`) and `draft:check` give the same answer. `errors[]` says where the secret is, never its value. Creating or changing a record that is nested too deep gets the same `change_too_large` (PR #1586; it was a 500 before). Three things to know:
+
+- Problems with the workflow come first; the secret is reported once there are none.
+- `draft:check` looks for a secret only while the draft is based on the current version. Otherwise a publish would answer 409 `version_changed` first.
+- `POST .../versions` keeps the previous version's name, layout and labels, so its 422 can point to a place that isn't in the request. Publish a draft with the corrected text instead.
+
+**More exact words under `workflow_definition_invalid`.** Every way to publish, and `draft:check`, now use the same words (`TestWorkflowCheckAndPublishSayTheSame`). Six cases that were `invalid` have their own (`TestProblemCodes`), so a client that compares with `invalid` must know them:
+
+| `errors[].rule` | Where it points |
+|---|---|
+| `loop` | the edge that closes a loop |
+| `unreachable` | the step nothing leads to |
+| `missing_target` | the edge, or `/start`, that names no step |
+| `duration_out_of_range` | a wait under 1 second or over 30 days |
+| `duplicate_key` | the key of the second step that has it |
+| `required` | the missing property |
+
+One answer holds the problems of every check that can run, one for each place and at most 100. A pointer names the step by its key, such as `/steps/wait/next`.
+
 ## Category codes (S59)
 
 Built by [S59](../stories/s59.md) ([ADR-015](../adr/adr-015.md)). One new code; the rest are rules under existing codes.
@@ -259,6 +293,24 @@ Added by [S71](../stories/s71.md) ([ADR-017-E3](../adr/adr-017-e3.md)).
 - **`consent_required`** also answers `POST /portal/sso/start`.
 - **503 `retry_later`** answers `POST /portal/code/verify` when an administrator's or operator's change holds the tenant's rules for more than 2 seconds. No try is used (`TestLockHeldTooLong`).
 - **A failed company sign-in has no code.** The browser goes to a fixed page with no reason; the reason is in the log.
+
+## Connector and secret codes (S85)
+
+Added by [S85](../stories/s85.md) ([ADR-023](../adr/adr-023.md)). A refusal writes nothing.
+
+| Code | Status | When |
+|---|---|---|
+| `adapter_version_unsupported` | 422 | `putAdapter` with a version that this release doesn't have. A deprecated version is accepted |
+| `adapter_config_invalid` | 422 | `putAdapter`: the configuration doesn't fit the version's schema, holds a value that looks like a credential, or can't be stored; or the body isn't strict JSON. `errors[]` points below `/config` and never repeats a value |
+| `adapter_disabled` | 422 | For routes that need a connector the tenant has switched off. No route answers it yet; S34 brings the first |
+| `secret_store_not_available` | 422 | A route that carries a secret, on an installation without the pepper file. No such route exists yet ([why](../security/15-stored-secrets.md#routes-that-carry-a-secret)) |
+
+`putAdapter` also answers `404 not_found` for an unknown connector, `400
+unknown_field` for any other member, `428 if_match_required`, and `412
+version_conflict` with the current `ETag`. An outdated `If-Match` together with
+a value that looks like a credential is 412. `403 forbidden` answers anyone but
+an administrator who is a person, and also an administrator who comes through a
+host app.
 
 ## Suspension codes (S67)
 

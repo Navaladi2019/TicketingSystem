@@ -23,19 +23,25 @@ var ErrNoAfter = errors.New("jsondiff: after document is required")
 
 // MaxBytes is the longest diff Diff returns. Each op has the names above its
 // value in its path, so a change of many values below long names has a diff
-// thousands of times as long as the documents. A change of every value of a
-// flat 1 MiB list stays under it.
+// thousands of times as long as the documents.
 const MaxBytes = 32 << 20
 
-// ErrTooLarge is returned when the diff would be longer than MaxBytes. The
+// MaxOps is the most ops Diff returns. The memory that a diff and its check
+// take grows with the number of ops, not only with its length: 520,000 changed
+// digits of a flat 1 MiB list make 24 MiB, and held over 400 MiB. Every value
+// of such a list can change when they are six digits or longer.
+const MaxOps = 200_000
+
+// ErrTooLarge is returned when the diff would pass MaxBytes or MaxOps. The
 // change is the caller's to refuse: there is no shorter form of the same diff.
-// secrets.Check returns it too, for a diff that costs too much to check.
+// secrets.Check returns it too, for a diff that costs too much to check or is
+// nested too deep.
 var ErrTooLarge = errors.New("jsondiff: the diff is too large")
 
 // Diff returns the RFC 6902 JSON Patch that turns before into after, as
 // compact JSON bytes that are identical for identical inputs (see the package
 // comment for the exact form). A nil before gives one add at path "".
-// Equal documents give []. A diff longer than MaxBytes gives ErrTooLarge.
+// Equal documents give []. A diff over MaxBytes or MaxOps gives ErrTooLarge.
 func Diff(before, after json.RawMessage) (json.RawMessage, error) {
 	if len(after) == 0 {
 		return nil, ErrNoAfter
@@ -86,7 +92,7 @@ type writer struct {
 	buf  bytes.Buffer
 	path []byte
 	n    int
-	full bool // the output passed MaxBytes: write no more
+	full bool // the output passed MaxBytes or MaxOps: write no more
 }
 
 func (w *writer) diff(a, b any) {
@@ -162,10 +168,10 @@ func (w *writer) diffArray(a, b []any) {
 	w.path = w.path[:parent]
 }
 
-// op writes one op at w.path. It checks the limit before the op, so the output
-// passes it by one op at most, and that is no longer than the document.
+// op writes one op at w.path. It checks the limits before the op, so the output
+// passes MaxBytes by one op at most, and that is no longer than the document.
 func (w *writer) op(name string, value any, withValue bool) {
-	if w.buf.Len()+len(w.path) > MaxBytes {
+	if w.n == MaxOps || w.buf.Len()+len(w.path) > MaxBytes {
 		w.full = true
 		return
 	}

@@ -36,6 +36,7 @@ paths:
   /api/v1/operator/tenants:
     get:
       operationId: listTenants
+      x-nava-operator-credential: none
       summary: List tenants (operator token only)
       description: >
         Lists every tenant, newest first (`created_at DESC, id DESC`), with its email domains (ADR-016 D2). A tenant stuck in `provisioning` is shown, and so is one whose setup was cancelled (`abandoned`, ADR-018 D10). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is 403. Reads only: it writes nothing. Pass the last `id` of a page as `after` for the next one; `next_after` is absent on the last page. A `domain` nobody owns gives an empty list. A bad `limit` or `state`, or an `after` that is not a UUID, is 400 `validation_failed`; an `after` that names no tenant is 400 `invalid_cursor`.
@@ -90,6 +91,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: onboardTenant
+      x-nava-operator-credential: none
       summary: Onboard a tenant (operator token only)
       description: >
         Creates the tenant, its Keycloak organization and IdP, the identity

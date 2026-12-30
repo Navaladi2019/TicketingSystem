@@ -22,12 +22,12 @@ import (
 )
 
 const (
-	hostBrowser     = "host-app"
-	hostIntegration = "host-backend"
+	hostBrowser  = "host-app"
+	hostNoOrigin = "host-backend"
 )
 
-// newHostAPIEnv is newAPIEnv with a browser and an integration host
-// application enabled for tenant A, and a token of bob's from each.
+// newHostAPIEnv is newAPIEnv with two host applications, one with a page
+// origin and one without, enabled for tenant A, and a token of bob's from each.
 func newHostAPIEnv(t *testing.T) apiEnv {
 	t.Helper()
 	e := newAPIEnv(t)
@@ -37,10 +37,10 @@ func newHostAPIEnv(t *testing.T) apiEnv {
 		_, _ = e.super.Exec(context.Background(), `ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check`)
 	})
 	for _, c := range []struct {
-		id, kind string
-		origins  []string
-	}{{hostBrowser, embedding.KindBrowser, []string{gateOrigin}}, {hostIntegration, embedding.KindIntegration, []string{}}} {
-		if err := platformtest.RegisterClient(t.Context(), e.super, c.id, c.id, c.kind, "test"); err != nil {
+		id      string
+		origins []string
+	}{{hostBrowser, []string{gateOrigin}}, {hostNoOrigin, []string{}}} {
+		if err := platformtest.RegisterClient(t.Context(), e.super, c.id, c.id, embedding.KindBrowser, "test"); err != nil {
 			t.Fatalf("register %s: %v", c.id, err)
 		}
 		e.sql(t, `INSERT INTO embedding_client (tenant_id, client_id, allowed_origins, state, created_by)
@@ -85,8 +85,8 @@ func TestTick1730ApprovalThroughAHostApplicationIsRefused(t *testing.T) {
 	}{
 		{"access rules, browser", hostBrowser, gateOrigin, fileACL, 1, true},
 		{"rule off, browser", hostBrowser, gateOrigin, fileSetting, 0, false},
-		{"access rules, integration", hostIntegration, "", fileACL, 1, true},
-		{"rule off, integration", hostIntegration, "", fileSetting, 0, false},
+		{"access rules, no origin", hostNoOrigin, "", fileACL, 1, true},
+		{"rule off, no origin", hostNoOrigin, "", fileSetting, 0, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newHostAPIEnv(t)

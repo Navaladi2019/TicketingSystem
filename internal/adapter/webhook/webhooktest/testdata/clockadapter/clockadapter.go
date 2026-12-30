@@ -19,6 +19,7 @@ type Adapter struct{}
 func (*Adapter) Descriptor() adapter.Descriptor {
 	return adapter.Descriptor{
 		Port: adapter.PortInboundWebhook, Key: "webhook.clock", Version: 1,
+		Name: "Fixture", Description: "A test connector.",
 		ConfigSchema: json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","additionalProperties":false}`),
 	}
 }

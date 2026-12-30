@@ -1,0 +1,11 @@
+{
+  "seconds": {
+    "copy to nava_base": 0.083064117,
+    "data in nava": 228.43989698,
+    "data in nava_base": 245.187929376,
+    "roles and migrations": 2.398722892,
+    "section 6 schema on nava": 0.029157186
+  },
+  "tickets_large_tenant": 1000000,
+  "tickets_other_tenants": 1000000
+}

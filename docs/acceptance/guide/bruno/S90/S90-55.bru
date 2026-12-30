@@ -1,0 +1,46 @@
+meta {
+  name: S90.55 Correct the draft: 200
+  type: http
+  seq: 55
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-p4
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "incident"
+      },
+      "start": "done",
+      "steps": [
+        {
+          "key": "done",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90_old_etag', bru.getVar('s90_etag'));
+  bru.setVar('s90_etag', N.header('ETag'));
+}

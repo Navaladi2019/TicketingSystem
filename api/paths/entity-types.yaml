@@ -745,6 +745,10 @@ paths:
         `not_over_caller_leaf` on a `not` over a leaf that depends on the
         caller; a warning does not refuse the document.
 
+        A name or value that looks like a secret, such as an access token or a
+        URL with a password, answers 422 `config_secret_in_content`. The error
+        names the place in the request, never the value.
+
         A reused key is 409: `idempotency_key_reuse` (same key, different body) or
         `idempotency_in_flight` (same key while the first request is still running;
         `Retry-After: 60`).
@@ -931,7 +935,10 @@ paths:
         `base_acl_version` (412 `version_conflict` with the current `ETag`),
         the policy (422), then 409 `not_widening` for a change that needs no
         approval (it narrows, or it is the first version). Nothing is written
-        on any refusal. The request expires after the platform's configured
+        on any refusal. A name or value that looks like a secret answers 422
+        `config_secret_in_content`; the error names the place in the request,
+        never the value. The
+        request expires after the platform's configured
         time, 7 days by default. A non-null `ai_run_id` is 422 until AI
         drafting ships. `Idempotency-Key` is required.
       parameters:

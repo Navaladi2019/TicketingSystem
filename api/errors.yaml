@@ -163,7 +163,7 @@ codes:
   - code: config_secret_in_content
     status: 422
     title: Secret in configuration
-    detail: The definition sets a value at a secret path. See errors for the path; the value is never echoed.
+    detail: The content holds a secret, or sets a value at a secret path. See errors for the path; the value is never echoed.
   - code: definition_secret_required
     status: 422
     title: Definition requires a secret property
@@ -468,7 +468,31 @@ codes:
     status: 422
     title: Secrets cannot be stored
     detail: This installation is not set up to store secrets. Ask its operator. Nothing was written.
+  - code: draft_too_large
+    status: 422
+    title: Draft too large
+    detail: A part of the draft is over its limit. See errors for the part. Nothing was written.
+  - code: version_changed
+    status: 409
+    title: Another version was published
+    detail: Someone published another version since this draft was made. The draft is unchanged.
+  - code: too_many_drafts
+    status: 422
+    title: Too many drafts
+    detail: The tenant has the most drafts it can have. Publish or discard one first. Nothing was written.
   - code: change_too_large
     status: 422
     title: Change too large
-    detail: The change is too large to check and record in the audit log. Split it into smaller changes, or use shorter property names. Nothing was written.
+    detail: The change is too large, or nested too deep, to check and record in the audit log. Split it into smaller changes, nest it less, or use shorter property names. Nothing was written.
+  - code: adapter_version_unsupported
+    status: 422
+    title: Connector version not available
+    detail: This release does not have the connector in that version. Nothing was written. See the connector's versions for the ones it has.
+  - code: adapter_config_invalid
+    status: 422
+    title: Invalid connector configuration
+    detail: The configuration does not match the connector version's schema, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: adapter_disabled
+    status: 422
+    title: Connector is off
+    detail: The connector is switched off for your organization. An administrator can switch it on. Nothing was written.

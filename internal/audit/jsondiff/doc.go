@@ -25,7 +25,7 @@
 //     values and their change is a replace.
 //   - A nil (empty) before is a create: one add at path "". Equal documents
 //     give [].
-//   - A diff longer than MaxBytes is refused with ErrTooLarge, never written
+//   - A diff over MaxBytes or MaxOps is refused with ErrTooLarge, never written
 //     in another form.
 //
 // The output is a JSON array of whole ops, so a caller can split it into

@@ -140,7 +140,17 @@ func TestApplyStepPassesTheCauseToTheWriter(t *testing.T) {
 	}
 }
 
-type causeWriter struct{ cause uuid.UUID }
+type causeWriter struct {
+	onlyWrites
+	cause uuid.UUID
+}
+
+// onlyWrites is the Apply of a fake whose test has no step with on_rejected.
+type onlyWrites struct{}
+
+func (onlyWrites) Apply(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, string, map[string]any) (workerguard.Exit, error) {
+	return "", errors.New("Apply was called for a step without on_rejected")
+}
 
 func (w *causeWriter) Write(_ context.Context, _, _, _, cause uuid.UUID, _ string, _ map[string]any) error {
 	w.cause = cause
