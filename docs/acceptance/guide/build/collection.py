@@ -7742,7 +7742,7 @@ import kits_s80  # noqa: E402  (build.py puts this folder on sys.path)
 
 
 def s80():
-    return kits_s80.s80(req, token, problem_req, LOAD_PRE)
+    return kits_s80.s80(req, token, problem_req, LOAD_PRE, S50_404)
 
 
 # S90's acceptance checks (TICK-1885): docs/acceptance/guide/build/kits_s90.py.

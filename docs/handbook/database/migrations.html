@@ -1467,34 +1467,6 @@ comment.</p>
 <td>VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
 </tr>
 <tr>
-<td><code>20261229152000</code></td>
-<td><code>20261229152000_entity_actions_audit_checks.sql</code></td>
-<td>TICK-1644 (S80 P19-11; ADR-019 D12 and annex section 3), 1 of 4: the audit values of action documents.</td>
-<td>in progress (not on main)</td>
-<td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code>; <code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
-</tr>
-<tr>
-<td><code>20261229152100</code></td>
-<td><code>20261229152100_entity_action_versions.sql</code></td>
-<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The table"), 2 of 4: the published versions of an entity type's action document.</td>
-<td>in progress (not on main)</td>
-<td>-</td>
-</tr>
-<tr>
-<td><code>20261229152200</code></td>
-<td><code>20261229152200_workflow_action_version_pin.sql</code></td>
-<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The pin"), 3 of 4: the version of the action document that a workflow version is pinned to.</td>
-<td>in progress (not on main)</td>
-<td>-</td>
-</tr>
-<tr>
-<td><code>20261229152300</code></td>
-<td><code>20261229152300_entity_actions_audit_checks_validate.sql</code></td>
-<td>TICK-1644 (S80 P19-11), 4 of 4: validates the two CHECKs on audit_log that 20261229152000 added, in a transaction of its own.</td>
-<td>in progress (not on main)</td>
-<td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
-</tr>
-<tr>
 <td><code>20261229174000</code></td>
 <td><code>20261229174000_retire_integration_clients.sql</code></td>
 <td>TICK-1898 (ADR-007-A3 A3-3, A3-5; RFC-058 section 5): retires every active integration client in embedding_client_registry, and stops any role from adding or reviving one.</td>
@@ -1556,6 +1528,34 @@ comment.</p>
 <td>TICK-1882 (ADR-024 "Storage"; SP-3, TICK-1654): the open runs of one definition, for draft:check's count, and by step for the board: SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND definition_id = $2 AND closed_at IS NULL Part...</td>
 <td>in progress (not on main)</td>
 <td>CREATE INDEX CONCURRENTLY</td>
+</tr>
+<tr>
+<td><code>20261230010000</code></td>
+<td><code>20261230010000_entity_actions_audit_checks.sql</code></td>
+<td>TICK-1644 (S80 P19-11; ADR-019 D12 and annex section 3), 1 of 4: the audit values of action documents.</td>
+<td>in progress (not on main)</td>
+<td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code>; <code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
+</tr>
+<tr>
+<td><code>20261230010100</code></td>
+<td><code>20261230010100_entity_action_versions.sql</code></td>
+<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The table"), 2 of 4: the published versions of an entity type's action document.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261230010200</code></td>
+<td><code>20261230010200_workflow_action_version_pin.sql</code></td>
+<td>TICK-1644 (S80 P19-11; ADR-019-A3 "The pin"), 3 of 4: the version of the action document that a workflow version is pinned to.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261230010300</code></td>
+<td><code>20261230010300_entity_actions_audit_checks_validate.sql</code></td>
+<td>TICK-1644 (S80 P19-11), 4 of 4: validates the two CHECKs on audit_log that 20261230010000 added, in a transaction of its own.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
 </tr>
 </tbody>
 </table>

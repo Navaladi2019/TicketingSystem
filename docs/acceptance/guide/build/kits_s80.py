@@ -1,7 +1,7 @@
 """Bruno folder for story S80 (TICK-1569, ADR-019-A3): a tenant admin reads a
 record type's actions, tries a publish and publishes (P19-13, TICK-1645), and
-running() runs actions on a record (P19-15, TICK-1646). Imported by
-collection.py; the helpers req, token, problem_req and LOAD_PRE come from there.
+running() runs actions on a record (P19-15, TICK-1646) and lists them (TICK-1647). Imported by
+collection.py; the helpers req, token, problem_req, LOAD_PRE and S50_404 come from there.
 
 It publishes on the seeded type incident, from whatever version it has, so it
 can run again on the same stack.
@@ -27,9 +27,10 @@ def document(title, field="short_description"):
 TYPES = "{{core_url}}/api/v1/entity-types"
 RECORDS = "{{core_url}}/api/v1/records/{{s80_type}}"
 RUN = RECORDS + "/{{s80_record}}/actions/"
+DECISIONS = RECORDS + "/{{s80_record}}/decisions"
 
 
-def running(req, token, problem_req):
+def running(req, token, problem_req, not_found):
     """Runs actions on a type of its own, new in each pass, so that its access
     rules hide a field from Alice and touch no other folder. Needs the two
     sign-ins of S80.1 and S80.2."""
@@ -44,6 +45,7 @@ def running(req, token, problem_req):
         "s80_close": {"params": none, "criteria": {"field": {"path": "/short_description", "op": "eq", "value": "ready"}},
                       "edits": [{"set": {"field": "state", "value": "closed"}}]},
         "s80_note": {"params": none, "edits": [{"set": {"field": "internal_note", "value": "seen"}}]},
+        "s80_remark": {**document("Remark", "internal_note")["actions"]["s80_rename"]},
     }}
     key = lambda k: {"Idempotency-Key": "s80-{{s80_run}}-" + k}
     at = lambda version: {"If-Match": f'W/"{version}"'}
@@ -94,10 +96,10 @@ bru.setVar('s80_prefix', Array.from({ length: 6 }, () => String.fromCharCode(65 
                     extra="test('no reason', () => { expect(N.json().detail).to.eql(\"This action's conditions aren't met.\"); expect(N.json()).to.not.have.property('errors'); });"),
         problem_req("S80.35 runRecordAction 403: an action that writes a field Alice can't", "POST", RUN + "s80_note", "forbidden", 403,
                     auth="alice_token", headers={**key("note"), **at(2)}),
-        problem_req("S80.36 runRecordAction 404: no such action", "POST", RUN + "s80_nothing", "not_found", 404,
-                    auth="alice_token", headers={**key("noaction"), **at(2)}, desc="The same answer as for a type without actions."),
-        problem_req("S80.37 runRecordAction 404: no such record", "POST", RECORDS + "/00000000-0000-7000-8000-000000000000/actions/s80_rename",
-                    "not_found", 404, auth="alice_token", headers={**key("norecord"), **at(2)}, body=rename("x")),
+        not_found("S80.36 runRecordAction 404: no such action", "POST", RUN + "s80_nothing",
+                  auth="alice_token", headers={**key("noaction"), **at(2)}, desc="The same answer as for a type without actions."),
+        not_found("S80.37 runRecordAction 404: no such record", "POST", RECORDS + "/00000000-0000-7000-8000-000000000000/actions/s80_rename",
+                  auth="alice_token", headers={**key("norecord"), **at(2)}, body=rename("x")),
         problem_req("S80.38 runRecordAction 400: a member other than inputs", "POST", RUN + "s80_rename", "unknown_field", 400,
                     auth="alice_token", headers={**key("member"), **at(2)}, body={"inputs": {"text": "x"}, "origin_id": "x"},
                     desc="Nobody can send the cascade a run belongs to, or anything else but `inputs`."),
@@ -108,10 +110,32 @@ bru.setVar('s80_prefix', Array.from({ length: 6 }, () => String.fromCharCode(65 
         req("S80.41 One run changed the record, the refusals nothing", "GET", RECORDS + "/{{s80_record}}", auth="alice_token",
             tests="""N.status(200);
 test('version 2, renamed', () => expect([N.json().version, N.json().data.short_description]).to.eql([2, 'scanner']));"""),
+        req("S80.42 Setup: the admin sets the note Alice can't read", "POST", RUN + "s80_remark", auth="admin_a_token",
+            headers={**key("remark"), **at(2)}, body=rename("call the supplier"), tests="N.status(200);"),
+        req("S80.43 listRecordDecisions 200: Alice sees her input, not the admin's", "GET", DECISIONS, auth="alice_token",
+            desc="Newest first. An input that sets a field the reader can't see is named and marked `hidden`, without its value.",
+            tests="""N.status(200);
+const [note, name] = N.json().items;
+test('both runs, newest first', () => expect(N.json().items.map((d) => d.action)).to.eql(['s80_remark', 's80_rename']));
+test('the hidden input', () => expect(note.inputs).to.eql([{ name: 'text', hidden: true }]));
+test('her own input', () => expect(name.inputs).to.eql([{ name: 'text', value: 'scanner' }]));
+test('the value is nowhere', () => expect(JSON.stringify(N.json())).to.not.contain('supplier'));"""),
+        req("S80.44 listRecordDecisions 200: the admin sees both", "GET", DECISIONS + "?limit=1", auth="admin_a_token",
+            tests="""N.status(200);
+test('the note', () => expect(N.json().items[0].inputs).to.eql([{ name: 'text', value: 'call the supplier' }]));
+test('a next page', () => expect(N.json().next_cursor).to.be.a('string'));"""),
+        problem_req("S80.45 listRecordDecisions 400: a forged cursor", "GET", DECISIONS + "?cursor=nonsense", "invalid_cursor", 400, auth="alice_token"),
+        not_found("S80.46 listRecordDecisions 404: no such record", "GET", RECORDS + "/00000000-0000-7000-8000-000000000000/decisions",
+                  auth="alice_token"),
+        problem_req("S80.47 listRecordDecisions 401: no token", "GET", DECISIONS, "invalid_token", 401),
     ]
 
 
-def s80(req, token, problem_req, load_pre):
+def s80(req, token, problem_req, load_pre, no_instance):
+    # These 404s leave `instance` out, so one for a thing the caller may not
+    # see reads the same as one for a thing that isn't there. N.status is what
+    # the guide's coverage table counts.
+    not_found = lambda *a, **k: req(*a, tests="N.status(404);\n" + no_instance, **k)
     key = {"Idempotency-Key": "s80-{{s80_run}}"}
     match = {"If-Match": "{{s80_etag}}"}
     fresh = {"Idempotency-Key": "{{$guid}}"}
@@ -168,10 +192,10 @@ test('that version', () => expect(String(N.json().version)).to.eql(bru.getVar('s
                     extra="test('the place and the rule', () => expect(N.json().errors).to.eql([{ pointer: '/actions/s80_rename/edits/0/set/field', rule: 'unknown_field' }]));"),
         problem_req("S80.12 putEntityTypeActions 400: no Idempotency-Key", "PUT", ACTIONS + "?dry_run=true", "validation_failed", 400,
                     auth="admin_a_token", headers=match, body=doc, desc="A trial run needs the key too, though none is stored."),
-        problem_req("S80.13 putEntityTypeActions 404: unknown type", "PUT", UNKNOWN, "not_found", 404,
-                    auth="admin_a_token", headers={**fresh, "If-Match": 'W/"0"'}, body=doc),
-        problem_req("S80.14 getEntityTypeActions 404: unknown type", "GET", UNKNOWN, "not_found", 404, auth="admin_a_token"),
-        problem_req("S80.15 getEntityTypeActionsVersion 404: no such version", "GET", ACTIONS + "/versions/0", "not_found", 404, auth="admin_a_token"),
+        not_found("S80.13 putEntityTypeActions 404: unknown type", "PUT", UNKNOWN,
+                  auth="admin_a_token", headers={**fresh, "If-Match": 'W/"0"'}, body=doc),
+        not_found("S80.14 getEntityTypeActions 404: unknown type", "GET", UNKNOWN, auth="admin_a_token"),
+        not_found("S80.15 getEntityTypeActionsVersion 404: no such version", "GET", ACTIONS + "/versions/0", auth="admin_a_token"),
         problem_req("S80.16 putEntityTypeActions 403: not a tenant admin", "PUT", ACTIONS, "forbidden", 403,
                     auth="alice_token", headers={**fresh, **match}, body=doc),
         problem_req("S80.17 getEntityTypeActions 403: not a tenant admin", "GET", ACTIONS, "forbidden", 403, auth="alice_token"),
@@ -182,6 +206,6 @@ test('that version', () => expect(String(N.json().version)).to.eql(bru.getVar('s
     ]
     return {
         "dir": "S80", "name": "S80 actions of a record type",
-        "desc": "Story S80, TICK-1569 (ADR-019-A3): a tenant admin tries, publishes and reads the actions of `incident` (TICK-1645), and people run actions on a record (TICK-1646). Needs `tools/seed.sh`. Can run again on the same stack: each run publishes one more version, and makes a new type for the runs.",
-        "items": items + running(req, token, problem_req),
+        "desc": "Story S80, TICK-1569 (ADR-019-A3): a tenant admin tries, publishes and reads the actions of `incident` (TICK-1645), people run actions on a record (TICK-1646), and list what ran (TICK-1647). Needs `tools/seed.sh`. Can run again on the same stack: each run publishes one more version, and makes a new type for the runs.",
+        "items": items + running(req, token, problem_req, not_found),
     }

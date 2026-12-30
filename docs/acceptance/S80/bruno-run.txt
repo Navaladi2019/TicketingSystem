@@ -1,0 +1,244 @@
+Bruno folder S80, images eb67d0950fdc, 2026-12-30T04:52:34Z
+S80/S80-1 (200 OK) - 47 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S80/S80-2 (200 OK) - 43 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S80/S80-3 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ the next version
+   ✓ no workflow uses an action yet
+   ✓ no ETag
+S80/S80-4 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ the version the trial run gave
+   ✓ its ETag
+S80/S80-5 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ the same version
+S80/S80-6 (409 Conflict) - 7 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code idempotency_key_reuse
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-7 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ the published version
+   ✓ the published document
+   ✓ its publisher
+S80/S80-8 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ that version
+S80/S80-9 (412 Precondition Failed) - 10 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the current ETag
+S80/S80-10 (428 Precondition Required) - 7 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-11 (422 Unprocessable Entity) - 9 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code invalid_actions
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the place and the rule
+S80/S80-12 (400 Bad Request) - 4 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-13 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S80/S80-14 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S80/S80-15 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S80/S80-16 (403 Forbidden) - 6 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-17 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-18 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-19 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-20 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-21 (401 Unauthorized) - 1 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-22 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S80/S80-23 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S80/S80-24 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+S80/S80-25 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+S80/S80-26 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 1
+S80/S80-27 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S80/S80-28 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ what ran, and no record
+   ✓ the new ETag
+S80/S80-29 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ what ran, and no record
+   ✓ the new ETag
+S80/S80-30 (409 Conflict) - 5 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code idempotency_key_reuse
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-31 (412 Precondition Failed) - 10 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the current ETag
+S80/S80-32 (428 Precondition Required) - 9 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-33 (422 Unprocessable Entity) - 13 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code action_inputs_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ both
+S80/S80-34 (422 Unprocessable Entity) - 14 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code action_criteria_failed
+   ✓ problem instance is this response's X-Request-Id
+   ✓ no reason
+S80/S80-35 (403 Forbidden) - 11 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-36 (404 Not Found) - 11 ms
+Tests
+   ✓ HTTP 404
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S80/S80-37 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S80/S80-38 (400 Bad Request) - 8 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code unknown_field
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-39 (400 Bad Request) - 6 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-40 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-41 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, renamed
+S80/S80-42 (200 OK) - 19 ms
+Tests
+   ✓ HTTP 200
+S80/S80-43 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ both runs, newest first
+   ✓ the hidden input
+   ✓ her own input
+   ✓ the value is nowhere
+S80/S80-44 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ the note
+   ✓ a next page
+S80/S80-45 (400 Bad Request) - 4 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code invalid_cursor
+   ✓ problem instance is this response's X-Request-Id
+S80/S80-46 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ HTTP 404 problem+json, code not_found, no instance
+S80/S80-47 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 47 (47 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    128/128     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      899       │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S80.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S80.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S80.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S80.{junit.xml,html,json}
+api-test: PASS
+s80-bruno: PASS

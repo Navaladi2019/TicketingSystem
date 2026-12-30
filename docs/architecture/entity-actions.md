@@ -279,9 +279,14 @@ whatever the workflow's own trigger and `when` say.
 - **A refused start doesn't fail the action.** It gives one `cascade_cycle`
   entry, and the workflow's key is in `refused`. This also happens when the save
   itself already started the workflow through its trigger.
+- **A workflow that is switched off** (ADR-024 D5) doesn't start, and doesn't
+  fail the action either. Its key is in `refused`, but no start is claimed and
+  there is no `cascade_cycle` entry, as this is no loop. Switched on again, it
+  can start, even for the same cause.
 - **A workflow that doesn't exist** is a defect, as publishing checks it: 500,
   and nothing is saved.
-- `currentWorkflowSQL` is the one place that picks the version.
+- `currentWorkflowSQL` is the one place that picks the version and reads whether
+  the workflow is switched on.
 
 **The `action_run` entry** has the same record versions and cause as the save's
 own `record` entry. Its diff:
@@ -295,8 +300,16 @@ own `record` entry. Its diff:
 
 `fields` are the record fields the input sets, so a reader's masks can be
 applied without the old document. Each input is an op of its own: when the log
-cuts a long diff, only inputs are lost. **Until TICK-1647, the audit list and
-export show inputs without masks.**
+cuts a long diff, only inputs are lost.
+
+**Who sees the inputs.** Only
+`GET /api/v1/records/{entity}/{id}/decisions` shows them, to a caller who may
+read the record. An input is shown when the caller can read every field in its
+`fields` by today's access rules. It is hidden when it lists no field, or when
+the type's current version lacks one of the fields or marks it as a secret. The
+audit list and export replace the whole diff for everyone, and a record's
+history leaves these entries out. Details:
+[the audit log](../data/audit-log.md#who-sees-an-actions-inputs).
 
 **The document cache** keeps parsed documents per process, by tenant, type and
 version. A version never changes. Which one is the newest is read on every run,
@@ -310,3 +323,19 @@ so a publish counts at once.
   names took 87 times, the most that the limit on paths allows.
 - **So the cache holds 512 KiB of stored documents:** two of the largest size,
   or many ordinary ones. One that was dropped is parsed again on its next run.
+
+## The ready-made actions (TICK-1647)
+
+`defaultActions` in `internal/onboard/actions.go` builds the document with
+"Assign to team" and "Assign to person" for one type, from the type's own names
+of its team and person fields. Onboarding and the command
+`nava-onboard reconcile-default-actions` write it as version 1, through
+`actionstore`, with the same lock and checks as any publish.
+
+- **One transaction per type.** Two runs that take several types in a different
+  order can't deadlock.
+- **`published_by` is empty,** and the audit entry names the writer
+  (`actionstore.System`).
+- **A type that has any version keeps it,** also one without actions.
+- The operator's side is in
+  [the onboarding guide](../operator/onboarding.md#ready-made-actions-for-tenants-that-existed-before-s80-tick-1647).

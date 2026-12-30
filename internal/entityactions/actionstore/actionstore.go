@@ -4,7 +4,8 @@
 // package needs to know, and writes.
 //
 // Everything runs in the caller's READ COMMITTED transaction, under its
-// tenant. The caller checks first that the publisher is a tenant admin.
+// tenant. The caller checks first that the publisher is a tenant admin, or is the
+// platform itself (System).
 package actionstore
 
 import (
@@ -163,9 +164,19 @@ WHERE tenant_id = $1 AND entity_definition_id = $2 ORDER BY version DESC LIMIT 1
 // Input is a publish of the next version.
 type Input struct {
 	Document []byte
-	By       uuid.UUID
+	// By is the principal who publishes. It isn't read when System is set.
+	By uuid.UUID
+	// System is set when a part of the platform publishes, not a person. The
+	// version then has no publisher; its audit entry names the system.
+	System *System
 	// Trial makes every check and builds the same answer, and writes nothing.
 	Trial bool
+}
+
+// System is a part of the platform that publishes, as the audit log names it.
+type System struct {
+	Name   string
+	Source audit.Source
 }
 
 // Published is what a publish, or a trial of one, answers.
@@ -233,9 +244,13 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, l *Locked, in Input) (*Pu
 
 func insert(ctx context.Context, tx pgx.Tx, l *Locked, in Input, diff []byte) error {
 	sum := sha256.Sum256(in.Document)
+	publishedBy, actor, source := &in.By, audit.Actor{PrincipalID: &in.By}, audit.SourceUser
+	if s := in.System; s != nil {
+		publishedBy, actor, source = nil, audit.Actor{System: &s.Name}, s.Source
+	}
 	if _, err := tx.Exec(ctx, `
 INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256, published_by)
-VALUES ($1, $2, $3, $4::text::json, $5, $6)`, l.tenant, l.id, l.Version+1, string(in.Document), sum[:], in.By); err != nil {
+VALUES ($1, $2, $3, $4::text::json, $5, $6)`, l.tenant, l.id, l.Version+1, string(in.Document), sum[:], publishedBy); err != nil {
 		return fmt.Errorf("actionstore: insert version: %w", err)
 	}
 	var before *int64
@@ -251,8 +266,8 @@ VALUES ($1, $2, $3, $4::text::json, $5, $6)`, l.tenant, l.id, l.Version+1, strin
 		SubjectID:     l.id,
 		VersionBefore: before,
 		VersionAfter:  &after,
-		Actor:         audit.Actor{PrincipalID: &in.By},
-		Source:        audit.SourceUser,
+		Actor:         actor,
+		Source:        source,
 		ContentSHA256: &sum,
 		Diff:          diff,
 	}

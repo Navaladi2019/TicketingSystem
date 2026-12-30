@@ -495,6 +495,61 @@ func TestActionStartsAWorkflow(t *testing.T) {
 	}
 }
 
+// ADR-024 D5: nothing new starts from a workflow that is switched off. The
+// action still saves and names it as refused, but this is no loop: no start is
+// claimed and there is no cascade_cycle entry. Switched on, it starts, even for
+// the same cause.
+//
+// covers: runRecordAction 200
+func TestActionSkipsAWorkflowThatIsSwitchedOff(t *testing.T) {
+	e := newAREnv(t)
+	never := `, "when": {"field": {"path": "/note", "op": "eq", "value": "never"}}`
+	off := mustPublishID(t, e.etEnv, "admin-a", "off", arWorkflow("record.updated", never)).String()
+	on := mustPublishID(t, e.etEnv, "admin-a", "on", arWorkflow("record.updated", never)).String()
+	e.actions(t, e.a.id, "job", arDoc(arStart("off")+`,
+		"both": {`+arNoInputs+`, "edits": [{"set": {"field": "note", "value": "ran"}}], "side_effects": [{"start_workflow": {"workflow": "off"}}, {"start_workflow": {"workflow": "on"}}]}`))
+	e.mustState(t, "off", false)
+
+	check := func(id, what, outcome string, claims int, starts ...string) {
+		t.Helper()
+		runs := e.entries(t, "action_run", id)
+		if len(runs) == 0 || !strings.Contains(runs[len(runs)-1].Diff, outcome) {
+			t.Errorf("%s: action_run = %+v, want %s", what, runs, outcome)
+		}
+		if got := e.starts(t, id); !slices.Equal(got, starts) {
+			t.Errorf("%s: starts = %v, want %v", what, got, starts)
+		}
+		var claimed int
+		if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM cascade_start WHERE tenant_id = $1 AND record_id = $2`, e.a.id, id).Scan(&claimed); err != nil {
+			t.Fatal(err)
+		}
+		if cycles := len(e.entries(t, "cascade_key", "")); claimed != claims || cycles != 0 {
+			t.Errorf("%s: %d claims and %d cascade_cycle entries, want %d and 0", what, claimed, cycles, claims)
+		}
+	}
+
+	r := e.job(t, "")
+	if got := e.ran(t, arReq{id: r.ID, action: "off"}); got.Version != 2 {
+		t.Errorf("result = %+v, want the save", got)
+	}
+	check(r.ID, "switched off", `"started":[],"refused":["off"]`, 0)
+
+	mixed := e.job(t, "")
+	e.ran(t, arReq{id: mixed.ID, action: "both"})
+	check(mixed.ID, "one off, one on", `"started":["on"],"refused":["off"]`, 1, on)
+	if saves := e.entries(t, "record", mixed.ID); len(saves) != 2 || !strings.Contains(saves[1].Diff, `"ran"`) {
+		t.Errorf("record entries = %+v, want the action's edit", saves)
+	}
+
+	e.mustState(t, "off", true)
+	res, err := e.runDirect(t, actionrun.Request{EntityKey: "job", RecordID: uuid.MustParse(r.ID), Action: "off", Versions: []int64{2},
+		Actor: e.a.user, Source: pipeline.SourceUser, Causation: outbox.Causation{OriginID: uuid.MustParse(e.entries(t, "action_run", r.ID)[0].Causation), Depth: 1}})
+	if err != nil || !slices.Equal(res.Started, []string{"off"}) || len(res.Refused) != 0 {
+		t.Fatalf("switched on, for the same cause = %+v, %v", res, err)
+	}
+	check(r.ID, "switched on again", `"started":["off"],"refused":[]`, 1, off)
+}
+
 // The action's save starts the workflow by its own trigger first, so the
 // action's start of it is the second for one cause.
 //

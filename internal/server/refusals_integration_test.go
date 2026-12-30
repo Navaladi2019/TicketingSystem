@@ -58,6 +58,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "patchRecord", method: http.MethodPatch, path: "/api/v1/records/ticket/" + id, write: true, want: http.StatusOK,
 			body: `{"data": {"short_description": "patched"}}`},
 		{id: "getRecordHistory", method: http.MethodGet, path: "/api/v1/records/ticket/" + id + "/history", want: http.StatusOK},
+		{id: "listRecordDecisions", method: http.MethodGet, path: "/api/v1/records/ticket/" + id + "/decisions", want: http.StatusOK},
 		{id: "listAuditEntries", method: http.MethodGet, path: "/api/v1/audit/entries", want: http.StatusOK},
 		{id: "getEntityTypeAccess", method: http.MethodGet, path: "/api/v1/entity-types/ticket/access", want: http.StatusOK},
 		// A dry run: a POST that writes nothing and takes no key (TICK-1421).
@@ -212,6 +213,7 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: getRecord 401
 // covers: patchRecord 401
 // covers: getRecordHistory 401
+// covers: listRecordDecisions 401
 // covers: listAuditEntries 401
 // covers: getEntityTypeAccess 401
 // covers: listEntityTypeBackfillFailures 401
@@ -247,6 +249,7 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: getRecord 429
 // covers: patchRecord 429
 // covers: getRecordHistory 429
+// covers: listRecordDecisions 429
 // covers: listAuditEntries 429
 // covers: getEntityTypeAccess 429
 // covers: listEntityTypeBackfillFailures 429
@@ -294,6 +297,7 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: getRecord 500
 // covers: patchRecord 500
 // covers: getRecordHistory 500
+// covers: listRecordDecisions 500
 // covers: listAuditEntries 500
 // covers: getEntityTypeAccess 500
 // covers: listEntityTypeBackfillFailures 500
@@ -328,6 +332,7 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"getRecord":                "records",
 		"patchRecord":              "records",
 		"getRecordHistory":         "audit_log",
+		"listRecordDecisions":      "audit_log",
 		"listAuditEntries":         "audit_log",
 		"getEntityTypeAccess":      "acl_versions",
 		"putEntityTypeActions":     "entity_action_versions",

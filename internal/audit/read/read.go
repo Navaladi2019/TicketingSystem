@@ -326,6 +326,13 @@ func (r *Reader) mask(ctx context.Context, tx pgx.Tx, entries []Entry) error {
 			e.DiffSalt = nil
 			continue
 		}
+		if e.SubjectType == subjectActionRun {
+			// ADR-019 D12, rule 3: the inputs of an action show only in
+			// listRecordDecisions, so every other reader gets nothing of the
+			// diff, whatever their rights.
+			e.Diff, e.DiffRedacted, e.DiffSalt = json.RawMessage(redactedDiff), true, nil
+			continue
+		}
 		if e.SubjectType == "comment" || e.SubjectType == "record_link" {
 			// Ids and a comment body, never record data: the definition's
 			// secret property names do not apply to it.

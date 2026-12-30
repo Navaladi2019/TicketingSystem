@@ -484,6 +484,9 @@ func TestValidateInputs(t *testing.T) {
 // The pointers of all values given are limited together, exactly: a refusal
 // builds each of them, and names chosen by the caller make them long.
 func TestValidateInputsLimitsPointers(t *testing.T) {
+	if MaxInputPointers > 65_536 {
+		t.Errorf("MaxInputPointers = %d, want at most 65,536", MaxInputPointers)
+	}
 	// given has pointers of this total: "/inputs", "/inputs/p", one for each
 	// value in the list, and "/inputs/" with a name that uses up the rest.
 	given := func(total int) (*Action, map[string]any) {
@@ -543,6 +546,8 @@ func TestComparedNumbersAreSmall(t *testing.T) {
 		"1e32":                                  true,
 		"1E+32":                                 true,
 		"1e33":                                  false,
+		"1E33":                                  false,
+		"1E+0308":                               false,
 		"1e-32":                                 true,
 		"1e-33":                                 false,
 		"1e308":                                 false,

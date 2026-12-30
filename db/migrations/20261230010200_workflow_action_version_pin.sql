@@ -7,7 +7,7 @@
 -- key are one ALTER TABLE: the new column is NULL in every row, so the key has
 -- nothing to check (db/fk_validate_force_rls_test.go).
 --
--- Its own transaction, apart from the audit CHECKs: see 20261229152000.
+-- Its own transaction, apart from the audit CHECKs: see 20261230010000.
 --
 -- Locks, held to COMMIT; lock_timeout bounds each wait for one:
 --   * Up: ACCESS EXCLUSIVE on workflow_definition_versions, for the column: its

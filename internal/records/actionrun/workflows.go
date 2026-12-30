@@ -15,8 +15,8 @@ import (
 
 // currentWorkflowSQL is the one place that says which version of a workflow
 // an action starts: the current one of the tenant's workflow with this key on
-// this record type.
-const currentWorkflowSQL = `SELECT d.id, v.id FROM workflow_definitions d
+// this record type. It also says whether the workflow is switched on.
+const currentWorkflowSQL = `SELECT d.id, v.id, d.enabled FROM workflow_definitions d
 JOIN workflow_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
 WHERE d.tenant_id = $1 AND d.entity_definition_id = $2 AND d.key = $3`
 
@@ -28,16 +28,23 @@ var errNoWorkflow = errors.New("actionrun: the action starts a workflow that doe
 // action's save left it, whatever their own trigger and "when" say. Each
 // start is claimed under the save's cause (I9), so a chain of actions that
 // start each other's workflows ends: a workflow that already ran on this
-// record for the same cause is refused, and audited as cascade_cycle.
+// record for the same cause is refused, and audited as cascade_cycle. A
+// workflow that is switched off (ADR-024 D5) is refused too, before a claim, so
+// it leaves no cascade_cycle entry and can start for this cause later.
 func startWorkflows(ctx context.Context, tx pgx.Tx, req Request, t *target, rec *pipeline.Record) (started, refused []string, err error) {
 	for _, s := range t.action.SideEffects {
 		var definition, version uuid.UUID
-		err := tx.QueryRow(ctx, currentWorkflowSQL, t.tenant, rec.EntityDefinitionID, s.Workflow).Scan(&definition, &version)
+		var enabled bool
+		err := tx.QueryRow(ctx, currentWorkflowSQL, t.tenant, rec.EntityDefinitionID, s.Workflow).Scan(&definition, &version, &enabled)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil, fmt.Errorf("%w: %s", errNoWorkflow, s.Workflow)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("actionrun: read the workflow: %w", err)
+		}
+		if !enabled {
+			refused = append(refused, s.Workflow)
+			continue
 		}
 		claim, claimed, err := cascade.ClaimStart(ctx, tx, cascade.Key{RecordID: rec.ID, DefinitionID: definition})
 		if err != nil {

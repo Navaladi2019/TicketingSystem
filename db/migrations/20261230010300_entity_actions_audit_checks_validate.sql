@@ -1,5 +1,5 @@
 -- TICK-1644 (S80 P19-11), 4 of 4: validates the two CHECKs on audit_log that
--- 20261229152000 added, in a transaction of its own. VALIDATE CONSTRAINT reads
+-- 20261230010000 added, in a transaction of its own. VALIDATE CONSTRAINT reads
 -- the whole log under SHARE UPDATE EXCLUSIVE, so audited writes and reads go
 -- on. It cannot fail: every older row met the narrower lists.
 
@@ -12,5 +12,5 @@ ALTER TABLE audit_log VALIDATE CONSTRAINT audit_log_action_check;
 
 -- +goose Down
 
--- Nothing to undo, and no lock: the Down of 20261229152000 replaces both.
+-- Nothing to undo, and no lock: the Down of 20261230010000 replaces both.
 SELECT 1;

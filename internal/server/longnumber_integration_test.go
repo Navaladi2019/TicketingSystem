@@ -3,14 +3,17 @@
 package server_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"runtime"
 	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
 // The API saves a record with a 100,000-digit number, and testing it with a
@@ -98,5 +101,51 @@ func TestRecordWithLongUniqueNumber(t *testing.T) {
 		if n := (after.TotalAlloc - before.TotalAlloc) >> 20; n > 100 {
 			t.Errorf("%s: the create allocates %d MB, want at most 100", tc.name, n)
 		}
+	}
+}
+
+// An action whose conditions read a 100,000-digit number, with 64 leaves of
+// 100 values, runs cheaply, and the conditions still decide by value
+// (TICK-1953).
+// covers: runRecordAction 200 422
+func TestActionWithConditionsOnALongNumber(t *testing.T) {
+	e := newAREnv(t)
+	values := make([]string, 100)
+	for i := range values {
+		values[i] = strconv.Itoa(i + 1)
+	}
+	leaf := `{"field": {"path": "/cost", "op": "in", "value": [` + strings.Join(values, ",") + `]}}`
+	group := `{"any": [` + strings.Repeat(leaf+",", 15) + leaf + `]}`
+	small := `{"any": [` + strings.Repeat(group+",", 3) + group + `]}`
+	e.actions(t, e.a.id, "job", arDoc(`, "if_small": `+arMark(small)+`, "if_large": `+arMark(`{"not": `+small+`}`)))
+	long := "7" + strings.Repeat("3", 99_999)
+	created := e.createRec(t, "admin-a", "job", "long-cost", `{"short_description": "x", "cost": `+long+`}`)
+	var r struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(created.Body.Bytes(), &r); err != nil || created.Code != http.StatusCreated {
+		t.Fatalf("create = %d (%v): %.300s", created.Code, err, created.Body)
+	}
+
+	run := func(action string) *httptest.ResponseRecorder {
+		t.Helper()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		w := e.send(t, arReq{id: r.ID, action: action})
+		runtime.ReadMemStats(&after)
+		n := (after.TotalAlloc - before.TotalAlloc) >> 20
+		t.Logf("%s allocates %d MB", action, n)
+		if n > 200 {
+			t.Errorf("%s allocates %d MB, want at most 200", action, n)
+		}
+		return w
+	}
+	wantProblem(t, run("if_small"), http.StatusUnprocessableEntity, problem.ActionCriteriaFailed)
+	if w := run("if_large"); w.Code != http.StatusOK {
+		t.Fatalf("if_large = %d: %.300s", w.Code, w.Body)
+	}
+	var stored, note string
+	if err := e.super.QueryRow(t.Context(), `SELECT data->>'cost', data->>'note' FROM records WHERE tenant_id = $1 AND id = $2`, e.a.id, r.ID).Scan(&stored, &note); err != nil || stored != long || note != "ran" {
+		t.Errorf("stored a number of %d characters and note %q (%v), want the %d sent and the edit", len(stored), note, err, len(long))
 	}
 }

@@ -36,7 +36,7 @@ type ActionRun struct {
 	Action          string
 	DocumentVersion int
 	// Started and Refused are the keys of the workflows it started, and of
-	// those the loop limit refused.
+	// those it didn't: refused by the loop limit, or switched off.
 	Started, Refused []string
 	Inputs           []ActionInput
 }
