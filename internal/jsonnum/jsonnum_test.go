@@ -161,6 +161,7 @@ func TestDividesAgreesOnEveryLength(t *testing.T) {
 			}
 		}
 	}
+}
 
 // Plain gives a number's shortest text without an exponent, when it is shorter
 // than the limit, and Low64 what is left of an integer in 64 bits. Both agree
