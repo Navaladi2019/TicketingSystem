@@ -147,6 +147,11 @@ func AllowList() map[string]Policy {
 // people who sign in at a company.
 // group_members_insert and org_unit_members_insert (TICK-1534) refuse an
 // outside user as a member.
+// workflow_ref_update_app (ADR-024 D11, ADR-024-E1 E1-5, TICK-1957) lets
+// nava_app update only its own tenant's open runs, and close one only as
+// stopped, at now(). A second UPDATE policy for nava_app on workflow_ref would
+// undo that, and this guard accepts one with the plain tenant test:
+// TestTICK1957OneAppUpdatePolicy counts them.
 func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
@@ -166,7 +171,12 @@ var pinnedRequires = map[string]string{
 	"public.principals.principals_external_insert":         portalDueTable,
 	"public.principals.principals_external_update":         portalDueTable,
 	"public.principals.principals_external_address_update": portalDueTable,
+	"public.workflow_ref.workflow_ref_update_app":          walkLogDueTable,
 }
+
+// walkLogDueTable is the table whose policies show that 20261230020000
+// (TICK-1957) has run: the next migration creates it.
+const walkLogDueTable = "public.workflow_walk_log"
 
 // portalDueTable is the table whose policies show that the portal tables'
 // migration (20261224100000, TICK-1534) has run.
@@ -180,6 +190,7 @@ const portalDueTable = "public.external_identity"
 var pinnedNarrows = map[string]string{
 	"public.group_members.group_members_insert":       portalDueTable,
 	"public.org_unit_members.org_unit_members_insert": portalDueTable,
+	"public.workflow_ref.workflow_ref_update_app":     walkLogDueTable,
 }
 
 // pinnedRequiresFunction is pinnedRequires for a migration that creates no
@@ -261,6 +272,9 @@ func pinnedTenantPolicies() map[string]Policy {
 	companyPerson := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n" +
 		"  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
 	auditorsActive := TenantPred("tenant_id") + auditorsPath + active
+	openRun := "(" + TenantPred("tenant_id") + " AND (closed_at IS NULL))"
+	openOrStoppedNow := "(" + TenantPred("tenant_id") +
+		" AND (((closed_at IS NULL) AND (outcome IS NULL)) OR ((closed_at = now()) AND (outcome = 'stopped'::text))))"
 	return map[string]Policy{
 		"public.groups.groups_insert_onboard_auditors": {"INSERT", "nava_onboard", "", "(" + auditorsActive +
 			" AND (NOT (EXISTS ( SELECT 1\n   FROM tenant_auditor_group p\n  WHERE (p.tenant_id = groups.tenant_id)))))"},
@@ -288,6 +302,7 @@ func pinnedTenantPolicies() map[string]Policy {
 		"public.external_identity.external_identity_address_update": {"UPDATE", "nava_portal", companyIdentity, companyIdentity},
 		"public.group_members.group_members_insert":                 {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
 		"public.org_unit_members.org_unit_members_insert":           {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
+		"public.workflow_ref.workflow_ref_update_app":               {"UPDATE", "nava_app", openRun, openOrStoppedNow},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +
