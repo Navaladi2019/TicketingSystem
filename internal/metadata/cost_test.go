@@ -179,3 +179,156 @@ func TestAllowedValueProblems(t *testing.T) {
 		}
 	}
 }
+
+// validateAgainst validates value against a type whose field l has the schema,
+// and gives the problems and the bytes Validate allocates.
+func validateAgainst(t *testing.T, schema map[string]any, value any) ([]metadata.FieldError, uint64) {
+	t.Helper()
+	s := baseSchema()
+	props(s)["l"] = schema
+	c, err := metadata.CompileNew(baseDefinition(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []metadata.FieldError
+	n := allocated(func() { got = c.Validate(map[string]any{"title": "x", "state": "open", "l": value}) })
+	return got, n
+}
+
+// repeated has n subschemas under keyword, allOf or anyOf.
+func repeated(keyword string, n int, branch func(i int) map[string]any) map[string]any {
+	branches := make([]any, n)
+	for i := range branches {
+		branches[i] = branch(i)
+	}
+	return map[string]any{keyword: branches}
+}
+
+// Each check of a number reads a long one in linear time, and an exponent
+// costs nothing (TICK-1953). With 900,000 digits each took 5 to 7 seconds, and
+// each 1e999999 took 0.1.
+func TestNumberChecksAreCheap(t *testing.T) {
+	const most = 2 << 20
+	digits := strings.Repeat("3", 20_000)
+	distinct := make([]any, 20)
+	for i := range distinct {
+		distinct[i] = json.Number(fmt.Sprint(digits, i+10))
+	}
+	for name, tc := range map[string]struct {
+		schema  map[string]any
+		problem string // of both numbers
+	}{
+		"integer":          {map[string]any{"type": "integer"}, ""},
+		"minimum":          {map[string]any{"minimum": 1}, ""},
+		"maximum":          {map[string]any{"maximum": 1}, "maximum"},
+		"exclusiveMinimum": {map[string]any{"exclusiveMinimum": 1}, ""},
+		"exclusiveMaximum": {map[string]any{"exclusiveMaximum": 1}, "exclusiveMaximum"},
+		"multipleOf":       {map[string]any{"multipleOf": 11}, "multipleOf"},
+	} {
+		for what, value := range map[string]json.Number{"digits": json.Number(digits + "4"), "exponent": "1e999999"} {
+			t.Run(name+"/"+what, func(t *testing.T) {
+				got, n := validateAgainst(t, repeated("allOf", 25, func(int) map[string]any { return tc.schema }), value)
+				if (tc.problem == "") != (len(got) == 0) || len(got) > 0 && got[0].Code != tc.problem {
+					t.Errorf("Validate = %v, want problem %q", got, tc.problem)
+				}
+				if n > most {
+					t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
+				}
+			})
+		}
+	}
+	for name, value := range map[string]any{"distinct": distinct, "in lists": []any{distinct[:10], append(slices.Clone(distinct[:9]), distinct[10])}} {
+		t.Run("uniqueItems/"+name, func(t *testing.T) {
+			got, n := validateAgainst(t, map[string]any{"uniqueItems": true}, value)
+			if len(got) != 0 {
+				t.Errorf("Validate = %v, want none", got)
+			}
+			if n > most {
+				t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
+			}
+		})
+	}
+}
+
+// A long number is read once per validation, not once per subschema: with
+// 2,000 branches, 900,000 digits took 5.3 seconds.
+func TestLongNumberIsReadOnceForAllBranches(t *testing.T) {
+	const branches = 400
+	const most = 2 << 20
+	long := json.Number("7." + strings.Repeat("3", 30_000)) // the point makes reading it allocate
+	for name, tc := range map[string]struct {
+		value  any
+		branch func(i int) map[string]any
+		want   string
+	}{
+		"const":         {long, func(i int) map[string]any { return map[string]any{"const": i} }, "const"},
+		"const in list": {[]any{long}, func(i int) map[string]any { return map[string]any{"const": []any{i}} }, "const"},
+		"integer":       {long, func(int) map[string]any { return map[string]any{"type": "integer"} }, "type"},
+		"minimum":       {long, func(i int) map[string]any { return map[string]any{"minimum": i + 8} }, "minimum"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, n := validateAgainst(t, repeated("anyOf", branches, tc.branch), tc.value)
+			if len(got) != 1 || got[0].Code != tc.want {
+				t.Errorf("Validate = %v, want one %s problem", got, tc.want)
+			}
+			if n > most {
+				t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
+			}
+		})
+	}
+}
+
+// The checks of a number give these problems, on long numbers too. The last
+// ones are numbers too large to read: they made the library panic.
+func TestNumberCheckProblems(t *testing.T) {
+	zeros := strings.Repeat("0", 100)
+	for _, tc := range []struct{ schema, value, want string }{
+		{`{"type":"integer"}`, `1.0`, ""},
+		{`{"type":"integer"}`, `15e-1`, "type"},
+		{`{"type":"integer"}`, `1.` + zeros, ""},
+		{`{"type":"integer"}`, `1.` + zeros + `1`, "type"},
+		{`{"type":"integer"}`, `"1"`, "type"},
+		{`{"type":"integer","enum":[1.5]}`, `1.5`, "type"}, // and not enum
+		{`{"type":["integer","string"]}`, `"1"`, ""},
+		{`{"type":["integer","string"]}`, `1.5`, "type"},
+		{`{"type":["integer","number"]}`, `1.5`, ""},
+		{`{"minimum":-1.5}`, `-1.5`, ""},
+		{`{"minimum":-1.5}`, `-1.50` + zeros + `1`, "minimum"},
+		{`{"minimum":-1.5}`, `"x"`, ""},
+		{`{"exclusiveMinimum":0}`, `-0.0`, "exclusiveMinimum"},
+		{`{"maximum":100}`, `1e2`, ""},
+		{`{"maximum":100}`, `1` + zeros, "maximum"},
+		{`{"exclusiveMaximum":100}`, `99.9` + zeros, ""},
+		{`{"exclusiveMaximum":100}`, `100`, "exclusiveMaximum"},
+		{`{"multipleOf":0.01}`, `4.35`, ""},
+		{`{"multipleOf":0.01}`, `4.355`, "multipleOf"},
+		{`{"multipleOf":7}`, `7` + zeros, ""},
+		{`{"multipleOf":7}`, `7` + zeros + `1`, "multipleOf"},
+		{`{"uniqueItems":true}`, `[1,1.` + zeros + `]`, "uniqueItems"},
+		{`{"uniqueItems":true}`, `[1,"1",true,null,[1],{"a":1}]`, ""},
+		{`{"uniqueItems":true}`, `[{"a":1,"b":[2]},{"b":[2.0],"a":1.0}]`, "uniqueItems"},
+		{`{"uniqueItems":true}`, `[["a","b"],["a,b"],["ab"]]`, ""},
+		{`{"minimum":1}`, `1e2000000`, "minimum"},
+		{`{"multipleOf":2}`, `[1e2000000]`, ""},
+		{`{"items":{"multipleOf":2}}`, `[1e2000000]`, "multipleOf"},
+		{`{"uniqueItems":true}`, `[1e2000000,1e2000000]`, ""},
+	} {
+		var schema map[string]any
+		var value any
+		for text, into := range map[string]any{tc.schema: &schema, tc.value: &value} {
+			dec := json.NewDecoder(strings.NewReader(text))
+			dec.UseNumber()
+			if err := dec.Decode(into); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, _ := validateAgainst(t, schema, value)
+		var code string
+		if len(got) > 0 {
+			code = got[0].Code
+		}
+		if len(got) > 1 || code != tc.want {
+			t.Errorf("%s on %.40s: %v, want %q", tc.schema, tc.value, got, tc.want)
+		}
+	}
+}
