@@ -1,0 +1,29 @@
+meta {
+  name: S90K.44 Check 5: switch the workflow off
+  type: http
+  seq: 44
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('its state', () => expect(N.json().enabled).to.eql(false));
+}

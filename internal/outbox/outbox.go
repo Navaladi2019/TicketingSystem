@@ -762,6 +762,11 @@ func validate(e Entry) (json.RawMessage, error) {
 	if err := ValidateKindPayload(e.Kind, payload); err != nil {
 		return nil, err
 	}
+	if e.Kind == InterpreterKind {
+		if _, step, err := SplitRetryStart(payload); err != nil || step != uuid.Nil {
+			return nil, invalid("no entry point enqueues the start of a retried run")
+		}
+	}
 	return payload, nil
 }
 
@@ -784,9 +789,40 @@ var kindPayloadKeys = map[string][]string{
 	FieldIndexDemoteKind:   {"tenant_id", "field_id"},
 }
 
+// StartStepKey is the third payload key of an InterpreterKind start that
+// retries a failed run (ADR-024 D9): the id of the step the run starts at.
+const StartStepKey = "start_step"
+
+// SplitRetryStart takes StartStepKey out of an InterpreterKind start's payload:
+// it returns the payload the interpreter decodes and the step. A payload without
+// the key comes back as it is, with uuid.Nil. A step that is not one non-nil
+// canonical UUID is ErrInvalidEntry.
+func SplitRetryStart(p json.RawMessage) (json.RawMessage, uuid.UUID, error) {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(p, &fields); err != nil {
+		return nil, uuid.Nil, fmt.Errorf("%w: payload must be a JSON object", ErrInvalidEntry)
+	}
+	raw, ok := fields[StartStepKey]
+	if !ok {
+		return p, uuid.Nil, nil
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil || !canonicalUUID(s) || s == uuid.Nil.String() {
+		return nil, uuid.Nil, fmt.Errorf("%w: the start step is not one step id", ErrInvalidEntry)
+	}
+	delete(fields, StartStepKey)
+	rest, err := json.Marshal(fields)
+	if err != nil {
+		return nil, uuid.Nil, fmt.Errorf("outbox: encode payload: %w", err)
+	}
+	return rest, uuid.MustParse(s), nil
+}
+
 // ValidateKindPayload is ValidatePayload plus the per-kind allow-list
 // (AR-041): a row of a kind kindPayloadKeys lists carries exactly its keys,
-// no more and no fewer. Every Enqueue function and the relay apply it.
+// no more and no fewer. Every Enqueue function and the relay apply it. An
+// InterpreterKind start may also carry StartStepKey, which no Enqueue function
+// accepts: a retried run gets an entry point of its own (S88).
 // Like ValidatePayload, the error names no key.
 func ValidateKindPayload(kind string, p json.RawMessage) error {
 	if err := ValidatePayload(p); err != nil {
@@ -795,6 +831,13 @@ func ValidateKindPayload(kind string, p json.RawMessage) error {
 	want, ok := kindPayloadKeys[kind]
 	if !ok {
 		return nil
+	}
+	if kind == InterpreterKind {
+		rest, _, err := SplitRetryStart(p)
+		if err != nil {
+			return err
+		}
+		p = rest
 	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(p, &fields); err != nil {

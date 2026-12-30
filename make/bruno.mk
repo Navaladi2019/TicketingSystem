@@ -59,3 +59,11 @@ acceptance-s36-tests:
 ## names the transcript. The GitHub workflow acceptance-s85 runs it.
 acceptance-s85:
 	sh docs/acceptance/S85/tools/run-kit.sh
+
+.PHONY: acceptance-s90
+
+## Story S90 acceptance kit (TICK-1885) on a fresh stack: docs/acceptance/S90/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s90.sh twice and the older workflow
+## kits once). S90_OUT names the transcript. The GitHub workflow acceptance-s90 runs it.
+acceptance-s90: bruno-cli
+	sh docs/acceptance/S90/tools/run-kit.sh

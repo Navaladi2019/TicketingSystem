@@ -1,0 +1,31 @@
+meta {
+  name: S90K.28 Check 3: publishing the draft is refused with 409
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_shared_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_changed', 409);
+  test('version 4 is current, published by the second administrator', () => {
+    expect(N.json().current_version).to.eql(4);
+    expect(N.json().published_by.id).to.eql(bru.getVar('s90k_me2'));
+  });
+}

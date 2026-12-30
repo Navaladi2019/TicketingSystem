@@ -24,6 +24,13 @@ func (s sink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Event) e
 A start of `nava.interpreter` goes through `cascade.ClaimStart` and
 `outbox.EnqueueStart` instead (ADR-001 A5-6). Every start's `target_seq` is 0.
 
+**The start of a retried run** (ADR-024 D9, TICK-1884) is such a row with a
+third payload key, `start_step`: one step id. `ValidateKindPayload` accepts it,
+so the relay sends the row; it moves the step into `RunInput.Refs`
+(`SplitRetryStart`). Every `Enqueue` function refuses it: S88 adds an entry point
+of its own. No such row may exist before every relay and worker runs this release
+([why](workflow-interpreter.md#the-start-of-a-retried-run-adr-024-d9-tick-1884)).
+
 ## Seal start rows: EnqueueSeal (PLAN-005 C5, ADR-001 A6.3)
 
 The audit sealer's start row is not tied to a record, so it has its own entry

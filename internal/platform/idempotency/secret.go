@@ -57,17 +57,20 @@ func (m *Middleware) SetPepper(pepper []byte) error {
 	return nil
 }
 
-// requestHash is the hash stored for r: RequestHash, or on a secret route an
-// HMAC-SHA256 of the same input. It returns false for a secret route without a
-// pepper.
+// requestHash is the hash stored for r: RequestHash, with the If-Match header
+// on a HashIfMatch route. On a secret route it is an HMAC-SHA256 of the same
+// input, and false without a pepper.
 func (m *Middleware) requestHash(r *http.Request, body []byte) ([]byte, bool) {
-	if !m.secret[r.Pattern] {
-		return RequestHash(r.Method, r.URL.RequestURI(), body), true
+	h := sha256.New()
+	if m.secret[r.Pattern] {
+		if m.hashKey == nil {
+			return nil, false
+		}
+		h = hmac.New(sha256.New, m.hashKey)
 	}
-	if m.hashKey == nil {
-		return nil, false
-	}
-	h := hmac.New(sha256.New, m.hashKey)
 	writeHashInput(h, r.Method, r.URL.RequestURI(), body)
+	if m.ifMatch[r.Pattern] {
+		writeField(h, []byte(r.Header.Get("If-Match")))
+	}
 	return h.Sum(nil), true
 }

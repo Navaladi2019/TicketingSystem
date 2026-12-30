@@ -202,8 +202,18 @@ roles:
       # key, entity and creator are set once; publishing moves current_version.
       # Versions are immutable, insert-only (D-3-12). workflow_cause is the
       # durable copy of a delivery's causation (D-3-29), insert-only.
-      workflow_definitions: { SELECT: [], INSERT: [], UPDATE: [current_version, updated_at] }
+      # enabled, switched_off_at: switching a workflow off and on (TICK-1882,
+      # ADR-024 D5).
+      workflow_definitions: { SELECT: [], INSERT: [], UPDATE: [current_version, updated_at, enabled, switched_off_at] }
       workflow_definition_versions: { SELECT: [], INSERT: [] }
+      # TICK-1882 (ADR-024 D5): drafts. UPDATE leaves out tenant_id, key, id,
+      # created_by and created_at, so a draft stays the one its ETag names.
+      # DELETE: publishing or discarding a draft. No other role has any right.
+      workflow_drafts:
+        SELECT: []
+        INSERT: []
+        UPDATE: [body, layout, name, labels, result_labels, base_version, version, updated_by, updated_at]
+        DELETE: []
       workflow_cause: { SELECT: [], INSERT: [] }
       # Field index (ADR-006 D14, P7-01, TICK-741, 20261127110000): the side
       # tables are written as DELETE then INSERT, never UPDATE (P7-02's trigger

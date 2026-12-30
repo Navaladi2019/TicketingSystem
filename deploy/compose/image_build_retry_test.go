@@ -156,7 +156,7 @@ toomanyrequests: Rate exceeded
 func freshStack(t *testing.T, output, n string, env ...string) fakeRun {
 	t.Helper()
 	root, dir := filepath.Join("..", ".."), t.TempDir()
-	for _, p := range []string{"scripts", "docs/pins.md", "deploy/compose/nava-core/Dockerfile", "temporal-server/Dockerfile"} {
+	for _, p := range []string{"scripts", "compose.yaml", "docs/pins.md", "deploy/compose/nava-core/Dockerfile", "temporal-server/Dockerfile"} {
 		src, dst := filepath.Join(root, filepath.FromSlash(p)), filepath.Join(dir, filepath.FromSlash(p))
 		if p == "scripts" {
 			if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
@@ -179,8 +179,9 @@ func freshStack(t *testing.T, output, n string, env ...string) fakeRun {
 	count, text, script := filepath.ToSlash(filepath.Join(dir, "n")), filepath.ToSlash(filepath.Join(dir, "text")), filepath.Join(dir, "build.sh")
 	writeUnder(t, filepath.FromSlash(text), output+"\n")
 	writeUnder(t, script, "echo x >>'"+count+"'\n[ \"$(grep -c x '"+count+"')\" -gt "+n+" ] || { cat '"+text+"' >&2; exit 17; }\n")
+	_, tag, _ := openobservePin(t)
 	return runFake(t, append([]string{
-		"FAKE_BAKE=" + filepath.ToSlash(script), "NAVA_IMAGE_TAG=test", "COMPOSE_PATH_SEPARATOR=:",
+		"FAKE_VERSION=" + strings.TrimSuffix(tag, "-debug"), "FAKE_BAKE=" + filepath.ToSlash(script), "NAVA_IMAGE_TAG=test", "COMPOSE_PATH_SEPARATOR=:",
 		"COMPOSE_FILE=compose.yaml:deploy/compose/compose.portal.yaml",
 	}, env...), "sh", "-c", `cd "$1" && exec sh scripts/acceptance/fresh-stack.sh`, "sh", filepath.ToSlash(dir))
 }
@@ -233,8 +234,8 @@ func TestFreshStackSurvivesARefusal(t *testing.T) {
 	if want := "buildx bake -f compose.yaml -f deploy/compose/compose.portal.yaml --load"; !strings.HasPrefix(r.calls[builds[0]], want) {
 		t.Errorf("the build is %q, want %q", r.calls[builds[0]], want)
 	}
-	if len(pulls) != 1 || pulls[0] > down[0] {
-		t.Errorf("registry images pulled at %v, want one pull before the old stack goes at %d", pulls, down[0])
+	if len(pulls) != 2 || pulls[1] > down[0] {
+		t.Errorf("registry images pulled at %v, want the registry image and OpenObserve before the old stack goes at %d", pulls, down[0])
 	}
 }
 
@@ -290,6 +291,40 @@ func TestFreshStackBuildsFromTheSecondSource(t *testing.T) {
 	for _, c := range freshStack(t, "", "0").calls {
 		if strings.Contains(c, "docker-image://") {
 			t.Errorf("ECR Public answers, but a build names another source: %s", c)
+		}
+	}
+}
+
+// TICK-1678: OpenObserve, which pull-stack-images.sh leaves out, comes from
+// Docker Hub by the same digest when ECR Public refuses it, and the start is
+// told which source served. Both refusing leaves the running stack alone, and
+// a stack without the operator profile doesn't ask for it.
+func TestFreshStackPullsOpenObserveFromTheSecondSource(t *testing.T) {
+	_, _, digest := openobservePin(t)
+	first, second := ooFirst+"@"+digest, ooSecond+"@"+digest
+	for name, tc := range map[string]struct {
+		env   []string
+		pulls []string
+		repo  string // what the stack start gets; "" when it must not start
+	}{
+		"the first serves":  {nil, []string{first}, ooFirst},
+		"the first refuses": {[]string{"FAKE_REFUSE=" + ooFirst}, []string{first, second}, ooSecond},
+		"both refuse":       {[]string{"FAKE_REFUSE=" + ooFirst + " " + ooSecond}, []string{first, second}, ""},
+		"not in the stack":  {[]string{"FAKE_SERVICES=postgres"}, nil, "unset"},
+	} {
+		r := freshStack(t, "", "0", tc.env...)
+		got := slices.DeleteFunc(r.pulls(), func(ref string) bool { return !strings.Contains(ref, "openobserve") })
+		if !slices.Equal(got, tc.pulls) {
+			t.Errorf("%s: pulled %v, want %v\n%s", name, got, tc.pulls, r.out)
+		}
+		if tc.repo == "" {
+			if r.code == 0 || len(r.callsOf("compose down")) != 0 || !strings.Contains(r.out, "the stack was not touched") {
+				t.Errorf("%s: exit %d, docker calls %q; want a failure that leaves the stack\n%s", name, r.code, r.calls, r.out)
+			}
+			continue
+		}
+		if up := r.callsOf("compose up"); r.code != 0 || len(up) != 1 || r.calls[up[0]+1] != "up with OPENOBSERVE_REPO="+tc.repo {
+			t.Errorf("%s: exit %d, docker calls %q; want one start with OPENOBSERVE_REPO=%s\n%s", name, r.code, r.calls, tc.repo, r.out)
 		}
 	}
 }

@@ -1,0 +1,30 @@
+meta {
+  name: S90.51 Check the draft: 200 with both problems
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft:check
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const c = N.json();
+  test('one code for each problem', () => expect(c.problems.map(p => p.code)).to.include.members(['loop', 'duration_out_of_range']));
+  test('no open runs, no version', () => {
+    expect(c.open_runs).to.eql([]);
+    expect(c.current_version).to.eql(0);
+  });
+}
+
+docs {
+  Writes nothing and takes no `Idempotency-Key`.
+}
