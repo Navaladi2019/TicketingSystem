@@ -132,7 +132,7 @@ Wherever ADR-024-E1's table writes `failed`, it now writes `on_error` and the co
 ### After a Retry (P16)
 
 - **At the Retry,** `ClaimRetryStart`, the function that creates the new run, copies under its record lock the `applied_count` of every AI step that the failed run has an answer for. The value comes from that run's own `agent_run` row, or from the copy that the failed run got at its own Retry. **The copy never changes afterwards.**
-- **If an AI step that the failed run passed has neither,** Retry answers 409 `applied_unknown`, and nothing starts.
+- **If an AI step that the failed run passed has neither,** Retry answers 409 `applied_unknown`, and nothing starts. *(If the page hides from the caller where the run failed, the code is `not_retryable` instead: [ADR-024-E4](ADR-024-E4-a-failed-run-hides-the-choice.md), PROPOSED.)*
 - **`NextStep` answers a `condition` on `applied`** from the run's own `agent_run` for that step if there is one (a Retry that starts before the AI step runs the agent again), otherwise from the copy, otherwise "no": the run didn't pass that step.
 - **Nothing looks along `retry_of`,** the reference to the failed run. Runs are deleted 30 days after they close and Retry has no time limit, so the reference can point at nothing.
 

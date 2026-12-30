@@ -3817,10 +3817,10 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1963-01 (E4-R1, an open run's page shows whether it got past a hidden choice)</td>
 <td>🟡 Low</td>
-<td>While a workflow run is open, or if it was stopped, its page and the board show whether it got past a decision on a hidden field or is stuck there. Together with a later "Failed", that can hint at the field. It needs a path that fails for another reason, and stays within one customer. The run's state gives nearly the same away (AR-TICK-1563-01). Not built yet (S89, S88).</td>
+<td>While a workflow run is open, or if it was stopped, its page and the board show whether it got past a decision on a hidden field or is stuck there. Together with a later "Failed", that can hint at the field. It needs a path that fails for another reason, and stays within one customer. The run's state gives nearly the same away (AR-TICK-1563-01). Also, if a retried run changes the ticket at a visible step, the ticket's history can tell where the retry went. Not built yet (S89, S88).</td>
 <td>Proposed with ADR-024-E4 (TICK-1963)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>A step type is added whose decision can fail because of a field's value (S81 and S82 check this for theirs), or as AR-TICK-1563-01</td>
+<td>A step type is added whose decision can fail because of a field's value (S81 and S82 check this for theirs); the engine may repeat a failing walk for longer than 10 minutes; or as AR-TICK-1563-01</td>
 <td><a href="../../../docs/adr/ADR-024-E4-a-failed-run-hides-the-choice.md#risks-and-residuals">ADR-024-E4</a></td>
 </tr>
 <tr>

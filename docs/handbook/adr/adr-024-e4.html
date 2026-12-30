@@ -52,11 +52,11 @@
 </tr>
 <tr>
 <td>E4-7</td>
-<td>A retried run shows no steps, reason or result to a reader from whom any choice in the workflow is hidden.</td>
+<td>A retried run shows no steps, reason or result to anyone from whom any choice in the workflow is hidden, staff included. On the board, its count and card are under "hidden step".</td>
 </tr>
 <tr>
 <td>E4-8</td>
-<td>For Retry, "the failed step is hidden" means that <code>failure</code> is null.</td>
+<td>For Retry, "the failed step is hidden" means that <code>failure</code> is null. Then a refusal always has the code <code>not_retryable</code>, unless the run was already retried or the workflow is off.</td>
 </tr>
 </tbody>
 </table>

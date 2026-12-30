@@ -1,19 +1,19 @@
 === RUN   TestE4FailedAtTheFirstStep
-    e4_test.go:53: ["failed",null,null] …
---- PASS: TestE4FailedAtTheFirstStep (0.04s)
+    e4_test.go:54: ["failed",null,null] …
+--- PASS: TestE4FailedAtTheFirstStep (0.02s)
 === RUN   TestE4AVisibleFailureIsStillShown
-    e4_test.go:65: pause done next@1, gate done else@2, seen failed -@2, failed seen validation true
---- PASS: TestE4AVisibleFailureIsStillShown (0.02s)
+    e4_test.go:66: pause done next@1, gate done else@2, seen failed -@2, failed seen validation true
+--- PASS: TestE4AVisibleFailureIsStillShown (0.01s)
 === RUN   TestE4OpenPagesDiffer
 === RUN   TestE4OpenPagesDiffer/open
-    e4_test.go:80: the pages differ:
+    e4_test.go:81: the pages differ:
           ["running",null,null] pause current -@1
           ["running",null,null] pause done next@1, gate done then@2, secret current -@2, …
 === RUN   TestE4OpenPagesDiffer/stopped
-    e4_test.go:80: the pages differ:
+    e4_test.go:81: the pages differ:
           ["stopped",null,null] pause stopped -@1
           ["stopped",null,null] pause done next@1, gate done then@2, secret stopped -@2, …
---- FAIL: TestE4OpenPagesDiffer (0.03s)
+--- FAIL: TestE4OpenPagesDiffer (0.01s)
     --- FAIL: TestE4OpenPagesDiffer/open (0.00s)
     --- FAIL: TestE4OpenPagesDiffer/stopped (0.00s)
 === RUN   TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed
@@ -21,79 +21,89 @@
 === RUN   TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/failed_in_the_walk_towards_it
 === RUN   TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/a_retry_of_a_retry,_elsewhere
 === RUN   TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/result
---- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed (0.03s)
-    --- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/failed_deciding_it (0.01s)
+--- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed (0.02s)
+    --- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/failed_deciding_it (0.00s)
     --- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/failed_in_the_walk_towards_it (0.00s)
     --- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/a_retry_of_a_retry,_elsewhere (0.00s)
     --- PASS: TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed/result (0.00s)
+=== RUN   TestSecRetriedRunEveryState
+=== RUN   TestSecRetriedRunEveryState/open
+=== RUN   TestSecRetriedRunEveryState/failed
+=== RUN   TestSecRetriedRunEveryState/stopped
+=== RUN   TestSecRetriedRunEveryState/completed
+--- PASS: TestSecRetriedRunEveryState (0.02s)
+    --- PASS: TestSecRetriedRunEveryState/open (0.00s)
+    --- PASS: TestSecRetriedRunEveryState/failed (0.00s)
+    --- PASS: TestSecRetriedRunEveryState/stopped (0.00s)
+    --- PASS: TestSecRetriedRunEveryState/completed (0.00s)
 === RUN   TestAFailureThatCanBeOfAHiddenStepHasNoCode
---- PASS: TestAFailureThatCanBeOfAHiddenStepHasNoCode (0.02s)
+--- PASS: TestAFailureThatCanBeOfAHiddenStepHasNoCode (0.01s)
 === RUN   TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt
---- PASS: TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt (0.03s)
+--- PASS: TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt (0.10s)
 === RUN   TestPageSteps
-=== RUN   TestPageSteps/open,_steps_inside_a_walk
 === RUN   TestPageSteps/a_refused_change_shows_only_its_way_out
-=== RUN   TestPageSteps/a_timeout
-=== RUN   TestPageSteps/a_retry_begins_in_the_middle
-=== RUN   TestPageSteps/failed_before_any_step_was_saved
-=== RUN   TestPageSteps/past_a_hidden_choice
-=== RUN   TestPageSteps/failed_at_a_hidden_choice,_before_the_log_had_it
-    view_test.go:173: got  …
-        want gate done -@0, …
-=== RUN   TestPageSteps/the_log_begins_at_a_hidden_step
-=== RUN   TestPageSteps/a_way_out_nobody_knows
-=== RUN   TestPageSteps/a_saved_step_and_no_log
-=== RUN   TestPageSteps/failed_at_the_step_it_was_at
 === RUN   TestPageSteps/failed_in_the_walk_that_began_there
-=== RUN   TestPageSteps/failed_at_a_step_it_had_finished
-=== RUN   TestPageSteps/failed_past_a_hidden_choice
-    view_test.go:173: got  …
-        want gate done then@1, pick done -@1, …
+=== RUN   TestPageSteps/past_a_hidden_choice
+=== RUN   TestPageSteps/the_log_begins_at_a_hidden_step
 === RUN   TestPageSteps/a_step_the_version_doesn't_have
 === RUN   TestPageSteps/no_step_and_no_log
 === RUN   TestPageSteps/two_ways_lead_to_the_next_step
 === RUN   TestPageSteps/stopped
-=== RUN   TestPageSteps/ended,_result_not_recorded
 === RUN   TestPageSteps/earlier_steps_missing
-=== RUN   TestPageSteps/failed,_closed_by_the_hourly_check
-=== RUN   TestPageSteps/at_a_hidden_choice
+=== RUN   TestPageSteps/a_saved_step_and_no_log
+=== RUN   TestPageSteps/failed_at_a_step_it_had_finished
 === RUN   TestPageSteps/stopped_past_a_hidden_choice
+=== RUN   TestPageSteps/failed_at_a_hidden_choice,_before_the_log_had_it
+    view_test.go:173: got  …
+        want gate done -@0, …
+=== RUN   TestPageSteps/a_timeout
+=== RUN   TestPageSteps/a_way_out_nobody_knows
+=== RUN   TestPageSteps/failed_at_the_step_it_was_at
+=== RUN   TestPageSteps/failed,_closed_by_the_hourly_check
+=== RUN   TestPageSteps/failed_before_any_step_was_saved
+=== RUN   TestPageSteps/at_a_hidden_choice
 === RUN   TestPageSteps/finished_past_a_hidden_choice
 === RUN   TestPageSteps/failed_in_a_walk_that_meets_a_hidden_choice
---- FAIL: TestPageSteps (0.04s)
-    --- PASS: TestPageSteps/open,_steps_inside_a_walk (0.00s)
+=== RUN   TestPageSteps/open,_steps_inside_a_walk
+=== RUN   TestPageSteps/ended,_result_not_recorded
+=== RUN   TestPageSteps/a_retry_begins_in_the_middle
+=== RUN   TestPageSteps/failed_past_a_hidden_choice
+    view_test.go:173: got  …
+        want gate done then@1, pick done -@1, …
+--- FAIL: TestPageSteps (0.19s)
     --- PASS: TestPageSteps/a_refused_change_shows_only_its_way_out (0.00s)
-    --- PASS: TestPageSteps/a_timeout (0.00s)
-    --- PASS: TestPageSteps/a_retry_begins_in_the_middle (0.00s)
-    --- PASS: TestPageSteps/failed_before_any_step_was_saved (0.00s)
-    --- PASS: TestPageSteps/past_a_hidden_choice (0.00s)
-    --- FAIL: TestPageSteps/failed_at_a_hidden_choice,_before_the_log_had_it (0.00s)
-    --- PASS: TestPageSteps/the_log_begins_at_a_hidden_step (0.00s)
-    --- PASS: TestPageSteps/a_way_out_nobody_knows (0.00s)
-    --- PASS: TestPageSteps/a_saved_step_and_no_log (0.00s)
-    --- PASS: TestPageSteps/failed_at_the_step_it_was_at (0.00s)
     --- PASS: TestPageSteps/failed_in_the_walk_that_began_there (0.00s)
-    --- PASS: TestPageSteps/failed_at_a_step_it_had_finished (0.00s)
-    --- FAIL: TestPageSteps/failed_past_a_hidden_choice (0.00s)
+    --- PASS: TestPageSteps/past_a_hidden_choice (0.00s)
+    --- PASS: TestPageSteps/the_log_begins_at_a_hidden_step (0.00s)
     --- PASS: TestPageSteps/a_step_the_version_doesn't_have (0.00s)
-    --- PASS: TestPageSteps/no_step_and_no_log (0.00s)
+    --- PASS: TestPageSteps/no_step_and_no_log (0.01s)
     --- PASS: TestPageSteps/two_ways_lead_to_the_next_step (0.00s)
     --- PASS: TestPageSteps/stopped (0.01s)
-    --- PASS: TestPageSteps/ended,_result_not_recorded (0.00s)
     --- PASS: TestPageSteps/earlier_steps_missing (0.00s)
-    --- PASS: TestPageSteps/failed,_closed_by_the_hourly_check (0.00s)
-    --- PASS: TestPageSteps/at_a_hidden_choice (0.00s)
+    --- PASS: TestPageSteps/a_saved_step_and_no_log (0.00s)
+    --- PASS: TestPageSteps/failed_at_a_step_it_had_finished (0.00s)
     --- PASS: TestPageSteps/stopped_past_a_hidden_choice (0.00s)
+    --- FAIL: TestPageSteps/failed_at_a_hidden_choice,_before_the_log_had_it (0.00s)
+    --- PASS: TestPageSteps/a_timeout (0.00s)
+    --- PASS: TestPageSteps/a_way_out_nobody_knows (0.00s)
+    --- PASS: TestPageSteps/failed_at_the_step_it_was_at (0.01s)
+    --- PASS: TestPageSteps/failed,_closed_by_the_hourly_check (0.00s)
+    --- PASS: TestPageSteps/failed_before_any_step_was_saved (0.00s)
+    --- PASS: TestPageSteps/at_a_hidden_choice (0.00s)
     --- PASS: TestPageSteps/finished_past_a_hidden_choice (0.00s)
     --- PASS: TestPageSteps/failed_in_a_walk_that_meets_a_hidden_choice (0.00s)
+    --- PASS: TestPageSteps/open,_steps_inside_a_walk (0.00s)
+    --- PASS: TestPageSteps/ended,_result_not_recorded (0.00s)
+    --- PASS: TestPageSteps/a_retry_begins_in_the_middle (0.00s)
+    --- FAIL: TestPageSteps/failed_past_a_hidden_choice (0.00s)
 === RUN   TestPageLabels
---- PASS: TestPageLabels (0.02s)
+--- PASS: TestPageLabels (0.05s)
 === RUN   TestNothingChangesPastAHiddenChoice
---- PASS: TestNothingChangesPastAHiddenChoice (0.03s)
+--- PASS: TestNothingChangesPastAHiddenChoice (0.06s)
 === RUN   TestStateAndResult
---- PASS: TestStateAndResult (0.01s)
+--- PASS: TestStateAndResult (0.07s)
 === RUN   TestWalkOfManyWays
---- PASS: TestWalkOfManyWays (0.03s)
+--- PASS: TestWalkOfManyWays (0.07s)
 FAIL
-FAIL	github.com/Navaladi2019/TicketingSystem/internal/workflowruns	5.161s
+FAIL	github.com/Navaladi2019/TicketingSystem/internal/workflowruns	4.967s
 FAIL
