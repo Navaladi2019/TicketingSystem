@@ -28,6 +28,11 @@ import (
 // 10 ns of the library's work.
 const maxWork = 200_000_000
 
+// emptyTextWork is the most work that checking an empty text against one field
+// may take (AcceptsEmptyText). It is less than maxWork because a workflow may
+// ask for many fields. Without $refs that multiply, no type gets near it.
+const emptyTextWork = maxWork / 20
+
 // maxNested is how deep the library may nest its calls: a chain of $refs that
 // repeats at each level of a deeply nested value would use up the stack, which
 // ends the whole process.
@@ -257,12 +262,18 @@ func (at place) text() int64 { return at.depth + at.bytes/16 }
 // work is the work of checking v, or some number above limit when it is more
 // than that.
 func (c *checker) work(v any, limit int64) int64 {
-	w := workCounter{limit: limit}
+	var divisorWords int64
 	if c.divisor != nil {
-		w.divisorWords = int64(len(c.divisor.Bits()))
+		divisorWords = int64(len(c.divisor.Bits()))
 	}
+	return c.plan.work(v, divisorWords, limit)
+}
+
+// work is checker.work for one schema. divisorWords is as in workCounter.
+func (p *workPlan) work(v any, divisorWords, limit int64) int64 {
+	w := workCounter{limit: limit, divisorWords: divisorWords}
 	w.read(v)
-	w.visit(c.plan, v, 0, place{}, false)
+	w.visit(p, v, 0, place{}, false)
 	return w.done
 }
 

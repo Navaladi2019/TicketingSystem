@@ -305,6 +305,19 @@ func TestDefaultsOverTheWorkLimit(t *testing.T) {
 	}
 }
 
+// A field that takes too much work to check accepts no empty text: a record
+// that holds one is refused as well. The library would stop at the first branch.
+func TestAcceptsEmptyTextIsLimited(t *testing.T) {
+	c := limitedType(t, `{"anyOf":[true,`+repeatedText(`{"$ref":"#/$defs/many"}`, 1500)+`]}`)
+	if ok, err := c.AcceptsEmptyText("l"); ok || err != nil {
+		t.Errorf("too much work: %v, %v; want false", ok, err)
+	}
+	c = limitedType(t, `{"anyOf":[true,{"$ref":"#/$defs/many"}]}`)
+	if ok, err := c.AcceptsEmptyText("l"); !ok || err != nil {
+		t.Errorf("a schema of 1,000 branches: %v, %v; want true", ok, err)
+	}
+}
+
 // The order in which Go gives a map's members doesn't change the count.
 func TestWorkIsTheSameEveryTime(t *testing.T) {
 	c := limitedType(t, `{"patternProperties":{"a":{"type":"string"},"b":{"minimum":1}},"additionalProperties":{"enum":[1,[2]]},"dependentRequired":{"a":["x"],"b":["y"]}}`)

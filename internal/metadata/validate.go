@@ -298,9 +298,11 @@ func (c *Compiled) PropertyTypes() map[string]string {
 // AcceptsEmptyText reports whether the schema of the property name, shared or a
 // category's, accepts "". Keywords outside the property's own schema, such as
 // a root "if", do not count: they depend on the rest of the record. A name the
-// type lacks gives false.
+// type lacks gives false, and so does one that takes more than emptyTextWork to
+// check.
 func (c *Compiled) AcceptsEmptyText(name string) (bool, error) {
-	sch, ok := c.schema.schema.Properties[name]
+	owner := c.schema
+	_, ok := owner.schema.Properties[name]
 	if !ok && c.categories != nil {
 		// Categories that share a field define it alike (ADR-015 D2).
 		for _, key := range c.categories.keys {
@@ -312,9 +314,13 @@ func (c *Compiled) AcceptsEmptyText(name string) (bool, error) {
 			if err != nil {
 				return false, fmt.Errorf("metadata: compile category schema: %w", err)
 			}
-			sch, ok = merged.schema.Properties[name]
+			owner = merged
+			_, ok = owner.schema.Properties[name]
 			break
 		}
 	}
-	return ok && sch.Validate("") == nil, nil
+	if !ok || owner.plan.properties[name].work("", 0, emptyTextWork) > emptyTextWork {
+		return false, nil
+	}
+	return owner.schema.Properties[name].Validate("") == nil, nil
 }
