@@ -1189,7 +1189,7 @@ export interface paths {
         };
         /**
          * List the tenant's workflows (tenant admin or auditor)
-         * @description The published workflows and, for a tenant admin, the keys that have only a draft: `current_version` is then 0, `entity`, `trigger` and `published_at` are null, `name` is the draft's and `enabled` is true. An auditor may not read drafts: such keys are left out and `draft` is always null. Ordered by key, cursor-paged; `next_cursor` is absent on the last page.
+         * @description The published workflows and, for a tenant admin, the keys that have only a draft: `current_version` is then 0, `published_at` is null, `name`, `entity` and `trigger` are the draft's and `enabled` is true. A draft may be unfinished: `entity` or `trigger` is null when it has none, or when one of its members is missing or malformed. An auditor may not read drafts: such keys are left out and `draft` is always null. Ordered by key, cursor-paged; `next_cursor` is absent on the last page.
          */
         get: operations["listWorkflowDefinitions"];
         put?: never;
@@ -3123,7 +3123,7 @@ export interface components {
         WorkflowDefinitionSummary: {
             key: string;
             name: string | null;
-            /** @description The key of the trigger entity type. */
+            /** @description The key of the trigger entity type. A draft may name one that does not exist. */
             entity: string | null;
             enabled: boolean;
             /** @description 0 for a key that has only a draft. */
