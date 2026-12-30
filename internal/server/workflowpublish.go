@@ -90,6 +90,15 @@ type workflowProblem struct {
 	Code    string  `json:"code"`
 }
 
+// workflowProblems is list as an answer shows it, never null.
+func workflowProblems(list []workflowdefs.Problem) []workflowProblem {
+	out := make([]workflowProblem, len(list))
+	for i, p := range list {
+		out[i] = workflowProblem(p)
+	}
+	return out
+}
+
 type workflowOpenRuns struct {
 	Version int `json:"version"`
 	Count   int `json:"count"`
@@ -118,23 +127,19 @@ func (h *handlers) CheckWorkflowDefinitionDraft(ctx context.Context, req api.Che
 	if err != nil {
 		return nil, workflowError(err)
 	}
-	problems := make([]workflowProblem, len(c.Problems))
-	for i, f := range c.Problems {
-		problems[i] = workflowProblem(f)
-	}
 	runs := make([]workflowOpenRuns, len(c.OpenRuns))
 	for i, r := range c.OpenRuns {
 		runs[i] = workflowOpenRuns(r)
 	}
 	return newJSONResponse(http.StatusOK, struct {
 		Problems       []workflowProblem  `json:"problems"`
-		Warnings       []struct{}         `json:"warnings"`
+		Warnings       []workflowProblem  `json:"warnings"`
 		DateTrigger    any                `json:"date_trigger"`
 		BaseVersion    int                `json:"base_version"`
 		CurrentVersion int                `json:"current_version"`
 		OpenRuns       []workflowOpenRuns `json:"open_runs"`
 		OpenRunsCapped bool               `json:"open_runs_capped"`
-	}{problems, []struct{}{}, dateTriggerJSON(c.DateTrigger), c.BaseVersion, c.CurrentVersion, runs, c.OpenRunsCapped})
+	}{workflowProblems(c.Problems), workflowProblems(c.Warnings), dateTriggerJSON(c.DateTrigger), c.BaseVersion, c.CurrentVersion, runs, c.OpenRunsCapped})
 }
 
 // versionChanged is the 409 of a draft publish: which version is current, who

@@ -1,0 +1,209 @@
+# Path group /api/v1/workflow-runs (ADR-024 D7, D8, D11, D12, TICK-1958). Shared schemas (Problem, WorkflowRunState,
+# WorkflowRunResult) are in ../openapi.yaml.
+paths:
+  /api/v1/workflow-runs/{id}:
+    get:
+      operationId: getWorkflowRun
+      summary: One workflow run and the steps it took (tenant admin or auditor)
+      description: >
+        For a tenant admin or an auditor who may read the run's record. What
+        the caller's field masks hide is left out: a step after a choice that
+        depends on a hidden field isn't in `steps`, and
+        `further_steps_hidden` is true. From the moment the run reaches such a
+        choice, the answer stays the same until the run ends, and neither the
+        way out nor the time of leaving is given.
+
+
+        The 404 is the same, byte for byte, for an unknown run, another
+        tenant's, one hidden from the caller, one on a record the caller may
+        not read, and for staff who are neither tenant admin nor auditor.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-runs/{id}:stop:
+    post:
+      operationId: stopWorkflowRun
+      summary: Stop an open workflow run (tenant admin, a person)
+      description: >
+        From then on the run writes nothing. Changes it already made stay, and
+        a stopped run can't be resumed or retried. An account that isn't a
+        person, and anyone who isn't a tenant admin, gets 403 before the run
+        is looked up; then the 404 is that of `getWorkflowRun`. A run that has
+        already ended is 409 `run_closed`, and nothing changes. The stop
+        writes one audit entry, `stop` on `workflow_run`, with the person, the
+        run and the record. There is no request body.
+        `Idempotency-Key` is required: a retry with the same key returns the
+        first answer and writes nothing more.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The run, now stopped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  parameters:
+    WorkflowRunID:
+      name: id
+      in: path
+      required: true
+      description: The run id. Its shape is not checked here, an id that cannot exist is a 404.
+      schema:
+        type: string
+  schemas:
+    WorkflowRun:
+      type: object
+      required: [id, workflow, record, state, result, started_at, ended_at, started_by, on_hold, can_stop, steps, earlier_steps_missing, further_steps_hidden, failure]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow:
+          type: object
+          required: [key, name, version, current_version]
+          properties:
+            key:
+              type: string
+            name:
+              type: [string, "null"]
+              description: Null when the version has no name; show the key.
+            version:
+              type: integer
+              description: The version this run follows.
+            current_version:
+              type: integer
+        record:
+          type: object
+          required: [entity, id, number, title]
+          properties:
+            entity:
+              type: string
+              description: The entity type key.
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
+            title:
+              type: [string, "null"]
+              description: Null when the caller may not read it.
+        state:
+          $ref: "../openapi.yaml#/components/schemas/WorkflowRunState"
+        result:
+          $ref: "../openapi.yaml#/components/schemas/WorkflowRunResult"
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null while the run is open, and when it is hidden from the caller.
+        started_by:
+          type: string
+          enum: [record.created, record.updated, date.due, workflow]
+          x-enum-varnames: [StartedByRecordCreated, StartedByRecordUpdated, StartedByDateDue, StartedByWorkflow]
+          description: What started the run; `workflow` for another workflow's step.
+        on_hold:
+          type: boolean
+          description: True while the organization is suspended.
+        can_stop:
+          type: boolean
+          description: True for a person who is a tenant admin, while the run is open.
+        steps:
+          type: array
+          description: The steps the caller may see, in the order the run took them.
+          items:
+            $ref: "#/components/schemas/WorkflowRunStep"
+        earlier_steps_missing:
+          type: boolean
+          description: True when the run began before its steps were recorded.
+        further_steps_hidden:
+          type: boolean
+          description: True when further steps depend on something the caller may not see.
+        failure:
+          type: [object, "null"]
+          description: >
+            Why the run failed. Null for a run that didn't fail; with `state`
+            `failed`, null means that the failed step is hidden from the
+            caller.
+          required: [code, step, exact]
+          properties:
+            code:
+              type: string
+              description: A fixed word, never a value. A client shows one it doesn't know as `other`.
+            step:
+              type: string
+              description: The key of a step in `steps`.
+            exact:
+              type: boolean
+              description: False when the run failed at this step or after it.
+    WorkflowRunStep:
+      type: object
+      required: [key, label, type, status, at, exit, exit_label, waiting_until]
+      properties:
+        key:
+          type: string
+        label:
+          type: [string, "null"]
+        type:
+          type: string
+          description: A step type of `listWorkflowStepTypes`.
+        status:
+          type: string
+          enum: [done, current, failed, stopped]
+          x-enum-varnames: [StepDone, StepCurrent, StepFailed, StepStopped]
+        at:
+          type: string
+          format: date-time
+          description: When the run reached the step.
+        exit:
+          type: [string, "null"]
+          description: The way out the run took, a word of the step type's `ways_out[].exit`; null if it is not known or not shown.
+        exit_label:
+          type: [string, "null"]
+        waiting_until:
+          type: [string, "null"]
+          format: date-time

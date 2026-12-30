@@ -505,7 +505,13 @@ paths:
         first, of at most 1,000 runs: with more, `open_runs_capped` is true
         and the counts are those of the runs read. Runs on records the caller
         can't read are counted too. A run whose version is not saved yet is
-        left out. `warnings` is empty for now.
+        left out.
+
+
+        `warnings` never block a publish. `result_hidden_for_some`: a field
+        mask of the record type's current access policy hides from somebody
+        the `result` of this `end` step. There is one for each such step. They
+        are worked out only when there are no problems.
 
 
         Without a draft the answer is 404. **Idempotency does not apply:**
@@ -1087,13 +1093,20 @@ components:
                 type: string
         warnings:
           type: array
-          description: Empty for now.
+          description: What the author should know; it doesn't stop a publish.
           items:
             type: object
-            required: [code]
+            required: [step, pointer, code]
             properties:
+              step:
+                type: string
+                description: The key of the step it is about.
+              pointer:
+                type: string
+                description: A JSON Pointer into the body, as in `problems`.
               code:
                 type: string
+                description: "`result_hidden_for_some`."
         date_trigger:
           $ref: "#/components/schemas/DateTriggerOutcome"
         base_version:

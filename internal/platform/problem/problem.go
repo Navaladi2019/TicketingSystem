@@ -192,6 +192,8 @@ const (
 	AdapterVersionUnsupported Code = "adapter_version_unsupported"
 	AdapterConfigInvalid      Code = "adapter_config_invalid"
 	AdapterDisabled           Code = "adapter_disabled"
+	// ADR-024 D11 (TICK-1958): stopping a workflow run that has ended.
+	RunClosed Code = "run_closed"
 )
 
 // Codes lists every Code constant.
@@ -218,6 +220,7 @@ func Codes() []Code {
 		SecretStoreNotAvailable, ChangeTooLarge,
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
+		RunClosed,
 	}
 }
 
