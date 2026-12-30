@@ -232,99 +232,68 @@ func (e *runEnv) finish(t *testing.T, worker *pgxpool.Pool, id uuid.UUID) (finis
 	return finished
 }
 
-// ADR-024-E1 test 5, without agents, in each order: a held lock makes the stop
-// and the run's own end wait, and they get the row in the order they came.
+// ADR-024-E1 test 5, without agents: two stops and the run's own end at once. A
+// held lock makes them all wait, and the one that came first gets the row. The
+// others change nothing, and only a stop that won writes an audit entry.
 // covers: stopWorkflowRun 200 409
-func TestStopAndFinishInEachOrder(t *testing.T) {
+func TestStopsAndFinishAtOnce(t *testing.T) {
 	e := newRunEnv(t)
 	worker := e.workerPool(t)
-	for _, stopFirst := range []bool{true, false} {
-		id := e.run(t, runRow{version: e.open, step: "a"})
-		stopped, finished := make(chan *httptest.ResponseRecorder, 1), make(chan bool, 1)
-		stop := func() { stopped <- e.stop(t, "admin-a", id, "order-"+id.String()) }
-		finish := func() { finished <- e.finish(t, worker, id) }
-		first, second := finish, stop
-		if stopFirst {
-			first, second = stop, finish
-		}
-		if err := tenancy.InTenantTx(t.Context(), worker, e.a.id, func(tx pgx.Tx) error {
-			if !holdOpen(t, tx, id) {
-				t.Fatal("the run isn't open")
+	for _, order := range [][]string{
+		{"stop-1", "stop-2"},
+		{"stop-1", "stop-2", "finish"},
+		{"stop-1", "finish", "stop-2"},
+		{"finish", "stop-1", "stop-2"},
+	} {
+		t.Run(strings.Join(order, ", "), func(t *testing.T) {
+			id := e.run(t, runRow{version: e.open, step: "a"})
+			answers := make([]*httptest.ResponseRecorder, len(order)) // nil for the run's own end
+			finished := false
+			var wg sync.WaitGroup
+			defer wg.Wait() // also when the wait below fails
+			if err := tenancy.InTenantTx(t.Context(), worker, e.a.id, func(tx pgx.Tx) error {
+				if !holdOpen(t, tx, id) {
+					t.Fatal("the run isn't open")
+				}
+				for i, who := range order {
+					wg.Go(func() {
+						if who == "finish" {
+							finished = e.finish(t, worker, id)
+							return
+						}
+						answers[i] = e.stop(t, "admin-a", id, who+"-"+id.String())
+					})
+					e.waitForClosers(t, i+1)
+				}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
 			}
-			go first()
-			e.waitForClosers(t, 1)
-			go second()
-			e.waitForClosers(t, 2)
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-		rec, own := <-stopped, <-finished
-		if own == stopFirst {
-			t.Errorf("stop first %v: the run's own end won %v", stopFirst, own)
-		}
-		want, outcome := 1, "stopped"
-		if stopFirst {
-			if rec.Code != http.StatusOK {
-				t.Errorf("the stop that came first = %d: %s", rec.Code, rec.Body)
+			wg.Wait()
+			for i, rec := range answers {
+				switch {
+				case rec == nil:
+				case i == 0:
+					if rec.Code != http.StatusOK {
+						t.Errorf("%s came first = %d: %s", order[i], rec.Code, rec.Body)
+					}
+				default:
+					wantProblem(t, rec, http.StatusConflict, problem.RunClosed)
+				}
 			}
-		} else {
-			want, outcome = 0, "completed"
-			wantProblem(t, rec, http.StatusConflict, problem.RunClosed)
-		}
-		if n := e.stopEntries(t, id); n != want {
-			t.Errorf("stop first %v: %d entries, want %d", stopFirst, n, want)
-		}
-		if e.countOf(t, "SELECT count(*) FROM workflow_ref WHERE outbox_id = $1 AND outcome = $2", id, outcome) != 1 {
-			t.Errorf("stop first %v: the run isn't %s", stopFirst, outcome)
-		}
-	}
-}
-
-// ADR-024-E1 test 5, without agents: two stops and the run's own end at once.
-// One of them wins, whichever it is, and the audit log has an entry only if a
-// stop did. TestStopAndFinishInEachOrder proves each order.
-// covers: stopWorkflowRun 200 409
-func TestStopAndFinishAtOnce(t *testing.T) {
-	e := newRunEnv(t)
-	worker := e.workerPool(t)
-	for i := range 30 {
-		id := e.run(t, runRow{version: e.open, step: "a"})
-		var (
-			wg       sync.WaitGroup
-			codes    [2]int
-			finished bool
-			start    = make(chan struct{})
-		)
-		for n := range codes {
-			wg.Go(func() {
-				<-start
-				codes[n] = e.stop(t, "admin-a", id, fmt.Sprintf("race-%d-%d", i, n)).Code
-			})
-		}
-		wg.Go(func() {
-			<-start
-			finished = e.finish(t, worker, id)
+			entries, outcome := 1, "stopped"
+			if order[0] == "finish" {
+				entries, outcome = 0, "completed"
+			}
+			if finished != (outcome == "completed") {
+				t.Errorf("the run's own end closed it: %v", finished)
+			}
+			if n := e.stopEntries(t, id); n != entries {
+				t.Errorf("%d entries, want %d", n, entries)
+			}
+			if e.countOf(t, "SELECT count(*) FROM workflow_ref WHERE outbox_id = $1 AND outcome = $2", id, outcome) != 1 {
+				t.Errorf("the run isn't %s", outcome)
+			}
 		})
-		close(start)
-		wg.Wait()
-		stops := 0
-		for _, c := range codes {
-			switch c {
-			case http.StatusOK:
-				stops++
-			case http.StatusConflict:
-			default:
-				t.Errorf("round %d: a stop = %d", i, c)
-			}
-		}
-		want, outcome := 1, "stopped"
-		if finished {
-			want, outcome = 0, "completed"
-		}
-		if stops != want || e.stopEntries(t, id) != want ||
-			e.countOf(t, "SELECT count(*) FROM workflow_ref WHERE outbox_id = $1 AND outcome = $2", id, outcome) != 1 {
-			t.Errorf("round %d: %d stops won, %d entries, finished %v", i, stops, e.stopEntries(t, id), finished)
-		}
 	}
 }
