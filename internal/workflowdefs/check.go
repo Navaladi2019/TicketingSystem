@@ -151,12 +151,20 @@ func firstOfEach(bad []FieldError) []FieldError {
 	return bad[:min(len(bad), maxFieldErrors)]
 }
 
+// recordType is what checkSets needs of a *metadata.Compiled.
+type recordType interface {
+	PropertyTypes() map[string]string
+	AcceptsEmptyText(name string) (bool, error)
+}
+
 // checkSets reports the update_record.set fields the trigger entity's schema
 // has no top-level property for (unknown_field), and those set to "" whose
 // schema refuses it (required): the first maxFieldErrors of them. For a field
 // that accepts "", it means "clear the field". No other value is checked.
-func checkSets(d *def.Definition, names stepNames, compiled *metadata.Compiled) ([]FieldError, error) {
+// Each field is checked once, as that may be slow and many steps may set it.
+func checkSets(d *def.Definition, names stepNames, compiled recordType) ([]FieldError, error) {
 	props := compiled.PropertyTypes()
+	acceptsEmpty := map[string]bool{}
 	var bad []FieldError
 	for i := range d.Steps {
 		s := &d.Steps[i]
@@ -168,11 +176,15 @@ func checkSets(d *def.Definition, names stepNames, compiled *metadata.Compiled) 
 			if _, ok := props[f]; !ok {
 				rule = RuleUnknownField
 			} else if string(s.Set[f]) == `""` {
-				ok, err := compiled.AcceptsEmptyText(f)
-				if err != nil {
-					return nil, fmt.Errorf("workflowdefs: check set: %w", err)
+				accepts, known := acceptsEmpty[f]
+				if !known {
+					var err error
+					if accepts, err = compiled.AcceptsEmptyText(f); err != nil {
+						return nil, fmt.Errorf("workflowdefs: check set: %w", err)
+					}
+					acceptsEmpty[f] = accepts
 				}
-				if !ok {
+				if !accepts {
 					rule = def.RuleRequired
 				}
 			}
