@@ -93,7 +93,7 @@ check, from a suspended tenant, gets **403 `tenant_suspended`** with fixed text.
   while the tenant is active.
 - **It takes effect on the next request.** The state is read every time and
   never cached, so a reactivation works at once too, with the same token.
-- **Every caller is covered:** people, the widget and integration accounts.
+- **Every caller is covered:** people and the widget.
 - **On operator routes** such a token is a tenant token like any other: 403
   `forbidden`.
 
