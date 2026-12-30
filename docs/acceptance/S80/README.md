@@ -2,7 +2,9 @@
 
 Story TICK-1569 · task TICK-1647 (P19-14, P19-16) · ADR-019-A3.
 
-**Result: not run yet.** The GitHub workflow `acceptance-s80` runs the kit.
+**Result: PASS on 2026-12-30.** Both runs on one fresh stack passed, and so did the Bruno folder: 47 of 47 requests, 128 of 128 tests. GitHub Actions [run 52660476132](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52660476132) at commit `504f348003e`. The transcripts are [fresh-stack-run.txt](fresh-stack-run.txt) and [bruno-run.txt](bruno-run.txt).
+
+The transcripts name the images `bc69280d20f3`: that is GitHub's test merge of the pull request into its base branch. Values like `secret-88392c65` are test inputs the kit makes up, not credentials.
 
 ## What you can now do
 

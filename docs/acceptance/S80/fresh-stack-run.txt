@@ -1,0 +1,508 @@
+S80 kit, images bc69280d20f3, 2026-12-30T02:23:03Z
+==== run 1 of 2 on the same stack
+== setup: run 88392c65, both tenants
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s80-nava-groupsync-run-9eb5ee5ec918 Creating 
+ Container nava-s80-nava-groupsync-run-9eb5ee5ec918 Created 
+== the operator's command
+  first run (published|unchanged|skipped|failed): 3|0|0|0
+PASS command: tenant A's incident, request and change have a document: 3
+PASS command: a second run changes no type: 0|3|0|0
+PASS command: and writes nothing: 3 b28fe6431d50385177ffe8c8c14399c2
+PASS command: the admin removes every action of incident: 200
+PASS command: a run after that changes no type: 0|3|0|0
+PASS command: and writes nothing: 4 901ab82a50cd0b941399ac15c1576433
+PASS command: a run for tenant A wrote nothing in tenant B: 0 d41d8cd98f00b204e9800998ecf8427e
+PASS command: the admin puts the actions back: 200
+== step 1: assign to a person
+PASS step 1: a person outside the team: 422 action_criteria_failed
+PASS step 1: nothing changed (version, person): 1 none
+PASS step 1: Alice, of the service desk, assigns it to herself: 200
+PASS step 1: team and person, in one save: 2 01a2c4c2-1c6f-77e4-af17-19b1d8b04d69 01a2c4c2-1c6b-78e7-b469-46f35b9798be
+PASS step 1: the same request again: 200
+PASS step 1: with the same answer: {"action":"assign_to_person","document_version":3,"record_id":"01a2c4c2-2ea8-7c14-b317-ba17114ba3bd","version":2}
+PASS step 1: and nothing changed: 2
+PASS step 1: the history has the create and one entry for the action: 200 2
+== step 2: publish an action
+PASS step 2: a trial run: 200
+PASS step 2: nothing is stored: 5 67959e4e7c6d5ee7eb0d5a521bfb1d52
+PASS step 2: a field the type lacks: 422 invalid_actions | /actions/s80_bad/edits/0/set/field unknown_field
+PASS step 2: a state it lacks: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_state
+PASS step 2: a team nobody has: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a team of tenant B: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a person nobody knows: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a person of tenant B: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: nothing is stored: 5 67959e4e7c6d5ee7eb0d5a521bfb1d52
+PASS step 2: Alice, not an admin: 403
+PASS step 2: publish: 200
+PASS step 2: the answer of the trial run: {"version":4,"report":{"workflows":[],"total":0},"warnings":[]}
+PASS step 2: another admin, who began from the version before: 412 version_conflict
+PASS step 2: tenant B's incident has no such action: 404
+== step 3: refused runs
+PASS step 3: the actions of a type whose note only the admin sees: 200
+PASS step 3: a record the caller can read: 200
+PASS step 3: but not write: 403 forbidden
+PASS step 3: a record the caller can't read: 404 not_found
+PASS step 3: conditions that fail: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: a condition on a field hidden from her, which holds: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: the same condition, which doesn't hold: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: neither record changed: 1 1
+PASS step 3: control: the admin, who sees the field, runs it: 200
+== step 4: decisions
+PASS step 4: Alice runs an action with an input: 200
+PASS step 4: the admin runs one that sets the note: 200
+PASS step 4: the admin sees who ran what, and both inputs: remark 01a2c4c2-1c6b-790a-b249-dbe2522945e5 [{"name":"text","value":"secret-88392c65"}], rename 01a2c4c2-1c6b-78e7-b469-46f35b9798be [{"name":"text","value":"scanner"}]
+PASS step 4: Alice sees the note's input hidden: remark 01a2c4c2-1c6b-790a-b249-dbe2522945e5 [{"hidden":true,"name":"text"}], rename 01a2c4c2-1c6b-78e7-b469-46f35b9798be [{"name":"text","value":"scanner"}]
+PASS step 4: someone who can't read the record: 404
+PASS step 4: the audit list hides the inputs, for the admin too: 200 {"redacted":"diff"} {"redacted":"diff"}
+PASS step 4: so does the export (its entries of the two runs, how many are redacted, how many show an input): 2 2 0
+== step 5: a chain of workflows stops
+PASS step 5: an action that starts the first workflow: 200
+PASS step 5: Alice runs it: 200
+PASS step 5: each workflow started once: 1 1
+PASS step 5: both changed the incident (version, description, priority): 4 S80 88392c65 step 1
+PASS step 5: the audit log has one entry for the refused start: 200 cascade_cycle
+  the entry: {"action":"cascade_cycle","actor_system":"workflow","backfilled":false,"causation_depth":2,"causation_id":"01a2c4c2-3ce0-742c-94cb-47a16a99f0d9","diff":[{"op":"add","path":"/cascade","value":{"definition_id":"01a2c4c2-3c49-7549-8601-a6d904d880c0","origin_id":"01a2c4c2-3ce0-742c-94cb-47a16a99f0d9","reason":"ErrCascadeCycle","record_id":"01a2c4c2-3cb0-7f36-8f57-5ce3f65ea3d2"}}],"diff_nul_escaped":false,"diff_redacted":false,"diff_salt":"5745d14b243aa8bd77468aa6fe282c31","diff_sha256":"53f4cc203f582b6787e2d6621201ba51ad8b29edeffe0648deadb2994a207310","diff_truncated":false,"domain":"record","entity_definition_id":"7c1446d8-50ff-4d63-a30f-7223eb62df01","id":"01a2c4c2-408d-7ec9-91aa-67621442e4af","occurred_at":"2026-12-30T02:23:14.547818Z","sealed_at":"2026-12-30T02:23:24.530597Z","seq":31,"source":"workflow","subject_id":"9c19f9cf-efde-5c57-b790-b350e65c2ef8","subject_type":"cascade_key","version_after":4}
+== the handbook's example: renew a contract
+--- a trial run of the publish
+PUT /api/v1/entity-types/s80_contract_88392c65/actions?dry_run=true
+If-Match: W/"0"
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "renew_contract": {
+      "title": "Renew contract",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "new_end_date"
+        ],
+        "properties": {
+          "new_end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "criteria": {
+        "field": {
+          "path": "/status",
+          "op": "eq",
+          "value": "active"
+        }
+      },
+      "edits": [
+        {
+          "set": {
+            "field": "end_date",
+            "param": "new_end_date"
+          }
+        }
+      ],
+      "side_effects": [
+        {
+          "start_workflow": {
+            "workflow": "s80_contract_renewed_88392c65"
+          }
+        }
+      ]
+    }
+  }
+}
+
+200
+{
+  "version": 1,
+  "report": {
+    "workflows": [],
+    "total": 0
+  },
+  "warnings": []
+}
+
+PASS contract: the trial run: 200
+--- publish the action
+PUT /api/v1/entity-types/s80_contract_88392c65/actions
+If-Match: W/"0"
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "renew_contract": {
+      "title": "Renew contract",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "new_end_date"
+        ],
+        "properties": {
+          "new_end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "criteria": {
+        "field": {
+          "path": "/status",
+          "op": "eq",
+          "value": "active"
+        }
+      },
+      "edits": [
+        {
+          "set": {
+            "field": "end_date",
+            "param": "new_end_date"
+          }
+        }
+      ],
+      "side_effects": [
+        {
+          "start_workflow": {
+            "workflow": "s80_contract_renewed_88392c65"
+          }
+        }
+      ]
+    }
+  }
+}
+
+200  ETag: W/"1"
+{
+  "version": 1,
+  "report": {
+    "workflows": [],
+    "total": 0
+  },
+  "warnings": []
+}
+
+PASS contract: the publish: 200
+PASS contract: end the second contract: 200
+--- renew the active contract
+POST /api/v1/records/s80_contract_88392c65/01a2c4c2-73c4-7027-982f-41b8310ea3f6/actions/renew_contract
+If-Match: W/"1"
+{
+  "inputs": {
+    "new_end_date": "2028-01-31"
+  }
+}
+
+200  ETag: W/"2"
+{
+  "action": "renew_contract",
+  "document_version": 1,
+  "record_id": "01a2c4c2-73c4-7027-982f-41b8310ea3f6",
+  "version": 2
+}
+
+PASS contract: renewed: 200
+PASS contract: its end date: 2028-01-31
+PASS contract: the workflow started once: 1
+--- renew the contract that has ended
+POST /api/v1/records/s80_contract_88392c65/01a2c4c2-73ed-7ee2-a96f-d61ae30a3a94/actions/renew_contract
+If-Match: W/"2"
+{
+  "inputs": {
+    "new_end_date": "2028-01-31"
+  }
+}
+
+422
+{
+  "type": "urn:nava:problem:action_criteria_failed",
+  "title": "Action not possible",
+  "status": 422,
+  "code": "action_criteria_failed",
+  "detail": "This action's conditions aren't met.",
+  "instance": "urn:nava:request:55cccea0badd966b16c9a7e054e6fce0"
+}
+
+PASS contract: refused: 422 action_criteria_failed
+--- why did the end date change?
+GET /api/v1/records/s80_contract_88392c65/01a2c4c2-73c4-7027-982f-41b8310ea3f6/decisions
+
+200
+{
+  "items": [
+    {
+      "action": "renew_contract",
+      "actor_id": "01a2c4c2-1c6b-790a-b249-dbe2522945e5",
+      "at": "2026-12-30T02:23:27.789787Z",
+      "document_version": 1,
+      "inputs": [
+        {
+          "name": "new_end_date",
+          "value": "2028-01-31"
+        }
+      ],
+      "inputs_truncated": false,
+      "outcome": "ran",
+      "record_version": 2,
+      "source": "user"
+    }
+  ]
+}
+
+PASS contract: its one decision: 200 renew_contract 2028-01-31
+== tenant B
+PASS tenant B: A's incident does not exist for it, nor do its decisions: 404 404 404
+PASS tenant B: A's incident did not change: 2
+PASS tenant B: the kit wrote no action document for it: 0 d41d8cd98f00b204e9800998ecf8427e
+s80: PASS
+==== run 2 of 2 on the same stack
+== setup: run 44d66bf4, both tenants
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s80-nava-groupsync-run-010844d00d5b Creating 
+ Container nava-s80-nava-groupsync-run-010844d00d5b Created 
+== the operator's command
+  first run (published|unchanged|skipped|failed): 0|3|0|0
+PASS command: tenant A's incident, request and change have a document: 3
+PASS command: a second run changes no type: 0|3|0|0
+PASS command: and writes nothing: 9 7480a4b0206e6d62b6cd7a6c7f8135c1
+PASS command: the admin removes every action of incident: 200
+PASS command: a run after that changes no type: 0|3|0|0
+PASS command: and writes nothing: 10 0ae71499e6d2a9e2c501036c8e621836
+PASS command: a run for tenant A wrote nothing in tenant B: 0 d41d8cd98f00b204e9800998ecf8427e
+PASS command: the admin puts the actions back: 200
+== step 1: assign to a person
+PASS step 1: a person outside the team: 422 action_criteria_failed
+PASS step 1: nothing changed (version, person): 1 none
+PASS step 1: Alice, of the service desk, assigns it to herself: 200
+PASS step 1: team and person, in one save: 2 01a2c4c2-1c6f-77e4-af17-19b1d8b04d69 01a2c4c2-1c6b-78e7-b469-46f35b9798be
+PASS step 1: the same request again: 200
+PASS step 1: with the same answer: {"action":"assign_to_person","document_version":7,"record_id":"01a2c4c2-8c57-7e5d-8681-1af18df78715","version":2}
+PASS step 1: and nothing changed: 2
+PASS step 1: the history has the create and one entry for the action: 200 2
+== step 2: publish an action
+PASS step 2: a trial run: 200
+PASS step 2: nothing is stored: 11 6b8dd8efc7c59e60e66f84039af96c5b
+PASS step 2: a field the type lacks: 422 invalid_actions | /actions/s80_bad/edits/0/set/field unknown_field
+PASS step 2: a state it lacks: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_state
+PASS step 2: a team nobody has: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a team of tenant B: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a person nobody knows: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a person of tenant B: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: nothing is stored: 11 6b8dd8efc7c59e60e66f84039af96c5b
+PASS step 2: Alice, not an admin: 403
+PASS step 2: publish: 200
+PASS step 2: the answer of the trial run: {"version":8,"report":{"workflows":[],"total":0},"warnings":[]}
+PASS step 2: another admin, who began from the version before: 412 version_conflict
+PASS step 2: tenant B's incident has no such action: 404
+== step 3: refused runs
+PASS step 3: the actions of a type whose note only the admin sees: 200
+PASS step 3: a record the caller can read: 200
+PASS step 3: but not write: 403 forbidden
+PASS step 3: a record the caller can't read: 404 not_found
+PASS step 3: conditions that fail: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: a condition on a field hidden from her, which holds: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: the same condition, which doesn't hold: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: neither record changed: 1 1
+PASS step 3: control: the admin, who sees the field, runs it: 200
+== step 4: decisions
+PASS step 4: Alice runs an action with an input: 200
+PASS step 4: the admin runs one that sets the note: 200
+PASS step 4: the admin sees who ran what, and both inputs: remark 01a2c4c2-1c6b-790a-b249-dbe2522945e5 [{"name":"text","value":"secret-44d66bf4"}], rename 01a2c4c2-1c6b-78e7-b469-46f35b9798be [{"name":"text","value":"scanner"}]
+PASS step 4: Alice sees the note's input hidden: remark 01a2c4c2-1c6b-790a-b249-dbe2522945e5 [{"hidden":true,"name":"text"}], rename 01a2c4c2-1c6b-78e7-b469-46f35b9798be [{"name":"text","value":"scanner"}]
+PASS step 4: someone who can't read the record: 404
+PASS step 4: the audit list hides the inputs, for the admin too: 200 {"redacted":"diff"} {"redacted":"diff"}
+PASS step 4: so does the export (its entries of the two runs, how many are redacted, how many show an input): 2 2 0
+== step 5: a chain of workflows stops
+PASS step 5: an action that starts the first workflow: 200
+PASS step 5: Alice runs it: 200
+PASS step 5: each workflow started once: 1 1
+PASS step 5: both changed the incident (version, description, priority): 4 S80 44d66bf4 step 1
+PASS step 5: the audit log has one entry for the refused start: 200 cascade_cycle
+  the entry: {"action":"cascade_cycle","actor_system":"workflow","backfilled":false,"causation_depth":2,"causation_id":"01a2c4c2-9a96-7486-9d7a-7b5be96cd700","diff":[{"op":"add","path":"/cascade","value":{"definition_id":"01a2c4c2-99f9-7064-ba5f-d5f9ea9f27bd","origin_id":"01a2c4c2-9a96-7486-9d7a-7b5be96cd700","reason":"ErrCascadeCycle","record_id":"01a2c4c2-9a60-7c40-a512-519a68828712"}}],"diff_nul_escaped":false,"diff_redacted":false,"diff_salt":"70704c075ee4e602cfe2e60a4060b3db","diff_sha256":"d3e6d201ffc056c6d7a49a147ef40810853f65b9dc522e90e0dbf46c94e7ac5a","diff_truncated":false,"domain":"record","entity_definition_id":"7c1446d8-50ff-4d63-a30f-7223eb62df01","id":"01a2c4c2-9e7c-73b2-9422-9226bcc7a944","occurred_at":"2026-12-30T02:23:38.611295Z","sealed_at":"2026-12-30T02:23:44.625457Z","seq":67,"source":"workflow","subject_id":"1563e98d-fa2f-5fc8-b27e-dfc52addca5e","subject_type":"cascade_key","version_after":4}
+== the handbook's example: renew a contract
+--- a trial run of the publish
+PUT /api/v1/entity-types/s80_contract_44d66bf4/actions?dry_run=true
+If-Match: W/"0"
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "renew_contract": {
+      "title": "Renew contract",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "new_end_date"
+        ],
+        "properties": {
+          "new_end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "criteria": {
+        "field": {
+          "path": "/status",
+          "op": "eq",
+          "value": "active"
+        }
+      },
+      "edits": [
+        {
+          "set": {
+            "field": "end_date",
+            "param": "new_end_date"
+          }
+        }
+      ],
+      "side_effects": [
+        {
+          "start_workflow": {
+            "workflow": "s80_contract_renewed_44d66bf4"
+          }
+        }
+      ]
+    }
+  }
+}
+
+200
+{
+  "version": 1,
+  "report": {
+    "workflows": [],
+    "total": 0
+  },
+  "warnings": []
+}
+
+PASS contract: the trial run: 200
+--- publish the action
+PUT /api/v1/entity-types/s80_contract_44d66bf4/actions
+If-Match: W/"0"
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "renew_contract": {
+      "title": "Renew contract",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "new_end_date"
+        ],
+        "properties": {
+          "new_end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "criteria": {
+        "field": {
+          "path": "/status",
+          "op": "eq",
+          "value": "active"
+        }
+      },
+      "edits": [
+        {
+          "set": {
+            "field": "end_date",
+            "param": "new_end_date"
+          }
+        }
+      ],
+      "side_effects": [
+        {
+          "start_workflow": {
+            "workflow": "s80_contract_renewed_44d66bf4"
+          }
+        }
+      ]
+    }
+  }
+}
+
+200  ETag: W/"1"
+{
+  "version": 1,
+  "report": {
+    "workflows": [],
+    "total": 0
+  },
+  "warnings": []
+}
+
+PASS contract: the publish: 200
+PASS contract: end the second contract: 200
+--- renew the active contract
+POST /api/v1/records/s80_contract_44d66bf4/01a2c4c2-d1b4-7686-a26c-24a8e5077b64/actions/renew_contract
+If-Match: W/"1"
+{
+  "inputs": {
+    "new_end_date": "2028-01-31"
+  }
+}
+
+200  ETag: W/"2"
+{
+  "action": "renew_contract",
+  "document_version": 1,
+  "record_id": "01a2c4c2-d1b4-7686-a26c-24a8e5077b64",
+  "version": 2
+}
+
+PASS contract: renewed: 200
+PASS contract: its end date: 2028-01-31
+PASS contract: the workflow started once: 1
+--- renew the contract that has ended
+POST /api/v1/records/s80_contract_44d66bf4/01a2c4c2-d1df-7134-9687-df63fdcecd61/actions/renew_contract
+If-Match: W/"2"
+{
+  "inputs": {
+    "new_end_date": "2028-01-31"
+  }
+}
+
+422
+{
+  "type": "urn:nava:problem:action_criteria_failed",
+  "title": "Action not possible",
+  "status": 422,
+  "code": "action_criteria_failed",
+  "detail": "This action's conditions aren't met.",
+  "instance": "urn:nava:request:ad5f04a02a1e3a6b4201ef303207f199"
+}
+
+PASS contract: refused: 422 action_criteria_failed
+--- why did the end date change?
+GET /api/v1/records/s80_contract_44d66bf4/01a2c4c2-d1b4-7686-a26c-24a8e5077b64/decisions
+
+200
+{
+  "items": [
+    {
+      "action": "renew_contract",
+      "actor_id": "01a2c4c2-1c6b-790a-b249-dbe2522945e5",
+      "at": "2026-12-30T02:23:51.839094Z",
+      "document_version": 1,
+      "inputs": [
+        {
+          "name": "new_end_date",
+          "value": "2028-01-31"
+        }
+      ],
+      "inputs_truncated": false,
+      "outcome": "ran",
+      "record_version": 2,
+      "source": "user"
+    }
+  ]
+}
+
+PASS contract: its one decision: 200 renew_contract 2028-01-31
+== tenant B
+PASS tenant B: A's incident does not exist for it, nor do its decisions: 404 404 404
+PASS tenant B: A's incident did not change: 2
+PASS tenant B: the kit wrote no action document for it: 0 d41d8cd98f00b204e9800998ecf8427e
+s80: PASS
+s80-kit: PASS (both runs)
