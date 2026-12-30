@@ -1,14 +1,15 @@
 // The steps of a run as a list (Stitch: Admin / Workflow run / Notices and step rows d94bc0ea9b124d078461056886848a62).
 import { CheckIcon, CircleAlertIcon, EyeOffIcon, HistoryIcon, SquareIcon, XIcon } from "lucide-react"
 
+import { StepIcon, typeName } from "~/admin/workflows/parts"
+import { useT, type Translate } from "~/i18n/i18n"
 import type { DraftTranslate } from "../i18n"
-import { StepIcon, typeName } from "../workflows/parts"
 import type { RunDetail, RunStep } from "~/runs/client"
 import { resultName } from "~/runs/parts"
 import { failureText, useShortTime } from "./parts"
 
-function detail(t: DraftTranslate, run: RunDetail, step: RunStep, time: (iso: string) => string): string {
-  const type = typeName(t, step.type)
+function detail(t: DraftTranslate, tw: Translate, run: RunDetail, step: RunStep, time: (iso: string) => string): string {
+  const type = typeName(tw, step.type)
   if (step.status === "stopped") return t("drafts.runs.step.stopped", { type })
   if (step.status === "failed") return run.failure?.step === step.key ? t("drafts.runs.step.failed", { type, reason: failureText(t, "short", run.failure.code) }) : type
   if (step.status === "current") {
@@ -46,6 +47,7 @@ function Mark({ step, attention }: { step: RunStep; attention: boolean }) {
 const row = "relative flex gap-4 px-5 py-4 [&:not(:last-child)]:after:absolute [&:not(:last-child)]:after:top-12 [&:not(:last-child)]:after:-bottom-4 [&:not(:last-child)]:after:left-9 [&:not(:last-child)]:after:w-px [&:not(:last-child)]:after:bg-border"
 
 export function Steps({ t, run }: { t: DraftTranslate; run: RunDetail }) {
+  const tw = useT()
   const { time } = useShortTime()
   const attention = run.state === "needs_attention"
   return (
@@ -71,7 +73,7 @@ export function Steps({ t, run }: { t: DraftTranslate; run: RunDetail }) {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-4">
               <span className="grid min-w-0 gap-0.5">
                 <span className="text-sm font-medium break-words">{step.label ?? step.key}</span>
-                <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{detail(t, run, step, time)}</span>
+                <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{detail(t, tw, run, step, time)}</span>
               </span>
               <time dateTime={step.at} className="shrink-0 text-sm text-muted-foreground">
                 {time(step.at)}

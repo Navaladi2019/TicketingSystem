@@ -27,7 +27,7 @@
 <line x1="432.11" y1="255" x2="432.11" y2="283" stroke="#ffffff" stroke-width="1" stroke-opacity="0.2" />
 <g id="icon-arrow_drop_down" transform="translate(440.61, 261) scale(0.67)"><path d="M7 10l5 5 5-5H7z" fill="#ffffff" /></g>
 <text x="305.69" y="301.96" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Split Button</text>
-<rect x="484.61" y="255" width="90.16" height="28" rx="8" fill="#ba1a1a" />
+<rect x="484.61" y="255" width="90.16" height="28" rx="8" fill="#b42318" />
 <text x="496.61" y="272.82" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ffffff">Use Critical</text>
 <text x="484.61" y="301.96" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#6b6f7b">Destructive</text>
 <text x="61" y="349.66" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">Discard my edits</text>
@@ -50,9 +50,9 @@
 <rect x="851.66" y="271.84" width="177.67" height="34" rx="10" fill="none" stroke="#1f5fbf" stroke-opacity="0.22" stroke-width="3" />
 <text x="863.66" y="293.16" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">VPN gateway</text>
 <text x="1039.33" y="265.96" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#424752">Error Input</text>
-<rect x="1039.33" y="273.84" width="173.67" height="30" rx="8" fill="#ffffff" stroke="#ba1a1a" stroke-width="1" />
+<rect x="1039.33" y="273.84" width="173.67" height="30" rx="8" fill="#ffffff" stroke="#b42318" stroke-width="1" />
 <text x="1049.33" y="293.16" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#6b6f7b">Short summary</text>
-<text x="1039.33" y="318.8" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="400" fill="#ba1a1a">Add a short summary.</text>
+<text x="1039.33" y="318.8" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="400" fill="#b42318">Add a short summary.</text>
 <text x="668" y="353.9" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#424752">Dark Header Search</text>
 <rect x="668" y="361.78" width="173.66" height="29.5" rx="8" fill="#191c1e" />
 <g id="icon-search" transform="translate(678, 369.03) scale(0.63)"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z" fill="#c2c6d4" /></g>
@@ -74,9 +74,9 @@
 <rect x="668" y="432.38" width="226.09" height="26" rx="13" fill="#f2f4f6" stroke="#c2c6d4" stroke-width="1" />
 <text x="679" y="449.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">State: New, In progress, On hold</text>
 <g id="icon-close" transform="translate(869.09, 438.38) scale(0.58)"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z" fill="#424752" /></g>
-<rect x="902.09" y="432.38" width="181.31" height="26" rx="13" fill="#ffdbc9" fill-opacity="0.6" stroke="#ffb68e" stroke-width="1" />
-<text x="913.09" y="449.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">Location · Indexing 64%</text>
-<g id="icon-info" transform="translate(1058.41, 438.38) scale(0.58)"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" fill="#7c3600" /></g>
+<rect x="902.09" y="432.38" width="181.31" height="26" rx="13" fill="#fff5dc" fill-opacity="0.6" stroke="#f0d9a0" stroke-width="1" />
+<text x="913.09" y="449.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#8a5a00">Location · Indexing 64%</text>
+<g id="icon-info" transform="translate(1058.41, 438.38) scale(0.58)"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" fill="#8a5a00" /></g>
 <rect x="1091.41" y="432.38" width="62.17" height="26" rx="13" fill="none" stroke="#737784" stroke-width="1" stroke-dasharray="4 3" />
 <text x="1102.41" y="449.2" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#424752">+ Filter</text>
 </g>
@@ -133,19 +133,19 @@
 <text x="682" y="605.04" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">New</text>
 <rect x="723.89" y="597.22" width="8" height="8" rx="4" fill="#1f5fbf" />
 <text x="737.89" y="605.04" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">In progress</text>
-<rect x="818.48" y="597.22" width="8" height="8" rx="4" fill="#7c3600" />
-<text x="832.48" y="605.04" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">On hold</text>
+<rect x="818.48" y="597.22" width="8" height="8" rx="4" fill="#8a5a00" />
+<text x="832.48" y="605.04" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#8a5a00">On hold</text>
 <rect x="893.02" y="597.22" width="8" height="8" rx="4" fill="#00479c" />
 <text x="907.02" y="605.04" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#00479c">Resolved</text>
 <text x="668" y="636.18" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#424752">3-Bar Urgency Meters</text>
-<rect x="668" y="654.06" width="4" height="6" rx="2" fill="#ba1a1a" />
-<rect x="674" y="652.06" width="4" height="8" rx="2" fill="#ba1a1a" />
-<rect x="680" y="648.06" width="4" height="12" rx="2" fill="#ba1a1a" />
-<text x="690" y="657.88" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ba1a1a">High</text>
-<rect x="736.63" y="654.06" width="4" height="6" rx="2" fill="#7c3600" />
-<rect x="742.63" y="652.06" width="4" height="8" rx="2" fill="#7c3600" />
+<rect x="668" y="654.06" width="4" height="6" rx="2" fill="#b42318" />
+<rect x="674" y="652.06" width="4" height="8" rx="2" fill="#b42318" />
+<rect x="680" y="648.06" width="4" height="12" rx="2" fill="#b42318" />
+<text x="690" y="657.88" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#b42318">High</text>
+<rect x="736.63" y="654.06" width="4" height="6" rx="2" fill="#8a5a00" />
+<rect x="742.63" y="652.06" width="4" height="8" rx="2" fill="#8a5a00" />
 <rect x="748.63" y="648.06" width="4" height="12" rx="2" fill="#c2c6d4" />
-<text x="758.63" y="657.88" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#7c3600">Medium</text>
+<text x="758.63" y="657.88" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#8a5a00">Medium</text>
 <rect x="824.95" y="654.06" width="4" height="6" rx="2" fill="#737784" />
 <rect x="830.95" y="652.06" width="4" height="8" rx="2" fill="#c2c6d4" />
 <rect x="836.95" y="648.06" width="4" height="12" rx="2" fill="#c2c6d4" />
@@ -161,13 +161,13 @@
 <rect x="910.92" y="698.91" width="87.23" height="18.84" rx="9.42" fill="#f2f4f6" />
 <g id="icon-lock" transform="translate(918.92, 702.33) scale(0.5)"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" fill="#424752" /></g>
 <text x="934.92" y="711.87" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#424752">Immutable</text>
-<rect x="1006.16" y="698.91" width="115.48" height="18.84" rx="9.42" fill="#ffdad6" fill-opacity="0.6" />
+<rect x="1006.16" y="698.91" width="115.48" height="18.84" rx="9.42" fill="#fdecea" fill-opacity="0.6" />
 <text x="1014.16" y="711.87" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#93000a">Secret / Write-only</text>
 <rect x="1129.64" y="698.91" width="61.97" height="18.84" rx="9.42" fill="#f2f4f6" />
 <rect x="1137.64" y="705.33" width="6" height="6" rx="3" fill="#191c1e" />
 <text x="1147.64" y="711.87" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#191c1e">Sealed</text>
-<rect x="668" y="725.75" width="75.73" height="18.84" rx="9.42" fill="#ffdad6" fill-opacity="0.6" />
-<rect x="676" y="732.17" width="6" height="6" rx="3" fill="#ba1a1a" />
+<rect x="668" y="725.75" width="75.73" height="18.84" rx="9.42" fill="#fdecea" fill-opacity="0.6" />
+<rect x="676" y="732.17" width="6" height="6" rx="3" fill="#b42318" />
 <text x="686" y="738.71" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#93000a">Redacted</text>
 <rect x="751.73" y="725.75" width="29.58" height="18.84" rx="9.42" fill="#f2f4f6" />
 <text x="759.73" y="738.71" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="600" fill="#191c1e">v4</text>
@@ -186,18 +186,18 @@
 <rect x="49" y="989.75" width="545" height="34" rx="8" fill="#d8e2ff" fill-opacity="0.4" stroke="#1f5fbf" stroke-width="1" stroke-opacity="0.2" />
 <g id="icon-info" transform="translate(62, 998.75) scale(0.67)"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" fill="#1f5fbf" /></g>
 <text x="88" y="1010.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#00479c">You can read this ticket and reply to the requester.</text>
-<rect x="49" y="1035.75" width="545" height="34" rx="8" fill="#ffdbc9" fill-opacity="0.5" stroke="#ffb68e" stroke-width="1" />
-<g id="icon-warning" transform="translate(62, 1044.75) scale(0.67)"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" fill="#7c3600" /></g>
-<text x="88" y="1056.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#7c3600">Schema backfill running — 64% complete.</text>
-<rect x="49" y="1081.75" width="545" height="46" rx="8" fill="#ffdbc9" fill-opacity="0.3" stroke="#ffb68e" stroke-width="1" />
+<rect x="49" y="1035.75" width="545" height="34" rx="8" fill="#fff5dc" fill-opacity="0.5" stroke="#f0d9a0" stroke-width="1" />
+<g id="icon-warning" transform="translate(62, 1044.75) scale(0.67)"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z" fill="#8a5a00" /></g>
+<text x="88" y="1056.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#8a5a00">Schema backfill running — 64% complete.</text>
+<rect x="49" y="1081.75" width="545" height="46" rx="8" fill="#fff5dc" fill-opacity="0.3" stroke="#f0d9a0" stroke-width="1" />
 <rect x="62" y="1092.75" width="24" height="24" rx="12" fill="#1f5fbf" />
 <text x="66.97" y="1107.6" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="10" font-weight="600" fill="#ffffff">PN</text>
 <text x="94" y="1108.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">Priya Nair</text>
-<rect x="434.22" y="1095.33" width="146.78" height="18.84" rx="4" fill="#ffdbc9" fill-opacity="0.7" />
-<g id="icon-lock" transform="translate(442.22, 1098.75) scale(0.5)"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" fill="#7c3600" /></g>
-<text x="458.22" y="1108.29" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#7c3600">Work note · team only</text>
-<rect x="49" y="1139.75" width="545" height="34" rx="8" fill="#ffdad6" fill-opacity="0.5" stroke="#ba1a1a" stroke-width="1" stroke-opacity="0.3" />
-<g id="icon-info" transform="translate(62, 1148.75) scale(0.67)"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" fill="#ba1a1a" /></g>
+<rect x="434.22" y="1095.33" width="146.78" height="18.84" rx="4" fill="#fff5dc" fill-opacity="0.7" />
+<g id="icon-lock" transform="translate(442.22, 1098.75) scale(0.5)"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" fill="#8a5a00" /></g>
+<text x="458.22" y="1108.29" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="500" fill="#8a5a00">Work note · team only</text>
+<rect x="49" y="1139.75" width="545" height="34" rx="8" fill="#fdecea" fill-opacity="0.5" stroke="#b42318" stroke-width="1" stroke-opacity="0.3" />
+<g id="icon-info" transform="translate(62, 1148.75) scale(0.67)"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" fill="#b42318" /></g>
 <text x="88" y="1160.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#93000a">v8 can't be published until required schema fields are resolved.</text>
 <rect x="49" y="1189.75" width="266.5" height="34" rx="8" fill="#ffffff" stroke="#c2c6d4" stroke-width="1" />
 <text x="62" y="1210.57" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="600" fill="#191c1e">Resolve INC-0412</text>
@@ -226,10 +226,10 @@
 <text x="765.03" y="1081.21" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="400" fill="#6b6f7b">Network</text>
 <rect x="864.23" y="1049.67" width="8" height="8" rx="4" fill="#1f5fbf" />
 <text x="878.23" y="1057.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#191c1e">In progress</text>
-<rect x="966.83" y="1052.67" width="4" height="6" rx="2" fill="#ba1a1a" />
-<rect x="972.83" y="1050.67" width="4" height="8" rx="2" fill="#ba1a1a" />
-<rect x="978.83" y="1046.67" width="4" height="12" rx="2" fill="#ba1a1a" />
-<text x="988.83" y="1056.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#ba1a1a">High</text>
+<rect x="966.83" y="1052.67" width="4" height="6" rx="2" fill="#b42318" />
+<rect x="972.83" y="1050.67" width="4" height="8" rx="2" fill="#b42318" />
+<rect x="978.83" y="1046.67" width="4" height="12" rx="2" fill="#b42318" />
+<text x="988.83" y="1056.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="500" fill="#b42318">High</text>
 <rect x="1044.13" y="1043.67" width="20" height="20" rx="10" fill="#1f5fbf" />
 <text x="1047.8" y="1056.33" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="9" font-weight="600" fill="#ffffff">PN</text>
 <text x="1070.13" y="1057.49" font-family="Inter, -apple-system, BlinkMacSystemFont, sans-serif" font-size="12" font-weight="400" fill="#191c1e">Priya Nair</text>
