@@ -80,6 +80,8 @@ export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops
 export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "create", "write", "internal"] }
 
 export interface FakeOver {
+  /** `records.runs`: the ticket's workflow runs; none when not given. */
+  runs?: (type: string, id: string, cursor?: string) => Promise<components["schemas"]["RecordRunList"]>
   me?: Partial<Me> | Error
   timeZone?: string | Error
   myTimeZone?: string | null | Error
@@ -118,6 +120,7 @@ export function fakeApi(over: FakeOver = {}) {
   const types = over.types ?? [FULFILLER_TYPE]
   const calls = {
     principals: [] as string[][],
+    runs: [] as { type: string; id: string; cursor: string | undefined }[],
     timeZone: 0,
     put: [] as Array<{ zone: string | null; etag: string; key?: string }>,
     list: [] as { type: string; filter: unknown; cursor: string | undefined; sort: string | undefined }[],
@@ -183,8 +186,16 @@ export function fakeApi(over: FakeOver = {}) {
       reject: async () => { throw new Error("not used") },
       withdraw: async () => { throw new Error("not used") },
     },
+    workflowRuns: {
+      get: async () => { throw new Error("not used") },
+      stop: async () => { throw new Error("not used") },
+    },
     records: {
       list: async function* () {},
+      runs: async (type, id, o) => {
+        calls.runs.push({ type, id, cursor: o?.cursor })
+        return over.runs ? over.runs(type, id, o?.cursor) : { items: [] }
+      },
       listPage: async (type, o) => {
         calls.list.push({ type, filter: o?.filter, cursor: o?.cursor, sort: o?.sort })
         if (over.list) return (await over.list(type, o)) as never

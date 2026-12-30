@@ -13,8 +13,9 @@ import { useT } from "~/i18n/i18n"
 import { ForbiddenState } from "~/states/states"
 import { DraftTag } from "../DraftTag"
 import { useDraftT, type DraftTranslate } from "../i18n"
-import { RunError, type RunClient, type RunDetail } from "./client"
-import { failureText, resultName, stateName, StatusPill, useShortTime } from "./parts"
+import { RunError, type RunClient, type RunDetail } from "~/runs/client"
+import { resultName, stateName, StatusPill } from "~/runs/parts"
+import { failureText, useShortTime } from "./parts"
 import { Steps } from "./Steps"
 
 type View = RunDetail | "loading" | "notFound" | "forbidden" | "error"
@@ -95,12 +96,13 @@ function Failure({ t, run }: { t: DraftTranslate; run: RunDetail }) {
 }
 
 function Details({ t, run, type }: { t: DraftTranslate; run: RunDetail; type: string }) {
+  const tc = useT()
   const { time } = useShortTime()
   const { version, current_version } = run.workflow
   const result = resultName(run.result)
   const tone = run.state === "failed" ? "text-nava-danger" : run.state === "needs_attention" ? "text-nava-warning" : ""
   const rows: Array<[string, React.ReactNode]> = [
-    [t("drafts.runs.details.state"), <span className={tone}>{t(`drafts.runs.state.${run.state}`)}</span>],
+    [t("drafts.runs.details.state"), <span className={tone}>{tc(`runs.state.${run.state}`)}</span>],
     ...(run.state === "finished" && result !== null ? [[t("drafts.runs.details.result"), result] as [string, React.ReactNode]] : []),
     [
       t("drafts.runs.details.record"),
@@ -275,7 +277,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
               <h1 ref={heading} tabIndex={-1} className="min-w-0 text-2xl font-semibold break-words">
                 {name}
               </h1>
-              <StatusPill state={run.state} text={stateName(t, run.state, run.result)} icon />
+              <StatusPill state={run.state} text={stateName(tc, run.state, run.result)} icon />
               <DraftTag />
             </div>
             <p className="text-sm">

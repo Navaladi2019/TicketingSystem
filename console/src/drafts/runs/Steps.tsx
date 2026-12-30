@@ -4,8 +4,9 @@ import { CheckIcon, CircleAlertIcon, EyeOffIcon, HistoryIcon, SquareIcon, XIcon 
 import { StepIcon, typeName } from "~/admin/workflows/parts"
 import { useT, type Translate } from "~/i18n/i18n"
 import type { DraftTranslate } from "../i18n"
-import type { RunDetail, RunStep } from "./client"
-import { failureText, resultName, useShortTime } from "./parts"
+import type { RunDetail, RunStep } from "~/runs/client"
+import { resultName } from "~/runs/parts"
+import { failureText, useShortTime } from "./parts"
 
 function detail(t: DraftTranslate, tw: Translate, run: RunDetail, step: RunStep, time: (iso: string) => string): string {
   const type = typeName(tw, step.type)

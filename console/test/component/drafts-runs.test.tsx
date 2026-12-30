@@ -4,11 +4,11 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
-import { RunError, type Run, type RunClient } from "~/drafts/runs/client"
+import { RunError, type Run, type RunClient } from "~/runs/client"
 import { CARD_SAMPLES, createMockRunClient, sampleRuns, type MockRunClient } from "~/drafts/runs/mock"
 import { FAILURE_CODES } from "~/drafts/runs/parts"
 import { RunPage } from "~/drafts/runs/RunPage"
-import { RunsCard } from "~/drafts/runs/RunsCard"
+import { RunsCard } from "~/runs/RunsCard"
 import { SamplePage } from "~/drafts/runs/SamplePage"
 import en from "~/drafts/runs/en.json"
 import { axeViolations, fakeApi, renderState, tokenColour } from "./harness"
