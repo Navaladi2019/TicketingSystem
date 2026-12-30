@@ -106,6 +106,40 @@ func TestWorkflowSwitchedOffAndOn(t *testing.T) {
 	want("on", off+"; "+on, true)
 }
 
+// ADR-024 D7: publishing a workflow books the tenant's first check for dead
+// runs, a second publish finds it, and switching one on starts a chain that
+// broke again. Switching off books nothing,
+// and another tenant's rows are not touched.
+// covers: publishWorkflowDefinitionVersion 201
+// covers: putWorkflowDefinitionState 200
+func TestWorkflowPublishAndSwitchOnBookTheRunCheck(t *testing.T) {
+	e := newWFEnv(t)
+	want := func(when string, n int) {
+		t.Helper()
+		var got, others int
+		if err := e.super.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE tenant_id = $1), count(*) FILTER (WHERE tenant_id <> $1)
+			FROM outbox WHERE kind = 'run.check' AND available_at <= now()`, e.a.id).Scan(&got, &others); err != nil {
+			t.Fatal(err)
+		}
+		// Two of them only if an hour ended in between.
+		if got < n || got > 2*n || others != 0 {
+			t.Errorf("%s: %d checks, %d of other tenants; want %d and 0", when, got, others, n)
+		}
+	}
+	want("before", 0)
+	mustPublishID(t, e, "admin-a", "triage", wfBody("incident", "short_description"))
+	want("published", 1)
+	mustPublishID(t, e, "admin-a", "second", wfBody("incident", "short_description"))
+	want("published another", 1)
+	if _, err := e.super.Exec(t.Context(), "DELETE FROM outbox WHERE kind = 'run.check'"); err != nil {
+		t.Fatal(err)
+	}
+	e.mustState(t, "triage", false)
+	want("switched off", 0)
+	e.mustState(t, "triage", true)
+	want("switched on", 1)
+}
+
 // covers: putWorkflowDefinitionState 400 404 422
 func TestWorkflowStateRefusalsWriteNothing(t *testing.T) {
 	e := newWFEnv(t)

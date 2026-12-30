@@ -2320,6 +2320,10 @@
     {
       "file": "20261230020200_workflow_ref_starters_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261230020300_run_check_rollout.sql",
+      "on_main": false
     }
   ]
 }

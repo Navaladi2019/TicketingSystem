@@ -238,6 +238,23 @@ func TestPosition_SignalTaken(t *testing.T) {
 	}
 }
 
+// ADR-024-E2 D5 (E2-4): only the hourly check writes needs_attention_at. A walk
+// that saves its position leaves it as it is.
+func TestPosition_LeavesTheAttentionFlagAlone(t *testing.T) {
+	conn, pool := migrated(t)
+	id, ref := seedRef(t, conn, tenantA, outbox.InterpreterKind)
+	mustExec(t, conn, "UPDATE workflow_ref SET needs_attention_at = '2026-12-30T01:02:03Z' WHERE tenant_id = $1 AND outbox_id = $2", tenantA, ref)
+	before := rowOf(t, conn, tenantA, ref)["needs_attention_at"]
+	step := uuid.New()
+	if err := (WaitTracker{Pool: pool}).save(ContextWithTenant(context.Background(), tenantA), id, tenantA, uuid.New(), timerAt(nil, step, step, 10, 1)); err != nil {
+		t.Fatal(err)
+	}
+	row := rowOf(t, conn, tenantA, ref)
+	if before == nil || row["needs_attention_at"] != before || row["step_id"] != step.String() {
+		t.Errorf("flag %v, then %v at step %v; want it kept", before, row["needs_attention_at"], row["step_id"])
+	}
+}
+
 // A closed run's position is not written: RejectRunClosed, which Temporal does
 // not retry, whether the walk is late or not.
 func TestPosition_ClosedRun(t *testing.T) {
