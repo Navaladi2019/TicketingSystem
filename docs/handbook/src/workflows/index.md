@@ -14,6 +14,7 @@ Durable work runs on Temporal, and it is entered only through the transactional 
 | `field_index.coordinator` (and its child runs) | production | yes, since S21 | [Field-index backfill and removal](field-index-backfill.md) |
 | `schema.backfill` | production | yes, since S29 | [Schema backfill](schema-backfill.md) |
 | `date.sweep` | production | yes, since S77; used once a tenant publishes a date trigger (S78) | [Date sweep](date-sweep.md) |
+| `run.check` | production | yes, since S89 | [Hourly run check](run-check.md) |
 
 Start with [the durable path](outbox-relay-worker.md): how a row becomes a workflow start or signal, the relay's outcomes, the idempotency keys and the `workerguard` interceptor every workflow runs behind.
 

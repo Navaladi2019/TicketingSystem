@@ -119,7 +119,8 @@ func waitAt(signal *uuid.UUID, version int64) Position {
 	return Position{
 		Directive:     Directive{Kind: KindWaitSignal, Step: step, WaitSeconds: 60},
 		RecordChanged: signal, RecordVersion: version, Cause: step, Version: step,
-		Walk: Walk{Step: step, ScheduledAt: time.Unix(1_800_000_000, 0), Attempt: 1},
+		Steps: []uuid.UUID{step},
+		Walk:  Walk{Step: step, ScheduledAt: time.Unix(1_800_000_000, 0), Attempt: 1},
 	}
 }
 

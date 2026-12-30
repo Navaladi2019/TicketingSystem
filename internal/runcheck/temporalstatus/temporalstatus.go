@@ -98,7 +98,7 @@ func failed(err error) runcheck.Answer {
 	if errors.Is(err, context.DeadlineExceeded) {
 		code = codes.DeadlineExceeded
 	}
-	return runcheck.Answer{Reason: code.String()}
+	return runcheck.Answer{Reason: code.String(), Silent: code == codes.DeadlineExceeded || code == codes.Unavailable}
 }
 
 func status(s enumspb.WorkflowExecutionStatus) runcheck.Status {

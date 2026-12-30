@@ -57,7 +57,7 @@ func (s *startSink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Ev
 			}
 			continue
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.Entry{Kind: outbox.InterpreterKind, KindVersion: 1,
+		if _, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, outbox.Entry{Kind: outbox.InterpreterKind, KindVersion: 1,
 			DedupeKey: "start:" + c.OutboxID().String(), RecordID: ev.RecordID,
 			Target: outbox.TargetStart{Kind: outbox.InterpreterKind}, Payload: startPayload(ev.RecordID)}); err != nil {
 			return err
@@ -668,13 +668,13 @@ func TestCascadeStartGuards(t *testing.T) {
 		if err != nil || !claimed {
 			return errors.Join(err, errors.New("not claimed"))
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, start(keyed, outbox.Causation{OriginID: uuid.New(), Depth: 2})); !errors.Is(err, outbox.ErrInvalidEntry) {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, start(keyed, outbox.Causation{OriginID: uuid.New(), Depth: 2})); !errors.Is(err, outbox.ErrInvalidEntry) {
 			t.Errorf("EnqueueStart with a causation the record does not hold: %v, want ErrInvalidEntry", err)
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, start(bare, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, start(bare, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
 			t.Errorf("EnqueueStart on another record: %v, want ErrInvalidEntry", err)
 		}
-		id, err := outbox.EnqueueStart(ctx, tx, c, start(keyed, outbox.Causation{}))
+		id, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, start(keyed, outbox.Causation{}))
 		if err != nil {
 			return err
 		}
@@ -706,7 +706,7 @@ func TestCascadeStartGuards(t *testing.T) {
 		if err != nil || claimed {
 			return errors.Join(err, errors.New("repeat claimed"))
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, again, start(keyed, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
+		if _, err := outbox.EnqueueStart(ctx, tx, again, uuid.Nil, start(keyed, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
 			t.Errorf("EnqueueStart with a suppressed claim: %v, want ErrInvalidEntry", err)
 		}
 		return nil

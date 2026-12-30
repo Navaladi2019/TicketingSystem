@@ -91,6 +91,8 @@ type lateAttempt struct {
 	onStall func()
 	// row reads the run's row.
 	row func() map[string]any
+	// log reads the run's log.
+	log func() []walked
 	// clockBack is how far Temporal's clock is set back for the saves that
 	// arrive from now on. The test environment stamps an activity's scheduled
 	// time from the wall clock, so it is moved here.
@@ -104,6 +106,8 @@ type lateAttempt struct {
 	errs   []error // what each late statement returned, oldest attempt first
 	before map[string]any
 	after  map[string]any
+	// logBefore and logAfter are the log around the late statements.
+	logBefore, logAfter []walked
 }
 
 // errStalled is retried, and of a type the guard records as it is: any other
@@ -133,9 +137,9 @@ func (l *lateAttempt) SavePosition(ctx context.Context, tenant, record uuid.UUID
 		return nil
 	}
 	if l.saves++; l.saves == l.releaseAfter {
-		l.before = l.row()
+		l.before, l.logBefore = l.row(), l.log()
 		l.send()
-		l.after = l.row()
+		l.after, l.logAfter = l.row(), l.log()
 		l.sent = true
 	}
 	return nil
@@ -248,6 +252,7 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 			late := &lateAttempt{
 				t: t, real: w.waits, step: v.StepIDs[c.step], stalls: stalls, order: c.order, releaseAfter: c.releaseAfter,
 				row: func() map[string]any { return refRow(t, e, f.id, run.ref) },
+				log: func() []walked { return walkLog(t, e, f.id, run.ref) },
 			}
 			run.acts.Waits = late
 			if c.suspend {
@@ -311,8 +316,14 @@ func TestCI11_LateAttemptCannotMoveThePositionBack(t *testing.T) {
 			if !reflect.DeepEqual(late.after, want) {
 				t.Errorf("the late attempt changed the row\nbefore %v\nafter  %v", late.before, late.after)
 			}
+			// The late attempt left the log as it was, also when the fence
+			// accepted it: one entry, with the same steps and way out.
+			if !reflect.DeepEqual(late.logAfter, late.logBefore) {
+				t.Errorf("the late attempt changed the log\nbefore %+v\nafter  %+v", late.logBefore, late.logAfter)
+			}
 			// The run's own later walks were accepted.
 			run.wantCompletedOnce(t, e)
+			wantLog(t, e, run, wholeLog(v))
 			if got := refRow(t, e, f.id, run.ref)["step_id"]; got != v.StepIDs["done"].String() {
 				t.Errorf("the run ended at step %v, want done (%s)", got, v.StepIDs["done"])
 			}
@@ -429,6 +440,12 @@ func TestPosition_AfterEachStep(t *testing.T) {
 	run.wantCompletedOnce(t, e)
 
 	start, sig := run.start.OutboxID.String(), signal.OutboxID.String()
+	wantLog(t, e, run, []logged{
+		{walk: "pause", steps: "pause"},
+		{walk: "check", from: "pause", exit: workerguard.ExitNext, steps: "check ask"},
+		{walk: "apply", from: "ask", exit: workerguard.ExitNext, steps: "apply"},
+		{walk: "done", from: "apply", exit: workerguard.ExitNext, steps: "done"},
+	})
 	want := []struct {
 		step, walk, cause string
 		waits, notified   bool
@@ -531,6 +548,9 @@ func TestCI12_ContinueAsNewKeepsThePosition(t *testing.T) {
 	}
 	// again starts the next run of the chain; the server suggests that it
 	// continues as new too, unless it is the last.
+	// A continue-as-new comes from no step, so it logs nothing and changes
+	// nothing: the entry of the walk that led to the wait stays as it is.
+	firstLog := walkLog(t, e, f.id, run.ref)
 	again := func(last bool) {
 		in, at := continuedInput(t, run.env.GetWorkflowError()), run.env.Now()
 		run.wire(t)
@@ -550,7 +570,11 @@ func TestCI12_ContinueAsNewKeepsThePosition(t *testing.T) {
 		if !reflect.DeepEqual(row, want) {
 			t.Errorf("run %d moved the position\nfrom %v\nto   %v", i, first, row)
 		}
+		if got := walkLog(t, e, f.id, run.ref); len(got) != 2 || !reflect.DeepEqual(got, firstLog) {
+			t.Errorf("run %d changed the log\nfrom %+v\nto   %+v", i, firstLog, got)
+		}
 	}
 	again(true)
 	run.wantCompletedOnce(t, e)
+	wantLog(t, e, run, wholeLog(v))
 }

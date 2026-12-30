@@ -65,6 +65,9 @@ type Answer struct {
 	// Reason is, with NoAnswer only, the kind of error: a gRPC code's name or
 	// a fixed word.
 	Reason string
+	// Silent is set with NoAnswer when Temporal could not be reached or did not
+	// answer in time, so the next call probably fares no better.
+	Silent bool
 }
 
 // ErrRunNotFound means the verified tenant has no workflow_ref row for the

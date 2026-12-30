@@ -61,7 +61,8 @@ writes them is on
 | Columns | Hold | Written |
 |---|---|---|
 | `signal_seq` | the number of the last signal booked for the run | by whoever [signals the run](../workflows/outbox-relay-worker.md#signal-numbers-s36) |
-| `step_id`, `cause`, `definition_version_id` | the step the run is at, the delivery that brought it there, its version | by each `NextStep` |
+| `step_id`, `cause` | the step the run is at, the delivery that brought it there | by each `NextStep` |
+| `definition_version_id` | the version the run follows | when the run starts, and by each `NextStep` |
 | `wait_until` | when the wait ends; empty for a step that doesn't wait | by `NextStep`, when the step changes |
 | `signal_taken_seq` | the number of the last signal the run used or dropped | by `NextStep`; never goes down |
 | `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved the position. **Don't show the last two or read them as the newest attempt** ([ADR-024-E2](../adr/adr-024-e2.md)) | by `NextStep` |
