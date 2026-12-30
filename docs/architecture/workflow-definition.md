@@ -112,7 +112,7 @@ flowchart LR
 | `missing_target` | the edge, or `/start`, that names no step |
 | `duration_out_of_range` | a wait under 1 second or over 30 days |
 | `duplicate_key` | the second step's `/key` |
-| `required` | the missing property |
+| `required` | the missing property, or a blank value (`""`) in a step's `set` for a field whose schema refuses it. A field that accepts an empty text may be blank: that clears it |
 | `unknown_entity`, `entity_change` | `/trigger/entity`: no such record type; not the type this workflow has |
 | `unknown_field` | a step's `set`, or `/trigger/when`: the record type has no such field |
 | `entity_type_mismatch` | a condition's `policy/entity_type`: not the trigger's record type |

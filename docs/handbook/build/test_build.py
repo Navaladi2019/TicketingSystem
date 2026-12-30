@@ -540,6 +540,10 @@ class TestReferences(Base):
             (head + "    status: planned\n    date: 2026-13-45\n", "date '2026-13-45' is not an ISO date"),
             (good.replace("bruno: S14", "bruno: [a/b]"), "bruno 'a/b' is not a folder name"),
             (good + "unassigned: nope\n", "unassigned must be a list"),
+            (good.replace("delivered", "withdrawn").replace("    verdict: READY\n", ""), "withdrawn story S1 needs a verdict"),
+            (good.replace("delivered", "withdrawn").replace("    evidence: [docs/evidence/e.md]\n", ""),
+             "withdrawn story S1 needs at least one evidence path"),
+            (good.replace("delivered", "gone"), "want delivered, withdrawn, in-progress or planned"),
         ]
         for text, want in cases:
             with self.subTest(want):
@@ -561,6 +565,18 @@ class TestReferences(Base):
         self.assertIn("TICK-419", h)
         self.assertIn("TICK-684", h)
         self.assertIn("cross-cutting", h)
+
+    def test_a_withdrawn_story_has_its_own_table(self):
+        write(self.root, "docs/handbook/src/stories/stories.yaml",
+              "stories:\n  - id: S14\n    issue: TICK-419\n    title: Audit log\n    status: delivered\n"
+              "    verdict: READY\n    date: 2026-11-04\n    evidence: [docs/evidence/e.md]\n"
+              "  - id: S24\n    issue: TICK-804\n    title: Old\n    status: withdrawn\n"
+              "    verdict: ACCEPTED\n    date: 2026-12-05\n    evidence: [docs/evidence/e.md]\n")
+        page(self.root, "stories/index.md", "Stories", "stories", body="<!-- gen:stories -->")
+        h = self.html("stories/index.html")
+        self.assertNotIn("Not delivered", h)
+        self.assertGreater(h.index("TICK-804"), h.index("Withdrawn"))
+        self.assertGreater(h.index("Withdrawn"), h.index("TICK-419"))
 
     def test_a_method_is_not_a_test(self):
         page(self.root, "system/a.md", "A", "system", front="tests: [TestNotAFunc]\n")
