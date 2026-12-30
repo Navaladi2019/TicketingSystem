@@ -279,9 +279,14 @@ whatever the workflow's own trigger and `when` say.
 - **A refused start doesn't fail the action.** It gives one `cascade_cycle`
   entry, and the workflow's key is in `refused`. This also happens when the save
   itself already started the workflow through its trigger.
+- **A workflow that is switched off** (ADR-024 D5) doesn't start, and doesn't
+  fail the action either. Its key is in `refused`, but no start is claimed and
+  there is no `cascade_cycle` entry, as this is no loop. Switched on again, it
+  can start, even for the same cause.
 - **A workflow that doesn't exist** is a defect, as publishing checks it: 500,
   and nothing is saved.
-- `currentWorkflowSQL` is the one place that picks the version.
+- `currentWorkflowSQL` is the one place that picks the version and reads whether
+  the workflow is switched on.
 
 **The `action_run` entry** has the same record versions and cause as the save's
 own `record` entry. Its diff:

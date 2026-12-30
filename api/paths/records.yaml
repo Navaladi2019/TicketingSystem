@@ -722,7 +722,8 @@ paths:
         document (ADR-019-A3): checks the inputs and the action's criteria,
         applies its edits in one save, writes an `action_run` audit entry
         beside the save's own, and starts the workflows it names, all in one
-        transaction. Body `{"inputs": {...}}`; no body, or one without
+        transaction. A named workflow that is switched off does not start; the
+        action still succeeds. Body `{"inputs": {...}}`; no body, or one without
         `inputs`, means that none are given, and any other member is 400
         `unknown_field`. The caller's `ETag` is required in `If-Match`; `*`
         counts as missing.
