@@ -19,11 +19,9 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
-	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
-	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // TICK-1967: a number of 8 characters is stored, and written out in every
@@ -227,25 +225,14 @@ func TestNumbersSetAsideAreLimited(t *testing.T) {
 	}
 }
 
-// Writes without a user's permissions count everything; the schema backfill
-// isn't checked.
+// A write without a user's permissions doesn't count what is stored; the schema
+// backfill isn't checked.
 func TestNumberLimitOfSystemWrites(t *testing.T) {
 	c := newNLEnv(t)
 	c.hide(t, "salary")
-	acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
-	pipe := pipeline.New(acl, entitytypes.Store{}, pipeline.NoopSink{}, pipeline.PoolRunner{Pool: c.pool}, pipeline.SystemClock{})
-	write := func(cmd pipeline.Command) (res pipeline.Result, err error) {
-		cmd.EntityKey, cmd.Source, cmd.Actor = "incident", pipeline.SourceSystem, identity.Principal{TenantID: c.a.id}
-		err = tenancy.InTenantTx(t.Context(), c.pool, c.a.id, func(tx pgx.Tx) error {
-			res, err = pipe.Write(t.Context(), tx, cmd)
-			return err
-		})
-		return res, err
-	}
 	id := c.stored(t, "lookalike-a", `{"short_description": "x", "salary": `+nlList(8)+`}`)
-	_, err := write(pipeline.Command{Op: pipeline.OpUpdate, RecordID: uuid.MustParse(id), ExpectedVersion: 1, Data: map[string]any{"amount": 1}})
-	if err == nil || !strings.Contains(err.Error(), "/amount ("+nlRule+")") {
-		t.Errorf("a system update over the limit = %v, want %s", err, nlRule)
+	if err := c.systemPatch(t, pipeline.SourceSystem, "incident", id, `{"amount": 1}`); err != nil {
+		t.Errorf("a system update of a full record = %v, want it saved", err)
 	}
 
 	over := c.overLimit(t)
@@ -256,7 +243,10 @@ func TestNumberLimitOfSystemWrites(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	res, err := write(pipeline.Command{Op: pipeline.OpMaterialize, RecordID: uuid.MustParse(over), ActorSystem: pipeline.ActorSchemaBackfill})
+	res, err := c.systemWrite(t, pipeline.Command{
+		Op: pipeline.OpMaterialize, EntityKey: "incident", RecordID: uuid.MustParse(over),
+		Source: pipeline.SourceSystem, ActorSystem: pipeline.ActorSchemaBackfill,
+	})
 	if err != nil || !res.Written {
 		t.Fatalf("backfill = %+v, %v; want it written", res, err)
 	}
