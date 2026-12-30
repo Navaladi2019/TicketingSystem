@@ -132,7 +132,7 @@ requester is `requester-emea@tenant-a.test`, routed to one of the admin's groups
 (history and audit). It adds a public comment with CANARY-V,
 and creates a second record with no group for the No group view. The portal screens are walked as the requester. The
 workspace and admin screens, the audit diff and both export bodies are walked as the admin, each signed in through
-Keycloak.
+Keycloak (`walk-all.ts`).
 
 The red path removes the mask with `PUT /entity-types/<type>/access` and requires the walk to turn red on CANARY-M,
 for both users and in the export. `test.afterEach` puts the mask back, so a test that timed out cannot leave it off.
@@ -143,8 +143,13 @@ that turns red here is a mask leak, not a test to relax.
 
 Every response is read in a route handler before the page sees it. A request whose own fetch fails is
 recorded as unreadable, and so is a response to a request Playwright does not route (every target of a
-redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is the only exception. The
+redirect, 1.65.2) when its `response` event gives no body. A 3xx has no body and is an exception. The
 spec has a failed-fetch case and a redirect-leak case through `checkScreen`.
+
+The other exception is a page load that WebKit never finished and the walk opened once more (WebKit 327297,
+`e2e/guards/stall.ts`, TICK-1597). The page got nothing from the abandoned request, so its unread body is no violation
+and the walk does not wait for it. If the walk did read that body, it is checked, and so is the whole second load.
+`e2e/canary-stall-stub.spec.ts` covers both.
 
 What the page sends follows the same rule (TICK-1429). A write (any method but GET, HEAD and OPTIONS) whose body the
 browser does not give is a violation, because it was not checked. Routing makes the body visible for every call the
