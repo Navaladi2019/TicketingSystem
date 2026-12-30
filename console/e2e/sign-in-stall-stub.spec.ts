@@ -39,8 +39,9 @@ async function listen(handler: RequestListener) {
   }
 }
 
+// No Cross-Origin-Opener-Policy here: the process switch it causes takes WebKit up to 2 s on a busy laptop, as long as the wait.
 const html = (res: ServerResponse, status: number, body: string) =>
-  void res.writeHead(status, { "content-type": "text/html", "cross-origin-opener-policy": "same-origin" }).end(`<!doctype html><html lang="en"><title>page</title>${body}</html>`)
+  void res.writeHead(status, { "content-type": "text/html" }).end(`<!doctype html><html lang="en"><title>page</title>${body}</html>`)
 
 const test = guarded.extend<{ stack: SignInStack }>({
   stack: async ({}, use) => {
