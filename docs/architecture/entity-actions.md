@@ -94,7 +94,9 @@ administrator may call them. Code: `internal/server/entityactions.go` and
 | Edit | `{"set": {"field": F, "param": P}}` or `{"set": {"field": F, "value": literal}}`. `F` is a top-level field, never a path. A literal `null` clears the field. A field may be set once per action. An edit from an optional input that wasn't given is skipped |
 | Side effect | `{"start_workflow": {"workflow": key}}`, each workflow once |
 
-**Limits.** 262,144 bytes as received and 50 actions; per action 20 inputs, 20
+**Limits.** This page is the full list ([ADR-019-E2](../adr/ADR-019-E2-limits-version-check-switched-off-null.md), E2-1). Those
+that `Parse` checks can be raised but not lowered, because it also reads stored
+documents. 262,144 bytes as received and 50 actions; per action 20 inputs, 20
 edits and 5 side effects. Also 64 levels of nesting and 128 bytes per member name.
 
 **The paths in one action's `params` may be 65,536 bytes long together.** A path
@@ -120,7 +122,7 @@ merged into the stored object, and a list replaces the stored list.
 ## Criteria
 
 `all` and `any` hold 1 to 16 conditions, `not` holds one. A tree has at most 64
-leaves and 8 levels.
+leaves and 8 levels. A `path` has at most 512 bytes.
 
 | Leaf | True when |
 |---|---|

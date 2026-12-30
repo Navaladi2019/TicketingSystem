@@ -2,7 +2,7 @@
 title: "Named actions"
 section: workflows
 status: in-progress
-adrs: [ADR-019, ADR-019-A2, ADR-019-A3, ADR-024]
+adrs: [ADR-019, ADR-019-A2, ADR-019-A3, ADR-019-E2, ADR-024]
 stories: [S80, S90]
 invariants: [I1, I4, I5, I6, I7, I9]
 operations: [getEntityTypeActions, putEntityTypeActions, getEntityTypeActionsVersion, runRecordAction, listRecordDecisions]
@@ -10,6 +10,7 @@ tables: [entity_action_versions, workflow_definition_versions, audit_log, cascad
 packages: [internal/entityactions, internal/entityactions/actionstore, internal/condition, internal/records/actionrun, internal/onboard]
 sources:
   - docs/adr/ADR-019-A3-actions-on-the-record-type.md
+  - docs/adr/ADR-019-E2-limits-version-check-switched-off-null.md
   - docs/architecture/entity-actions.md
   - docs/data/entity-actions.md
   - docs/data/audit-log.md
@@ -281,12 +282,13 @@ An administrator may change or remove them like any other action. A type that ha
 | One action | 20 inputs, 20 edits, 5 workflows |
 | Conditions of one action | 64 single conditions, nested 8 deep, 16 in one `all` or `any` |
 | Values in one `in` list, or people and teams in one `member_of` list | 100 |
+| The path of a field in a condition | 512 bytes |
 | Allowed values (`enum`) of one input | 25: text, numbers, true/false or `null` |
 | A number in an input, or in an input's `enum`, `minimum` or `maximum` | 32 characters, exponent from -32 to 32 |
 | Paths of the values in one action's `params`, together | 65,536 bytes. An ordinary action has 4,000 to 6,000 |
 | Paths of the values given in one run, together | 65,536 bytes, room for a list of about 4,700 values |
 
-ADR-019-A3 lists only the first two rows. The last three were added while building it, because without them one request could keep a server busy for a minute or more ([reasons and figures](../../../architecture/entity-actions.md#format)).
+ADR-019-A3 lists the first two rows, and its erratum [ADR-019-E2](../adr/adr-019-e2.md) the others. The last three were added while building it, because without them one request could keep a server busy for a minute or more ([reasons and figures](../../../architecture/entity-actions.md#format)).
 
 **Memory.** Each API process keeps parsed documents in a cache of 64 MiB that all tenants share (`TestDocumentsKeepToTheirLimit`). A document counts as 128 times its stored size, so two of the largest fill it. Which version is newest is read on every run, so a publish counts at once. See the risk below.
 
