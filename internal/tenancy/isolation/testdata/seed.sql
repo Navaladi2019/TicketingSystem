@@ -345,6 +345,14 @@ INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origi
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000012b5', '0b000000-0000-4000-8000-0000000001b2',
         '0d000000-0000-4000-8000-0000000009d1', 2);
 
+-- workflow_walk_log (TICK-1957, ADR-024 D6): run a1 and run b1 each walked a
+-- step of the same id.
+INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000001a1', '0d000000-0000-4000-8000-0000000019d1',
+        '{0d000000-0000-4000-8000-0000000019d1}'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000001b1', '0d000000-0000-4000-8000-0000000019d1',
+        '{0d000000-0000-4000-8000-0000000019d1}');
+
 -- One open waiting run per tenant (the D-3-29 waiting state), on the same
 -- signal id, so a lookup by it alone would find both tenants' refs.
 UPDATE workflow_ref SET record_changed_signal_id = '0d000000-0000-4000-8000-0000000009d6'

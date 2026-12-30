@@ -22,6 +22,8 @@ const (
 	refB1 = "0b000000-0000-4000-8000-0000000001b1"
 	// entityTypeA1 is tenant A's seeded ticket type.
 	entityTypeA1 = "0a000000-0000-4000-8000-0000000006a1"
+	// sharedWalkStep is a step both tenants' seeded runs a1 and b1 walked.
+	sharedWalkStep = "0d000000-0000-4000-8000-0000000019d1"
 )
 
 // workflowPaths are P3-40's tables (TICK-709, S11b contract D-3-29): the
@@ -40,6 +42,7 @@ func workflowPaths() []Path {
 			VALUES ($1, $2, $3, $4, 1)`
 		insertDraft = `INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by)
 			VALUES ($1, 'iso_new', $2, '{}', 0, $3, $3)`
+		insertWalk = `INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps) VALUES ($1, $2, $3, ARRAY[$3]::uuid[])`
 	)
 	return []Path{
 		sql("workflow_definitions: look a shared key up in every tenant", "nava_app", OwnRowsOnly,
@@ -146,6 +149,37 @@ func workflowPaths() []Path {
 			"UPDATE workflow_ref SET retry_of = $2, write_key_run_id = $2, start_step_id = $2 WHERE outbox_id = $1", refA1, NewID),
 		sql("workflow_ref: turn a run into a retry as the worker", "nava_worker", Denied,
 			"UPDATE workflow_ref SET retry_of = $2, write_key_run_id = $2, start_step_id = $2 WHERE outbox_id = $1", refA1, NewID),
+		// TICK-1957 (ADR-024 D11, ADR-024-E1): the API stops its own open runs only.
+		sql("workflow_ref: stop tenant B's run by its id", "nava_app", Denied,
+			"UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped' WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: stop every run of tenant B", "nava_app", Denied,
+			"UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped' WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: lock tenant B's open run by its id as the API", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM workflow_ref WHERE outbox_id = $1 AND closed_at IS NULL FOR UPDATE", refB1),
+		sql("workflow_ref: read tenant B's chain of starters", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id, starter_version_ids, starter_step_ids, needs_attention_at FROM workflow_ref WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: mark tenant B's run as needing attention", "nava_worker", Denied,
+			"UPDATE workflow_ref SET needs_attention_at = now() WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: mark a run as needing attention as the API", "nava_app", Denied,
+			"UPDATE workflow_ref SET needs_attention_at = now() WHERE outbox_id = $1", refA1),
+		sql("workflow_ref: change a run's chain of starters as the worker", "nava_worker", Denied,
+			"UPDATE workflow_ref SET starter_version_ids = '{}', starter_step_ids = '{}' WHERE outbox_id = $1", refA1),
+
+		// TICK-1957 (ADR-024 D6): the log of a run's steps, which the worker alone writes.
+		sql("workflow_walk_log: look a shared step up in every tenant", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM workflow_walk_log WHERE walk_step_id = $1", sharedWalkStep),
+		sql("workflow_walk_log: read tenant B's log by its run", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM workflow_walk_log WHERE tenant_id = $1 AND run_id = $2", TenantB, refB1),
+		sql("workflow_walk_log: log a walk for tenant B", "nava_worker", Denied, insertWalk, TenantB, refB1, NewID),
+		// The composite foreign key holds the tenant.
+		sql("workflow_walk_log: log a walk of tenant B's run under tenant A", "nava_worker", Denied, insertWalk, TenantA, refB1, NewID),
+		sql("workflow_walk_log: rewrite tenant B's steps", "nava_worker", Denied,
+			"UPDATE workflow_walk_log SET steps = steps || $2::uuid WHERE run_id = $1", refB1, NewID),
+		sql("workflow_walk_log: delete tenant B's log", "nava_worker", Denied,
+			"DELETE FROM workflow_walk_log WHERE tenant_id = $1", TenantB),
+		sql("workflow_walk_log: log a walk as the API", "nava_app", Denied, insertWalk, TenantA, refA1, NewID),
+		sql("workflow_walk_log: rewrite steps as the API", "nava_app", Denied,
+			"UPDATE workflow_walk_log SET steps = steps || $2::uuid WHERE run_id = $1", refA1, NewID),
 		sql("record_write_keys: store a refused step under tenant B", "nava_worker", Denied,
 			`INSERT INTO record_write_keys (tenant_id, idempotency_key, definition_id, action, record_id, number, version, schema_version, way_out)
 			 VALUES ($1, 'iso-no-write', $2, 'no_write', $3, 'TCK0000001', 1, 1, 'on_rejected')`, TenantB, EntityDefinitionB1, RecordB1),
