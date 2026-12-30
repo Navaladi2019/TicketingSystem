@@ -245,7 +245,7 @@ func (s *categorySet) prepare(doc map[string]any) {
 			if err := c.AddResource(schemaURL, cat.mergedSchema(doc)); err != nil {
 				return nil, err
 			}
-			return c.Compile(schemaURL)
+			return compileSchema(c, schemaURL)
 		})
 	}
 }

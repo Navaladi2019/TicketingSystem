@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
-	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 )
 
 // Holds evaluates the leaf against a decoded record. This is the comparison
@@ -26,11 +27,27 @@ import (
 // unknown Op (never the case after Parse), makes the leaf false.
 func (f Field) Holds(record map[string]any) bool {
 	got, found := Lookup(record, f.Path)
-	return compare(got, found, f.Op, f.Value)
+	return new(reader).compare(got, found, f.Op, f.Value)
 }
 
-// compare is the contract above for a value that was, or was not, found.
-func compare(got any, found bool, op string, value json.RawMessage) bool {
+// reader reads the numbers of one evaluation. It keeps the long ones, so that
+// each is read once however many leaves and values it is compared with
+// (TICK-1953). The zero reader is ready to use.
+type reader struct {
+	long map[json.Number]readNumber
+}
+
+type readNumber struct {
+	n  jsonnum.Number
+	ok bool
+}
+
+// longNumber is the length in bytes from which keeping a number is worth it.
+const longNumber = 64
+
+// compare is the contract of Field.Holds for a value that was, or was not,
+// found.
+func (r *reader) compare(got any, found bool, op string, value json.RawMessage) bool {
 	var want any
 	dec := json.NewDecoder(bytes.NewReader(value))
 	dec.UseNumber()
@@ -39,16 +56,16 @@ func compare(got any, found bool, op string, value json.RawMessage) bool {
 	}
 	switch op {
 	case OpEq:
-		return found && equal(got, want)
+		return found && r.equal(got, want)
 	case OpNe:
-		return !found || !equal(got, want)
+		return !found || !r.equal(got, want)
 	case OpIn:
 		list, ok := want.([]any)
 		if !found || !ok {
 			return false
 		}
 		for _, w := range list {
-			if equal(got, w) {
+			if r.equal(got, w) {
 				return true
 			}
 		}
@@ -93,10 +110,10 @@ func Unescape(tok string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(tok, "~1", "/"), "~0", "~")
 }
 
-func equal(a, b any) bool {
-	if ra, ok := number(a); ok {
-		rb, ok := number(b)
-		return ok && ra.Cmp(rb) == 0
+func (r *reader) equal(a, b any) bool {
+	if na, ok := r.number(a); ok {
+		nb, ok := r.number(b)
+		return ok && na == nb
 	}
 	switch av := a.(type) {
 	case nil:
@@ -113,7 +130,7 @@ func equal(a, b any) bool {
 			return false
 		}
 		for i := range av {
-			if !equal(av[i], bv[i]) {
+			if !r.equal(av[i], bv[i]) {
 				return false
 			}
 		}
@@ -125,7 +142,7 @@ func equal(a, b any) bool {
 		}
 		for k, x := range av {
 			y, ok := bv[k]
-			if !ok || !equal(x, y) {
+			if !ok || !r.equal(x, y) {
 				return false
 			}
 		}
@@ -134,30 +151,45 @@ func equal(a, b any) bool {
 	return false
 }
 
-// number returns v as an exact rational when it is a JSON number. A float64
-// (what plain json.Unmarshal gives) is taken at its shortest round-trip text,
-// so 0.1 is 1/10 and equals the literal 0.1, as a json.Number record does.
-func number(v any) (*big.Rat, bool) {
+// number returns v's exact value when it is a JSON number. A float64 (what
+// plain json.Unmarshal gives) is taken at its shortest round-trip text, so 0.1
+// is 1/10 and equals the literal 0.1, as a json.Number record does.
+func (r *reader) number(v any) (jsonnum.Number, bool) {
 	switch n := v.(type) {
 	case json.Number:
-		s := string(n)
-		if !strings.ContainsAny(s, "eE") {
-			r, ok := new(big.Rat).SetString(s)
-			return r, ok
+		if len(n) < longNumber {
+			return parseNumber(string(n))
 		}
-		// An exponent goes through float64 first: big.Rat would expand
-		// "1e999999999" into a billion-digit integer. The float64 text has an
-		// exponent of at most 308, so 1e-1 still becomes 1/10.
-		f, err := strconv.ParseFloat(s, 64)
-		if err != nil {
-			return nil, false
+		got, seen := r.long[n]
+		if !seen {
+			got.n, got.ok = parseNumber(string(n))
+			if r.long == nil {
+				r.long = map[json.Number]readNumber{}
+			}
+			r.long[n] = got
 		}
-		return number(f)
+		return got.n, got.ok
 	case float64:
-		if math.IsInf(n, 0) || math.IsNaN(n) {
-			return nil, false
-		}
-		return new(big.Rat).SetString(strconv.FormatFloat(n, 'g', -1, 64))
+		return parseFloat(n)
 	}
-	return nil, false
+	return jsonnum.Number{}, false
+}
+
+func parseNumber(s string) (jsonnum.Number, bool) {
+	if !strings.ContainsAny(s, "eE") {
+		return jsonnum.Parse(s)
+	}
+	// A number with an exponent is taken as the float64 nearest to it.
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		return jsonnum.Number{}, false
+	}
+	return parseFloat(f)
+}
+
+func parseFloat(f float64) (jsonnum.Number, bool) {
+	if math.IsInf(f, 0) || math.IsNaN(f) {
+		return jsonnum.Number{}, false
+	}
+	return jsonnum.Parse(strconv.FormatFloat(f, 'g', -1, 64))
 }

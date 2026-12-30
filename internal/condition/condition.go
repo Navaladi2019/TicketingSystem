@@ -523,28 +523,33 @@ func (n Node) Holds(record map[string]any) bool {
 
 // Eval evaluates the node. The empty node, which no parser returns, is false.
 func (n Node) Eval(env Env) bool {
+	return n.eval(env, new(reader))
+}
+
+func (n Node) eval(env Env, r *reader) bool {
 	switch {
 	case n.All != nil:
 		for _, c := range n.All {
-			if !c.Eval(env) {
+			if !c.eval(env, r) {
 				return false
 			}
 		}
 		return true
 	case n.Any != nil:
 		for _, c := range n.Any {
-			if c.Eval(env) {
+			if c.eval(env, r) {
 				return true
 			}
 		}
 		return false
 	case n.Not != nil:
-		return !n.Not.Eval(env)
+		return !n.Not.eval(env, r)
 	case n.Field != nil:
-		return n.Field.Holds(env.Record)
+		got, found := Lookup(env.Record, n.Field.Path)
+		return r.compare(got, found, n.Field.Op, n.Field.Value)
 	case n.Param != nil:
 		got, found := env.Inputs[n.Param.Name]
-		return compare(got, found, n.Param.Op, n.Param.Value)
+		return r.compare(got, found, n.Param.Op, n.Param.Value)
 	case n.MemberOf != nil:
 		return slices.Contains(n.MemberOf.Users, env.Caller) ||
 			slices.ContainsFunc(n.MemberOf.Groups, func(g uuid.UUID) bool { return slices.Contains(env.Groups, g) })
