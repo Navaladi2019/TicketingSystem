@@ -7366,12 +7366,18 @@
         {
           "name": "audit_entry_id",
           "type": "uuid",
-          "nullable": false,
+          "nullable": true,
           "default": ""
         },
         {
           "name": "actor_principal_id",
           "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "way_out",
+          "type": "text",
           "nullable": true,
           "default": ""
         }
@@ -10643,6 +10649,30 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "layout",
+          "type": "json",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "labels",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "result_labels",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -10814,6 +10844,18 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "switched_off_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -10907,6 +10949,201 @@
         },
         {
           "name": "workflow_definitions_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "workflow_drafts",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "body",
+          "type": "json",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "layout",
+          "type": "json",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "labels",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "result_labels",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "base_version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "updated_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "key"
+      ],
+      "foreign_keys": [
+        {
+          "name": "workflow_drafts_created_by_fkey",
+          "columns": [
+            "tenant_id",
+            "created_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "workflow_drafts_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "workflow_drafts_updated_by_fkey",
+          "columns": [
+            "tenant_id",
+            "updated_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workflow_drafts_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "key"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "workflow_drafts_delete",
+          "command": "DELETE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "workflow_drafts_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "workflow_drafts_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "workflow_drafts_update",
           "command": "UPDATE",
           "roles": [
             "nava_app"
@@ -11053,6 +11290,24 @@
           "type": "boolean",
           "nullable": false,
           "default": "false"
+        },
+        {
+          "name": "retry_of",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "write_key_run_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "start_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -11075,6 +11330,19 @@
         }
       ],
       "indexes": [
+        {
+          "name": "workflow_ref_open",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "step_id",
+            "outbox_id"
+          ],
+          "include": [],
+          "predicate": "closed_at IS NULL"
+        },
         {
           "name": "workflow_ref_pkey",
           "method": "btree",
@@ -11108,6 +11376,17 @@
           ],
           "include": [],
           "predicate": ""
+        },
+        {
+          "name": "workflow_ref_retry_of",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "retry_of"
+          ],
+          "include": [],
+          "predicate": "retry_of IS NOT NULL"
         },
         {
           "name": "workflow_ref_waiting",

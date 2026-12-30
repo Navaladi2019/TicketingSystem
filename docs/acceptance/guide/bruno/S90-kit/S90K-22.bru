@@ -1,0 +1,28 @@
+meta {
+  name: S90K.22 Check 2: the corrected workflow ran on it
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_corrected}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s90k_ticket_{{s90k_run}}/{{s90k_corrected}}', b => b.data.outcome);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('what the workflow wrote', () => expect(N.json().data.outcome).to.eql('corrected'));
+  test('the ticket is open', () => expect(N.json().state).to.eql('open'));
+}

@@ -233,7 +233,17 @@ func TestAppendSecretInDiff(t *testing.T) {
 			if len(tx.sql) != 0 {
 				t.Errorf("ran %d statements", len(tx.sql))
 			}
+			var checked *ErrSecretInDiff
+			if err := Check(context.Background(), e); !errors.As(err, &checked) || *checked != *se {
+				t.Errorf("Check = %v, want what Append says: %v", err, se)
+			}
 		})
+	}
+	if err := Check(context.Background(), validEntry()); err != nil {
+		t.Errorf("Check of a valid entry = %v", err)
+	}
+	if err := Check(context.Background(), Entry{}); !errors.Is(err, ErrInvalidEntry) {
+		t.Errorf("Check of an empty entry = %v, want ErrInvalidEntry", err)
 	}
 	// secrets.Domain and audit.Domain must agree, or the config-only
 	// secret-shape scanner would never run.

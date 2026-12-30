@@ -187,8 +187,9 @@ paths:
         pointer `/entity`, rule `scope:<scope key>` (for example
         `scope:e1|d:202611`). Nothing is created; a retry fails the same way
         until the scope changes or a wider format is published.
-        A record with very long property names around very many values costs
-        too much to check for secrets: it answers 422 `change_too_large`, and
+        A record with very long property names around very many values, or
+        nested more than about 250 levels deep, costs too much to check for
+        secrets: it answers 422 `change_too_large`, and
         writes nothing.
         The 201 body is shaped by the caller's field masks as getRecord's is.
         In it a top-level property the entity type's published
@@ -360,7 +361,8 @@ paths:
         it holds. So does a patch whose audit entry would pass 32 MiB, or cost
         too much to check for secrets. The entry holds the whole path of every
         changed value, so only very long property names around very many values
-        reach those two limits. The 200 body is shaped by
+        reach those two limits. A new value nested more than about 250 levels
+        deep is refused the same way. The 200 body is shaped by
         the caller's field masks as getRecord's is.
       parameters:
         - $ref: "#/components/parameters/Entity"

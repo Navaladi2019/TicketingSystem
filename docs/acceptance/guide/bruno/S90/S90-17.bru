@@ -1,0 +1,43 @@
+meta {
+  name: S90.17 The list: 200, the published workflow and the draft
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions?limit=100
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  let items = N.json().items, next = N.json().next_cursor;
+  while (next) {
+    const p = await N.send({ url: N.url('{{core_url}}/api/v1/workflow-definitions?limit=100&cursor=') + encodeURIComponent(next), method: 'GET', headers: { Authorization: 'Bearer ' + bru.getVar('admin_a_token') } });
+    const d = typeof p.data === 'string' ? JSON.parse(p.data) : p.data;
+    items = items.concat(d.items);
+    next = d.next_cursor;
+  }
+  const flow = items.find(i => i.key === 's90_flow'), own = items.find(i => i.key === bru.getVar('s90_key'));
+  test('s90_flow is published', () => {
+    expect(flow.entity).to.eql('incident');
+    expect(flow.current_version).to.be.above(0);
+    expect(flow.trigger).to.eql({ on: 'record.created' });
+  });
+  test('the new key has only a draft', () => {
+    expect(own.current_version).to.eql(0);
+    expect(own.published_at).to.eql(null);
+    expect(own.name).to.eql('Bruno draft');
+    expect(own.draft.base_version).to.eql(0);
+  });
+}
+
+docs {
+  Reads every page: other folders leave workflows behind.
+}

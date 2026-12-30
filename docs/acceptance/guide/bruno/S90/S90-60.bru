@@ -1,0 +1,27 @@
+meta {
+  name: S90.60 Alice publishes: 403
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-p9
+  If-Match: {{s90_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

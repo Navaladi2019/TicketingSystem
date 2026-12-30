@@ -64,3 +64,38 @@ func TestMapError(t *testing.T) {
 		})
 	}
 }
+
+// ADR-024 D14's table: which errors on_rejected is for. Everything else,
+// an error nobody named included, fails or retries as without on_rejected.
+func TestRefusedChange(t *testing.T) {
+	at := func(err error) error { return &pipeline.ErrAtVersion{Err: err} }
+	for name, c := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"validation":            {at(&pipeline.ErrValidation{}), true},
+		"immutable field":       {at(&pipeline.ErrFieldImmutable{Fields: []string{"/branch"}}), true},
+		"unique value":          {at(&pipeline.ErrUniqueViolation{Field: "code"}), true},
+		"group removed":         {at(pipeline.ErrAssignmentGroupRemoved), true},
+		"illegal transition":    {at(&pipeline.ErrIllegalTransition{}), true},
+		"loop limit":            {fmt.Errorf("x: %w", outbox.ErrCascadeTooDeep), false},
+		"forbidden":             {authz.ErrForbidden, false},
+		"field not writable":    {at(&authz.ErrFieldNotWritable{}), false},
+		"run closed":            {workerguard.ErrRunClosed, false},
+		"stale cause":           {workerguard.ErrStaleCause, false},
+		"not found":             {pipeline.ErrNotFound, false},
+		"no record":             {errNoRecord, false},
+		"invalid command":       {fmt.Errorf("%w: x", pipeline.ErrInvalidCommand), false},
+		"idempotency conflict":  {at(&pipeline.ErrIdempotencyConflict{}), false},
+		"concurrent duplicate":  {at(&pipeline.ErrIdempotencyConflict{Concurrent: true}), false},
+		"version conflict":      {at(pipeline.ErrVersionConflict), false},
+		"deadlock":              {fmt.Errorf("%w: x", pipeline.ErrRetryable), false},
+		"an error nobody named": {errors.New("connection reset"), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := refusedChange(c.err); got != c.want {
+				t.Errorf("refusedChange(%v) = %t, want %t", c.err, got, c.want)
+			}
+		})
+	}
+}

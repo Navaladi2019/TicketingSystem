@@ -31,9 +31,9 @@ func sharedRoot(h *harness) harnessOption {
 // pinned installs pinned-v1 for tenant A with a record, starts nothing, and
 // returns the harness, v1's fixture, v2's fixture, both version ids and the
 // record.
-func pinned(t *testing.T) (h *harness, f1, f2 fixture, v1ID, v2ID, record uuid.UUID) {
+func pinned(t *testing.T, opts ...harnessOption) (h *harness, f1, f2 fixture, v1ID, v2ID, record uuid.UUID) {
 	t.Helper()
-	h = newHarness(t, tenantA)
+	h = newHarness(t, tenantA, opts...)
 	f1, f2 = loadFixture(t, "testdata/pinned-v1"), loadFixture(t, "testdata/pinned-v2")
 	v1ID, v2ID, record = uuid.New(), uuid.New(), uuid.New()
 	h.install(tenantA, v1ID, f1)
@@ -41,17 +41,20 @@ func pinned(t *testing.T) (h *harness, f1, f2 fixture, v1ID, v2ID, record uuid.U
 	return h, f1, f2, v1ID, v2ID, record
 }
 
-// publishDuringTimer installs v2 one second into the run, while v1's 5 s
-// cool_off timer is pending, and reports whether it ran.
+// publishDuringTimer installs v2, and then calls then, when v1's cool_off timer
+// starts, so before any step after it. It reports whether that happened.
 func (h *harness) publishDuringTimer(v2ID uuid.UUID, f2 fixture, then func()) *bool {
 	done := new(bool)
-	h.env.RegisterDelayedCallback(func() {
+	h.onTimer = func(d time.Duration) {
+		if d != coolOff || *done {
+			return
+		}
 		h.install(tenantA, v2ID, f2)
 		*done = true
 		if then != nil {
 			then()
 		}
-	}, time.Second)
+	}
 	return done
 }
 
@@ -92,10 +95,23 @@ func (h *harness) wantPinned(version uuid.UUID) {
 	}
 }
 
+// onFastAndBusyHosts runs test as it is, and with a first activity that takes
+// 1.3 s: what a test does "during the timer" must not depend on how soon the
+// timer starts (TICK-1885).
+func onFastAndBusyHosts(t *testing.T, test func(*testing.T, ...harnessOption)) {
+	t.Helper()
+	t.Run("fast host", func(t *testing.T) { test(t) })
+	t.Run("busy host", func(t *testing.T) { test(t, withSlowFirstLoad(1300*time.Millisecond)) })
+}
+
 // TestInFlightRunKeepsItsVersion: v2 is published while a v1 run waits on
 // its timer. The v1 run completes with v1's update value; a new run uses v2.
 func TestInFlightRunKeepsItsVersion(t *testing.T) {
-	h, f1, f2, v1ID, v2ID, record := pinned(t)
+	onFastAndBusyHosts(t, testInFlightRunKeepsItsVersion)
+}
+
+func testInFlightRunKeepsItsVersion(t *testing.T, opts ...harnessOption) {
+	h, f1, f2, v1ID, v2ID, record := pinned(t, opts...)
 	published := h.publishDuringTimer(v2ID, f2, nil)
 	h.start(v1ID, record)
 	h.wantCompleted()
@@ -120,7 +136,11 @@ func TestInFlightRunKeepsItsVersion(t *testing.T) {
 // new at stamp, still on v1 (the start payload is carried, never re-read),
 // and the next run writes v1's value.
 func TestPinnedAcrossContinueAsNew(t *testing.T) {
-	h, f1, f2, v1ID, v2ID, record := pinned(t)
+	onFastAndBusyHosts(t, testPinnedAcrossContinueAsNew)
+}
+
+func testPinnedAcrossContinueAsNew(t *testing.T, opts ...harnessOption) {
+	h, f1, f2, v1ID, v2ID, record := pinned(t, opts...)
 	published := h.publishDuringTimer(v2ID, f2, func() { h.env.SetContinueAsNewSuggested(true) })
 	h.start(v1ID, record)
 	in := h.continued()

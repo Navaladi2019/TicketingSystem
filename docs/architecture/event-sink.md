@@ -14,7 +14,7 @@ sequenceDiagram
     participant C as cascade
     participant O as outbox
     P->>S: RecordChanged(tx, Event)
-    S->>S: current versions triggered by (entity, op) or date.due,<br/>with the stored trigger and tenants.time_zone (one query)
+    S->>S: current versions of workflows that are on, triggered by<br/>(entity, op) or date.due, with the stored trigger and tenants.time_zone (one query)
     loop each triggered definition, by id
         alt date.due
             S->>S: create, or this write changed the date, and it is due today

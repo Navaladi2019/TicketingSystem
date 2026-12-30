@@ -1,0 +1,57 @@
+meta {
+  name: S90.69 Create a draft with a password in an address: 200
+  type: http
+  seq: 69
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-c1
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "incident"
+      },
+      "start": "note",
+      "steps": [
+        {
+          "key": "note",
+          "type": "update_record",
+          "set": {
+            "short_description": "https://u:kit-value@example.com"
+          },
+          "next": "done"
+        },
+        {
+          "key": "done",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 1,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90_etag', N.header('ETag'));
+}
+
+docs {
+  A draft may hold it. No publish accepts it.
+}

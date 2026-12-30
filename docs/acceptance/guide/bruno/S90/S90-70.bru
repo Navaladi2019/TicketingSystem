@@ -1,0 +1,25 @@
+meta {
+  name: S90.70 Check it: 422, as a publish would
+  type: http
+  seq: 70
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft:check
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('config_secret_in_content', 422);
+  test('the place, not the value', () => {
+    expect(N.json().errors.length).to.eql(1);
+    expect(N.json().errors[0].rule).to.eql('secret');
+    expect(JSON.stringify(N.json())).to.not.include('kit-value');
+  });
+}

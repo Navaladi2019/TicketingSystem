@@ -147,6 +147,13 @@ func startStep(ctx context.Context, tx pgx.Tx, tenant, version uuid.UUID) (*uuid
 	return &id, nil
 }
 
+// WorkflowID is the Temporal id t:<tenant>:<kind>:<start> of the workflow that
+// the outbox row start began (ADR-001 A.2). The relay starts and signals a
+// workflow under it, and startRef reads it back.
+func WorkflowID(tenant uuid.UUID, kind string, start uuid.UUID) string {
+	return workflowIDPrefix + tenant.String() + ":" + kind + ":" + start.String()
+}
+
 // startRef splits a relay-built id t:<tenant>:<kind>:<outbox id> into the
 // kind and the start row's outbox id. The kind may itself contain colons; the
 // outbox id is the last segment.
