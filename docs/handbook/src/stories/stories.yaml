@@ -730,6 +730,16 @@ stories:
     evidence:
       - docs/acceptance/S85/README.md
       - docs/acceptance/S85/fresh-stack-run.txt
+  - id: S87
+    issue: TICK-1679
+    title: Draw a workflow on a screen, or build it by keyboard
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1679 VERDICT: ACCEPTED; fresh-stack run 52721289852"
+    evidence:
+      - docs/acceptance/S87/README.md
+      - docs/acceptance/S87/fresh-stack-run.txt
   - id: S90
     issue: TICK-1678
     title: Draft, check, publish and switch off a workflow through the API
