@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 erratum E2 explained: four rules for named actions</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2026-12-30</span> <span class="src">ADR-019-E2 · issue TICK-1964 · corrects ADR-019, ADR-019-A3 and ADR-024 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>Four rules for named actions, now written down</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A named action is a change with a name, such as "Assign to person", that an administrator defines once and staff then run on a support ticket. The program for this is finished. It follows four rules that our design documents didn't mention. We write them down, so that the next developers don't have to guess.</dd>
+<dt>Today</dt><dd>Staff can run actions, though not on a screen yet: another program sends the request for them. Next, workflows (automatic steps on a ticket) and AI will run them too. The design doesn't say, for example, what happens when an action should start a workflow that an administrator has switched off.</dd>
+<dt>What's new</dt><dd>Nothing changes for people who run actions now. The four rules are: (1) An administrator's list of actions, and the values given when one is run, have a largest size. Very large ones kept the server busy for minutes, and all customers share it. (2) If somebody changed the ticket after you opened it, your action is refused, and you look again before you repeat it. (3) If an action should start a workflow that is switched off, the ticket still changes and the workflow doesn't start. (4) An action can have conditions, which must be true or it is refused. A condition can't use "no value", as in "the assignee is not 'no value'". That one would be true for every ticket, also for one that nobody is assigned to. For workflows and AI, rules 1, 3 and 4 will be the same. Rule 2 won't apply, because they always work on the ticket as it is at that moment.</dd>
+<dt>Who is affected</dt><dd>Mostly our own developers. Administrators can't yet write the condition "somebody is assigned" for an action. No customer can see another's data.</dd>
+<dt>Risks</dt><dd>Nobody is told when a workflow was skipped because it is switched off. We accept that until there is a screen for running actions.</dd>
+<dt>How we'll know it worked</dt><dd>For staff, our tests already prove the rules, except one detail. Two things can be wrong at once: somebody changed the ticket, and you aren't allowed to change it. The program then reports the first one, and no test checks that yet. That test comes with the next piece of work, workflows that run actions. Then tests will also show, for workflows and later for AI: an action whose workflow is off changes the ticket, and the workflow doesn't start.</dd>
+</dl>
+
+<h2>2. When a workflow is switched off</h2>
+<figure><svg viewBox="0 0 760 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="An action changes the ticket. If its workflow is on, it starts. If it is off, it does not start, and the log notes it. The action succeeds both times." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs>
+<rect x="10" y="65" width="170" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="95" y="88" text-anchor="middle" font-weight="700">Run "Renew contract"</text><text x="95" y="106" text-anchor="middle">all checks pass</text>
+<line x1="180" y1="92" x2="220" y2="92" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="220" y="65" width="170" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="305" y="88" text-anchor="middle" font-weight="700">The contract changes</text><text x="305" y="106" text-anchor="middle">in both cases</text>
+<line x1="390" y1="84" x2="470" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="390" y1="100" x2="470" y2="143" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="470" y="20" width="280" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="610" y="43" text-anchor="middle" font-weight="700">Workflow is on</text><text x="610" y="61" text-anchor="middle">it starts</text>
+<rect x="470" y="116" width="280" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="610" y="139" text-anchor="middle" font-weight="700">Workflow is off</text><text x="610" y="157" text-anchor="middle">it doesn't start; the log notes it</text>
+</svg><figcaption>Switching a workflow off never blocks a change to the record.</figcaption></figure>
+<p>Switching the workflow on again doesn't make up for the missed start.</p>
+
+<h2>3. The four decisions</h2>
+<table><thead><tr><th>Rule</th><th>For staff (built)</th><th>For workflows and AI (to be built)</th></tr></thead><tbody>
+<tr><td><strong>1. Limits</strong></td><td>One page, <code>docs/architecture/entity-actions.md</code>, lists them all. Limits on what an administrator saves can be raised later but not lowered, because lists saved before must stay readable. Raising one takes two updates of our program, so that we can go back one update without meeting a list it can't read</td><td>The same limits. Lowering the limits on the values of a run could break a workflow that is in use, so that takes two updates too. New parts of the list, such as routing rules, also arrive in two updates</td></tr>
+<tr><td><strong>2. Has the ticket changed?</strong></td><td>The program first checks that you may see the ticket, then that you had its newest version, then that you may change it</td><td>No such check, because nobody was looking at an older version. The step will reserve the ticket for a moment, then check and save, so another change has to wait. This still has to be built: today's workflow steps try again instead. A person who accepts an AI's proposal isn't stopped by an unrelated edit: the action's conditions are checked again on the ticket as it is now</td></tr>
+<tr><td><strong>3. Workflow switched off</strong></td><td>The ticket changes, the workflow doesn't start</td><td>The same, and the workflow that ran the action goes on as normal. A person must still approve an AI's action</td></tr>
+<tr><td><strong>4. No comparing with "no value"</strong></td><td>Saving a list of actions with such a condition is refused, and the answer points at it</td><td>Routing rules, which decide who gets a ticket, will refuse it too. So will workflows (TICK-1966). Workflows already in use keep running</td></tr>
+</tbody></table>
+<p><strong>Why rule 4:</strong> an empty field equals nothing, not even "no value". So the condition "assignee is not empty", written that way, is true for a ticket that nobody is assigned to. It looks like a safeguard and protects nothing.</p>
+
+<h2>4. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>Refuse the action while its workflow is off</td><td><span class="bad">Rejected.</span> Switching off one workflow would stop people from changing tickets.</td></tr>
+<tr><td>Check the right to change the ticket before its version</td><td><span class="bad">Rejected.</span> It protects nothing: anyone who gets that far can already see the ticket and its version.</td></tr>
+<tr><td>Stop a person from accepting an AI's proposal after any edit to the ticket</td><td><span class="bad">Rejected.</span> Any small edit by a colleague would be enough to block it.</td></tr>
+<tr><td>Let an empty field count as "no value"</td><td><span class="bad">Rejected.</span> Workflows use the same comparison, so those already in use would behave differently.</td></tr>
+<tr><td>Keep two lists of limits</td><td><span class="bad">Rejected.</span> They would soon differ.</td></tr>
+</tbody></table>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing has to be converted and no program changes because of this page. The next stories, S81 and S82 (workflows run actions) and S40 (AI), build on it.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>Nobody is told that a workflow was skipped because it is off. Risk: low</td><td>We design the first screen for running actions, or a customer reports a workflow that "didn't run"</td></tr>
+<tr><td>An action can't require "somebody is assigned" yet. A condition "is empty" can be added later without breaking anything</td><td>A customer needs it</td></tr>
+</tbody></table>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>Without the limit</th><th>What we measured</th></tr></thead><tbody>
+<tr><td>A list of actions of the allowed size, with very long names inside</td><td><span class="bad">105 seconds</span> and 188 MB of memory to read it</td></tr>
+<tr><td>One run with 1 MB of values and a very long name</td><td><span class="bad">140 seconds</span></td></tr>
+<tr><td>One run with very long numbers</td><td><span class="bad">57 seconds</span></td></tr>
+<tr><td>The slowest check of a run's values we found with all limits</td><td><span class="good">0.8 to 1.4 seconds</span></td></tr>
+</tbody></table>
+<p>These are single measurements on developers' machines, so they show the order of size only. The automatic tests for the rules passed when the program was merged (pull request #1617). The erratum names each test, and the one that is missing.</p>
+</main></body></html>
