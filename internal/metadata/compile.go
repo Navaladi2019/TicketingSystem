@@ -143,12 +143,12 @@ func compileDefinition(d Definition) (_ *Compiled, clashes []string, _ error) {
 		return nil, nil, bad.err()
 	}
 
-	c := newSchemaCompiler()
-	if err := c.AddResource(schemaURL, doc); err != nil {
+	c, err := newDocumentCompiler(doc)
+	if err != nil {
 		bad.add("schema")
 		return nil, nil, bad.err()
 	}
-	sch, err := compileSchema(c, schemaURL)
+	sch, err := c.compile("")
 	if err != nil {
 		schemaErrorPaths(err, &bad)
 		return nil, nil, bad.err()
@@ -642,15 +642,15 @@ func schemaErrorPaths(err error, bad *problems) {
 // schema (TICK-360 (a)) and returns each default as JSON. The property
 // subschema is compiled by the same per-call compiler, so local $refs
 // resolve against this document only.
-func checkDefaults(c *jsonschema.Compiler, props map[string]map[string]any, bad *problems) map[string]json.RawMessage {
+func checkDefaults(c *documentCompiler, props map[string]map[string]any, bad *problems) map[string]json.RawMessage {
 	defaults := map[string]json.RawMessage{}
 	for name, p := range props {
 		v, ok := p["default"]
 		if !ok {
 			continue
 		}
-		sub, err := compileSchema(c, schemaURL+"#"+fragment("properties", name))
-		if err != nil || sub.Validate(v) != nil {
+		sub, err := c.compile("#" + fragment("properties", name))
+		if err != nil || sub.validate(v) != nil {
 			bad.add("schema", "properties", name, "default")
 			continue
 		}

@@ -15,13 +15,13 @@ import (
 // net/netip for parsing only; the deny-all loader keeps os unused for loads.
 // Two platform packages are allowed, both leaves: internal/fieldindex,
 // constants with no imports (the FilterableField value types, P7-03), and
-// internal/jsonnum, which reads numbers with strconv and strings only
-// (TICK-1953).
+// internal/jsonnum, which reads numbers and imports only cmp, math/big,
+// math/bits, strconv and strings (TICK-1953).
 func TestNoDatabaseOrNetworkImports(t *testing.T) {
 	direct := goList(t, "{{join .Imports \"\\n\"}}", ".")
 	allowed := []string{
-		"bytes", "cmp", "embed", "encoding/json", "encoding/json/jsontext", "errors", "fmt", "io", "io/fs", "maps",
-		"math", "path", "reflect", "regexp", "slices", "strconv", "strings", "sync",
+		"bytes", "cmp", "embed", "encoding/json", "encoding/json/jsontext", "errors", "fmt", "hash/maphash", "io", "io/fs", "maps",
+		"math", "math/big", "math/bits", "path", "reflect", "regexp", "slices", "strconv", "strings", "sync",
 		"github.com/santhosh-tekuri/jsonschema/v6", "github.com/santhosh-tekuri/jsonschema/v6/kind",
 		fieldindexPkg, jsonnumPkg,
 	}
