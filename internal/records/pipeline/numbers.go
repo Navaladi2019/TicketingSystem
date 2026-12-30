@@ -29,7 +29,17 @@ type numbersOf struct {
 // The refusal must not tell the length of a stored number that the caller may
 // not read. So the caller's hidden fields count only with what the caller sent
 // in them, and only after the write.
+//
+// A write without a user's permissions has no caller to hide fields from, but
+// a user may see whether it was saved. So it is refused for what it sends
+// alone, never for what is stored.
 func (w *write) checkNumbers(ctx context.Context, n numbersOf) error {
+	if w.cmd.Source.system() {
+		if lengthOf(n.sent, nil) <= jsonnum.MaxWrittenLength {
+			return nil
+		}
+		return numbersTooLong(w.longestOf(n.sent))
+	}
 	// The full count is never less than the caller's, and needs no policy.
 	if lengthOf(n.after, nil) <= jsonnum.MaxWrittenLength && asideLength(n.asideAfter, nil) <= jsonnum.MaxWrittenLength {
 		return nil
@@ -45,32 +55,45 @@ func (w *write) checkNumbers(ctx context.Context, n numbersOf) error {
 	if !tooLong(lengthOf(n.before, hidden), after) && !tooLong(asideLength(n.asideBefore, hidden), asideLength(n.asideAfter, hidden)) {
 		return nil
 	}
-	return &ErrValidation{Fields: []metadata.FieldError{{Path: "/" + escape(w.longestSent(n, hidden)), Code: codeNumbersTooLong}}}
+	return numbersTooLong(w.longestSent(n, hidden))
+}
+
+func numbersTooLong(field string) error {
+	return &ErrValidation{Fields: []metadata.FieldError{{Path: "/" + escape(field), Code: codeNumbersTooLong}}}
 }
 
 func tooLong(before, after int) bool {
 	return after > jsonnum.MaxWrittenLength && after > before
 }
 
-// longestSent is the field with the longest numbers of those the caller sent,
-// the first by name of equal ones. When none has a number, only a change of
-// category can have made the record longer, so it is the category field.
+// longestSent is the field with the longest numbers after the write, of those
+// the caller sent.
 func (w *write) longestSent(n numbersOf, hidden map[string]bool) string {
-	field, longest := w.def.Selector(), 0
-	for _, f := range slices.Sorted(maps.Keys(n.sent)) {
-		v := n.after[f]
-		if hidden[f] {
-			v = n.sent[f] // never the merged value
+	values := make(map[string]any, len(n.sent))
+	for f, v := range n.sent {
+		if !hidden[f] { // of a hidden field never the merged value
+			v = n.after[f]
 		}
-		if length := jsonnum.WrittenLengthOf(v); length > longest {
+		values[f] = v
+	}
+	return w.longestOf(values)
+}
+
+// longestOf is the field of values with the longest numbers, the first by name
+// of equal ones. When none has a number, only a change of category can have
+// made the record longer, so it is the category field.
+func (w *write) longestOf(values map[string]any) string {
+	field, longest := w.def.Selector(), 0
+	for _, f := range slices.Sorted(maps.Keys(values)) {
+		if length := jsonnum.WrittenLengthOf(values[f]); length > longest {
 			field, longest = f, length
 		}
 	}
 	return field
 }
 
-// hiddenFrom is the set of n's fields that the caller may not read: none for a
-// system source, nor on a create, where the caller sent every value.
+// hiddenFrom is the set of n's fields that the caller may not read: none on a
+// create, where the caller sent every value.
 func (w *write) hiddenFrom(ctx context.Context, n numbersOf) (map[string]bool, error) {
 	if n.before == nil {
 		return nil, nil //nolint:nilnil // nil is the empty set

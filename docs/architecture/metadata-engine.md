@@ -234,15 +234,28 @@ For a record:
 - **Hidden fields.** A refusal must not tell how long a number is that the
   caller may not read. For a user's or an AI's write, a hidden field counts only
   with the numbers sent in it, never with the stored or merged value, and not at
-  all in the total before the write. Every other source counts everything.
+  all in the total before the write.
+- **Writes without a user's permissions** (`rule`, `workflow`, `function`,
+  `system`) count only the numbers they send, 1 MiB together. What is stored
+  never counts, in `data` or `dormant_data`. Otherwise a user could fill a
+  record, see whether a workflow's write was saved, and learn the length of a
+  number they may not read. They could also block the workflow's step.
+  **A source of these that can send values read from a record needs a new
+  decision:** today a workflow sends only fixed values from its definition.
 - **The field named** is the sent one with the longest numbers, or the category
   field if none has a number.
 
 ```mermaid
 flowchart TD
-  A["data and dormant_data after the write:<br/>count every number"] --> B{"either over 1 MiB?"}
+  S{"a user's or an AI's write?"}
+  S -- no --> T["count only the numbers sent"]
+  T --> U{"over 1 MiB?"}
+  U -- no --> OK
+  U -- yes --> F
+  S -- yes --> A["data and dormant_data after the write:<br/>count every number"]
+  A --> B{"either over 1 MiB?"}
   B -- no --> OK["go on"]
-  B -- yes --> C["look up the caller's hidden fields<br/>(none for a system source)"]
+  B -- yes --> C["look up the caller's hidden fields"]
   C --> D["count again: readable fields,<br/>and what was sent in hidden ones"]
   D --> E{"over 1 MiB, and<br/>longer than before?"}
   E -- no --> OK
