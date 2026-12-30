@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { durationSeconds, getAt, isReadOnly, joinDuration, resultKey, setAt, splitDuration } from "~/drafts/workflows/form"
-import { literalNumber, plainText, readBody, writeBody } from "~/drafts/workflows/model"
-import { STEP_TYPES } from "~/drafts/workflows/stepTypes"
+import { durationSeconds, getAt, isReadOnly, joinDuration, resultKey, setAt, splitDuration } from "~/admin/workflows/form"
+import { literalNumber, plainText, readBody, writeBody } from "~/admin/workflows/model"
+import { STEP_TYPES } from "../component/workflows-fake/stepTypes"
 
 const type = (name: string) => STEP_TYPES.find((t) => t.type === name)!
 

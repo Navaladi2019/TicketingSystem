@@ -112,7 +112,7 @@ flowchart LR
 | `missing_target` | the edge, or `/start`, that names no step |
 | `duration_out_of_range` | a wait under 1 second or over 30 days |
 | `duplicate_key` | the second step's `/key` |
-| `required` | the missing property |
+| `required` | the missing property, or a blank value (`""`) in a step's `set` for a field whose schema refuses it. A field that accepts an empty text may be blank: that clears it |
 | `unknown_entity`, `entity_change` | `/trigger/entity`: no such record type; not the type this workflow has |
 | `unknown_field` | a step's `set`, or `/trigger/when`: the record type has no such field |
 | `entity_type_mismatch` | a condition's `policy/entity_type`: not the trigger's record type |
@@ -189,6 +189,10 @@ sequenceDiagram
   ([AR-TICK-1883-02](../security/accepted-risks.md)).
 - Tenant admins only. The list and published versions are also for auditors,
   who see neither drafts nor keys that have only a draft.
+- For a key that has only a draft, the list reads what starts it from the
+  draft's body, in Go (`draftTrigger`): a `json` body may hold U+0000, which
+  PostgreSQL refuses when it reads a member. A missing or malformed member
+  makes the value null.
 
 ## On and off (ADR-024 D5)
 

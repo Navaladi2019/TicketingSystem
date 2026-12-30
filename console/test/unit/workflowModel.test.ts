@@ -21,7 +21,7 @@ import {
   writeBody,
   type OutlineItem,
   type WorkflowBody,
-} from "../../src/drafts/workflows/model"
+} from "../../src/admin/workflows/model"
 
 // The engine's own fixture shape (internal/workflow/def/testdata/fixture-v2.json), plus a property the console
 // does not know, which must survive.

@@ -1,16 +1,19 @@
-// The swap contract for the workflow builder (TICK-1880, S87): the pages depend on this interface only, and
-// ./mock.ts implements it over sample data. The operations are those of ADR-024 and RFC-050 section 5, none of
-// which is in api/openapi.yaml yet. S90 (TICK-1678) adds them; then the second PR of TICK-1903 writes the real client
-// and deletes the mock, and the pages do not change. The step types' form description is the contract of TICK-1881;
-// drafts, check and publish are those of TICK-1883.
+// What the workflow builder asks of the API (ADR-024, RFC-050 section 5). The pages depend on this interface only;
+// ./api.ts implements it over @nava/sdk, and the component tests over sample data.
 export interface RecordField {
   key: string
   label: string
-  /** What a value of the field looks like. A team or person picker, and a yes/no, are a "choice". */
-  kind: "text" | "number" | "choice"
+  /** What a value of the field looks like. A team picker and a yes/no are a "choice". The last three can't be edited:
+   * a form never offers them, and shows what the draft already holds. A "person" is one because the API lists no
+   * users, a "value" is another id, a list or an object, and a "hidden" one is a secret field, never shown. */
+  kind: "text" | "number" | "choice" | "person" | "value" | "hidden"
   /** The values of a choice; a number is written into the body as a number. */
   options?: Array<{ value: string | number | boolean; label: string }>
 }
+
+/** A field whose value a form shows and keeps, and never edits. */
+export const isKept = (field: RecordField): field is RecordField & { kind: "person" | "value" | "hidden" } =>
+  field.kind === "person" || field.kind === "value" || field.kind === "hidden"
 
 export interface Control {
   control: string
@@ -79,8 +82,10 @@ export class WorkflowError extends Error {
       current_version?: number
       published_by?: Person | null
       published_at?: string
-      /** 422. */
+      /** 422 workflow_definition_invalid. */
       problems?: Problem[]
+      /** 422 config_secret_in_content: the place, never shown. `/steps/1` is the second step of the list. */
+      pointer?: string
     } = {},
   ) {
     super(code)
@@ -99,7 +104,8 @@ export interface RecordType {
 export interface WorkflowSummary {
   key: string
   name: string
-  trigger: { on: string; entity: string; field?: string }
+  /** Null when the draft of a never-published workflow does not say. */
+  trigger: { on: string; entity: string; field?: string } | null
   /** False when switched off. */
   enabled: boolean
   has_draft: boolean
@@ -117,7 +123,8 @@ export interface WorkflowDraft {
   name: string
   labels: Record<string, string>
   result_labels?: Record<string, string>
-  layout?: unknown
+  /** JSON text, kept as the server wrote it. */
+  layout?: string
   /** The published version the draft started from; 0 when never published. */
   base_version: number
 }

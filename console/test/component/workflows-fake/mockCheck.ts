@@ -1,8 +1,8 @@
 // The sample data's `draft:check`: the codes of TICK-1883, "Check and publish". The server's check is the real one;
-// this finds enough of each to show every answer. Deleted with ./mock.ts.
-import type { Control, Problem, RecordType } from "./client"
-import { durationSeconds, getAt } from "./form"
-import { waysOut, type Step, type WorkflowBody } from "./model"
+// this finds enough of each to show every answer. Only the tests use it.
+import type { Control, Problem, RecordType } from "~/admin/workflows/client"
+import { durationSeconds, getAt } from "~/admin/workflows/form"
+import { waysOut, type Step, type WorkflowBody } from "~/admin/workflows/model"
 import { STEP_TYPES } from "./stepTypes"
 
 const filled = (v: unknown) => v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0)
@@ -27,7 +27,8 @@ export function checkBody(body: WorkflowBody, type: RecordType | undefined): Pro
       if (control.control === "list") return void (Array.isArray(v) ? v.forEach((item, n) => control.items!.forEach((c) => value(c, item, `${here}/${n}`))) : add(step.key, here, "required"))
       if (control.control === "field_values") {
         const entries = Object.entries((v ?? {}) as Record<string, unknown>)
-        if (entries.length === 0) add(step.key, here, "required")
+        // As the API answers an empty `set`.
+        if (entries.length === 0) add(step.key, here, "invalid")
         for (const [key, literal] of entries) {
           const f = field(`/${key}`)
           if (!f) add(step.key, `${here}/${key}`, "unknown_field")

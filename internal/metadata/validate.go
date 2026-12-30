@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -32,7 +33,7 @@ func (c *Compiled) Validate(data map[string]any) []FieldError {
 			return []FieldError{{Path: "", Code: "schema"}}
 		}
 	}
-	if err := sch.Validate(data); err != nil {
+	if err := sch.validate(data); err != nil {
 		var ve *jsonschema.ValidationError
 		if !errors.As(err, &ve) {
 			return []FieldError{{Path: "", Code: "schema"}}
@@ -80,6 +81,8 @@ func collectFieldErrors(e *jsonschema.ValidationError, out *[]FieldError) {
 	case *kind.Format:
 		code := "format"
 		switch {
+		case errors.Is(k.Err, errNotInteger):
+			code = "type"
 		case errors.Is(k.Err, errNotConst):
 			code = "const"
 		case errors.Is(k.Err, errNotInEnum):
@@ -252,4 +255,28 @@ func (c *Compiled) PropertyTypes() map[string]string {
 		out[name] = t
 	}
 	return out
+}
+
+// AcceptsEmptyText reports whether the schema of the property name, shared or a
+// category's, accepts "". Keywords outside the property's own schema, such as
+// a root "if", do not count: they depend on the rest of the record. A name the
+// type lacks gives false.
+func (c *Compiled) AcceptsEmptyText(name string) (bool, error) {
+	sch, ok := c.schema.schema.Properties[name]
+	if !ok && c.categories != nil {
+		// Categories that share a field define it alike (ADR-015 D2).
+		for _, key := range c.categories.keys {
+			cat := c.categories.items[key]
+			if _, has := cat.props[name]; !has {
+				continue
+			}
+			merged, err := cat.schema()
+			if err != nil {
+				return false, fmt.Errorf("metadata: compile category schema: %w", err)
+			}
+			sch, ok = merged.schema.Properties[name]
+			break
+		}
+	}
+	return ok && sch.Validate("") == nil, nil
 }

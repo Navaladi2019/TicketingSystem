@@ -3,12 +3,12 @@
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@nava/ui"
 import { ArrowRightIcon, CircleAlertIcon, EllipsisIcon, PencilIcon, PlusIcon, Trash2Icon, ZapIcon } from "lucide-react"
 
-import type { DraftTranslate } from "../i18n"
+import type { Translate } from "~/i18n/i18n"
 import { findStep, isLocked, isSequential, outline, type LockRule, type OutlineItem, type Ref, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, StepIcon, StepItems, stepName, typeName, wayName } from "./parts"
 
 export interface ViewProps {
-  t: DraftTranslate
+  t: Translate
   body: WorkflowBody
   labels: Record<string, string>
   trigger: string
@@ -46,13 +46,13 @@ export function WorkflowOutline({ t, body, labels, trigger, types, rules, proble
   )
 
   const item = (node: OutlineItem, i: number) => {
-    if (node.kind === "empty") return <li key={`empty-${i}`}>{addHere(node.ref, t(node.ref.from === null ? "drafts.wf.add.first" : "drafts.wf.add.here"))}</li>
+    if (node.kind === "empty") return <li key={`empty-${i}`}>{addHere(node.ref, t(node.ref.from === null ? "admin.wf.add.first" : "admin.wf.add.here"))}</li>
     if (node.kind === "continue") {
       return (
         <li key={`continue-${i}`}>
           <button type="button" className="flex min-h-11 items-center gap-2 px-2 text-sm text-primary hover:underline" onClick={() => focusStep(node.key)}>
             <ArrowRightIcon aria-hidden="true" className="size-4" />
-            {t("drafts.wf.outline.continues", { step: stepName(labels, node.key) })}
+            {t("admin.wf.outline.continues", { step: stepName(labels, node.key) })}
           </button>
         </li>
       )
@@ -79,7 +79,7 @@ export function WorkflowOutline({ t, body, labels, trigger, types, rules, proble
           <div key={group.ref.way} role="group" aria-label={wayName(t, body, group.ref)} className="ml-5 grid gap-2 border-l-2 pl-4">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-muted-foreground">{wayName(t, body, group.ref)}</span>
-              {isLocked(body, group.ref, rules) ? null : addHere(group.ref, t("drafts.wf.add.here"))}
+              {isLocked(body, group.ref, rules) ? null : addHere(group.ref, t("admin.wf.add.here"))}
             </div>
             {group.items.length > 0 ? <ul className="grid gap-2">{group.items.map(item)}</ul> : null}
           </div>
@@ -89,18 +89,18 @@ export function WorkflowOutline({ t, body, labels, trigger, types, rules, proble
   }
 
   return (
-    <div role="region" aria-label={t("drafts.wf.outline.label")} className="grid content-start gap-2 p-4">
+    <div role="region" aria-label={t("admin.wf.outline.label")} className="grid content-start gap-2 p-4">
       <button type="button" className={card} data-step-key="" aria-current={selected === ""} onClick={() => onSelect("")}>
         <ZapIcon aria-hidden="true" className="size-4 shrink-0" />
         <span className="flex flex-col">
           <span className="font-medium">{trigger}</span>
-          <span className="text-xs text-muted-foreground">{t("drafts.wf.trigger.starts")}</span>
+          <span className="text-xs text-muted-foreground">{t("admin.wf.trigger.starts")}</span>
         </span>
       </button>
       <ul className="grid gap-2">{tree.items.map(item)}</ul>
       {tree.loose.length > 0 ? (
-        <section aria-label={t("drafts.wf.outline.loose")} className="mt-4 grid gap-2 border-t pt-3">
-          <h2 className="text-sm font-semibold text-muted-foreground">{t("drafts.wf.outline.loose")}</h2>
+        <section aria-label={t("admin.wf.outline.loose")} className="mt-4 grid gap-2 border-t pt-3">
+          <h2 className="text-sm font-semibold text-muted-foreground">{t("admin.wf.outline.loose")}</h2>
           <ul className="grid gap-2">{tree.loose.map(item)}</ul>
         </section>
       ) : null}
@@ -125,7 +125,7 @@ function focusStep(key: string) {
 }
 
 function StepMenu({ t, body, name, after, types, onAdd, onEdit, onRemove }: {
-  t: DraftTranslate
+  t: Translate
   body: WorkflowBody
   name: string
   /** The line "Add step after this" uses; null for a step whose ways out have their own "Add step here". */
@@ -135,7 +135,7 @@ function StepMenu({ t, body, name, after, types, onAdd, onEdit, onRemove }: {
   onEdit(): void
   onRemove(): void
 }) {
-  const label = t("drafts.wf.outline.menu", { step: name })
+  const label = t("admin.wf.outline.menu", { step: name })
   return (
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" className="size-11" />} aria-label={label}>
@@ -144,15 +144,15 @@ function StepMenu({ t, body, name, after, types, onAdd, onEdit, onRemove }: {
         <DropdownMenuContent align="end" className="w-56" aria-label={label}>
           <DropdownMenuItem onSelect={onEdit}>
             <PencilIcon aria-hidden="true" />
-            {t("drafts.wf.outline.edit")}
+            {t("admin.wf.outline.edit")}
           </DropdownMenuItem>
           {after ? (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
                 <PlusIcon aria-hidden="true" />
-                {t("drafts.wf.outline.addAfter")}
+                {t("admin.wf.outline.addAfter")}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-64" aria-label={t("drafts.wf.add.title")}>
+              <DropdownMenuSubContent className="w-64" aria-label={t("admin.wf.add.title")}>
                 <StepItems t={t} body={body} refTo={after} types={types} onAdd={onAdd} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -160,7 +160,7 @@ function StepMenu({ t, body, name, after, types, onAdd, onEdit, onRemove }: {
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={onRemove}>
             <Trash2Icon aria-hidden="true" />
-            {t("drafts.wf.panel.remove")}
+            {t("admin.wf.panel.remove")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -689,8 +689,8 @@ class Facts:
                 errs.append("stories.yaml: an entry has no id")
             elif sid in self.stories:
                 errs.append("stories.yaml: duplicate story %s" % sid)
-            elif s.get("status") not in ("delivered", "in-progress", "planned"):
-                errs.append("stories.yaml: story %s has status %r, want delivered, in-progress or planned" % (sid, s.get("status")))
+            elif s.get("status") not in ("delivered", "withdrawn", "in-progress", "planned"):
+                errs.append("stories.yaml: story %s has status %r, want delivered, withdrawn, in-progress or planned" % (sid, s.get("status")))
             else:
                 self.stories[sid] = s
                 self.story_list.append(s)
@@ -714,13 +714,13 @@ class Facts:
                         errs.append("stories.yaml: story %s bruno %r is not a folder name" % (sid, br))
                     elif not os.path.isdir(self.path("docs", "acceptance", "guide", "bruno", br)):
                         errs.append("stories.yaml: story %s bruno folder %r does not exist under docs/acceptance/guide/bruno" % (sid, br))
-                if s["status"] == "delivered":
+                if s["status"] in ("delivered", "withdrawn"):
                     if not s.get("verdict"):
-                        errs.append("stories.yaml: delivered story %s needs a verdict" % sid)
+                        errs.append("stories.yaml: %s story %s needs a verdict" % (s["status"], sid))
                     if not evidence:
-                        errs.append("stories.yaml: delivered story %s needs at least one evidence path" % sid)
+                        errs.append("stories.yaml: %s story %s needs at least one evidence path" % (s["status"], sid))
                     if not valid_date(s.get("date", "")):
-                        errs.append("stories.yaml: delivered story %s needs an ISO date (YYYY-MM-DD)" % sid)
+                        errs.append("stories.yaml: %s story %s needs an ISO date (YYYY-MM-DD)" % (s["status"], sid))
                 elif s.get("date") and not valid_date(s["date"]):
                     errs.append("stories.yaml: story %s date %r is not an ISO date" % (sid, s["date"]))
         un = doc.get("unassigned", [])
@@ -1635,8 +1635,12 @@ def gen_stories(f):
                 cell(st.get(k, "")) or "-" for k in ("id", "issue", "title", "status", "verdict", "date")))
         return "\n".join(rows) + "\n"
     done = [st for st in f.story_list if st["status"] == "delivered"]
-    todo = [st for st in f.story_list if st["status"] != "delivered"]
+    withdrawn = [st for st in f.story_list if st["status"] == "withdrawn"]
+    todo = [st for st in f.story_list if st["status"] not in ("delivered", "withdrawn")]
     out = "**Delivered (on `main`)**\n\n" + table(done)
+    if withdrawn:
+        out += ("\n**Withdrawn.** Delivered once and removed since. The verdict and its date are the original "
+                "ones; the story's page says what replaced it.\n\n" + table(withdrawn))
     if todo:
         out += ("\n**Not delivered: in progress or planned.** These are not on `main` and "
                 "have no handbook page.\n\n" + table(todo))

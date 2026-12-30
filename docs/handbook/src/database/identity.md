@@ -35,13 +35,16 @@ only from these rows.
   a newer value, which fails closed. Rows that existed before the migration read
   the migration time. A NULL refuses the approval. See
   [change requests](acl.md#change-requests-accesschangerequest-s53).
-- **Integration principals (S24).** `principals.kind` is `user` (the
-  default) or `integration`: a host backend's Keycloak service account,
-  recorded with `federated_links = []` and no email only when its client is
-  an active `integration` client in `embedding_client_registry` and the
-  account is in exactly one tenant. `nava_groupsync` writes `kind` on INSERT
-  only (no UPDATE grant), its INSERT policy refuses a third kind, `external`
-  ([below](#outside-users-s69)), and a row of the other kind is tombstoned, never rewritten. Rules and runbook:
+- **Integration principals (S24, closed by [ADR-007-A3](../adr/adr-007-a3.md)).**
+  `principals.kind` is `user` (the default), `integration` (once the Keycloak
+  service account of a customer's server) or `external`
+  ([below](#outside-users-s69)). No integration client can be active any more
+  (`embedding_client_registry_integration_retired_check`,
+  [host apps](embedding.md)), so group sync records no new `integration` row
+  and closes the ones it finds: `enabled = false`, `deleted_at` set, no groups.
+  The rows stay for the history. `nava_groupsync` writes `kind` on INSERT only
+  (no UPDATE grant), its INSERT policy refuses `external`, and a row of the
+  other kind is tombstoned, never rewritten. Rules:
   [`docs/data/identity.md`](../../../data/identity.md#integration-principals-tick-821),
   boundary: [integration principals](../security/12-integration-principals.md).
 - **Display names (S46).** `principals.display_name` (`text`, nullable,

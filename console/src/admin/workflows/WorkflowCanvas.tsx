@@ -78,7 +78,7 @@ function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
         {step ? <StepIcon type={step.type} /> : <ZapIcon aria-hidden="true" className="size-4 shrink-0" />}
         <span className="flex min-w-0 flex-col">
           <span className="line-clamp-2 text-sm font-medium">{step ? stepName(labels, step.key) : trigger}</span>
-          <span className="text-xs text-muted-foreground">{step ? typeName(t, step.type) : t("drafts.wf.trigger.starts")}</span>
+          <span className="text-xs text-muted-foreground">{step ? typeName(t, step.type) : t("admin.wf.trigger.starts")}</span>
           <StepProblem text={problem} clamp />
         </span>
       </button>
@@ -96,7 +96,7 @@ function OpenNode({ data }: NodeProps<Node<{ ref: Ref }>>) {
   return (
     <div style={{ width: OPEN.width, height: OPEN.height }} className="flex items-center justify-center">
       <Handle type="target" position={Position.Top} isConnectable={false} className="opacity-0" />
-      <AddButton refTo={data.ref} {...(data.ref.from === null ? { text: t("drafts.wf.add.first") } : {})} />
+      <AddButton refTo={data.ref} {...(data.ref.from === null ? { text: t("admin.wf.add.first") } : {})} />
     </div>
   )
 }
@@ -228,7 +228,7 @@ const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
 
 export const WorkflowCanvas = React.forwardRef<CanvasHandle, Shared>(function WorkflowCanvas(props, ref) {
   return (
-    <div role="region" aria-label={props.t("drafts.wf.builder.canvasLabel")} className="h-[calc(100dvh-16rem)] min-h-[32rem] bg-muted/40 [--xy-edge-stroke:var(--input)] [&_[class*=attribution]_a]:text-foreground!">
+    <div role="region" aria-label={props.t("admin.wf.builder.canvasLabel")} className="h-[calc(100dvh-16rem)] min-h-[32rem] bg-muted/40 [--xy-edge-stroke:var(--input)] [&_[class*=attribution]_a]:text-foreground!">
       <Ctx.Provider value={props}>
         <ReactFlowProvider>
           <Flow ref={ref} {...props} />
