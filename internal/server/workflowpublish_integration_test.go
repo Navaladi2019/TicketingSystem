@@ -22,6 +22,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
@@ -395,6 +396,115 @@ func TestWorkflowBlankSetValue(t *testing.T) {
 	}
 	if rec := e.publishDraft(t, "admin-a", "clear_note", "", etag, `{}`); rec.Code != http.StatusCreated {
 		t.Errorf("publish with a blank text field = %d: %s", rec.Code, rec.Body)
+	}
+}
+
+// TICK-1903 (ADR-004 R6): a step or a start condition that uses a secret field
+// is the same problem in the check, a trial run and both ways to publish. Its
+// value is in no answer, no version and no audit entry, and no auditor reaches
+// the draft that holds it.
+// covers: checkWorkflowDefinitionDraft 200
+// covers: publishWorkflowDefinitionDraft 422
+// covers: publishWorkflowDefinitionVersion 422
+func TestWorkflowSecretField(t *testing.T) {
+	e := newETEnv(t)
+	e.addAuditor(t)
+	const value = "hunter2-of-the-door"
+	schema := strings.Replace(etSchema, `"properties": {`, `"properties": {
+    "door_code": {"type": "string", "x-nava-secret": true}, "pin": {"type": "string", "writeOnly": true},`, 1)
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "ka", etBodyWithSchema("incident", "INC", schema)); rec.Code != http.StatusCreated {
+		t.Fatalf("create incident = %d: %s", rec.Code, rec.Body)
+	}
+	quiet := func(t *testing.T, what string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if strings.Contains(rec.Body.String(), value) {
+			t.Errorf("%s shows the value: %s", what, rec.Body)
+		}
+	}
+	for _, tc := range []struct{ key, body, step, at string }{
+		{"sets", stepsBody(`{"key": "a", "type": "update_record", "set": {"door_code": "` + value + `"}, "next": "z"}, ` + endStep), "a", "/steps/a/set/door_code"},
+		{"sets_blank", stepsBody(`{"key": "a", "type": "update_record", "set": {"pin": ""}, "next": "z"}, ` + endStep), "a", "/steps/a/set/pin"},
+		{"tests", stepsBody(`{"key": "a", "type": "condition", "field": "/pin", "op": "eq", "value": "` + value + `", "then": "z", "else": "z"}, ` + endStep), "a", "/steps/a/field"},
+		{"branches", stepsBody(`{"key": "a", "type": "branch", "cases": [{"field": "/door_code", "op": "in", "value": ["` + value + `"], "next": "z"}], "default": "z"}, ` + endStep), "a", "/steps/a/cases/0/field"},
+		{"starts", strings.Replace(stepsBody(`{"key": "a", "type": "end"}`), `"entity": "incident"`, `"entity": "incident", "when": {"field": {"path": "/door_code", "op": "eq", "value": "`+value+`"}}`, 1), "-", "/trigger/when/field/path"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			etag := e.mustDraft(t, "admin-a", tc.key, draftOf(tc.body, 0))
+			before := e.wfWrites(t) + e.draftRows(t)
+			quiet(t, "draft:check", e.checkDraft(t, "admin-a", tc.key))
+			if got := e.mustCheck(t, tc.key).list(); !slices.Equal(got, []string{tc.step + " " + tc.at + " secret_field"}) {
+				t.Errorf("check = %v", got)
+			}
+			for _, send := range []struct {
+				name string
+				rec  *httptest.ResponseRecorder
+			}{
+				{"draft:publish", e.publishDraft(t, "admin-a", tc.key, "", etag, `{}`)},
+				{"versions", e.do(t, http.MethodPost, wfPath+"/"+tc.key+"/versions", "admin-a", uuid.NewString(), tc.body)},
+				{"trial run", e.do(t, http.MethodPost, wfPath+"/"+tc.key+"/versions?dry_run=true", "admin-a", uuid.NewString(), tc.body)},
+			} {
+				quiet(t, send.name, send.rec)
+				p := wantProblem(t, send.rec, http.StatusUnprocessableEntity, problem.WorkflowDefinitionInvalid)
+				if !slices.Equal(p.Errors, []problem.FieldError{{Pointer: tc.at, Rule: "secret_field"}}) {
+					t.Errorf("%s: errors = %+v", send.name, p.Errors)
+				}
+			}
+			if after := e.wfWrites(t) + e.draftRows(t); after != before {
+				t.Errorf("a refused publish stored something:\n%s\nbefore:\n%s", after, before)
+			}
+			wantProblem(t, e.do(t, http.MethodGet, wfPath+"/"+tc.key+"/draft", "auditor-a", "", ""), http.StatusForbidden, problem.Forbidden)
+		})
+	}
+	quiet(t, "the auditor's list", e.do(t, http.MethodGet, wfPath, "auditor-a", "", ""))
+	var held int
+	if err := e.super.QueryRow(t.Context(), `SELECT
+  (SELECT count(*) FROM workflow_definition_versions v WHERE v::text LIKE '%' || $1 || '%') +
+  (SELECT count(*) FROM audit_log a WHERE a::text LIKE '%' || $1 || '%')`, value).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	if held != 0 {
+		t.Errorf("%d versions or audit entries hold the value", held)
+	}
+}
+
+// A version with a secret field, published before the check refused one, still
+// loads and runs; the next publish has to leave the field out.
+func TestWorkflowStoredVersionWithASecretField(t *testing.T) {
+	e := newETEnv(t)
+	schema := strings.Replace(etSchema, `"properties": {`, `"properties": {"pins": {"type": "string", "x-nava-secret": true},`, 1)
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "ka", etBodyWithSchema("incident", "INC", schema)); rec.Code != http.StatusCreated {
+		t.Fatalf("create incident = %d: %s", rec.Code, rec.Body)
+	}
+	body := stepsBody(`{"key": "a", "type": "update_record", "set": {"note": "x"}, "next": "z"}, ` + endStep)
+	withSecret := strings.Replace(body, `"note"`, `"pins"`, 1)
+	publish := func(body string) *httptest.ResponseRecorder {
+		return e.do(t, http.MethodPost, wfPath+"/stored/versions", "admin-a", uuid.NewString(), body)
+	}
+	if rec := publish(body); rec.Code != http.StatusCreated {
+		t.Fatalf("publish = %d: %s", rec.Code, rec.Body)
+	}
+	var id uuid.UUID
+	if err := pgx.BeginFunc(t.Context(), e.super, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), "SET LOCAL session_replication_role = replica"); err != nil {
+			return err
+		}
+		return tx.QueryRow(t.Context(), `UPDATE workflow_definition_versions SET body = $2::text::json, body_sha256 = sha256(convert_to($2::text, 'UTF8'))
+WHERE tenant_id = $1 RETURNING id`, e.a.id, withSecret).Scan(&id)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.do(t, http.MethodGet, wfPath+"/stored/versions/1", "admin-a", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"pins"`) {
+		t.Errorf("read the stored version = %d: %s", rec.Code, rec.Body)
+	}
+	if v, err := e.workerReader(t).Load(workerguard.ContextWithTenant(t.Context(), e.a.id), e.a.id, id); err != nil || v.Definition == nil {
+		t.Errorf("a worker loads it: %+v, %v", v, err)
+	}
+	p := wantProblem(t, publish(withSecret), http.StatusUnprocessableEntity, problem.WorkflowDefinitionInvalid)
+	if !slices.Equal(p.Errors, []problem.FieldError{{Pointer: "/steps/a/set/pins", Rule: "secret_field"}}) {
+		t.Errorf("publish it again: errors = %+v", p.Errors)
+	}
+	if rec := publish(body); rec.Code != http.StatusCreated {
+		t.Errorf("publish without the field = %d: %s", rec.Code, rec.Body)
 	}
 }
 

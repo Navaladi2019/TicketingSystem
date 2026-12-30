@@ -115,6 +115,7 @@ flowchart LR
 | `required` | the missing property, or a blank value (`""`) in a step's `set` for a field whose schema refuses it. A field that accepts an empty text may be blank: that clears it |
 | `unknown_entity`, `entity_change` | `/trigger/entity`: no such record type; not the type this workflow has |
 | `unknown_field` | a step's `set`, or `/trigger/when`: the record type has no such field |
+| `secret_field` | a step's `set/<field>`, the `field` of a condition or a branch case, or the `path` of a leaf in `/trigger/when`: the record type marks the field `x-nava-secret` or `writeOnly` (ADR-004 R6). A version and its audit entry would hold the value, and auditors read both. Any value is refused, a blank one too. Stored versions still load and run |
 | `entity_type_mismatch` | a condition's `policy/entity_type`: not the trigger's record type |
 | `date_field_required` | `/trigger/field`: no filterable `format: date` property |
 | `not_available` | a step type, or `linked` in `when`, that can't be used yet |

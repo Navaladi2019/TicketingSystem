@@ -34,6 +34,17 @@ export interface StallOptions {
 type Goto = Page["goto"]
 type Attempt = { stalled: false; response: Response | null } | { stalled: true; request: string }
 
+/** The HTML requests given up on, for isAbandoned(). */
+const givenUp = new WeakSet<Request>()
+
+/** Whether a retry gave up on this request: the browser never reported a response to it, and nobody should wait for one. */
+export const isAbandoned = (r: Request): boolean => givenUp.has(r)
+
+/** The options for a page the guard did not make: the default wait, logging to the job log. */
+export function unguardedStallOptions(): StallOptions {
+  return { stallMs: STALL_MS, test: test.info().titlePath.slice(1).join(" â€º "), log: (line) => console.log(line), abandoned: [] }
+}
+
 /** The options of each wrapped page, for openSignIn(). */
 const wrapped = new WeakMap<Page, StallOptions>()
 
@@ -70,7 +81,9 @@ async function attempt(page: Page, goto: Goto, url: string, options: Parameters<
   try {
     const stall = new Promise<Attempt>((resolve) => {
       timer = setTimeout(() => {
-        if (!settled) resolve({ stalled: true, request: html?.url() ?? new URL(url, page.url()).href })
+        if (settled) return
+        if (html) givenUp.add(html)
+        resolve({ stalled: true, request: html?.url() ?? new URL(url, page.url()).href })
       }, stallMs)
     })
     const result = await Promise.race([load.then((response): Attempt => ({ stalled: false, response })), stall])
@@ -89,11 +102,11 @@ async function attempt(page: Page, goto: Goto, url: string, options: Parameters<
  * Opens a console path as a signed-out user, whom the console sends on to Keycloak. In WebKit, a page request to
  * Keycloak that has had no response after stallMs is abandoned and the path opened once more; a second stall
  * throws. Once Keycloak answered, whatever it answered, this returns and the caller's own waits decide.
- * A page the guard did not make (the canary walk) gets the default wait and logs to the job log.
+ * A page nobody wrapped gets the default wait and logs to the job log.
  */
 export async function openSignIn(page: Page, path: string): Promise<void> {
   if (page.context().browser()?.browserType().name() !== "webkit") return void (await page.goto(path))
-  const opts = wrapped.get(page) ?? { stallMs: STALL_MS, test: test.info().titlePath.slice(1).join(" › "), log: (line: string) => console.log(line), abandoned: [] }
+  const opts = wrapped.get(page) ?? unguardedStallOptions()
   const first = await signInAttempt(page, path, opts.stallMs)
   if (first === null) return
   opts.abandoned.push(first)
@@ -116,7 +129,10 @@ async function signInAttempt(page: Page, path: string, stallMs: number): Promise
     if (authorize || !r.isNavigationRequest() || r.frame() !== page.mainFrame() || !AUTHORIZE.test(pathOf(r.url()))) return
     authorize = r
     clearTimeout(timer)
-    timer = setTimeout(() => settle(r.url()), stallMs)
+    timer = setTimeout(() => {
+      givenUp.add(r)
+      settle(r.url())
+    }, stallMs)
   }
   const onResponse = (r: Response) => void (r.request() === authorize && settle(null))
   const onFailed = (r: Request) => void (r === authorize && settle(null))

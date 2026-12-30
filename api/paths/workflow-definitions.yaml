@@ -156,6 +156,9 @@ paths:
         missing property, or at `/steps/{step}/set/{field}` for a blank value
         the field can't hold (a text field that accepts an empty text may be
         blank), `unknown_entity`, `unknown_field`,
+        `secret_field` at the place that names a field the record type marks
+        as a secret (`/steps/{step}/set/{field}`, `/steps/{step}/field`,
+        `/steps/{step}/cases/{n}/field` or `/trigger/when/...`),
         `entity_change`, `entity_type_mismatch`, `date_field_required`,
         `not_available`, `key`, and `invalid` for the rest. Every check that
         can run runs, so one answer holds the problems of all of them.

@@ -6,10 +6,11 @@
 // internal/tenancy/isolation registers these titles as Browser paths.
 import { expect, test, type Browser, type Page } from "@playwright/test"
 
-import { env, signInRequester } from "../portal/stack.ts"
-import { seedCanary, registeredScreens, walk, type Canary } from "./harness.ts"
+import { env } from "../portal/stack.ts"
+import { seedCanary, registeredScreens, type Canary } from "./harness.ts"
 import { realCanaryStack, realType, type RealCanaryStack } from "./real-stack.ts"
 import "./screens.ts"
+import { walkAll } from "./walk-all.ts"
 
 const ADMIN = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), password: env("NAVA_ADMIN_PASSWORD", "dev-only-admin-a") }
 
@@ -21,20 +22,8 @@ const staff = () => registeredScreens().filter((s) => !s.name.startsWith("portal
 
 let stack: RealCanaryStack
 
-/** The walk as both users, each in its own browser context (its own session). */
-async function walkAll(browser: Browser, page: Page, c: Canary): Promise<string[]> {
-  await signInRequester(page)
-  const out = await walk(page, c, portal())
-  const ctx = await browser.newContext()
-  try {
-    const admin = await ctx.newPage()
-    await signInRequester(admin, ADMIN)
-    out.push(...(await walk(admin, c, staff())))
-  } finally {
-    await ctx.close()
-  }
-  return out
-}
+/** The walk as both users (walk-all.ts). */
+const walkBoth = (browser: Browser, page: Page, c: Canary) => walkAll(browser, page, c, { portal: portal(), staff: staff(), admin: ADMIN })
 
 // The mask goes back after every test, so a red test that timed out cannot leave it off (TICK-1470 review).
 test.afterEach(async () => {
@@ -47,7 +36,7 @@ test("CI-C5 canary (real stack): the walk of every screen, as the requester and 
   const c = await seedCanary(stack, realType(browserName))
   expect(portal().map((s) => s.name)).toEqual(["portal: my requests (S47)", "portal: raise a request (S47)", "portal: request view (S47)"])
   expect(staff().length).toBeGreaterThanOrEqual(6)
-  expect(await walkAll(browser, page, c)).toEqual([])
+  expect(await walkBoth(browser, page, c)).toEqual([])
 })
 
 test("CI-C5 canary red path (real stack): removing the mask through the access API turns the walk red", async ({ browser, page, browserName }) => {
@@ -55,7 +44,7 @@ test("CI-C5 canary red path (real stack): removing the mask through the access A
   stack = realCanaryStack()
   const c = await seedCanary(stack, realType(browserName))
   await stack.removeMask()
-  const violations = await walkAll(browser, page, c)
+  const violations = await walkBoth(browser, page, c)
   expect(violations.some((v) => v.includes("CANARY-M") && v.includes("response body"))).toBe(true)
   expect(violations.some((v) => v.includes("key secret") && v.includes("record response"))).toBe(true)
   // Each user's half turns red on its own, and the export body is read.

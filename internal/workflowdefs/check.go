@@ -126,10 +126,13 @@ func (c *checked) checkRecordType(ctx context.Context, tx pgx.Tx, tenantID, work
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: read trigger entity: %w", err)
 	}
-	bad, err := checkSets(c.d, c.names, compiled)
+	// Before the other problems at the same field, such as a blank value.
+	bad := checkSecretFields(c.d, c.names, compiled.SecretProperties())
+	sets, err := checkSets(c.d, c.names, compiled)
 	if err != nil {
 		return nil, err
 	}
+	bad = append(bad, sets...)
 	bad = append(bad, checkTrigger(c.d, compiled)...)
 	if workflowEntity != uuid.Nil && workflowEntity != c.entityID {
 		// A definition belongs to one entity type for life (its trigger index
@@ -151,12 +154,65 @@ func firstOfEach(bad []FieldError) []FieldError {
 	return bad[:min(len(bad), maxFieldErrors)]
 }
 
+// checkSecretFields reports each place where a step sets or tests one of
+// secret, the trigger entity's secret fields, or trigger.when tests one: the
+// first maxFieldErrors of them. Any value is refused, a blank one too: a
+// record never has a value in such a field, so the step could do nothing.
+func checkSecretFields(d *def.Definition, names stepNames, secret []string) []FieldError {
+	if len(secret) == 0 {
+		return nil
+	}
+	var bad []FieldError
+	report := func(pointer string) { bad = append(bad, FieldError{Pointer: pointer, Rule: RuleSecretField}) }
+	tests := func(c def.Condition) bool { return slices.Contains(secret, topLevel(c.Field)) }
+	for i := range d.Steps {
+		s := &d.Steps[i]
+		at := names.pointer(s.Position())
+		if tests(s.Condition) {
+			report(at + "/field")
+		}
+		for n, c := range s.Cases {
+			if tests(c.Condition) {
+				report(at + "/cases/" + strconv.Itoa(n) + "/field")
+			}
+		}
+		for _, f := range secret {
+			if _, ok := s.Set[f]; ok {
+				report(at + "/set/" + escape(f))
+			}
+		}
+	}
+	if d.Trigger.When != nil {
+		for _, ref := range d.Trigger.When.Properties() {
+			if slices.Contains(secret, ref.Property) {
+				report("/trigger/when" + ref.Pointer)
+			}
+		}
+	}
+	return bad[:min(len(bad), maxFieldErrors)]
+}
+
+// topLevel is the record's own field that a JSON pointer names or goes
+// through: "site" for "/site/city".
+func topLevel(pointer string) string {
+	first, _, _ := strings.Cut(strings.TrimPrefix(pointer, "/"), "/")
+	return strings.ReplaceAll(strings.ReplaceAll(first, "~1", "/"), "~0", "~")
+}
+
+// recordType is what checkSets needs of a *metadata.Compiled.
+type recordType interface {
+	PropertyTypes() map[string]string
+	AcceptsEmptyText(name string) (bool, error)
+}
+
 // checkSets reports the update_record.set fields the trigger entity's schema
 // has no top-level property for (unknown_field), and those set to "" whose
 // schema refuses it (required): the first maxFieldErrors of them. For a field
 // that accepts "", it means "clear the field". No other value is checked.
-func checkSets(d *def.Definition, names stepNames, compiled *metadata.Compiled) ([]FieldError, error) {
+// Each field is checked once, as that may be slow and many steps may set it.
+func checkSets(d *def.Definition, names stepNames, compiled recordType) ([]FieldError, error) {
 	props := compiled.PropertyTypes()
+	acceptsEmpty := map[string]bool{}
 	var bad []FieldError
 	for i := range d.Steps {
 		s := &d.Steps[i]
@@ -168,11 +224,15 @@ func checkSets(d *def.Definition, names stepNames, compiled *metadata.Compiled) 
 			if _, ok := props[f]; !ok {
 				rule = RuleUnknownField
 			} else if string(s.Set[f]) == `""` {
-				ok, err := compiled.AcceptsEmptyText(f)
-				if err != nil {
-					return nil, fmt.Errorf("workflowdefs: check set: %w", err)
+				accepts, known := acceptsEmpty[f]
+				if !known {
+					var err error
+					if accepts, err = compiled.AcceptsEmptyText(f); err != nil {
+						return nil, fmt.Errorf("workflowdefs: check set: %w", err)
+					}
+					acceptsEmpty[f] = accepts
 				}
-				if !ok {
+				if !accepts {
 					rule = def.RuleRequired
 				}
 			}
