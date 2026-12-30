@@ -8,6 +8,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
+	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 )
 
 // unstorable adds to bad every value of b that PostgreSQL's jsonb cannot hold,
@@ -78,7 +79,7 @@ func unstorable(b []byte, bad *condition.Problems) {
 				continue
 			}
 		case json.Number:
-			ok = numberFits(v.String())
+			ok = jsonnum.FitsNumeric(v.String())
 		}
 		if !ok {
 			fail()
@@ -114,31 +115,4 @@ func textFits(raw []byte) bool {
 		high = utf16.IsSurrogate(r) && !low
 	}
 	return !high
-}
-
-// Limits of numeric: the place of the first digit that is not 0, and the
-// number of digits after the point.
-const (
-	maxNumberPlace    = 131071
-	maxNumberScale    = 16383
-	maxNumberExponent = 1<<30 - 1
-)
-
-// numberFits reports whether numeric, and so jsonb, can hold the JSON number.
-func numberFits(s string) bool {
-	mantissa, exponent, _ := strings.Cut(strings.ToLower(strings.TrimPrefix(s, "-")), "e")
-	exp := 0
-	if exponent != "" {
-		var err error
-		if exp, err = strconv.Atoi(exponent); err != nil || exp >= maxNumberExponent || exp <= -maxNumberExponent {
-			return false
-		}
-	}
-	whole, fraction, _ := strings.Cut(mantissa, ".")
-	if len(fraction)-exp > maxNumberScale {
-		return false
-	}
-	digits := whole + fraction
-	zeros := len(digits) - len(strings.TrimLeft(digits, "0"))
-	return zeros == len(digits) || len(whole)-1-zeros+exp <= maxNumberPlace
 }

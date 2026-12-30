@@ -65,6 +65,12 @@ func moveFields(def *metadata.Compiled, from, to string, data, patch map[string]
 	delete(dormant, to)
 }
 
+// validate checks a payload about to be stored: against the schema, and for
+// numbers that the data column can't hold.
+func validate(def *metadata.Compiled, after map[string]any) []metadata.FieldError {
+	return metadata.AddNumbersOutOfRange(def.Validate(after), after)
+}
+
 // categoryErrors validates an update's after, with D4's and D8's errors.
 // changed is whether the write changes the record's category.
 func (w *write) categoryErrors(ctx context.Context, changed bool, before, after, patch map[string]any) ([]metadata.FieldError, error) {
@@ -82,9 +88,9 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 				delete(after, f)
 			}
 		}
-		return entryErrors(w.def, after, w.def.Validate(after)), nil
+		return entryErrors(w.def, after, validate(w.def, after)), nil
 	}
-	fe := w.def.Validate(after)
+	fe := validate(w.def, after)
 	// A record that already lacks a required field may be edited (D4): only a
 	// field this write removes is an error, and one the caller may not read
 	// and sends as null, which must not tell whether it had a value (D8).
