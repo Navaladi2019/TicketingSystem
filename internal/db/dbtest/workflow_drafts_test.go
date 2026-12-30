@@ -26,7 +26,7 @@ import (
 const (
 	draftsMigration     = "20261229230000_workflow_drafts.sql"
 	onOffMigration      = "20261229230100_workflow_definitions_enabled.sql"
-	draftsBefore        = 20261229123959 // just before the first
+	draftsBefore        = 20261229225959 // just before the first
 	retryColumnsVersion = 20261229230300
 	openRunsIndex       = "workflow_ref_open"
 	maxDraftBody        = 1 << 20

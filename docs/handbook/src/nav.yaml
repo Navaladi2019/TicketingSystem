@@ -646,7 +646,7 @@
           - page: stories/s85.md
             label: "Stored secrets and connectors (in progress)"
           - page: stories/s90.md
-            label: "Draft, check and switch off a workflow (in progress)"
+            label: "Draft, check and switch off a workflow"
           - page: stories/s103.md
             label: "An email when the workflow engine stops"
     - page: benchmarks/index.md

@@ -732,7 +732,10 @@ stories:
   - id: S90
     issue: TICK-1678
     title: Draft, check, publish and switch off a workflow through the API
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1678 VERDICT: ACCEPTED; fresh-stack run acceptance-s90 on the story PR"
     bruno: [S90, S90-kit]
     evidence:
       - docs/acceptance/S90/README.md
