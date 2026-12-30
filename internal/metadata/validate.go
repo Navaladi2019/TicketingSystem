@@ -262,7 +262,7 @@ func (c *Compiled) PropertyTypes() map[string]string {
 // a root "if", do not count: they depend on the rest of the record. A name the
 // type lacks gives false.
 func (c *Compiled) AcceptsEmptyText(name string) (bool, error) {
-	sch, ok := c.schema.Properties[name]
+	sch, ok := c.schema.schema.Properties[name]
 	if !ok && c.categories != nil {
 		// Categories that share a field define it alike (ADR-015 D2).
 		for _, key := range c.categories.keys {
@@ -274,7 +274,7 @@ func (c *Compiled) AcceptsEmptyText(name string) (bool, error) {
 			if err != nil {
 				return false, fmt.Errorf("metadata: compile category schema: %w", err)
 			}
-			sch, ok = merged.Properties[name]
+			sch, ok = merged.schema.Properties[name]
 			break
 		}
 	}

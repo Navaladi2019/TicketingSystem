@@ -150,6 +150,9 @@ func TestAcceptsEmptyText(t *testing.T) {
 		"optional": {"type": []any{"string", "null"}},
 		"listed":   {"type": "string", "enum": []any{"", "a"}},
 		"day":      {"type": "string", "format": "date"},
+		"fixed":    {"const": "a"},
+		"empty":    {"const": ""},
+		"mixed":    {"enum": []any{1, "a"}},
 		"pattern":  {"type": "string", "pattern": "^A"},
 		"team":     {"$ref": "#/$defs/team"},
 		"flag":     {"type": "boolean"},
@@ -166,8 +169,8 @@ func TestAcceptsEmptyText(t *testing.T) {
 		}
 	}
 	check(mustCompile(t, baseDefinition(t, s)), map[string]bool{
-		"note": true, "code": true, "optional": true, "listed": true,
-		"title": false, "state": false, "priority": false, "requester": false, "day": false, "pattern": false, "team": false, "flag": false, "tags": false, "ghost": false,
+		"note": true, "code": true, "optional": true, "listed": true, "empty": true,
+		"title": false, "state": false, "priority": false, "requester": false, "day": false, "pattern": false, "team": false, "flag": false, "tags": false, "fixed": false, "mixed": false, "ghost": false,
 	})
 	check(mustCompileNew(t, catDefinition(t, items(`"hardware":{"properties":{"model":{"type":"string"},"bought":{"type":"string","format":"date"}}},
 "software":{"properties":{"release":{"type":"integer"}}}`))), map[string]bool{
