@@ -2,6 +2,7 @@ package metadata
 
 import (
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,7 +10,8 @@ import (
 
 // BenchmarkAtTheLimit times records whose work is just under maxWork, one for
 // each kind of work. Each should take at most 2 s: one that takes longer has
-// an estimate in worklimit.go that is too low.
+// a cost in worklimit.go that is too low. docs/architecture/metadata-engine.md
+// has the results.
 func BenchmarkAtTheLimit(b *testing.B) {
 	numbers := func(n int) string { return "[" + repeatedText("1", n) + "]" }
 	different := func(n int) string {
@@ -18,7 +20,7 @@ func BenchmarkAtTheLimit(b *testing.B) {
 			if i > 0 {
 				list.WriteByte(',')
 			}
-			list.WriteString(`"` + string(rune('a'+i%26)) + strings.Repeat("x", i/26%40) + `"`)
+			list.WriteString(`"` + string(rune('a'+i%26)) + strconv.Itoa(i) + `"`)
 		}
 		return "[" + list.String() + "]"
 	}
@@ -55,7 +57,8 @@ func BenchmarkAtTheLimit(b *testing.B) {
 		"names of slashes":        {`{"items":{"anyOf":[`, `{"required":["` + strings.Repeat("/", 1000) + `"]}`, `]}}`, "[" + repeatedText("{}", 1000) + "]"},
 		"a long name":             {`{"allOf":[`, `{"minProperties":1}`, `]}`, `{"` + strings.Repeat("n", 1_000_000) + `":1}`},
 		"a long unevaluated name": {`{"unevaluatedProperties":true,"allOf":[`, `true`, `]}`, `{"` + strings.Repeat("n", 1_000_000) + `":1}`},
-		"cycles":                  {`{"items":{"$ref":"#/properties/l"},"anyOf":[true,`, `{"$ref":"#/properties/l"}`, `]}`, strings.Repeat("[", 300) + strings.Repeat("]", 300)},
+		"cycles that must hold":   {`{"items":{"$ref":"#/properties/l"},"allOf":[`, `{"$ref":"#/properties/l"}`, `]}`, strings.Repeat("[", 120) + strings.Repeat("]", 120)},
+		"cycles that may hold":    {`{"items":{"$ref":"#/properties/l"},"anyOf":[`, `{"$ref":"#/properties/l"}`, `]}`, strings.Repeat("[", 120) + strings.Repeat("]", 120)},
 		"items at a long name":    {`{"additionalProperties":{"anyOf":[`, `{"items":{"type":"string"}}`, `]}}`, `{"` + strings.Repeat("n", 50_000) + `":` + numbers(1000) + `}`},
 		"an enum of objects":      {enum, `{"$ref":"#/properties/l/$defs/e"}`, `]}}`, "[" + repeatedText(longName, 50) + "]"},
 		"items nested deeply":     {`{"anyOf":[`, `{"$ref":"#/$defs/deep"}`, `]}`, strings.Repeat("[1,", 2000) + "1" + strings.Repeat("]", 2000)},
@@ -69,15 +72,22 @@ func BenchmarkAtTheLimit(b *testing.B) {
 				}
 				return limitedType(b, tc.before+strings.Join(list, ",")+tc.after)
 			}
-			// The work grows in a line with the branches.
+			// The work grows about in a line with the branches, so this is near
+			// the most that stay under the limit.
 			one, eleven := limited(1).schema.work(record, math.MaxInt32), limited(11).schema.work(record, math.MaxInt32)
 			branches := int((maxWork - one) * 10 / (eleven - one))
 			branches = max(min(branches, (MaxSchemaBytes-26_000-len(tc.before))/(len(tc.branch)+1)), 1)
+			branches = max(1, sort.Search(branches, func(i int) bool { return limited(i+1).schema.work(record, maxWork) > maxWork }))
 			c := limited(branches)
 			work := c.schema.work(record, maxWork)
-			for b.Loop() {
-				c.Validate(record)
+			if work > maxWork { // it would time only the refusal
+				b.Fatalf("over the limit with %d branches", branches)
 			}
+			var got []FieldError
+			for b.Loop() {
+				got = c.Validate(record)
+			}
+			b.ReportMetric(float64(len(got)), "problems")
 			b.ReportMetric(float64(branches), "branches")
 			b.ReportMetric(float64(work)*100/maxWork, "%ofLimit")
 		})
