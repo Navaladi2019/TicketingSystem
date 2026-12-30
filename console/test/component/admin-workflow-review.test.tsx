@@ -292,15 +292,29 @@ describe("a field that is set and can't be edited", () => {
     expect(step(client, "step_1").value).toEqual(value)
   })
 
-  it("shows one box for a secret in is one of, and keeps every value when the operator changes", async () => {
+  it("shows one box for a secret in is one of", async () => {
     const client = await withFixed({ step_1: { field: "/door", op: "in", value: [DOOR, "0000-SECRET"] } })
     await open(client)
     await card("Is it a network incident?").click()
     await readOnly("Value", "Hidden value")
     expect(everywhere()).not.toContain("SECRET")
-    await select("Operator").selectOptions("eq")
+  })
+
+  it.each([
+    ["a person with is one of", "/assignee", "in", [LEAD, OTHER], ["is one of"]],
+    ["a list with equals", "/sites", "eq", ["Berlin"], ["equals", "does not equal"]],
+    ["a secret with is one of", "/door", "in", [DOOR], ["is one of"]],
+  ])("offers only the operators that keep the value's shape: %s", async (_, field, op, value, operators) => {
+    const client = await withFixed({ step_1: { field, op, value } })
+    await open(client)
+    await card("Is it a network incident?").click()
+    expect(offered("Operator")).toEqual(operators)
+    if (operators.length > 1) await select("Operator").selectOptions("does not equal")
     await rename(client)
-    expect(step(client, "step_1").value).toEqual([DOOR, "0000-SECRET"])
+    expect(step(client, "step_1").value).toEqual(value)
+    // A field that can be edited has all three back.
+    await select("Field").selectOptions("Category")
+    expect(offered("Operator").slice(-3)).toEqual(["equals", "does not equal", "is one of"])
   })
 
   it("says to remove the field where the check finds a problem in it", async () => {
@@ -371,5 +385,24 @@ describe("invalid at a setting", () => {
   it("keeps the general sentence for a filled one", async () => {
     await found({ priority: 1 })
     await expect.element(page.getByText("Something here isn't valid. Check it and try again.")).toBeVisible()
+  })
+})
+
+describe("Try again after a lost publish", () => {
+  it("stays unconfirmed on a 403: the first send may have gone through", async () => {
+    const client = createMockWorkflowClient()
+    let sends = 0
+    client.publishDraft = async () => {
+      if (++sends === 1) throw new TypeError("connection lost")
+      throw new WorkflowError(403, "forbidden")
+    }
+    await renderState(fakeApi().api, <BuilderPage client={client} workflowKey={KEY} onBack={() => {}} timing={FAST} />)
+    await button("Check and publish").click()
+    await button("Publish version 5").click()
+    await button("Try again").click()
+    await expect.poll(() => sends).toBe(2)
+    await expect.element(page.getByRole("heading", { name: "We couldn't confirm that version 5 was published" })).toBeVisible()
+    await expect.element(button("Try again")).toBeEnabled()
+    expect(page.getByText(/Nothing was published/).elements()).toHaveLength(0)
   })
 })

@@ -475,7 +475,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
           <p className="mr-auto text-sm font-semibold">{t(`admin.wf.refused.${save.code}`)}</p>
           {/* Another draft has to go first; a draft that is too large is saved again by the next change. */}
           {save.code === "too_many_drafts" ? (
-            <>
+            <div className="flex gap-3">
               {/* A new tab: these edits are not saved, and leaving the page would lose them. */}
               <a className={buttonVariants({ variant: "outline", className: "h-11 border-input! bg-card" })} href="/admin/workflows" target="_blank" rel="noopener">
                 {t("admin.wf.refused.openList")}
@@ -484,7 +484,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
               <Button variant="outline" className="h-11 bg-card" onClick={() => void saver.flush().then((ok) => ok && setFocus({ heading: true }))}>
                 {t("admin.wf.retry")}
               </Button>
-            </>
+            </div>
           ) : null}
         </div>
       ) : null}

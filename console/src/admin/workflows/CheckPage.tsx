@@ -115,6 +115,7 @@ export function CheckPage(props: CheckProps) {
   const publish = async (result: CheckResult) => {
     const version = result.current_version + 1
     setState((s) => ("result" in s ? { ...s, publishing: true } : s))
+    const again = props.unanswered.current !== null
     const sent = props.unanswered.current ?? { etag: props.etag() ?? "", idempotencyKey: attempt.current, include_already_due: includeDue, result }
     const { result: _, ...request } = sent
     props.onPublishing(true)
@@ -127,7 +128,9 @@ export function CheckPage(props: CheckProps) {
       const status = error instanceof WorkflowError ? error.status : 0
       // A refusal answers the publish; anything else leaves it open.
       // Another 409 is about the Idempotency-Key, so the first send may still be under way.
-      const refused = [400, 403, 404, 412, 422, 428].includes(status) || (error instanceof WorkflowError && error.code === "version_changed")
+      // A 403 to a second send says nothing about the first, which may have gone through.
+      const unknown = again && forbidden(error)
+      const refused = !unknown && ([400, 403, 404, 412, 422, 428].includes(status) || (error instanceof WorkflowError && error.code === "version_changed"))
       props.unanswered.current = refused ? null : sent
       props.onPublishing(false)
       if (status === 404) return props.onGone()
@@ -135,7 +138,7 @@ export function CheckPage(props: CheckProps) {
       if (error instanceof WorkflowError && error.code === "version_changed") return setState({ kind: "published-meanwhile", error })
       if (error instanceof WorkflowError && REFUSED.includes(error.code)) return setState({ kind: "refused", code: error.code, pointer: error.detail.pointer ?? "" })
       if (status === 422 && error instanceof WorkflowError && error.detail.problems?.length) return setState({ kind: "result", result: { ...result, problems: error.detail.problems } })
-      if (forbidden(error)) return setState({ kind: "forbidden" })
+      if (forbidden(error) && !unknown) return setState({ kind: "forbidden" })
       if ([400, 422, 428].includes(status)) return setState({ kind: "rejected", version })
       setState({ kind: "unconfirmed", result })
     }

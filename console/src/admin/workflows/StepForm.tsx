@@ -120,35 +120,42 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
         </select>,
       )
     }
-    case "choice":
+    case "choice": {
+      // For an operator: the value controls that depend on it, and whether one holds a value that can't be edited.
+      const tested = dependants((c) => c.many_if?.path)
+      const kept = tested.find((c) => getAt(holder, c.path) !== undefined && form.fields.some((f) => isKept(f) && `/${f.key}` === getAt(holder, c.field_path!)))
+      const chosenNow = typeof value === "string" ? value : ""
+      // Such a value never changes its shape: a list stays under "is one of", and one value under the others.
+      const many = kept ? (chosenNow ? chosenNow === kept.many_if!.equals : Array.isArray(getAt(holder, kept.path))) : false
+      const options = (control.options ?? []).filter((o) => !kept || (o.value === kept.many_if!.equals) === many)
       return wrap(
         <select
           id={id}
           className={input}
-          value={typeof value === "string" ? value : ""}
+          value={chosenNow}
           onChange={(e) => {
             const chosen = e.target.value
             // "is one of" takes a list, and the others one value.
-            const next = dependants((c) => c.many_if?.path).reduce((h, c) => {
+            const next = (kept ? [] : tested).reduce((h, c) => {
               const held = getAt(h, c.path)
               if (held === undefined) return h
-              const many = c.many_if!.equals === chosen
-              const kept = form.fields.some((f) => isKept(f) && `/${f.key}` === getAt(h, c.field_path!))
-              if (many === Array.isArray(held) || (kept && !many && (held as unknown[]).length > 1)) return h
-              return setAt(h, c.path, many ? [held] : (held as unknown[])[0])
+              const list = c.many_if!.equals === chosen
+              if (list === Array.isArray(held)) return h
+              return setAt(h, c.path, list ? [held] : (held as unknown[])[0])
             }, holder)
             scope.write(setAt(next, control.path, chosen || undefined))
           }}
           {...describedBy}
         >
-          <option value="">{t("admin.wf.form.choose")}</option>
-          {(control.options ?? []).map((o) => (
+          {kept && chosenNow ? null : <option value="">{t("admin.wf.form.choose")}</option>}
+          {options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
           ))}
         </select>,
       )
+    }
     case "record_value": {
       const field = form.fields.find((f) => `/${f.key}` === getAt(holder, control.field_path!))
       const write = (next: unknown, typed?: boolean) => scope.write(setAt(holder, control.path, next), typed ? tag : undefined)
@@ -289,7 +296,7 @@ function Kept({ t, id, field, value, label, describedBy }: { t: Translate; id?: 
       id={id}
       rows={1}
       readOnly
-      className={`min-h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-muted px-3 py-2.5 text-sm break-all text-muted-foreground ${field.kind === "hidden" ? "italic" : ""}`}
+      className={`min-h-11 w-full resize-none overflow-hidden rounded-md border border-input bg-muted px-3 py-2.5 text-sm break-words text-muted-foreground ${field.kind === "hidden" ? "italic" : ""}`}
       value={shown}
       aria-describedby={describedBy}
       {...(label ? { "aria-label": label } : {})}
