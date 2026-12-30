@@ -150,7 +150,7 @@ Every run closes its `workflow_ref` row, and the row says how the run ended. Cod
 - **The first close wins**, for all four columns. A later close changes nothing and succeeds.
 - **The run fails with its own error**, also when the close fails. That row then stays open.
 - **The end step's own close** is not repeated when it fails: every step succeeded, so the run is not marked `failed`.
-- **The close of a cancelled run** runs on a disconnected context.
+- **The close of a cancelled run** runs on a disconnected context. So does the end step's own close: a run cancelled while it closes has done all its steps, and still completes.
 - **Continue-as-new** closes nothing.
 - **Replay.** The close is behind `workflow.GetVersion("interp-close-on-failure")`, asked only when a run fails. `failed-apply.json` and `failed-next.json` are runs that failed before it; `failed-closed.json` is one that failed with it.
 

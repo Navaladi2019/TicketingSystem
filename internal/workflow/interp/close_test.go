@@ -221,6 +221,19 @@ func TestCancelledHoldCloses(t *testing.T) {
 	h.wantClosedAsFailed(uuid.Nil, "canceled", version)
 }
 
+// A run cancelled while it closes at its end step has done all its steps: the
+// close is not cancelled with it, and the run completes (TICK-1946). Before,
+// the run ended as cancelled and its row could stay open for good.
+func TestCancelDuringTheLastCloseCompletes(t *testing.T) {
+	h, _, version, record := v1(t, "low")
+	h.onClose = h.env.CancelWorkflow
+	h.start(version, record)
+	h.wantCompleted()
+	if got := h.closeInputs(); len(got) != 1 || got[0] != nil {
+		t.Errorf("CloseWorkflowRef inputs %v, want one call with no input", got)
+	}
+}
+
 // A run that continues as new is not over: its row stays open.
 func TestContinueAsNewDoesNotClose(t *testing.T) {
 	h, _, version, record := v1(t, "high")
