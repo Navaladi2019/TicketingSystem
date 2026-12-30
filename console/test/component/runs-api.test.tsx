@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { page } from "vitest/browser"
 
 import { createMockRunClient, CARD_SAMPLES, sampleRuns, type MockRunClient } from "~/drafts/runs/mock"
-import { RunPage } from "~/drafts/runs/RunPage"
+import { RunPage } from "~/runs/RunPage"
 import { createRunClient, RunError, type RunClient } from "~/runs/client"
 import { RunsCard } from "~/runs/RunsCard"
 import { fakeApi, renderState } from "./harness"
@@ -51,7 +51,8 @@ async function html(ui: React.ReactElement, ready: () => Promise<unknown>) {
 
 describe("the real run client", () => {
   it.each(sampleRuns().map((r) => r.id))("the run page draws %s as from the sample data", async (id) => {
-    const ready = () => expect.element(page.getByRole("heading", { level: 1 })).toBeVisible()
+    // The record number becomes a link once the areas are read, so wait for both links.
+    const ready = () => expect.poll(() => document.querySelectorAll('a[href^="/workspace/tickets/"]').length).toBe(2)
     const sample = await html(<RunPage client={createMockRunClient()} runId={id} />, ready)
     expect(await html(<RunPage client={server(createMockRunClient()).client} runId={id} />, ready)).toBe(sample)
   })

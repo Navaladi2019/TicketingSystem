@@ -82,6 +82,8 @@ export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "crea
 export interface FakeOver {
   /** `records.runs`: the ticket's workflow runs; none when not given. */
   runs?: (type: string, id: string, cursor?: string) => Promise<components["schemas"]["RecordRunList"]>
+  /** `workflowRuns.get`: the run page's run. */
+  getRun?: (id: string) => Promise<components["schemas"]["WorkflowRun"]>
   me?: Partial<Me> | Error
   timeZone?: string | Error
   myTimeZone?: string | null | Error
@@ -187,7 +189,10 @@ export function fakeApi(over: FakeOver = {}) {
       withdraw: async () => { throw new Error("not used") },
     },
     workflowRuns: {
-      get: async () => { throw new Error("not used") },
+      get: async (id) => {
+        if (!over.getRun) throw new Error("not used")
+        return over.getRun(id)
+      },
       stop: async () => { throw new Error("not used") },
     },
     records: {

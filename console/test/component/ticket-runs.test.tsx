@@ -1,6 +1,6 @@
-// TICK-1947 (S89), PR 2a: the Workflows card on the ticket page, under Dates.
+// TICK-1947 (S89): the Workflows card on the ticket page, under Dates.
 import { describe, expect, it, vi } from "vitest"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 import { NavaProblem, type RecordRunList } from "@nava/sdk"
 
 import { axeViolations, fakeApi, ME, rec, renderApp } from "./harness"
@@ -28,16 +28,15 @@ function watch() {
 }
 
 describe("workspace ticket page: Workflows card", () => {
-  it("is under Dates, asks for this record's runs, and has no View run link yet", async () => {
+  it("is under Dates, asks for this record's runs, and View run leads to the run page only where the reader can open it", async () => {
     const { api, calls } = fakeApi({ records: [ticket()], runs: async () => RUNS })
     await renderApp(api, URL1)
     await expect.element(region()).toBeVisible()
-    expect([...region().element().querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Network incident escalationRunning", "purchase_approvalFailedA tenant admin can see why."])
+    expect([...region().element().querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Network incident escalationRunningView run", "purchase_approvalFailedA tenant admin can see why."])
     const dates = page.getByTestId("ticket-dates").element()
     expect(dates.compareDocumentPosition(region().element()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(region().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(dates.getBoundingClientRect().bottom)
-    // The run page has no address in this build.
-    expect(region().element().querySelector("a")).toBe(null)
+    expect([...region().element().querySelectorAll("a")].map((a) => [a.textContent, a.getAttribute("aria-label"), a.getAttribute("href")])).toEqual([["View run", "View run: Network incident escalation", "/admin/workflow-runs/a"]])
     expect(calls.runs).toEqual([{ type: "incident", id: ticket().id, cursor: undefined }])
     expect(await axeViolations()).toEqual([])
   })
@@ -89,5 +88,39 @@ describe("workspace ticket page: Workflows card", () => {
     await expect.element(page.getByRole("status", { name: "Loading the workflows" })).toBeVisible()
     answer()
     await expect.element(page.getByText("Network incident escalation")).toBeVisible()
+  })
+
+  it.each([
+    ["a 500", () => refused(500, "internal_error")],
+    ["a lost connection", () => new TypeError("Failed to fetch")],
+  ])("whoever raised the ticket gets no card at any moment when the first request fails with %s", async (_, error) => {
+    const seen = watch()
+    const { api, calls } = fakeApi({ records: [ticket(ME.user_id)], runs: () => Promise.reject(error()) })
+    await renderApp(api, URL1)
+    await expect.element(heading()).toBeVisible()
+    await expect.poll(() => calls.runs).toHaveLength(1)
+    await new Promise((r) => setTimeout(r, 200))
+    const all = seen()
+    expect(all).toContain("Printer on fire")
+    expect(all).not.toContain("Workflows")
+  })
+
+  it("Try again moves the keyboard focus to the card's heading, and it stays there", async () => {
+    let answer = () => {}
+    let asked = 0
+    const { api } = fakeApi({
+      records: [ticket()],
+      runs: () => (asked++ ? new Promise((done) => (answer = () => done(RUNS))) : Promise.reject(refused(500, "internal_error"))),
+    })
+    await renderApp(api, URL1)
+    const title = page.getByRole("heading", { level: 2, name: "Workflows" })
+    await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible()
+    ;(page.getByRole("button", { name: "Try again" }).element() as HTMLElement).focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.element(page.getByRole("status", { name: "Loading the workflows" })).toBeVisible()
+    await expect.element(title).toHaveFocus()
+    answer()
+    await expect.element(page.getByText("Network incident escalation")).toBeVisible()
+    await expect.element(title).toHaveFocus()
   })
 })

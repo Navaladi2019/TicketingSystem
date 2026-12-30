@@ -18,7 +18,8 @@ const ADMIN = { username: env("NAVA_ADMIN_USER", "admin@tenant-a.test"), passwor
 const portal = () => registeredScreens().filter((s) => s.name.startsWith("portal:"))
 // The "approvals:" screens (S55) need a filed request, which only the stub stack has (README.md).
 // The "categories:" screens (S60) need a type with categories, which only the stub stack seeds (README.md).
-const staff = () => registeredScreens().filter((s) => !s.name.startsWith("portal:") && !s.name.startsWith("categories:") && !s.name.startsWith("approvals:"))
+// The "runs:" screen (S89) needs a workflow run, which the canary's stack does not start (README.md).
+const staff = () => registeredScreens().filter((s) => !s.name.startsWith("portal:") && !s.name.startsWith("categories:") && !s.name.startsWith("approvals:") && !s.name.startsWith("runs:"))
 
 let stack: RealCanaryStack
 
