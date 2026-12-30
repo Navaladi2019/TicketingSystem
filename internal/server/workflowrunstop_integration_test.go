@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/verify"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -137,6 +138,63 @@ func TestStopWorkflowRun(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The audit list and the export filter by workflow_run and give the stop's
+// entry, to its own tenant only.
+//
+// covers: listAuditEntries 200
+// covers: exportAuditEntries 200
+func TestAuditFiltersByWorkflowRun(t *testing.T) {
+	e := newRunEnv(t)
+	x := &exportEnv{etEnv: e.etEnv, worker: e.workerPool(t)}
+	for _, tn := range []etTenant{x.a, x.b} {
+		if _, err := x.super.Exec(t.Context(), "INSERT INTO audit_chain_head (tenant_id, id) VALUES ($1, $2)", tn.id, uuid.New()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := e.run(t, runRow{version: e.open, step: "a"})
+	if w := e.stop(t, "admin-a", id, "stop-audit"); w.Code != http.StatusOK {
+		t.Fatalf("stop = %d: %s", w.Code, w.Body)
+	}
+	x.sealAll(t)
+
+	const query = "?subject_type=workflow_run"
+	for token, want := range map[string]int{"admin-a": 1, "auditor-a": 1, "admin-b": 0} {
+		w, p := e.auditGet(t, token, query)
+		if w.Code != http.StatusOK || len(p.Items) != want {
+			t.Errorf("audit list as %s = %d %s, want %d entries", token, w.Code, w.Body, want)
+		}
+		for _, it := range p.Items {
+			if it.Action != "stop" || it.Domain != "record" || it.SubjectID != id.String() {
+				t.Errorf("audit list as %s: %+v, want the stop of %s", token, it, id)
+			}
+		}
+
+		w = x.export(t, token, query)
+		if w.Code != http.StatusOK {
+			t.Errorf("export as %s = %d %s", token, w.Code, w.Body)
+			continue
+		}
+		n := 0
+		for l := range strings.Lines(w.Body.String()) {
+			if !strings.HasPrefix(l, `{"kind":"entry"`) {
+				continue
+			}
+			n++
+			for _, part := range []string{`"subject_type":"workflow_run"`, `"action":"stop"`, id.String()} {
+				if !strings.Contains(l, part) {
+					t.Errorf("export as %s: an entry without %s: %s", token, part, l)
+				}
+			}
+		}
+		if n != want {
+			t.Errorf("export as %s: %d entries, want %d", token, n, want)
+		}
+		if rep := report(t, w.Body.Bytes()); rep.Outcome != verify.OutcomePass {
+			t.Errorf("export as %s: outcome %s, %+v", token, rep.Outcome, rep.Failure)
+		}
 	}
 }
 
