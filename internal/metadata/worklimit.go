@@ -538,7 +538,12 @@ func (w *workCounter) key(v any) {
 func (a *allowedValues) work(v any) int64 {
 	switch v := v.(type) {
 	case []any, map[string]any:
-		return numberWork * (1 + 2*a.containerValues)
+		left := a.largestContainer
+		digits := numberText(v, &left)
+		if left < 0 { // v is larger than each container, so its numbers aren't read
+			digits = 0
+		}
+		return numberWork*(1+2*a.containerSize) + digits/8
 	case string:
 		return numberWork + int64(len(v))/64
 	case json.Number:
@@ -547,17 +552,48 @@ func (a *allowedValues) work(v any) int64 {
 	return numberWork
 }
 
-// countValues is how many values v holds, itself included.
-func countValues(v any) int64 {
+// sizeOf is how many values v holds, itself included, and one more for each 64
+// bytes of a name or text.
+func sizeOf(v any) int64 {
 	n := int64(1)
 	switch v := v.(type) {
+	case string:
+		n += int64(len(v)) / 64
 	case []any:
 		for _, item := range v {
-			n += countValues(item)
+			n += sizeOf(item)
+		}
+	case map[string]any:
+		for name, item := range v {
+			n += int64(len(name))/64 + sizeOf(item)
+		}
+	}
+	return n
+}
+
+// numberText is the length of the numbers in v. It takes one from left for each
+// value it reads, and stops below 0.
+func numberText(v any, left *int64) int64 {
+	if *left--; *left < 0 {
+		return 0
+	}
+	var n int64
+	switch v := v.(type) {
+	case json.Number:
+		return int64(len(v))
+	case []any:
+		for _, item := range v {
+			if *left < 0 {
+				break
+			}
+			n += numberText(item, left)
 		}
 	case map[string]any:
 		for _, item := range v {
-			n += countValues(item)
+			if *left < 0 {
+				break
+			}
+			n += numberText(item, left)
 		}
 	}
 	return n

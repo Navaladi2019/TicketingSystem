@@ -1,9 +1,11 @@
 package metadata
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Each record here is one that a tenant can send and that keeps a core busy
@@ -109,6 +111,68 @@ func TestWorkGrowsWithTheNamesOfMembers(t *testing.T) {
 			short, long := work(1), work(length)
 			if want := short + 1<<levels*length/200; long < want {
 				t.Errorf("%d steps with a name of %d bytes and %d with one of 1, want at least %d", long, length, short, want)
+			}
+		})
+	}
+}
+
+// nineMembers is an object whose last member has the name last. Go reads the
+// whole of a name to look it up in an object with more than 8 members.
+func nineMembers(last string) string {
+	return `{"a":1,"b":1,"c":1,"d":1,"e":1,"f":1,"g":1,"h":1,"` + last + `":1}`
+}
+
+// An enum compares each of its objects with the record's object. That must not
+// read a long name of the record again for each of them: the check takes as long
+// with a name of 20 MB as with one of a byte. When it read the name it took over
+// 100 times as long, so the factor of 20 leaves room for a busy machine.
+func TestEnumOfObjectsDoesNotReadLongNames(t *testing.T) {
+	const objects, length, factor = 100, 20_000_000, 20
+	enum := make([]any, objects)
+	for i := range enum {
+		enum[i] = decoded(t, nineMembers("i"+strconv.Itoa(i)))
+	}
+	allowed := newAllowedValues(enum)
+
+	fastest := func(name string) time.Duration {
+		v := decoded(t, nineMembers(name))
+		best := time.Duration(math.MaxInt64)
+		for range 5 {
+			start := time.Now()
+			for range 10 {
+				if allowed.contains(v) {
+					t.Fatal("the enum allows the object")
+				}
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	short, long := fastest("n"), fastest(strings.Repeat("n", length))
+	t.Logf("%v with a name of one byte, %v with one of %d", short, long, length)
+	// A coarse clock may give 0 for the short one.
+	if long > factor*max(short, time.Millisecond) {
+		t.Errorf("a long name takes over %d times as long", factor)
+	}
+}
+
+// What an enum or const of lists and objects compares has to count: the names
+// and texts it holds, and the numbers of a value that has the shape of one.
+func TestWorkOfAnEnumOfContainersGrowsWithTheirText(t *testing.T) {
+	const length = 50_000
+	long := strings.Repeat("n", length)
+	for name, tt := range map[string]struct{ short, long, shortValue, longValue string }{
+		"names":   {nineMembers("i"), nineMembers(long), nineMembers("i"), nineMembers(long)},
+		"texts":   {`["i"]`, `["` + long + `"]`, `["i"]`, `["` + long + `"]`},
+		"numbers": {`[1]`, `[1]`, `[1]`, `[` + strings.Repeat("1", length) + `]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			work := func(allowed, value string) int64 {
+				return newAllowedValues([]any{decoded(t, allowed)}).work(decoded(t, value))
+			}
+			short, long := work(tt.short, tt.shortValue), work(tt.long, tt.longValue)
+			if want := short + length/64; long < want {
+				t.Errorf("%d steps with %d bytes and %d with one, want at least %d", long, length, short, want)
 			}
 		})
 	}

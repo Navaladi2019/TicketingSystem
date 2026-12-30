@@ -1,0 +1,93 @@
+diff --git a/internal/workflowruns/view.go b/internal/workflowruns/view.go
+index 04037bb25cc..4faf30302d1 100644
+--- a/internal/workflowruns/view.go
++++ b/internal/workflowruns/view.go
+@@ -114,7 +114,7 @@ func (v *Visible) State(privileged bool) State {
+ // Result is the result of the end step the run finished at: nil when there is
+ // none and also when it is hidden.
+ func (v *Visible) Result() *Result {
+-	if !v.ended(completed) || v.step == nil {
++	if !v.ended(completed) || v.step == nil || v.concealedRetry() {
+ 		return nil
+ 	}
+ 	key, ok := v.Version.key(*v.step)
+@@ -150,6 +150,10 @@ func (v *Visible) EndedAt() *time.Time {
+ // (ADR-012-A3 D8-b).
+ func (r *Reader) Page(v *Visible, walks []Walk) Page {
+ 	b := pageBuilder{Reader: r, v: v}
++	if v.concealedRetry() {
++		b.FurtherHidden = true
++		return b.Page
++	}
+ 	start := v.Version.StepIDs[v.Version.Definition.Start]
+ 	b.EarlierMissing = v.retryOf == nil && v.step != nil
+ 	if len(walks) > 0 {
+@@ -173,6 +177,8 @@ func (r *Reader) Page(v *Visible, walks []Walk) Page {
+ 	return b.Page
+ }
+ 
++func (v *Visible) concealedRetry() bool { return v.retryOf != nil && v.seen.AnyHiddenChoice }
++
+ type pageBuilder struct {
+ 	Page
+ 	*Reader
+@@ -182,6 +188,17 @@ type pageBuilder struct {
+ // reached adds the steps of the log up to and with the first hidden choice, and
+ // returns the step the run is at as far as the reader may know, nil if none.
+ func (b *pageBuilder) reached(walks []Walk) *Step {
++	if b.v.ended(failed) {
++		for i, w := range walks {
++			if slices.ContainsFunc(w.Steps, func(id uuid.UUID) bool {
++				key, ok := b.v.Version.key(id)
++				return !ok || b.v.seen.StepHidden(key) || b.v.seen.HiddenChoice(key)
++			}) {
++				walks, b.FurtherHidden = walks[:i], true
++				break
++			}
++		}
++	}
+ 	for i, w := range walks {
+ 		for j, id := range w.Steps {
+ 			key, ok := b.v.Version.key(id)
+@@ -306,10 +323,7 @@ func (b *pageBuilder) fail() {
+ 		key, ok = b.v.Version.key(*at)
+ 	}
+ 	i := slices.IndexFunc(b.Steps, func(s Step) bool { return s.Key == key })
+-	if !ok || seen.StepHidden(key) || seen.HiddenChoice(key) || (r.failedStep != nil && !exact && b.walkMeetsHiddenChoice(key)) {
+-		if ok && seen.HiddenChoice(key) && !seen.StepHidden(key) && i < 0 {
+-			b.Steps = append(b.Steps, b.step(key, r.StartedAt))
+-		}
++	if !ok || seen.StepHidden(key) || seen.HiddenChoice(key) || (!exact && b.walkMeetsHidden(key, r.failedStep == nil && r.step != nil)) {
+ 		b.FurtherHidden = true
+ 		return
+ 	}
+@@ -323,18 +337,26 @@ func (b *pageBuilder) fail() {
+ 	b.Failure = &Failure{Code: code, Step: key, Exact: exact}
+ }
+ 
+-// walkMeetsHiddenChoice reports whether a walk from the step can come to a
++// walkMeetsHidden reports whether a walk from the step can come to a
+ // hidden choice before the run stops at a step. A run that failed in such a
+ // walk may have failed at that choice, and then its code may not be shown.
+-func (b *pageBuilder) walkMeetsHiddenChoice(key string) bool {
++//
++// With leave, the walk begins at the ways out of the step.
++func (b *pageBuilder) walkMeetsHidden(key string, leave bool) bool {
+ 	looked, todo := map[string]bool{}, []string{key}
++	if s, ok := b.v.Version.Definition.Step(key); ok && leave {
++		todo = nil
++		for _, e := range s.Edges() {
++			todo = append(todo, e.To)
++		}
++	}
+ 	for len(todo) > 0 {
+ 		key, todo = todo[len(todo)-1], todo[:len(todo)-1]
+ 		if looked[key] {
+ 			continue
+ 		}
+ 		looked[key] = true
+-		if b.v.seen.HiddenChoice(key) {
++		if b.v.seen.HiddenChoice(key) || b.v.seen.StepHidden(key) {
+ 			return true
+ 		}
+ 		s, ok := b.v.Version.Definition.Step(key)

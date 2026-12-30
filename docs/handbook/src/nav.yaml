@@ -493,6 +493,8 @@
             label: "E2: late attempts that do no harm"
           - page: adr/adr-024-e3.md
             label: "E3: a repeat keeps the first answer"
+          - page: adr/adr-024-e4.md
+            label: "E4: a failed run hides the choice"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md

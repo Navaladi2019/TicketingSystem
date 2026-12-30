@@ -2,12 +2,12 @@
 // description of `GET /workflow-step-types`. Nothing here names a step type. A control is one of CONTROLS in ./form.
 import * as React from "react"
 import { Button } from "@nava/ui"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { CircleAlertIcon, PlusIcon, Trash2Icon } from "lucide-react"
 
 import type { MessageId, Translate } from "~/i18n/i18n"
 import { isKept, type Control, type RecordField, type StepType } from "./client"
 import { getAt, joinDuration, resultKey, setAt, splitDuration, durationSeconds, UNITS, type Unit } from "./form"
-import { allowedTargets, literalNumber, literalText, plainText, targetOf, writeBody, type Ref, type Step, type WorkflowBody } from "./model"
+import { allowedTargets, literalNumber, literalText, notNumber, plainText, targetOf, writeBody, type Ref, type Step, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, stepName } from "./parts"
 
 export const input = "h-11 w-full rounded-md border border-input bg-card px-3 text-sm"
@@ -124,7 +124,8 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
       // For an operator: the value controls that depend on it, and whether one holds a value that can't be edited.
       const tested = dependants((c) => c.many_if?.path)
       const kept = tested.find((c) => getAt(holder, c.path) !== undefined && form.fields.some((f) => isKept(f) && `/${f.key}` === getAt(holder, c.field_path!)))
-      const chosenNow = typeof value === "string" ? value : ""
+      // An operator the form doesn't know reads "Choose…", not as the first one.
+      const chosenNow = control.options?.find((o) => o.value === value)?.value ?? ""
       // Such a value never changes its shape: a list stays under "is one of", and one value under the others.
       const many = kept ? (chosenNow ? chosenNow === kept.many_if!.equals : Array.isArray(getAt(holder, kept.path))) : false
       const options = (control.options ?? []).filter((o) => !kept || (o.value === kept.many_if!.equals) === many)
@@ -160,7 +161,7 @@ function Field({ scope, control, hidden }: { scope: Scope; control: Control; hid
       const field = form.fields.find((f) => `/${f.key}` === getAt(holder, control.field_path!))
       const write = (next: unknown, typed?: boolean) => scope.write(setAt(holder, control.path, next), typed ? tag : undefined)
       if (control.many_if && getAt(holder, control.many_if.path) === control.many_if.equals) {
-        return <ManyValues t={t} label={control.label} field={field} value={Array.isArray(value) ? value : []} onChange={write} />
+        return <ManyValues key={field?.key} t={t} label={control.label} field={field} value={Array.isArray(value) ? value : []} onChange={write} />
       }
       if (field && isKept(field)) {
         return wrap(
@@ -241,7 +242,12 @@ function useRowFocus() {
 /** A value as the body holds it, compared as text so a number and a yes/no match their option. */
 const same = (a: unknown, b: unknown) => plainText(a) === plainText(b)
 
-function Literal({ t, id, field, value, onChange, label, describedBy }: { t: Translate; id?: string; field: RecordField | undefined; value: unknown; onChange(value: unknown, typed?: boolean): void; label?: string; describedBy?: string | undefined }) {
+function Literal({ t, id, field, value, onChange, label, describedBy, clears }: { t: Translate; id?: string; field: RecordField | undefined; value: unknown; onChange(value: unknown, typed?: boolean): void; label?: string; describedBy?: string | undefined; clears?: boolean }) {
+  const note = React.useId()
+  const bad = field?.kind === "number" && notNumber(value)
+  // Said once the person leaves the box, and at once where the form opens with such a value.
+  const [left, setLeft] = React.useState(bad)
+  if (left && !bad) setLeft(false)
   const name = { ...(label ? { "aria-label": label } : {}), ...(describedBy ? { "aria-describedby": describedBy } : {}) }
   if (field?.kind === "choice") {
     const options = field.options ?? []
@@ -255,22 +261,37 @@ function Literal({ t, id, field, value, onChange, label, describedBy }: { t: Tra
             {o.label}
           </option>
         ))}
-        {other ? <option value="other">{plainText(value)}</option> : null}
+        {other ? <option value="other">{t("admin.wf.form.oldOption", { value: plainText(value) })}</option> : null}
       </select>
     )
   }
   // A list or an object was written outside the builder: shown, and kept as it is.
   const structured = value !== null && typeof value === "object"
+  const hint = clears && field?.clears && value === ""
+  const described = [describedBy, left || hint ? note : undefined].filter(Boolean).join(" ")
   return (
-    <input
-      id={id}
-      className={input}
-      readOnly={structured}
-      inputMode={field?.kind === "number" ? "decimal" : "text"}
-      value={structured ? JSON.stringify(value) : plainText(value)}
-      onChange={(e) => onChange(field?.kind === "number" && e.target.value !== "" ? literalNumber(e.target.value) : literalText(e.target.value), true)}
-      {...name}
-    />
+    <div className="grid min-w-0 flex-1 gap-1">
+      <input
+        id={id}
+        className={`${input} aria-invalid:border-destructive`}
+        readOnly={structured}
+        inputMode={field?.kind === "number" ? "decimal" : "text"}
+        value={structured ? JSON.stringify(value) : plainText(value)}
+        onChange={(e) => onChange(field?.kind === "number" && e.target.value !== "" ? literalNumber(e.target.value) : literalText(e.target.value), true)}
+        onBlur={() => setLeft(bad)}
+        aria-invalid={left || undefined}
+        {...name}
+        {...(described ? { "aria-describedby": described } : {})}
+      />
+      {left ? (
+        <p id={note} className="flex items-center gap-1 text-xs text-destructive">
+          <CircleAlertIcon aria-hidden="true" className="size-4 shrink-0" />
+          {t("admin.wf.form.notNumber")}
+        </p>
+      ) : (
+        <Help id={note} text={hint ? t("admin.wf.form.clears") : undefined} />
+      )}
+    </div>
   )
 }
 
@@ -304,9 +325,28 @@ function Kept({ t, id, field, value, label, describedBy }: { t: Translate; id?: 
   )
 }
 
-function ManyValues({ t, label, field, value, onChange }: { t: Translate; label: string; field: RecordField | undefined; value: unknown[]; onChange(value: unknown[], typed?: boolean): void }) {
+/** The values of a list that say something: a blank row is on screen only. */
+const filled = (list: unknown[]) => list.filter((v) => plainText(v).trim() !== "")
+
+function ManyValues({ t, label, field, value, onChange }: { t: Translate; label: string; field: RecordField | undefined; value: unknown[]; onChange(value: unknown[] | undefined, typed?: boolean): void }) {
   const focus = useRowFocus()
   const help = React.useId()
+  const options = field?.kind === "choice" ? (field.options ?? []) : []
+  // A value that is no option any more stays on screen once unticked, so it can be ticked again.
+  const gone = field?.kind === "choice" ? value.filter((v) => !options.some((o) => same(o.value, v))) : []
+  const [seen, setSeen] = React.useState(gone)
+  const old = [...seen, ...gone.filter((v) => !seen.some((x) => same(x, v)))]
+  if (old.length > seen.length) setSeen(old)
+  const [typed, setTyped] = React.useState(value)
+  // Follows a change from elsewhere (Undo).
+  const agrees = JSON.stringify(filled(typed)) === JSON.stringify(filled(value))
+  const shown = agrees ? typed : value
+  /** The body takes no blank value, and no empty list: the check then asks for the value. */
+  const write = (next: unknown[], typing?: boolean) => {
+    setTyped(next)
+    const kept = filled(next)
+    if (JSON.stringify(kept) !== JSON.stringify(value)) onChange(kept.length > 0 ? kept : undefined, typing)
+  }
   if (field && isKept(field)) {
     return (
       <fieldset className="col-span-full grid gap-1">
@@ -322,34 +362,32 @@ function ManyValues({ t, label, field, value, onChange }: { t: Translate; label:
     )
   }
   if (field?.kind === "choice") {
-    const options = field.options ?? []
-    const unknown = value.filter((v) => !options.some((o) => same(o.value, v)))
-    const toggle = (option: unknown, on: boolean) => onChange([...options.map((o) => o.value).filter((v) => (same(v, option) ? on : value.some((x) => same(x, v)))), ...unknown])
+    const toggle = (option: unknown, on: boolean) => write([...options.map((o) => o.value), ...old].filter((v) => (same(v, option) ? on : value.some((x) => same(x, v)))))
+    const box = (key: string, option: unknown, name: string) => (
+      <label key={key} className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 shrink-0" checked={value.some((v) => same(v, option))} onChange={(e) => toggle(option, e.target.checked)} />
+        <span className="min-w-0 break-words">{name}</span>
+      </label>
+    )
     return (
       <fieldset className="col-span-full grid gap-1">
         <legend className="text-sm font-medium">{label}</legend>
-        <div className={options.length > 8 ? "max-h-80 overflow-y-auto" : undefined}>
-          {options.map((o) => (
-            <label key={String(o.value)} className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4" checked={value.some((v) => same(v, o.value))} onChange={(e) => toggle(o.value, e.target.checked)} />
-              {o.label}
-            </label>
-          ))}
-        </div>
+        {old.map((v, i) => box(`old-${i}`, v, t("admin.wf.form.oldOption", { value: plainText(v) })))}
+        <div className={options.length > 8 ? "max-h-80 overflow-y-auto" : undefined}>{options.map((o) => box(String(o.value), o.value, o.label))}</div>
       </fieldset>
     )
   }
-  const rows = value.length > 0 ? value : [""]
+  const rows = shown.length > 0 ? shown : [""]
   return (
     <fieldset ref={focus.box} className="col-span-full grid gap-1">
       <legend className="text-sm font-medium">{label}</legend>
       {rows.map((v, i) => (
         <div key={i} data-row className="flex gap-1">
-          <Literal t={t} field={field} value={v} label={t("admin.wf.form.valueN", { label, n: i + 1 })} onChange={(next, typed) => onChange(rows.map((x, n) => (n === i ? next : x)), typed)} />
+          <Literal t={t} field={field} value={v} label={t("admin.wf.form.valueN", { label, n: i + 1 })} onChange={(next, typing) => write(rows.map((x, n) => (n === i ? next : x)), typing)} />
           {rows.length > 1 ? (
             <Button variant="ghost" className="size-11 shrink-0" aria-label={t("admin.wf.form.removeValue", { n: i + 1 })} onClick={() => {
               focus.removed(i)
-              onChange(rows.filter((_, n) => n !== i))
+              write(rows.filter((_, n) => n !== i))
             }}>
               <Trash2Icon aria-hidden="true" />
             </Button>
@@ -358,7 +396,7 @@ function ManyValues({ t, label, field, value, onChange }: { t: Translate; label:
       ))}
       <Button variant="ghost" className={link} disabled={rows.length >= 100} onClick={() => {
         focus.added(rows.length)
-        onChange([...rows, ""])
+        write([...rows, ""])
       }}>
         <PlusIcon aria-hidden="true" />
         {t("admin.wf.form.addValue")}
@@ -424,7 +462,7 @@ function FieldValues({ scope, control }: { scope: Scope; control: Control }) {
                 <Help id={`${help}-${key}`} text={t(KEPT[field.kind][0])} />
               </>
             ) : (
-              <Literal t={t} field={field} value={set[key]} label={t("admin.wf.form.value")} onChange={(v, typed) => write({ ...set, [key]: v }, typed ? `form:${scope.at}:${control.path}/${key}` : undefined)} />
+              <Literal key={key} clears t={t} field={field} value={set[key]} label={t("admin.wf.form.value")} onChange={(v, typed) => write({ ...set, [key]: v }, typed ? `form:${scope.at}:${control.path}/${key}` : undefined)} />
             )}
           </div>
         )

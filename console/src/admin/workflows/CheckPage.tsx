@@ -6,9 +6,9 @@ import { Button, Skeleton } from "@nava/ui"
 import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
 
 import type { Translate } from "~/i18n/i18n"
-import { problemText, secretRow } from "./check"
+import { numberProblems, problemText, secretRow } from "./check"
 import { WorkflowError, type CheckResult, type Problem, type RecordType, type StepType, type WorkflowClient } from "./client"
-import { findStep } from "./model"
+import { findStep, offsetDays, type Trigger } from "./model"
 import { stepName } from "./parts"
 import type { Draft } from "./useDraftSaving"
 
@@ -69,6 +69,10 @@ export interface CheckProps {
   onPublished(version: number): void
 }
 
+/** The server ignores the choice about records already due where the live version already starts on the same date. */
+const sameStart = (live: { on: string; field?: string; offset?: string } | null, draft: Trigger) =>
+  live?.on === "date.due" && draft.on === "date.due" && live.field === draft.field && offsetDays(live.offset) === offsetDays(draft.offset)
+
 const card = "grid gap-2 rounded-lg border bg-card p-6"
 /** A suspended organisation is a 403 too, and has its own full-screen notice. */
 const forbidden = (error: unknown) => error instanceof WorkflowError && error.status === 403 && error.code !== "tenant_suspended"
@@ -82,6 +86,8 @@ export function CheckPage(props: CheckProps) {
   const { t, client, workflowKey, draft, records } = props
   const [state, setState] = React.useState<State>({ kind: "checking" })
   const [includeDue, setIncludeDue] = React.useState(false)
+  /** What the list says of the workflow as it is now; read with every check. */
+  const [live, setLive] = React.useState({ off: false, sameStart: false })
   const attempt = React.useRef("")
   const heading = React.useRef<HTMLHeadingElement>(null)
   const latest = React.useRef(props)
@@ -96,9 +102,16 @@ export function CheckPage(props: CheckProps) {
     const pending = latest.current.unanswered.current
     if (pending) return setState({ kind: "unconfirmed", result: pending.result })
     try {
-      const result = await client.checkDraft(workflowKey)
+      const found = await client.checkDraft(workflowKey)
+      // Without the list the page can't say what publishing does.
+      const rows = await client.list().catch(() => null)
+      if (!rows) return setState({ kind: "failed" })
+      const { t, draft, records, stepTypes } = latest.current
+      const row = rows.find((r) => r.key === workflowKey)
+      setLive({ off: row?.enabled === false, sameStart: sameStart(row?.published ? row.trigger : null, draft.body.trigger) })
+      const fields = records.find((r) => r.key === draft.body.trigger.entity)?.fields ?? []
       attempt.current = crypto.randomUUID()
-      setState({ kind: "result", result })
+      setState({ kind: "result", result: { ...found, problems: [...found.problems, ...numberProblems(t, draft.body, stepTypes, fields, found.problems)] } })
     } catch (error) {
       if (error instanceof WorkflowError && error.status === 404) return latest.current.onGone()
       if (error instanceof WorkflowError && REFUSED.includes(error.code)) return setState({ kind: "refused", code: error.code, pointer: error.detail.pointer ?? "" })
@@ -107,10 +120,11 @@ export function CheckPage(props: CheckProps) {
     }
   }, [client, workflowKey])
   React.useEffect(() => void check(), [check])
-  // When the check ends, focus moves to the result's heading (specs, "Check and publish").
+  const publishing = "publishing" in state && state.publishing === true
+  // When a check or a publish ends, focus moves to the result's heading (specs, "Check and publish").
   React.useEffect(() => {
-    if (state.kind !== "checking") heading.current?.focus()
-  }, [state.kind])
+    if (state.kind !== "checking" && !publishing) heading.current?.focus()
+  }, [state.kind, publishing])
   // Any name of the draft may be the refused value, or hold it.
   const hidden = state.kind === "refused" && state.code === "config_secret_in_content"
 
@@ -146,7 +160,6 @@ export function CheckPage(props: CheckProps) {
     }
   }
 
-  const publishing = "publishing" in state && state.publishing === true
   const result = "result" in state ? state.result : null
   const problems = result?.problems ?? []
   const version = (result?.current_version ?? draft.base_version) + 1
@@ -282,7 +295,7 @@ export function CheckPage(props: CheckProps) {
               <li key={i} className="flex items-start justify-between gap-3 py-2">
                 <div>
                   <p className="text-sm font-semibold">{name(p.step)}</p>
-                  <p className="text-sm">{problemText(t, draft.body, draft.labels, props.stepTypes, p, fields)}</p>
+                  <p className="text-sm">{(p as Mark).text ?? problemText(t, draft.body, draft.labels, props.stepTypes, p, fields)}</p>
                 </div>
                 <Button variant="link" className="h-11 shrink-0" aria-label={`${t("admin.wf.check.goTo")}: ${name(p.step)}`} onClick={() => goTo(p.step)}>
                   {t("admin.wf.check.goTo")}
@@ -313,10 +326,20 @@ export function CheckPage(props: CheckProps) {
           ) : (
             <div className={`${notice.success} grid gap-1`}>
               {title(<CircleCheckIcon aria-hidden="true" className="size-5 text-nava-success" />, t("admin.wf.check.ready"))}
-              <p className="text-sm">{t("admin.wf.check.starts", { on: draft.body.trigger.on.replace(".", "_"), type, n: version })}</p>
+              {live.off ? null : <p className="text-sm">{t("admin.wf.check.starts", { on: draft.body.trigger.on.replace(".", "_"), type, n: version })}</p>}
             </div>
           )}
-          {due && due.count > 0 ? (
+          {live.off ? (
+            <div className={`${notice.warning} grid gap-1`}>
+              {/* Not `title`: the focus stays on the first box's heading. */}
+              <h2 className="flex items-center gap-2 font-semibold">
+                <TriangleAlertIcon aria-hidden="true" className="size-5 text-nava-warning" />
+                {t("admin.wf.check.off")}
+              </h2>
+              <p className="pl-7 text-sm">{t("admin.wf.check.offText", { n: version })}</p>
+            </div>
+          ) : null}
+          {due && due.count > 0 && !live.sameStart ? (
             <fieldset className={card}>
               <legend className="sr-only">{t("admin.wf.check.due")}</legend>
               <h3 aria-hidden="true" className="font-semibold">
@@ -326,7 +349,7 @@ export function CheckPage(props: CheckProps) {
               {[false, true].map((include) => (
                 <label key={String(include)} className="flex min-h-11 items-center gap-3 text-sm">
                   <input type="radio" name="already-due" className="size-4" checked={includeDue === include} onChange={() => setIncludeDue(include)} />
-                  {include ? (due.capped ? t("admin.wf.check.dueAll") : t("admin.wf.check.dueAlso", { n: due.count })) : t("admin.wf.check.dueAfter")}
+                  {include ? (due.capped ? t("admin.wf.check.dueAll") : t("admin.wf.check.dueAlso", { n: due.count })) : t(live.off ? "admin.wf.check.dueAfterOn" : "admin.wf.check.dueAfter")}
                 </label>
               ))}
             </fieldset>

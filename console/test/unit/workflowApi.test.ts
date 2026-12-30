@@ -105,6 +105,25 @@ describe("the workflow client", () => {
     expect((await client.list())[0]!.trigger).toEqual({ on: "date.due", entity: "contract", field: "end_date", offset: "-P30D" })
   })
 
+  it("reads the record types for an auditor, whom the teams answer 403", async () => {
+    const { client } = server(({ path }) => {
+      if (path.startsWith("groups")) return { status: 403, body: { code: "forbidden" } }
+      if (path === "entity-types") return { body: { items: [{ key: "incident", name: "Incident" }] } }
+      return { body: { schema: { properties: { title: { type: "string" } } }, fixed_columns: {}, states: {} } }
+    })
+    expect(await client.recordTypes()).toMatchObject([{ key: "incident", fields: [{ key: "title", kind: "text" }] }])
+  })
+
+  it("marks the plain texts a step can clear", () => {
+    const text = (more: object) => ({ type: "string", ...more })
+    const { fields } = recordFields(
+      { schema: { properties: { note: text({}), free: text({ minLength: 0 }), day: text({ format: "date" }), code: text({ pattern: "^x" }), must: text({ minLength: 1 }), only: text({ const: "a" }), n: { type: "number" } } }, fixed_columns: {}, states: {} },
+      [],
+      WORDS,
+    )
+    expect(fields.filter((f) => f.clears).map((f) => f.key)).toEqual(["note", "free"])
+  })
+
   it("says 404 for a key with neither a draft nor a version", async () => {
     const { client } = server(() => ({ status: 404, body: { code: "not_found" } }))
     expect(await caught(client.draft("a_b"))).toMatchObject({ status: 404 })

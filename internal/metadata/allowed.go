@@ -190,8 +190,9 @@ type allowedValues struct {
 	scalars    map[any]bool
 	hasNumber  bool  // whether a scalar is a number
 	containers []any // arrays and objects
-	// containerValues is how many values the containers hold in total.
-	containerValues int64
+	// containerSize is the size of all containers, largestContainer that of the
+	// largest (sizeOf).
+	containerSize, largestContainer int64
 }
 
 func newAllowedValues(values []any) *allowedValues {
@@ -199,7 +200,9 @@ func newAllowedValues(values []any) *allowedValues {
 	for _, v := range values {
 		if isContainer(v) {
 			a.containers = append(a.containers, comparableValue(v))
-			a.containerValues += countValues(v)
+			size := sizeOf(v)
+			a.containerSize += size
+			a.largestContainer = max(a.largestContainer, size)
 		} else {
 			a.scalars[comparableValue(v)] = true
 			a.hasNumber = a.hasNumber || isNumber(v)
@@ -223,7 +226,8 @@ func (a *allowedValues) contains(v any) bool {
 
 // sameShape reports whether v could equal want, a value comparableValue
 // returned, if every number in v had the right value. It takes no longer than
-// want is large, so a long v costs nothing.
+// want is large, so a long v costs nothing. That is why it looks up the names of
+// want in v: to look up a name, Go may read all of it.
 func sameShape(v, want any) bool {
 	switch v := v.(type) {
 	case []any:
@@ -242,8 +246,8 @@ func sameShape(v, want any) bool {
 		if !ok || len(v) != len(want) {
 			return false
 		}
-		for name, item := range v {
-			other, ok := want[name]
+		for name, other := range want {
+			item, ok := v[name]
 			if !ok || !sameShape(item, other) {
 				return false
 			}

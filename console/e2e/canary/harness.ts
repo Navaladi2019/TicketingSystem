@@ -15,6 +15,8 @@ import { readFile } from "node:fs/promises"
 import { gunzipSync, inflateRawSync } from "node:zlib"
 import type { APIResponse, Download, Page, Request, Response, Route } from "@playwright/test"
 
+import { isAbandoned } from "../guards/stall.ts"
+
 /** The seeded canary, as a screen's path and steps see it. */
 export interface Canary {
   /** The entity type key that carries the masked field. */
@@ -234,6 +236,11 @@ export function downloadText(buf: Buffer, depth = 0): string {
  * recorded); a request Playwright does not route, which is every request reached by a redirect (Playwright
  * 1.65.2), is read from its `response` event instead and recorded unreadable when that fails; and `stop()`
  * waits for every handler that is still running.
+ *
+ * One request is let go: the HTML request of a page load that WebKit never finished and the walk opened once more
+ * (guards/stall.ts, TICK-1597). Its handler may never end, so stop() does not wait for it, and since the page never
+ * got its body, an unread one is no violation. A body the handler did read is checked like any other, and so is
+ * everything the second load asks for.
  */
 /** Keycloak's realm paths: authorize, token, login actions, the logout and check-session endpoints. */
 const IDP_PATH = /^\/realms\//
@@ -259,6 +266,10 @@ export function issuerOrigin(body: string): string | undefined {
 async function watch(page: Page) {
   const seen: Seen = { responses: [], requests: [], unreadRequests: [], downloads: [] }
   const pending: Promise<unknown>[] = []
+  /** The route handlers still to wait for, by request: an abandoned request's is not waited for. */
+  const handling: { request: Request; run: Promise<void> }[] = []
+  /** The requests whose body the route handler could not read. */
+  const unread: { request: Request; url: string; status: number }[] = []
   const routed = new Set<Request>()
   let idp: string | undefined // learnt from config.json, which every page load reads before it signs in
   const onRequest = (r: Request) => {
@@ -297,7 +308,7 @@ async function watch(page: Page) {
         response = await route.fetch({ maxRedirects: 0 })
       } catch {
         // Nothing was read: record it (fail closed), and let the page have its own answer.
-        seen.responses.push({ url, status: 0, body: null })
+        unread.push({ request: route.request(), url, status: 0 })
         await route.continue().catch(() => {})
         return
       }
@@ -307,11 +318,12 @@ async function watch(page: Page) {
       } catch {
         // stays null: unreadable
       }
-      seen.responses.push({ url, status: response.status(), body })
+      if (body === null) unread.push({ request: route.request(), url, status: response.status() })
+      else seen.responses.push({ url, status: response.status(), body })
       if (body !== null && new URL(url).pathname === "/console/config.json") idp = issuerOrigin(body)
       await route.fulfill({ response }).catch(() => {})
     })()
-    pending.push(run)
+    handling.push({ request: route.request(), run })
     return run
   }
   // A response to a request the route never saw (a redirect target): read it here, or record that it could not be read.
@@ -336,7 +348,8 @@ async function watch(page: Page) {
       page.off("download", onDownload)
       page.off("response", onResponse)
       // Handlers and reads that started before the unroute may still be running; wait for all of them.
-      await Promise.allSettled(pending)
+      await Promise.allSettled([...pending, ...handling.filter((h) => !isAbandoned(h.request)).map((h) => h.run)])
+      for (const u of unread) if (!isAbandoned(u.request)) seen.responses.push({ url: u.url, status: u.status, body: null })
     },
   }
 }
