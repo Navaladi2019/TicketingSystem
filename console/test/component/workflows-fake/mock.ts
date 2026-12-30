@@ -42,10 +42,10 @@ const RECORD_TYPES: RecordType[] = [
   { key: "loan_review", label: "Loan review", fields: [state, team] },
 ]
 
-const body = (entity: string, on: string, steps: Step[], field?: string): string =>
+const body = (entity: string, on: string, steps: Step[], field?: string, offset = "-P30D"): string =>
   writeBody({
     format: FORMAT,
-    trigger: { on, entity, ...(field ? { field, offset: "-P30D" } : {}) },
+    trigger: { on, entity, ...(field ? { field, offset } : {}) },
     start: steps[0]?.key ?? "",
     steps,
   })
@@ -172,8 +172,11 @@ export function createMockWorkflowClient(opts: MockWorkflowOptions = {}): MockWo
       const admin = opts.admin ?? true
       return rows.filter((r) => admin || r.live).map((r) => {
         const shown = (r.live ?? r.draft)!
-        const { on, entity, field } = readBody(shown.body).trigger as { on: string; entity: string; field?: string }
-        return { ...r.summary, has_draft: admin && r.draft !== null, name: shown.name, trigger: { on, entity, ...(field ? { field } : {}) } }
+        const { on, entity, field, offset } = readBody(shown.body).trigger as { on: string; entity: string; field?: string; offset?: string }
+        // As the server: a date start it can't read is no trigger.
+        const days = /^[+-]?P(0|[1-9][0-9]{0,3})D$/.exec(offset ?? "")?.[1]
+        const trigger = on === "date.due" && !(Number(days ?? NaN) <= 3650) ? null : { on, entity, ...(field ? { field, offset } : {}) }
+        return { ...r.summary, has_draft: admin && r.draft !== null, name: shown.name, trigger }
       })
     },
     async recordTypes() {
@@ -206,7 +209,7 @@ export function createMockWorkflowClient(opts: MockWorkflowOptions = {}): MockWo
       let key = slug
       for (let n = 2; rows.some((r) => r.summary.key === key); n++) key = `${slug}_${n}`
       rows.push({
-        draft: { name, base_version: 0, body: body(entity, on, [], field), labels: {} },
+        draft: { name, base_version: 0, body: body(entity, on, [], field, "P0D"), labels: {} },
         live: null,
         rev: 1,
         summary: { key, enabled: true, published: null, failed_runs: null },

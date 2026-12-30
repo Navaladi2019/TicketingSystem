@@ -41,12 +41,17 @@ export function lineName(t: Translate, body: WorkflowBody, labels: Record<string
   return t("admin.wf.add.line", { from: stepName(labels, ref.from), way: wayName(t, body, ref) })
 }
 
-export function triggerName(t: Translate, trigger: { on: string; entity: string; field?: unknown }, types: RecordType[]): string {
+export function triggerName(t: Translate, trigger: { on: string; entity: string; field?: unknown; offset?: unknown }, types: RecordType[]): string {
   const type = types.find((x) => x.key === trigger.entity)
   const label = type?.label ?? trigger.entity
   if (trigger.on === "date.due") {
     const field = type?.date_fields?.find((f) => f.key === trigger.field)?.label ?? String(trigger.field ?? "")
-    return t("admin.wf.trigger.due", { type: label, field })
+    const offset = typeof trigger.offset === "string" ? trigger.offset : ""
+    // The API's rule for an offset: whole days, 3,650 at most. Anything else claims no day; the check reports it.
+    const days = Number(/^[+-]?P(0|[1-9]\d{0,3})D$/.exec(offset)?.[1] ?? NaN)
+    if (!(days <= 3650)) return t("admin.wf.trigger.date", { type: label, field })
+    if (days === 0) return t("admin.wf.trigger.due", { type: label, field })
+    return t(offset.startsWith("-") ? "admin.wf.trigger.before" : "admin.wf.trigger.after", { n: days, type: label, field })
   }
   return t(trigger.on === "record.updated" ? "admin.wf.trigger.updated" : "admin.wf.trigger.created", { type: label })
 }

@@ -59,7 +59,7 @@ describe("draft: workflow list", () => {
   it("lists each status, the failed runs and the last published version", async () => {
     await renderList()
     await expect.element(page.getByRole("row", { name: /Network incident escalation.*Incident created.*On.*Draft not published.*3.*Version 4, Dec 2/ })).toBeVisible()
-    await expect.element(page.getByRole("row", { name: /Contract renewal reminder.*Contract end date is due.*Switched off/ })).toBeVisible()
+    await expect.element(page.getByRole("row", { name: /Contract renewal reminder.*30 days before Contract end date.*Switched off/ })).toBeVisible()
     await expect.element(page.getByRole("row", { name: /New starter checklist.*Draft.*–.*Never/ })).toBeVisible()
     await expect.element(page.getByRole("row", { name: /Loan document check.*Not all counted/ })).toBeVisible()
     expect(document.querySelectorAll("[data-nava-draft]").length).toBe(0)

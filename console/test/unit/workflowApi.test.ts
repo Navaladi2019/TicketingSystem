@@ -93,6 +93,18 @@ describe("the workflow client", () => {
     expect((await client.list()).map((r) => r.trigger)).toEqual([null, null])
   })
 
+  it("creates a date start on the day itself", async () => {
+    const { client, calls } = server(({ method }) => (method === "GET" ? { body: { items: [] } } : { body: DRAFT, etag: '"e"' }))
+    await client.createDraft({ name: "Dated", entity: "contract", on: "date.due", field: "end_date" })
+    expect(readBody(rawMembers(calls.at(-1)!.body).body!).trigger).toEqual({ on: "date.due", entity: "contract", field: "end_date", offset: "P0D" })
+  })
+
+  it("passes the list's offset on", async () => {
+    const row = { key: "a_b", name: "Dated", enabled: true, current_version: 0, published_at: null, draft: { base_version: 0 }, entity: "contract", trigger: { on: "date.due", field: "end_date", offset: "-P30D" } }
+    const { client } = server(() => ({ body: { items: [row] } }))
+    expect((await client.list())[0]!.trigger).toEqual({ on: "date.due", entity: "contract", field: "end_date", offset: "-P30D" })
+  })
+
   it("says 404 for a key with neither a draft nor a version", async () => {
     const { client } = server(() => ({ status: 404, body: { code: "not_found" } }))
     expect(await caught(client.draft("a_b"))).toMatchObject({ status: 404 })
