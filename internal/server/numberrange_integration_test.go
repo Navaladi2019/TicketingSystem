@@ -170,3 +170,22 @@ func TestRecordWithNULCharacter(t *testing.T) {
 		t.Errorf("rows %s after the refusals, want %s", after, before)
 	}
 }
+
+// An action's input that jsonb can't hold is refused at the input, and the run
+// stores nothing (TICK-1956).
+// covers: runRecordAction 422
+func TestActionInputJSONBCannotHold(t *testing.T) {
+	e := newAREnv(t)
+	r := e.job(t, `, "cost": 1`)
+	for _, tc := range []struct{ name, action, inputs, want string }{
+		{"a number too large", "price", `{"cost": 1e999999}`, "/inputs/cost range"},
+		{"a negative one", "price", `{"cost": -1e131072}`, "/inputs/cost range"},
+		{"too many decimals", "price", `{"cost": 1e-16384}`, "/inputs/cost range"},
+		{"a NUL character", "rename", `{"text": "a\u0000b"}`, "/inputs/text format"},
+	} {
+		e.refused(t, tc.name, arReq{id: r.ID, action: tc.action, body: `{"inputs": ` + tc.inputs + `}`}, http.StatusUnprocessableEntity, "action_inputs_invalid", tc.want)
+	}
+	if got := e.ran(t, arReq{id: r.ID, action: "price", body: `{"inputs": {"cost": 2}}`}); got.Version != 2 {
+		t.Errorf("a number that fits: version %d, want 2", got.Version)
+	}
+}
