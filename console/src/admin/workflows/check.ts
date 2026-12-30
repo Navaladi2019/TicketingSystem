@@ -2,7 +2,7 @@
 import type { MessageId, Translate } from "~/i18n/i18n"
 import { isKept, type Control, type Problem, type StepType } from "./client"
 import { getAt } from "./form"
-import { findStep, plainText, targetOf, type WorkflowBody } from "./model"
+import { findStep, notNumber, plainText, targetOf, type WorkflowBody } from "./model"
 import { stepName, typeName, wayName } from "./parts"
 import type { RecordField } from "./client"
 
@@ -36,6 +36,14 @@ const isEmpty = (value: unknown) => (typeof value === "object" && value !== null
 export function problemText(t: Translate, body: WorkflowBody, labels: Record<string, string>, stepTypes: StepType[], problem: Problem, fields: RecordField[] = []): string {
   const step = problem.step === null ? undefined : findStep(body, problem.step)
   const path = below(problem.pointer)
+  // Before "remove": a secret field may be kept, and it needs its own sentence.
+  if (problem.code === "secret_field") {
+    const start = problem.pointer.startsWith("/trigger/")
+    const set = /^\/set\/([^/]+)/.exec(path)?.[1]
+    // Elsewhere the pointer ends at the member that names the field, never at its value.
+    const key = set !== undefined ? unescaped(set) : plainText(getAt(start ? body.trigger : step, start ? problem.pointer.slice("/trigger".length) : path)).replace(/^\//, "")
+    return t(start ? "admin.wf.problem.secret_start" : "admin.wf.problem.secret_field", { field: fields.find((f) => f.key === key)?.label ?? key })
+  }
   const remove = removeText(t, fields, /^\/set\/([^/]+)/.exec(path)?.[1])
   if (remove) return remove
   // The API says `invalid` for some settings that are only empty, such as a `set` with no field.
@@ -66,6 +74,39 @@ export function problemText(t: Translate, body: WorkflowBody, labels: Record<str
     default:
       return t(PLAIN.includes(problem.code) ? (`admin.wf.problem.${problem.code}` as MessageId) : "admin.wf.problem.invalid")
   }
+}
+
+/**
+ * The number fields that hold other text. The server doesn't check this, so the check page adds them to its answer,
+ * one for each field and place, unless the server already reports that place.
+ */
+export function numberProblems(t: Translate, body: WorkflowBody, stepTypes: StepType[], fields: RecordField[], reported: Problem[]): Array<Problem & { text: string }> {
+  const out: Array<Problem & { text: string }> = []
+  const numberField = (key: string) => fields.find((f) => f.key === key && f.kind === "number")
+  for (const step of body.steps) {
+    const add = (path: string, field: RecordField) => {
+      if (!reported.some((p) => p.step === step.key && below(p.pointer) === path)) out.push({ step: step.key, pointer: `/steps/${step.key}${path}`, code: "number", text: t("admin.wf.problem.number", { field: field.label }) })
+    }
+    const walk = (controls: Control[], holder: unknown, at: string) => {
+      for (const c of controls) {
+        const value = getAt(holder, c.path)
+        const here = at + c.path
+        if (c.control === "list") {
+          if (Array.isArray(value)) value.forEach((item, i) => walk(c.items ?? [], item, `${here}/${i}`))
+        } else if (c.control === "field_values") {
+          for (const [key, literal] of Object.entries(value ?? {})) {
+            const field = numberField(key)
+            if (field && notNumber(literal)) add(`${here}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`, field)
+          }
+        } else if (c.control === "record_value") {
+          const field = numberField(plainText(getAt(holder, c.field_path!)).slice(1))
+          if (field && [value].flat().some(notNumber)) add(here, field)
+        }
+      }
+    }
+    walk(stepTypes.find((x) => x.type === step.type)?.form ?? [], step, "")
+  }
+  return out
 }
 
 export interface SecretRow {

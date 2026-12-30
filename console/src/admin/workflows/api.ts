@@ -115,7 +115,8 @@ export function recordFields(type: { schema: unknown; fixed_columns: Record<stri
     else if (p.type === "boolean") choice([{ value: true, label: words.yes }, { value: false, label: words.no }])
     else if (p.type === "integer" || p.type === "number") as("number")
     else if (p.type === "string" && p.format !== "uuid") {
-      as("text")
+      // As the API's check (TICK-1903 PR 4): a format, a minimum length, a pattern or one fixed value refuses "".
+      fields.push({ key, label, kind: "text", ...(p.format === undefined && !(Number(p.minLength) > 0) && p.pattern === undefined && p.const === undefined ? { clears: true } : {}) })
       if (p.format === "date" && p["x-nava-filterable"] === true) dates.push({ key, label })
     } else as("value")
   }
