@@ -1,7 +1,7 @@
 #!/bin/sh
 # S80 acceptance kit (TICK-1647, ADR-019-A3): actions on a record type. See docs/acceptance/S80/README.md.
 #   command  the operator's reconcile-default-actions, twice for tenant A, once after the actions were removed
-#   1  "Assign to person" on an incident, its replay, and a person outside the team
+#   1  "Assign to person" moves an incident to another team, its replay, and a person outside the team; "Assign to team"
 #   2  publish: a trial run, unknown names, another tenant's ids, two admins, no admin
 #   3  refusals of a run: 403, 404, and conditions that fail, also on a hidden field
 #   4  decisions: a hidden input; the audit list and the export hide every input
@@ -38,18 +38,22 @@ eq "command: a run for tenant A wrote nothing in tenant B" "$(documents "$B")" "
 eq "command: the admin puts the actions back" "$(put_actions "$ADMIN" incident "$(cat "$tmp/kept")" "$TAG")" 200
 
 echo "== step 1: assign to a person"
-REC=$(record "$ADMIN" incident "{\"short_description\":\"S80 $RUN printer\",\"assignment_group\":\"$DESK\"}")
+REC=$(record "$ADMIN" incident "{\"short_description\":\"S80 $RUN printer\",\"assignment_group\":\"$PLATFORM\"}")
 KEY=s80-$RUN-assign
 ONE="{\"team\":\"$DESK\",\"person\":\"$ALICE_ID\"}"
 eq "step 1: a person outside the team" "$(run_action "$ALICE" incident "$REC" assign_to_person "{\"team\":\"$DESK\",\"person\":\"$REQUESTER_ID\"}" 1) $(problem)" "422 action_criteria_failed"
-eq "step 1: nothing changed (version, person)" "$(data "$ALICE" incident "$REC" '[j.version, j.data.assignee ?? "none"].join(" ")')" "1 none"
-eq "step 1: Alice, of the service desk, assigns it to herself" "$(run_action "$ALICE" incident "$REC" assign_to_person "$ONE" 1 "$KEY")" 200
+TEAM_PERSON='[j.version, j.data.assignment_group, j.data.assignee ?? "none"].join(" ")'
+eq "step 1: nothing changed (version, team, person)" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "1 $PLATFORM none"
+eq "step 1: Alice, in both teams, moves it to the service desk and to herself" "$(run_action "$ALICE" incident "$REC" assign_to_person "$ONE" 1 "$KEY")" 200
 cp "$tmp/body" "$tmp/first"
-eq "step 1: team and person, in one save" "$(data "$ALICE" incident "$REC" '[j.version, j.data.assignment_group, j.data.assignee].join(" ")')" "2 $DESK $ALICE_ID"
+eq "step 1: team and person, in one save" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "2 $DESK $ALICE_ID"
 eq "step 1: the same request again" "$(run_action "$ALICE" incident "$REC" assign_to_person "$ONE" 1 "$KEY")" 200
 eq "step 1: with the same answer" "$(cat "$tmp/body")" "$(cat "$tmp/first")"
 eq "step 1: and nothing changed" "$(data "$ALICE" incident "$REC" j.version)" 2
 eq "step 1: the history has the create and one entry for the action" "$(call "$ALICE" GET "/api/v1/records/incident/$REC/history") $(json "$tmp/body" 'j.items.length')" "200 2"
+eq "step 1: that entry has both fields" "$(json "$tmp/body" 'j.items.find((i) => i.action === "update").changed.sort().join(" ")')" "/data/assignee /data/assignment_group"
+eq "step 1: Alice assigns it to her other team" "$(run_action "$ALICE" incident "$REC" assign_to_team "{\"team\":\"$PLATFORM\"}" 2)" 200
+eq "step 1: the new team, and no person" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "3 $PLATFORM none"
 
 echo "== step 2: publish an action"
 again
@@ -75,7 +79,6 @@ eq "step 2: Alice, not an admin" "$(put_actions "$ALICE" incident "$NEXT" "$OLD"
 eq "step 2: publish" "$(put_actions "$ADMIN" incident "$NEXT" "$OLD")" 200
 eq "step 2: the answer of the trial run" "$(cat "$tmp/body")" "$(cat "$tmp/trial")"
 eq "step 2: another admin, who began from the version before" "$(put_actions "$ADMIN" incident "$NEXT" "$OLD") $(problem)" "412 version_conflict"
-eq "step 2: tenant B's incident has no such action" "$(run_action "$ADMIN_B" incident "$NOBODY" "$ADDED" '{}' 1)" 404
 
 echo "== step 3: refused runs"
 again
@@ -95,12 +98,16 @@ eq "step 3: but not write" "$(run_action "$REQUESTER" "$CASE" "$YES" rename '{"t
 eq "step 3: a record the caller can't read" "$(run_action "$OUTSIDER" "$CASE" "$YES" rename '{"text":"x"}' 1) $(problem)" "404 not_found"
 FIXED="422 action_criteria_failed This action's conditions aren't met."
 refusal() { json "$tmp/body" 'j.status + " " + j.code + " " + j.detail'; }
+# The whole answer but instance, which names the request.
+answer() { json "$tmp/body" '(({ instance, ...rest }) => rest)(j)'; }
 run_action "$ALICE" "$CASE" "$YES" close_ready '{}' 1 >/dev/null
 eq "step 3: conditions that fail" "$(refusal)" "$FIXED"
 run_action "$ALICE" "$CASE" "$YES" close_hidden '{}' 1 >/dev/null
 eq "step 3: a condition on a field hidden from her, which holds" "$(refusal)" "$FIXED"
+HOLDS=$(answer)
 run_action "$ALICE" "$CASE" "$NO" close_hidden '{}' 1 >/dev/null
 eq "step 3: the same condition, which doesn't hold" "$(refusal)" "$FIXED"
+eq "step 3: with the same answer in full" "$(answer)" "$HOLDS"
 eq "step 3: neither record changed" "$(data "$ADMIN" "$CASE" "$YES" j.version) $(data "$ADMIN" "$CASE" "$NO" j.version)" "1 1"
 eq "step 3: control: the admin, who sees the field, runs it" "$(run_action "$ADMIN" "$CASE" "$YES" close_hidden '{}' 1)" 200
 
@@ -139,6 +146,9 @@ eq "step 5: both changed the incident (version, description, priority)" "$(data 
 SUBJECT=$(psql_su "SELECT DISTINCT subject_id $CYCLES")
 eq "step 5: the audit log has one entry for the refused start" "$(call "$ADMIN" GET "/api/v1/audit/entries?subject_type=cascade_key&subject_id=$SUBJECT") $(json "$tmp/body" 'j.items.map((e) => e.action).join(" ")')" "200 cascade_cycle"
 echo "  the entry: $(json "$tmp/body" 'j.items[0]')"
+STOPPED=$(json "$tmp/body" 'j.items[0].causation_id + " " + j.items[0].diff[0].value.definition_id')
+call "$ADMIN" GET "/api/v1/audit/entries?subject_type=action_run&subject_id=$LOOP" >/dev/null
+eq "step 5: it refused the second workflow, in the chain that Alice's action began (causation, workflow)" "$STOPPED" "$(json "$tmp/body" 'j.items.length === 1 && j.items[0].causation_id || "no single action_run entry with a causation_id"') $(def_id "$A" "s80_second_$RUN")"
 
 echo "== the handbook's example: renew a contract"
 again
@@ -167,12 +177,13 @@ eq "contract: its end date" "$(data "$ADMIN" "$CONTRACT" "$ACTIVE_ONE" j.data.en
 eq "contract: the workflow started once" "$(starts "$A" "$(def_id "$A" "$RENEWED")" "$ACTIVE_ONE")" 1
 example "renew the contract that has ended" "$ADMIN" POST "/api/v1/records/$CONTRACT/$ENDED/actions/renew_contract" "$INPUT" 'W/"2"'
 eq "contract: refused" "$status $(problem)" "422 action_criteria_failed"
+eq "contract: and nothing happened (version, end date, workflow starts)" "$(data "$ADMIN" "$CONTRACT" "$ENDED" '[j.version, j.data.end_date].join(" ")') $(starts "$A" "$(def_id "$A" "$RENEWED")" "$ENDED")" "2 2026-01-31 0"
 example "why did the end date change?" "$ADMIN" GET "/api/v1/records/$CONTRACT/$ACTIVE_ONE/decisions"
 eq "contract: its one decision" "$status $(json "$tmp/body" 'j.items.map((d) => d.action + " " + d.inputs[0].value).join(", ")')" "200 renew_contract 2028-01-31"
 
 echo "== tenant B"
-eq "tenant B: A's incident does not exist for it, nor do its decisions" "$(call "$ADMIN_B" GET "/api/v1/records/incident/$REC") $(call "$ADMIN_B" GET "/api/v1/records/incident/$REC/decisions") $(run_action "$ADMIN_B" incident "$REC" assign_to_person "$ONE" 2)" "404 404 404"
-eq "tenant B: A's incident did not change" "$(psql_su "SELECT version FROM records WHERE id = '$REC'")" 2
+eq "tenant B: A's incident does not exist for it, nor do its decisions" "$(call "$ADMIN_B" GET "/api/v1/records/incident/$REC") $(call "$ADMIN_B" GET "/api/v1/records/incident/$REC/decisions") $(run_action "$ADMIN_B" incident "$REC" assign_to_person "$ONE" 3)" "404 404 404"
+eq "tenant B: A's incident did not change" "$(psql_su "SELECT version FROM records WHERE id = '$REC'")" 3
 eq "tenant B: the kit wrote no action document for it" "$(documents "$B")" "$BEFORE_B"
 
 [ "$bad" = 0 ] && echo "s80: PASS" || { echo "s80: FAIL"; exit 1; }

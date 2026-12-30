@@ -34,6 +34,8 @@ setup() {
 	ALICE_ID=$(me "$ALICE" j.user_id)
 	DESK=$(json "$tmp/body" "(j.group_paths.find((g) => g.path.endsWith('/service-desk')) || {}).id || ''")
 	[ -n "$DESK" ] || die "alice is not in /service-desk: $(cat "$tmp/body")"
+	PLATFORM=$(json "$tmp/body" "(j.group_paths.find((g) => g.path.endsWith('/ou/eng/platform')) || {}).id || ''")
+	[ -n "$PLATFORM" ] || die "alice is not in /ou/eng/platform: $(cat "$tmp/body")"
 	REQUESTER_ID=$(me "$REQUESTER" j.user_id)
 	DESK_B=$(psql_su "SELECT id FROM groups WHERE tenant_id = '$B' AND path = '/t/$B/service-desk' AND deleted_at IS NULL")
 	[ -n "$REQUESTER_ID" ] && [ -n "$DESK_B" ] || die "no requester, or no service-desk group in tenant B"
