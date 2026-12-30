@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024 erratum E4 explained: a failed workflow doesn't give away hidden information</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2026-12-30</span> <span class="src">ADR-024-E4 · issue TICK-1963 · corrects ADR-024 and ADR-012-A3 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>A failed workflow doesn't give away hidden information</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket. Its page shows an administrator which steps it took. If a step decides on information that this administrator may not see, such as a salary, the page must not give away anything about it.</dd>
+<dt>Today</dt><dd>The page isn't in use yet. When we reviewed its program, we found a gap. If a workflow failed, the page looked different depending on whether it failed at the decision on the salary or after it. If only one of the two paths after that decision can fail later, this tells the administrator which path was taken, and so whether the salary was high or low.</dd>
+<dt>What's new</dt><dd>The page of a failed workflow now ends before such a decision, and says "Further steps hidden". So both cases look the same. An administrator can also start a failed workflow again from where it failed. The page of that second attempt would have given the same thing away, so it shows such a reader no steps, and no result (what a finished workflow decided, such as "approved").</dd>
+<dt>Who is affected</dt><dd>Only people from whom some information on the ticket is hidden, and only for workflows that decide on it. Mostly these are administrators and auditors (people who may look but not change), because only they can open the page. Other staff see a workflow's state and result on the ticket itself. They only miss the result of one that was started again. Everyone else sees what was planned before. All of this is inside one customer: no customer could see another's data.</dd>
+<dt>Risks</dt><dd>While a workflow is still running, somebody who looks at the right moment can still see whether it got past the decision. We accept that, because the words "Running" and "Failed" on the ticket already tell nearly the same: a workflow that gets stuck at the decision turns to "Failed" within about six minutes, so one that runs on has got past. The people affected also get less help in finding out why a workflow failed.</dd>
+<dt>How we'll know it worked</dt><dd>Tests compare the pages of workflows that failed at the decision, after it, and for both cases when started again. The pages must be the same. In our trial they differed without the change and were the same with it.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Before, the pages of two failed workflows differed at the salary decision. Now both end after the wait." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="20" font-weight="700">Before: the two pages differ</text><text x="10" y="62">Failed while deciding</text><rect x="180" y="32" width="150" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="255.0" y="55" text-anchor="middle" font-weight="700">Wait two days</text><text x="255.0" y="73" text-anchor="middle">way out: empty</text><line x1="330" y1="59" x2="360" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="360" y="32" width="180" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="450.0" y="55" text-anchor="middle" font-weight="700">Decide on salary</text><text x="450.0" y="73" text-anchor="middle">time: start of the run</text><line x1="540" y1="59" x2="570" y2="59" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="570" y="32" width="180" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="660.0" y="55" text-anchor="middle" font-weight="700">Further steps</text><text x="660.0" y="73" text-anchor="middle">hidden</text><text x="10" y="128">Failed later</text><rect x="180" y="98" width="150" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="255.0" y="121" text-anchor="middle" font-weight="700">Wait two days</text><text x="255.0" y="139" text-anchor="middle">way out: next</text><line x1="330" y1="125" x2="360" y2="125" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="360" y="98" width="180" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="450.0" y="121" text-anchor="middle" font-weight="700">Decide on salary</text><text x="450.0" y="139" text-anchor="middle">time: the real one</text><line x1="540" y1="125" x2="570" y2="125" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="570" y="98" width="180" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="660.0" y="121" text-anchor="middle" font-weight="700">Further steps</text><text x="660.0" y="139" text-anchor="middle">hidden</text><text x="10" y="188" font-weight="700">With this correction: they are the same</text><text x="10" y="230">Failed while deciding</text><rect x="180" y="200" width="150" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="255.0" y="223" text-anchor="middle" font-weight="700">Wait two days</text><text x="255.0" y="241" text-anchor="middle">way out: empty</text><line x1="330" y1="227" x2="360" y2="227" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="360" y="200" width="180" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="450.0" y="223" text-anchor="middle" font-weight="700">Further steps</text><text x="450.0" y="241" text-anchor="middle">hidden</text><text x="10" y="296">Failed later</text><rect x="180" y="266" width="150" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="255.0" y="289" text-anchor="middle" font-weight="700">Wait two days</text><text x="255.0" y="307" text-anchor="middle">way out: empty</text><line x1="330" y1="293" x2="360" y2="293" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="360" y="266" width="180" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="450.0" y="289" text-anchor="middle" font-weight="700">Further steps</text><text x="450.0" y="307" text-anchor="middle">hidden</text></svg><figcaption>An administrator who may not see the salary opens two failed workflows. Red marks what gave the difference away.</figcaption></figure>
+<p>Our program notes each step only after the decision has succeeded. When the decision itself fails, there is no note, so the page had to fill the gap, and that showed.</p>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>End the page of a failed workflow before the decision</strong></td><td><span class="good">Chosen.</span> Both cases look the same, and nothing new has to be stored.</td></tr>
+<tr><td>Keep showing the decision, but without its time</td><td><span class="bad">Rejected.</span> A workflow that failed shortly before the decision would have to show it too, although it never got there.</td></tr>
+<tr><td>Also note decisions that fail</td><td><span class="bad">Rejected.</span> The program would have to save something while it is undoing the same work, and the times would still differ.</td></tr>
+<tr><td>Hide the decision on running workflows too</td><td><span class="bad">Rejected.</span> Administrators would no longer see that a workflow is at such a step, for example at an AI step. And "Running" or "Failed" on the ticket would still tell nearly the same.</td></tr>
+<tr><td>Don't let these administrators start a failed workflow again</td><td><span class="bad">Rejected.</span> With one hidden field, they couldn't repair it at all.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<p>"Hidden decision" = a step that decides on information this reader may not see.</p>
+<table><thead><tr><th>Where</th><th>What this reader sees</th></tr></thead><tbody>
+<tr><td>Page of a failed workflow</td><td>The steps before the hidden decision, then "Further steps hidden". No reason, if the failure can lie at or behind that decision</td></tr>
+<tr><td>Page of a running, stopped or finished workflow</td><td>As before: up to and with the hidden decision</td></tr>
+<tr><td>Page of a workflow that was started again after a failure</td><td>Its state and "Further steps hidden", but no steps, no reason and no result. The ticket shows no result either, for all staff with that hidden field</td></tr>
+<tr><td>The board (a screen that counts the workflows at each step)</td><td>A failed workflow counts once, under "Failed", and its card names no step or reason that its page hides. One that was started again is counted and listed under "hidden step" while it runs</td></tr>
+<tr><td>The <strong>Retry</strong> button, which starts a failed workflow again</td><td>If the page gives no reason for the failure, the button names no step. If starting again isn't possible because of the step, it doesn't say so</td></tr>
+</tbody></table>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. The part about failed workflows is being built now, with the page itself (S89, the story for that page). The parts about starting again and the board come with those two features (S88).</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td><strong>While a workflow runs, or if somebody stopped it, its page shows whether it got past the hidden decision.</strong> To learn something from that, one path must fail for another reason, and the reader must look before it does. In rare cases, a change that a second attempt makes to the ticket can also tell where it went. Security risk: low</td><td>We add a kind of step whose decision can fail because of a value, failing decisions are repeated for more than 10 minutes, or a customer treats a workflow's state as confidential</td></tr>
+<tr><td>Administrators with a hidden field may need a colleague who sees every field to find out why a workflow failed</td><td>A customer reports it</td></tr>
+</tbody></table>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>What we compared, with the program for the page</th><th>Before</th><th>With a trial version</th></tr></thead><tbody>
+<tr><td>Failed at the hidden decision, or after it</td><td><span class="bad">Different</span></td><td><span class="good">The same</span></td></tr>
+<tr><td>The same, for workflows that died unnoticed and were closed by our hourly check</td><td><span class="bad">Different</span></td><td><span class="good">The same</span></td></tr>
+<tr><td>Started again after either failure, also twice in a row</td><td><span class="bad">Different</span></td><td><span class="good">The same</span></td></tr>
+<tr><td>Still running, or stopped</td><td>Different</td><td>Different: the risk we accept</td></tr>
+</tbody></table>
+<p>Two of our reviewers found the first two rows. The third came up while this correction was written. Not tried yet: the board and the Retry button, because neither is built, and a workflow that really fails in the engine. We made up its notes for the test.</p>
+</main></body></html>
