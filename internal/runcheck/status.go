@@ -20,15 +20,17 @@ const (
 	// refused the call, did not answer in time, or named a status this
 	// package does not know. The run is left alone.
 	NoAnswer Status = iota
-	// Running: the run is open. One that continued as new is running too.
+	// Running means the run is open. One that continued as new is running too.
 	Running
-	// Completed, Failed, TimedOut and Stopped (cancelled or terminated) are
-	// the ways a run ends in Temporal.
+	// Completed means the run returned.
 	Completed
+	// Failed means the run ended with an error.
 	Failed
+	// TimedOut means the run reached its time limit.
 	TimedOut
+	// Stopped means the run was cancelled or terminated.
 	Stopped
-	// Unknown: Temporal answered that it does not have this workflow id. It
+	// Unknown means Temporal answered that it does not have this workflow id. It
 	// never started, or Temporal deleted it after its retention time.
 	Unknown
 )
