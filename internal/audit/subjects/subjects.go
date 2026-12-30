@@ -123,6 +123,10 @@ const (
 	// D12; domain record): subject_id is the record id, so erasing a record
 	// finds its actions too.
 	ActionRun Type = "action_run"
+	// WorkflowRun is one run of a workflow on a record (S89, TICK-1958, ADR-024
+	// D11; domain record): subject_id is the run's id, workflow_ref.outbox_id.
+	// The entry names the record, and neither the workflow nor a step.
+	WorkflowRun Type = "workflow_run"
 )
 
 // All returns every registered subject type, sorted.
@@ -153,6 +157,7 @@ func All() []Type {
 		TenantAdapter,
 		EntityActions,
 		ActionRun,
+		WorkflowRun,
 	}
 	slices.Sort(out)
 	return out

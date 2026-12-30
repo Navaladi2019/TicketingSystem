@@ -18,6 +18,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
@@ -39,13 +40,6 @@ import (
 
 // listRecordRunsRoute names the list in its cursors.
 const listRecordRunsRoute = "listRecordRuns"
-
-// The audit entry of a stop. internal/audit doesn't know the two words yet: S80
-// changes the same lines and the CHECKs of audit_log, and merges first.
-const (
-	auditActionStop         audit.Action      = "stop"
-	auditSubjectWorkflowRun audit.SubjectType = "workflow_run"
-)
 
 func (r *notFoundResponse) VisitListRecordRunsResponse(w http.ResponseWriter) error {
 	return r.write(w)
@@ -230,7 +224,7 @@ func auditStop(ctx context.Context, tx pgx.Tx, p identity.Principal, run uuid.UU
 		return err
 	}
 	e := audit.Entry{
-		Domain: audit.DomainRecord, Action: auditActionStop, SubjectType: auditSubjectWorkflowRun, SubjectID: run,
+		Domain: audit.DomainRecord, Action: audit.ActionStop, SubjectType: subjects.WorkflowRun, SubjectID: run,
 		EntityDefinitionID: &rec.EntityDefinitionID,
 		Actor:              audit.Actor{PrincipalID: &p.PrincipalID}, Source: audit.SourceUser, Diff: diff,
 	}

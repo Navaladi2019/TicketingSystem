@@ -1594,6 +1594,20 @@ comment.</p>
 <td>in progress (not on main)</td>
 <td>-</td>
 </tr>
+<tr>
+<td><code>20261230030000</code></td>
+<td><code>20261230030000_workflow_run_stop_audit_checks.sql</code></td>
+<td>TICK-1958 (S89 P24-05; ADR-024 D11), 1 of 2: the audit values of the stop of a workflow run: subject type workflow_run (subject_id is the run's id) with action stop.</td>
+<td>in progress (not on main)</td>
+<td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code>; <code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
+</tr>
+<tr>
+<td><code>20261230030100</code></td>
+<td><code>20261230030100_workflow_run_stop_audit_checks_validate.sql</code></td>
+<td>TICK-1958 (S89 P24-05), 2 of 2: validates the two CHECKs on audit_log that 20261230030000 added, in a transaction of its own.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
+</tr>
 </tbody>
 </table>
 </article>

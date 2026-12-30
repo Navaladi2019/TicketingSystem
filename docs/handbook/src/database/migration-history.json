@@ -2368,6 +2368,14 @@
     {
       "file": "20261230020300_run_check_rollout.sql",
       "on_main": false
+    },
+    {
+      "file": "20261230030000_workflow_run_stop_audit_checks.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261230030100_workflow_run_stop_audit_checks_validate.sql",
+      "on_main": false
     }
   ]
 }
