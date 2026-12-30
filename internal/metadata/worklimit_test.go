@@ -12,7 +12,7 @@ import (
 )
 
 // tooMuchWork is the answer to a record that takes too much work to check.
-var tooMuchWork = []metadata.FieldError{{Path: "", Code: "schema"}}
+func tooMuchWork() []metadata.FieldError { return []metadata.FieldError{{Path: "", Code: "schema"}} }
 
 // numbersFrom are n different short numbers.
 func numbersFrom(first, n int) []any {
@@ -33,8 +33,8 @@ func TestVeryManyWrongItemsAreRefusedCheaply(t *testing.T) {
 	}
 	branch := map[string]any{"items": map[string]any{"type": "string"}}
 	got, n := validateAgainst(t, repeated("anyOf", 25, func(int) map[string]any { return branch }), list)
-	if !slices.Equal(got, tooMuchWork) {
-		t.Errorf("Validate gives %d problems, the first %v; want only %v", len(got), got[:min(len(got), 1)], tooMuchWork)
+	if !slices.Equal(got, tooMuchWork()) {
+		t.Errorf("Validate gives %d problems, the first %v; want only %v", len(got), got[:min(len(got), 1)], tooMuchWork())
 	}
 	if n > most {
 		t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
@@ -64,8 +64,8 @@ func TestRecordOverTheWorkLimitIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			for range 2 { // the same answer every time
-				if got, _ := validateAgainst(t, tc.schema, tc.value); !slices.Equal(got, tooMuchWork) {
-					t.Errorf("Validate gives %d problems, the first %v; want only %v", len(got), got[:min(len(got), 1)], tooMuchWork)
+				if got, _ := validateAgainst(t, tc.schema, tc.value); !slices.Equal(got, tooMuchWork()) {
+					t.Errorf("Validate gives %d problems, the first %v; want only %v", len(got), got[:min(len(got), 1)], tooMuchWork())
 				}
 			}
 		})

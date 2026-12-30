@@ -1110,7 +1110,7 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		return Result{}, err
 	}
 	if _, ok := after[w.def.StateProperty()]; !ok {
-		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
+		fe = metadata.AddFieldError(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
 	}
 	if fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
@@ -1611,19 +1611,6 @@ func normalise(data map[string]any) (map[string]any, error) {
 // escape escapes one JSON pointer token (RFC 6901).
 func escape(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
-}
-
-// appendField adds f unless fe has it, keeping fe sorted by path then code.
-func appendField(fe []metadata.FieldError, f metadata.FieldError) []metadata.FieldError {
-	for i, g := range fe {
-		if g == f {
-			return fe
-		}
-		if g.Path > f.Path || (g.Path == f.Path && g.Code > f.Code) {
-			return append(fe[:i:i], append([]metadata.FieldError{f}, fe[i:]...)...)
-		}
-	}
-	return append(fe, f)
 }
 
 // deepCopy copies a decoded JSON object.
