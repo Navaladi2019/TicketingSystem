@@ -277,6 +277,8 @@ exempt:
     reason: "Start transport (ADR-001 D22); the write that queues a start is audited, the relay's dispatch columns are bookkeeping."
   workflow_ref:
     reason: "Workflow bookkeeping for a start the audited write queued; holds no record or configuration content."
+  workflow_walk_log:
+    reason: "Ids and times of a run's steps (ADR-024 D6); the change that started the run is audited."
   workflow_drafts:
     reason: "Unpublished work (ADR-024 D5): a draft changes nothing that runs, and publishing it writes the audit entry."
   workflow_cause:
