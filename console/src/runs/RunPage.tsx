@@ -8,7 +8,7 @@ import { Link } from "@tanstack/react-router"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from "@nava/ui"
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, HistoryIcon, InfoIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
 
-import { areasFor, useCapabilities, useMe } from "~/hooks/useMe"
+import { areasFor, useAreas, useCapabilities, useMe } from "~/hooks/useMe"
 import { useT, type Translate } from "~/i18n/i18n"
 import { ForbiddenState } from "~/states/states"
 
@@ -97,7 +97,17 @@ function Failure({ t, run }: { t: Translate; run: RunDetail }) {
   return <Notice tone="danger" title={t(failure.exact ? "runs.failed.at" : "runs.failed.after", { step })} text={failureText(t, "why", failure.code)} />
 }
 
-function Details({ t, run, type, admin }: { t: Translate; run: RunDetail; type: string; admin: boolean }) {
+/** A link to the ticket only for a reader who can open it: the ticket page is in the workspace. */
+function RecordNumber({ run, linked, className }: { run: RunDetail; linked: boolean; className: string }) {
+  if (!linked) return <span>{run.record.number}</span>
+  return (
+    <Link to={`/workspace/tickets/${run.record.entity}/${run.record.id}` as never} className={className}>
+      {run.record.number}
+    </Link>
+  )
+}
+
+function Details({ t, run, type, admin, workspace }: { t: Translate; run: RunDetail; type: string; admin: boolean; workspace: boolean }) {
   const { time } = useShortTime()
   const { version, current_version } = run.workflow
   const result = resultName(run.result)
@@ -107,9 +117,7 @@ function Details({ t, run, type, admin }: { t: Translate; run: RunDetail; type: 
     ...(run.state === "finished" && result !== null ? [[t("runs.details.result"), result] as [string, React.ReactNode]] : []),
     [
       t("runs.details.record"),
-      <Link to={`/workspace/tickets/${run.record.entity}/${run.record.id}` as never} className={link}>
-        {run.record.number}
-      </Link>,
+      <RecordNumber run={run} linked={workspace} className={link} />,
     ],
     [t("runs.details.started"), time(run.started_at)],
     ...(run.ended_at ? [[t("runs.details.ended"), time(run.ended_at)] as [string, React.ReactNode]] : []),
@@ -170,6 +178,9 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
   const { types } = useCapabilities(me.data?.tenant_id)
   // An auditor opens this page too, but not the builder or the audit log. Display only: the server decides.
   const admin = me.data ? areasFor(me.data, false).includes("admin") : false
+  const areas = useAreas(me.data)
+  // Not knowing the areas yet, or at all, is no link.
+  const workspace = !areas.isPending && !areas.error && areas.areas.includes("workspace")
   const [view, setView] = React.useState<View>("loading")
   const [asking, setAsking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -285,9 +296,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
             </div>
             <p className="text-sm">
               <span className="me-1">{t(open ? "runs.page.runningOn" : "runs.page.ranOn")}</span>
-              <Link to={`/workspace/tickets/${run.record.entity}/${run.record.id}` as never} className="text-primary underline underline-offset-4">
-                {run.record.number}
-              </Link>
+              <RecordNumber run={run} linked={workspace} className="text-primary underline underline-offset-4" />
               {run.record.title === null ? null : t("runs.page.title", { title: run.record.title })}
             </p>
             <p className="text-xs text-muted-foreground">{t("time.zoneCaption", { zone })}</p>
@@ -309,7 +318,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
               <h2 className="border-b p-5 text-base font-semibold">{t("runs.page.steps")}</h2>
               <Steps t={t} run={run} />
             </section>
-            <Details t={t} run={run} type={type} admin={admin} />
+            <Details t={t} run={run} type={type} admin={admin} workspace={workspace} />
           </div>
         </div>
       ) : null}
