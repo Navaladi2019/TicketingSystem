@@ -1,5 +1,7 @@
 ## 2026-12-27: The workflow builder goes first, ahead of AI and connectors
 
+> **Step 4 changed on 2026-12-30:** S88 goes before S81. See [the newer decision](2026-12-30-s88-before-s81.md).
+
 - **Decided by:** the owner (vknavaladi, chat with the Technical Lead: "lets focus on building workflow fast"). The Technical Lead proposed the order; the Solution Architect approved it on TICK-1678 (PLAN VERDICT: APPROVED). Where the [decision of that morning](2026-12-27-workflows-ai-connectors-first.md) differs, this wins.
 
   | Step | Stories | Starts when |
