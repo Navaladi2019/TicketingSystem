@@ -97,6 +97,11 @@ func TestEnsureHostClientCreatesTheS1Shape(t *testing.T) {
 	if c.Attributes[pkceMethodAttr] != "S256" || c.Attributes[HostClientMarkerAttr] != "true" {
 		t.Errorf("attributes = %v", c.Attributes)
 	}
+	for _, s := range []string{"oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled", "standard.token.exchange.enabled"} {
+		if v, ok := c.Attributes[s]; !ok || v != "false" {
+			t.Errorf("%s = %q (sent: %v), want false", s, v, ok)
+		}
+	}
 	if !slices.Equal(c.DefaultClientScopes, []string{"basic", "nava-idp", "nava-api-audience"}) ||
 		!slices.Equal(c.OptionalClientScopes, []string{"organization"}) || slices.Contains(c.DefaultClientScopes, "organization") {
 		t.Errorf("scopes default %v optional %v", c.DefaultClientScopes, c.OptionalClientScopes)
@@ -126,16 +131,20 @@ func TestEnsureHostClientAdoptsItsOwnEarlierCreate(t *testing.T) {
 
 func TestEnsureHostClientNeverAdoptsAnUnmarkedOrDifferentClient(t *testing.T) {
 	for name, mutate := range map[string]func(*kcClient){
-		"no marker":         func(c *kcClient) { delete(c.Attributes, HostClientMarkerAttr) },
-		"marker not true":   func(c *kcClient) { c.Attributes[HostClientMarkerAttr] = "false" },
-		"other redirect":    func(c *kcClient) { c.RedirectURIs = []string{"https://evil.example/cb"} },
-		"extra redirect":    func(c *kcClient) { c.RedirectURIs = append(c.RedirectURIs, "https://evil.example/cb") },
-		"other origin":      func(c *kcClient) { c.WebOrigins = []string{"https://evil.example"} },
-		"confidential":      func(c *kcClient) { c.PublicClient = false },
-		"direct grants":     func(c *kcClient) { c.DirectAccessGrantsEnabled = true },
-		"no pkce":           func(c *kcClient) { c.Attributes[pkceMethodAttr] = "" },
-		"organization dflt": func(c *kcClient) { c.DefaultClientScopes = append(c.DefaultClientScopes, "organization") },
-		"disabled":          func(c *kcClient) { c.Enabled = false },
+		"no marker":          func(c *kcClient) { delete(c.Attributes, HostClientMarkerAttr) },
+		"marker not true":    func(c *kcClient) { c.Attributes[HostClientMarkerAttr] = "false" },
+		"other redirect":     func(c *kcClient) { c.RedirectURIs = []string{"https://evil.example/cb"} },
+		"extra redirect":     func(c *kcClient) { c.RedirectURIs = append(c.RedirectURIs, "https://evil.example/cb") },
+		"other origin":       func(c *kcClient) { c.WebOrigins = []string{"https://evil.example"} },
+		"confidential":       func(c *kcClient) { c.PublicClient = false },
+		"direct grants":      func(c *kcClient) { c.DirectAccessGrantsEnabled = true },
+		"no pkce":            func(c *kcClient) { c.Attributes[pkceMethodAttr] = "" },
+		"organization dflt":  func(c *kcClient) { c.DefaultClientScopes = append(c.DefaultClientScopes, "organization") },
+		"disabled":           func(c *kcClient) { c.Enabled = false },
+		"device login":       func(c *kcClient) { c.Attributes["oauth2.device.authorization.grant.enabled"] = "true" },
+		"ciba":               func(c *kcClient) { c.Attributes["oidc.ciba.grant.enabled"] = "true" },
+		"token exchange":     func(c *kcClient) { c.Attributes["standard.token.exchange.enabled"] = "true" },
+		"a switch not false": func(c *kcClient) { c.Attributes["oidc.ciba.grant.enabled"] = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, srv := newFakeClients(t)
@@ -155,6 +164,22 @@ func TestEnsureHostClientNeverAdoptsAnUnmarkedOrDifferentClient(t *testing.T) {
 				t.Errorf("the existing client changed or was deleted")
 			}
 		})
+	}
+}
+
+// A client registered before the switches were sent has none of them, and
+// Keycloak's default is off (ADR-007-A4 A4-15).
+func TestEnsureHostClientAdoptsAClientWithoutTheSwitches(t *testing.T) {
+	f, srv := newFakeClients(t)
+	d := hostDirectory(t, srv)
+	if err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+		t.Fatal(err)
+	}
+	c := f.clients["host-1"]
+	c.Attributes = map[string]string{pkceMethodAttr: "S256", HostClientMarkerAttr: "true"}
+	f.clients["host-1"] = c
+	if err := d.EnsureHostClient(t.Context(), hostSpec("h1")); err != nil {
+		t.Errorf("err = %v, want the client adopted", err)
 	}
 }
 

@@ -151,7 +151,9 @@ paths:
         loop, `unreachable` at the step, `missing_target` at the edge or
         `/start`, `duration_out_of_range` (a wait under 1 second or over 30
         days), `duplicate_key` at the second step's `/key`, `required` at the
-        missing property, `unknown_entity`, `unknown_field`,
+        missing property, or at `/steps/{step}/set/{field}` for a blank value
+        the field can't hold (a text field that accepts an empty text may be
+        blank), `unknown_entity`, `unknown_field`,
         `entity_change`, `entity_type_mismatch`, `date_field_required`,
         `not_available`, `key`, and `invalid` for the rest. Every check that
         can run runs, so one answer holds the problems of all of them.

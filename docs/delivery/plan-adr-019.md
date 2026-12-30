@@ -30,7 +30,7 @@ owner: Technical Lead
 | 1 | P19-01, S77, S78 | TICK-1574, 1566, 1567 | **Done.** Publish a workflow that starts "30 days before the end date" | — |
 | — | SP-2 | TICK-1583 | **Reported.** Two misses for `least_open`, accepted by the owner. Only a measurement of the date sweep is left, and nothing here waits for it | — |
 | 2 | S79 | TICK-1568 | **Merged into S80** (D-19-12) | — |
-| 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | **started** 2026-12-27 |
+| 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | **Done** 2026-12-30 |
 | 3 | S81 | TICK-1570 | Say who is available for work. The engine learns the two new steps, but publish refuses them | S80 |
 | 3 | S82 | TICK-1571 | Tickets go to people by a table of rules | S81 **deployed** (D-19-1) |
 | 4 | S83, **postponed** | TICK-1572 | Nothing yet: the database and services learn typed links | D-19-11's trigger, S82 |
@@ -80,7 +80,7 @@ P19-14 was S79's handbook task. No issue existed for it, so the number is used a
 
 ```mermaid
 flowchart LR
-  P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions"]
+  P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions<br/>done"]
   HOLD["owner lifts<br/>the hold"] --> S80
   S80 --> S81["S81<br/>rule engine"] -->|deployed| S82["S82<br/>rule tables"]
   S82 -.-> S83["S83<br/>links engine<br/>(postponed)"] -.->|deployed| S84["S84<br/>link types<br/>(postponed)"]

@@ -26,9 +26,15 @@ type checker struct {
 	schema *jsonschema.Schema
 	// divisor is what readLongNumbers needs for the schema's multipleOf.
 	divisor *big.Int
+	plan    *workPlan
+	limit   int64 // of the work of one validation; maxWork but in tests
 }
 
-// validate checks v as the library would.
+// tooMuchWork reports whether checking v would take more work than a
+// validation may.
+func (c *checker) tooMuchWork(v any) bool { return c.work(v, c.limit) > c.limit }
+
+// validate checks v as the library would, however much work that is.
 func (c *checker) validate(v any) error {
 	return c.schema.Validate(readLongNumbers(v, c.divisor))
 }
@@ -39,8 +45,8 @@ func (c *checker) validate(v any) error {
 type documentCompiler struct {
 	compiler *jsonschema.Compiler // has doc with its long numbers replaced (withStandIns)
 	doc      map[string]any
-	replaced map[*jsonschema.Schema]bool
-	divisor  *big.Int // see checker
+	plans    map[*jsonschema.Schema]*workPlan // of those whose checks are replaced
+	divisor  *big.Int                         // see checker
 }
 
 // newDocumentCompiler registers doc as schemaURL in a compiler of its own.
@@ -49,7 +55,7 @@ func newDocumentCompiler(doc map[string]any) (*documentCompiler, error) {
 	if err := c.AddResource(schemaURL, withStandIns(doc)); err != nil {
 		return nil, err
 	}
-	return &documentCompiler{compiler: c, doc: doc, replaced: map[*jsonschema.Schema]bool{}}, nil
+	return &documentCompiler{compiler: c, doc: doc, plans: map[*jsonschema.Schema]*workPlan{}}, nil
 }
 
 // compile compiles the schema at a fragment of the document; "" is all of it.
@@ -61,27 +67,31 @@ func (d *documentCompiler) compile(fragment string) (*checker, error) {
 	if err := d.replaceChecks(sch); err != nil {
 		return nil, err
 	}
-	return &checker{schema: sch, divisor: d.divisor}, nil
+	return &checker{schema: sch, divisor: d.divisor, plan: d.plans[sch], limit: maxWork}, nil
 }
 
 // replaceChecks replaces the checks of s and of every schema below it. type
 // "integer", const and enum move into the format check: the library makes it
 // right after them and, as with them, stops at the first that fails. The
 // others become an extension: the library makes them all, in any order. So a
-// value gets the same problems as before.
+// value gets the same problems as before. It also plans the work of each schema
+// (worklimit.go).
 func (d *documentCompiler) replaceChecks(s *jsonschema.Schema) error {
-	if s == nil || d.replaced[s] {
+	if s == nil || d.plans[s] != nil {
 		return nil
 	}
-	d.replaced[s] = true
 	source := subschemaAt(d.doc, s.Location)
-	if integers := integersOnly(s); integers || s.Const != nil || s.Enum != nil {
-		s.Format = comparingFormat(s, source, integers)
-		s.Const, s.Enum = nil, nil
-	}
 	rules, divisors, err := takeNumberRules(s, source)
 	if err != nil {
 		return err
+	}
+	integers := integersOnly(s)
+	fixed, enum := allowedBy(s, source)
+	plan := planWork(s, integers, slices.DeleteFunc([]*allowedValues{fixed, enum}, func(a *allowedValues) bool { return a == nil }), len(rules), divisors)
+	d.plans[s] = plan
+	if integers || fixed != nil || enum != nil {
+		s.Format = comparingFormat(s.Format, fixed, enum, integers)
+		s.Const, s.Enum = nil, nil
 	}
 	if rules != nil {
 		s.Extensions = append(s.Extensions, rules)
@@ -98,6 +108,7 @@ func (d *documentCompiler) replaceChecks(s *jsonschema.Schema) error {
 			return err
 		}
 	}
+	plan.link(s, d.plans)
 	return nil
 }
 
@@ -110,11 +121,9 @@ func (d *documentCompiler) cover(core *big.Int) {
 	d.divisor = new(big.Int).Mul(d.divisor, common.Quo(core, common))
 }
 
-// comparingFormat is a format that checks that a number is an integer, if
-// integers is set, then s's const, its enum and its own format. source is s in
-// the document: s itself may have stand-ins among its values.
-func comparingFormat(s *jsonschema.Schema, source map[string]any, integers bool) *jsonschema.Format {
-	var fixed, enum *allowedValues
+// allowedBy is what s's const and its enum allow, nil for one it lacks. source
+// is s in the document: s itself may have stand-ins among its values.
+func allowedBy(s *jsonschema.Schema, source map[string]any) (fixed, enum *allowedValues) {
 	if s.Const != nil {
 		fixed = newAllowedValues([]any{source["const"]})
 	}
@@ -122,7 +131,13 @@ func comparingFormat(s *jsonschema.Schema, source map[string]any, integers bool)
 		values, _ := source["enum"].([]any)
 		enum = newAllowedValues(values)
 	}
-	next := s.Format
+	return fixed, enum
+}
+
+// comparingFormat is a format that checks that a number is an integer, if
+// integers is set, then what const and enum allow, then next, the schema's own
+// format. Any of the three may be nil.
+func comparingFormat(next *jsonschema.Format, fixed, enum *allowedValues, integers bool) *jsonschema.Format {
 	f := &jsonschema.Format{Validate: func(v any) error {
 		switch {
 		case integers && isNumber(v) && !isIntegral(v):
@@ -175,6 +190,9 @@ type allowedValues struct {
 	scalars    map[any]bool
 	hasNumber  bool  // whether a scalar is a number
 	containers []any // arrays and objects
+	// containerSize is the size of all containers, largestContainer that of the
+	// largest (sizeOf).
+	containerSize, largestContainer int64
 }
 
 func newAllowedValues(values []any) *allowedValues {
@@ -182,6 +200,9 @@ func newAllowedValues(values []any) *allowedValues {
 	for _, v := range values {
 		if isContainer(v) {
 			a.containers = append(a.containers, comparableValue(v))
+			size := sizeOf(v)
+			a.containerSize += size
+			a.largestContainer = max(a.largestContainer, size)
 		} else {
 			a.scalars[comparableValue(v)] = true
 			a.hasNumber = a.hasNumber || isNumber(v)
@@ -205,7 +226,8 @@ func (a *allowedValues) contains(v any) bool {
 
 // sameShape reports whether v could equal want, a value comparableValue
 // returned, if every number in v had the right value. It takes no longer than
-// want is large, so a long v costs nothing.
+// want is large, so a long v costs nothing. That is why it looks up the names of
+// want in v: to look up a name, Go may read all of it.
 func sameShape(v, want any) bool {
 	switch v := v.(type) {
 	case []any:
@@ -224,8 +246,8 @@ func sameShape(v, want any) bool {
 		if !ok || len(v) != len(want) {
 			return false
 		}
-		for name, item := range v {
-			other, ok := want[name]
+		for name, other := range want {
+			item, ok := v[name]
 			if !ok || !sameShape(item, other) {
 				return false
 			}

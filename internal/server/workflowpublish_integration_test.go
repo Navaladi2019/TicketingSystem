@@ -345,6 +345,59 @@ func TestWorkflowDraftCheckWritesNothing(t *testing.T) {
 	}
 }
 
+// TICK-1903: a blank value the field can't hold is the same problem in the
+// check, a trial run and both ways to publish, and nothing is stored. A blank
+// plain text field clears it.
+// covers: checkWorkflowDefinitionDraft 200
+// covers: publishWorkflowDefinitionDraft 201 422
+// covers: publishWorkflowDefinitionVersion 422
+func TestWorkflowBlankSetValue(t *testing.T) {
+	e := newETEnv(t)
+	schema := strings.Replace(etSchema, `"properties": {`, `"properties": {
+    "assignment_group": {"type": "string", "format": "uuid"}, "impact": {"type": "integer"}, "due": {"type": "string", "format": "date"},`, 1)
+	body := strings.Replace(etBodyWithSchema("incident", "INC", schema), `"fixed_columns": {`, `"fixed_columns": {"assignment_group": "assignment_group_id", `, 1)
+	if rec := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "ka", body); rec.Code != http.StatusCreated {
+		t.Fatalf("create incident = %d: %s", rec.Code, rec.Body)
+	}
+	set := func(field string) string {
+		return stepsBody(`{"key": "a", "type": "update_record", "set": {"` + field + `": ""}, "next": "z"}, ` + endStep)
+	}
+	stored := func() string { return e.wfWrites(t) + e.draftRows(t) }
+	for _, field := range []string{"assignment_group", "impact", "due", "state"} {
+		t.Run(field, func(t *testing.T) {
+			etag := e.mustDraft(t, "admin-a", field, draftOf(set(field), 0))
+			before := stored()
+			at := "/steps/a/set/" + field
+			if got := e.mustCheck(t, field).list(); !slices.Equal(got, []string{"a " + at + " required"}) {
+				t.Errorf("check = %v", got)
+			}
+			for _, tc := range []struct {
+				name string
+				rec  *httptest.ResponseRecorder
+			}{
+				{"draft:publish", e.publishDraft(t, "admin-a", field, "", etag, `{}`)},
+				{"versions", e.do(t, http.MethodPost, wfPath+"/"+field+"/versions", "admin-a", uuid.NewString(), set(field))},
+				{"trial run", e.do(t, http.MethodPost, wfPath+"/"+field+"/versions?dry_run=true", "admin-a", uuid.NewString(), set(field))},
+			} {
+				p := wantProblem(t, tc.rec, http.StatusUnprocessableEntity, problem.WorkflowDefinitionInvalid)
+				if !slices.Equal(p.Errors, []problem.FieldError{{Pointer: at, Rule: "required"}}) {
+					t.Errorf("%s: errors = %+v", tc.name, p.Errors)
+				}
+			}
+			if after := stored(); after != before {
+				t.Errorf("a refused publish stored something:\n%s\nbefore:\n%s", after, before)
+			}
+		})
+	}
+	etag := e.mustDraft(t, "admin-a", "clear_note", draftOf(set("note"), 0))
+	if got := e.mustCheck(t, "clear_note").list(); len(got) != 0 {
+		t.Errorf("a blank text field: %v", got)
+	}
+	if rec := e.publishDraft(t, "admin-a", "clear_note", "", etag, `{}`); rec.Code != http.StatusCreated {
+		t.Errorf("publish with a blank text field = %d: %s", rec.Code, rec.Body)
+	}
+}
+
 // fixtureTypes makes the record types the workflow fixtures name.
 func (e *etEnv) fixtureTypes(t *testing.T) {
 	t.Helper()

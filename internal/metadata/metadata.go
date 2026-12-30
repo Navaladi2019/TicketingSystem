@@ -208,7 +208,10 @@ type Compiled struct {
 	// defaults holds each top-level property's default as JSON, decoded
 	// afresh on every ApplyDefaults so callers never share a value.
 	defaults map[string]json.RawMessage
-	unique   []string
+	// heavyDefault is the pointer of the default that takes too much work to
+	// check, "" when there is none. See checkDefaults.
+	heavyDefault string
+	unique       []string
 	// immutable holds the x-nava-immutable properties, sorted.
 	immutable []string
 	// filterable holds the x-nava-filterable properties, sorted by Key.

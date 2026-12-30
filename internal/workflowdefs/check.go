@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -125,7 +126,11 @@ func (c *checked) checkRecordType(ctx context.Context, tx pgx.Tx, tenantID, work
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: read trigger entity: %w", err)
 	}
-	bad := append(checkSets(c.d, c.names, compiled.PropertyTypes()), checkTrigger(c.d, compiled)...)
+	bad, err := checkSets(c.d, c.names, compiled)
+	if err != nil {
+		return nil, err
+	}
+	bad = append(bad, checkTrigger(c.d, compiled)...)
 	if workflowEntity != uuid.Nil && workflowEntity != c.entityID {
 		// A definition belongs to one entity type for life (its trigger index
 		// and the sink read it so); a new type is a new definition.
@@ -146,30 +151,53 @@ func firstOfEach(bad []FieldError) []FieldError {
 	return bad[:min(len(bad), maxFieldErrors)]
 }
 
+// recordType is what checkSets needs of a *metadata.Compiled.
+type recordType interface {
+	PropertyTypes() map[string]string
+	AcceptsEmptyText(name string) (bool, error)
+}
+
 // checkSets reports the update_record.set fields the trigger entity's schema
-// has no top-level property for, the first maxFieldErrors of them.
-func checkSets(d *def.Definition, names stepNames, props map[string]string) []FieldError {
+// has no top-level property for (unknown_field), and those set to "" whose
+// schema refuses it (required): the first maxFieldErrors of them. For a field
+// that accepts "", it means "clear the field". No other value is checked.
+// Each field is checked once, as that may be slow and many steps may set it.
+func checkSets(d *def.Definition, names stepNames, compiled recordType) ([]FieldError, error) {
+	props := compiled.PropertyTypes()
+	acceptsEmpty := map[string]bool{}
 	var bad []FieldError
 	for i := range d.Steps {
 		s := &d.Steps[i]
 		if s.Type != def.TypeUpdateRecord {
 			continue
 		}
-		fields := make([]string, 0, len(s.Set))
-		for f := range s.Set {
-			fields = append(fields, f)
-		}
-		slices.Sort(fields)
-		for _, f := range fields {
+		for _, f := range slices.Sorted(maps.Keys(s.Set)) {
+			rule := ""
 			if _, ok := props[f]; !ok {
-				bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + "/set/" + escape(f), Rule: RuleUnknownField})
-				if len(bad) == maxFieldErrors {
-					return bad
+				rule = RuleUnknownField
+			} else if string(s.Set[f]) == `""` {
+				accepts, known := acceptsEmpty[f]
+				if !known {
+					var err error
+					if accepts, err = compiled.AcceptsEmptyText(f); err != nil {
+						return nil, fmt.Errorf("workflowdefs: check set: %w", err)
+					}
+					acceptsEmpty[f] = accepts
 				}
+				if !accepts {
+					rule = def.RuleRequired
+				}
+			}
+			if rule == "" {
+				continue
+			}
+			bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + "/set/" + escape(f), Rule: rule})
+			if len(bad) == maxFieldErrors {
+				return bad, nil
 			}
 		}
 	}
-	return bad
+	return bad, nil
 }
 
 // checkTrigger reports a when leaf that names a property the trigger entity

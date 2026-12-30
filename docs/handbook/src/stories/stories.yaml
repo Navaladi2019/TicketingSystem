@@ -1,8 +1,8 @@
 # Story manifest (contract C-HB-1, schema extended by TICK-725).
 #
 # stories: one entry per story.
-#   id, issue (TICK-nn), title, status (delivered | in-progress | planned)
-#   verdict + date (ISO): required when delivered. verdict normalised to READY
+#   id, issue (TICK-nn), title, status (delivered | withdrawn | in-progress | planned)
+#   verdict + date (ISO): required when delivered or withdrawn. verdict normalised to READY
 #     from the kit's result or the story's ACCEPTED comment; date from the kit's
 #     verified line, else the commit that recorded the run. verdict_comment is
 #     link text only.
@@ -14,7 +14,8 @@
 #
 # Status was re-checked on 2026-11-12 against the issue and origin/main:
 # delivered = issue done and its story branch merged to main; in-progress =
-# story branch exists and is not on main; planned = no branch yet.
+# story branch exists and is not on main; planned = no branch yet; withdrawn =
+# delivered once and removed since (its page says by what).
 stories:
   - id: S1
     issue: TICK-43
@@ -307,8 +308,8 @@ stories:
       - docs/acceptance/S23/evidence/verify.txt
   - id: S24
     issue: TICK-804
-    title: A host backend reads and writes as its own integration principal
-    status: delivered
+    title: "A host backend reads and writes as its own integration principal (superseded by ADR-007-A3, replaced by S91)"
+    status: withdrawn
     verdict: ACCEPTED
     date: 2026-12-05
     verdict_comment: "TICK-804 VERDICT: ACCEPTED; story PR #1124 into main"
@@ -721,7 +722,10 @@ stories:
   - id: S80
     issue: TICK-1569
     title: Named actions on a record type, and why a record changed
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1569 VERDICT: ACCEPTED; fresh-stack run acceptance-s80 on the story PR"
     bruno: S80
     evidence:
       - docs/acceptance/S80/README.md

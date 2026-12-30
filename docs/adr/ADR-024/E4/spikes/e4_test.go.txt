@@ -1,0 +1,109 @@
+package workflowruns
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+)
+
+// ADR-024-E4. pause (timer) -> gate (/a, visible) -> secret (/b, hidden) -> save -> z
+//
+//	\-> seen (visible update) -> z2
+const e4Steps = `
+{"key":"pause","type":"timer","duration":"PT1H","next":"gate"},
+{"key":"gate","type":"condition","field":"/a","op":"eq","value":1,"then":"secret","else":"seen"},
+{"key":"seen","type":"update_record","set":{"c":2},"next":"z2"},
+{"key":"secret","type":"condition","field":"/b","op":"eq","value":1,"then":"save","else":"z"},
+{"key":"save","type":"update_record","set":{"c":1},"next":"z"},
+{"key":"z","type":"end"},
+{"key":"z2","type":"end","result":"done"}`
+
+func e4Answer(t *testing.T, v *Version, run Run, walks ...Walk) string {
+	t.Helper()
+	vis := visible(v, run, "b")
+	out, err := json.Marshal([]any{vis.State(true), vis.Result(), vis.EndedAt()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out) + " " + say(page(vis, walks...))
+}
+
+func same(t *testing.T, a, b string) {
+	t.Helper()
+	if a != b {
+		t.Errorf("the pages differ:\n  %s\n  %s", a, b)
+	}
+}
+
+// Rules 1 to 4 when the run's very first step is the hidden choice.
+func TestE4FailedAtTheFirstStep(t *testing.T) {
+	v := adversarialVersion(t, "secret", `
+{"key":"secret","type":"condition","field":"/b","op":"eq","value":1,"then":"save","else":"z"},
+{"key":"save","type":"update_record","set":{"c":1},"next":"z"},
+{"key":"z","type":"end"}`)
+	id := func(k string) *uuid.UUID { return ptr(v.StepIDs[k]) }
+	closed := ptr(at(9))
+	deciding := e4Answer(t, v, Run{closedAt: closed, outcome: ptr(failed), failedStep: id("secret"), failureCode: ptr("step_invalid")})
+	after := e4Answer(t, v, Run{step: id("save"), closedAt: closed, outcome: ptr(failed), failedStep: id("save"), failureCode: ptr("validation")},
+		walk(v, 1, "", "", "secret", "save"))
+	same(t, deciding, after)
+	same(t, e4Answer(t, v, Run{closedAt: closed, outcome: ptr(failed)}), after)
+	t.Log(after)
+}
+
+// A failure that can't lie behind a hidden choice stays visible.
+func TestE4AVisibleFailureIsStillShown(t *testing.T) {
+	v := adversarialVersion(t, "pause", e4Steps)
+	id := func(k string) *uuid.UUID { return ptr(v.StepIDs[k]) }
+	p := page(visible(v, Run{step: id("seen"), closedAt: ptr(at(9)), outcome: ptr(failed), failedStep: id("seen"), failureCode: ptr("validation")}, "b"),
+		walk(v, 1, "", "", "pause"), walk(v, 2, "pause", workerguard.ExitNext, "gate", "seen"))
+	if p.Failure == nil || p.Failure.Step != "seen" || p.FurtherHidden {
+		t.Errorf("page = %s", say(p))
+	}
+	t.Log(say(p))
+}
+
+// The open question: while the run is open, the page of a run whose walk keeps
+// failing differs from that of a run that got past. Accepted as E4-R1, so this
+// one is expected to fail.
+func TestE4OpenPagesDiffer(t *testing.T) {
+	v := adversarialVersion(t, "pause", e4Steps)
+	id := func(k string) *uuid.UUID { return ptr(v.StepIDs[k]) }
+	first := walk(v, 1, "", "", "pause")
+	past := walk(v, 2, "pause", workerguard.ExitNext, "gate", "secret", "save")
+	for name, end := range map[string]Run{"open": {}, "stopped": {closedAt: ptr(at(9)), outcome: ptr(stopped)}} {
+		t.Run(name, func(t *testing.T) {
+			stuck, gone := end, end
+			stuck.step, gone.step = id("pause"), id("save")
+			same(t, e4Answer(t, v, stuck, first), e4Answer(t, v, gone, first, past))
+		})
+	}
+}
+
+// A retry starts where the failed run failed. The new run's own page must not
+// say where that was. S is the step where the new run starts.
+func TestE4ARetriedRunDoesNotSayWhereTheFirstOneFailed(t *testing.T) {
+	v := adversarialVersion(t, "pause", e4Steps)
+	id := func(k string) *uuid.UUID { return ptr(v.StepIDs[k]) }
+	of := ptr(uuid.New())
+	want := e4Answer(t, v, Run{step: id("save"), retryOf: of}, walk(v, 1, "", "", "save"))
+	for name, c := range map[string]struct {
+		run  Run
+		walk Walk
+	}{
+		"failed deciding it":            {Run{step: id("save"), retryOf: of}, walk(v, 1, "", "", "secret", "save")},
+		"failed in the walk towards it": {Run{step: id("save"), retryOf: of}, walk(v, 1, "", "", "gate", "secret", "save")},
+		"a retry of a retry, elsewhere": {Run{step: id("seen"), retryOf: of}, walk(v, 1, "", "", "seen")},
+	} {
+		t.Run(name, func(t *testing.T) { same(t, e4Answer(t, v, c.run, c.walk), want) })
+	}
+	t.Run("result", func(t *testing.T) {
+		done := func(step string, w Walk) string {
+			return e4Answer(t, v, Run{step: id(step), retryOf: of, closedAt: ptr(at(9)), outcome: ptr(completed)}, w)
+		}
+		same(t, done("z2", walk(v, 1, "", "", "seen")), done("z", walk(v, 1, "", "", "save")))
+	})
+}

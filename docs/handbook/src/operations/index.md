@@ -28,7 +28,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
 | [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |
-| [Registering a host backend](host-backends.md) | Register a server-side host backend for one tenant, its one-time secret, switching it on, rotating the secret, retiring it |
+| [Retiring host backends](host-backends.md) | Switch off the sign-ins our staff once registered for customers' programs, and the three runbooks: retiring them, the handover check, app keys (ADR-007-A3) |
 | [Embedding the requester screens](requester-widget.md) | Widget v2: `<nava-my-requests>`, `<nava-raise>` and `<nava-request>` on a company's own page: events, `getToken`, styling, security, frameworks (S51 story branch) |
 | [Embedding records in your app](embedding.md) | The `<nava-records>` snippet, `getToken`, signing in with the pair, the CSP the host needs, SRI, theming, field kinds, and the `widget` CI job (S26 story branch) |
 

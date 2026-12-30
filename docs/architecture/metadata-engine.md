@@ -121,6 +121,34 @@ flowchart LR
   the new version, stay within the type's limit; at most 15 registry rows, those
   being removed included.
 
+## Limits on one validation
+
+A record of under 1 MB could keep a core busy for over a minute (TICK-1954).
+`Validate` therefore has two limits (`worklimit.go`, `validate.go`):
+
+```mermaid
+flowchart LR
+  R["record"] --> W{"work over maxWork?"}
+  W -- yes --> X["one problem:<br/>path empty, code schema"]
+  W -- no --> L["jsonschema library<br/>and our own checks"]
+  L --> P["first 100 problems<br/>by path, then code"]
+```
+
+- **Work.** Before the library is called, `checker.work` walks the plan of the
+  schema and the record together and adds an estimate for each rule on each
+  value. It counts steps, never time, so a record gets the same answer on every
+  server. It is meant to be too high rather than too low: every rule that can fail counts as failed, and
+  every branch of an `anyOf` as tried.
+- **Nesting.** A record on which the library would nest its calls deeper than
+  `maxNested` is refused in the same way, as that could use up the stack.
+- **Problems.** `AddFieldError` keeps the limit where the write pipeline adds
+  problems of its own.
+- **Default values.** All defaults of a type together have the work limit of one
+  validation. `CompileNew` refuses a type over it, at the default that goes
+  over. `Compile`, which reads published types, leaves that default and those
+  after it unchecked. Nothing else about a type is limited.
+- **A new keyword** needs its cost in `planWork` and its subschemas in `link`.
+
 ## Compatibility classes
 
 | Class | Changes |
