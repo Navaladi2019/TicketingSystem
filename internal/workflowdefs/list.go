@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,15 +25,16 @@ type Person struct {
 	DisplayName *string
 }
 
-// Trigger is what the current version starts on. Field and Offset are set for
-// date.due only.
+// Trigger is what the current version, or the draft of a key that has only a
+// draft, starts on. Field and Offset are set for date.due only.
 type Trigger struct {
 	On            string
 	Field, Offset *string
 }
 
 // Summary is one workflow of the list. A key that has only a draft has
-// CurrentVersion 0, the draft's name, and no Entity, Trigger or PublishedAt.
+// CurrentVersion 0, no PublishedAt, and the draft's name, Entity and Trigger.
+// Entity and Trigger are each nil where the draft has none or a malformed one.
 type Summary struct {
 	Key            string
 	Name           *string
@@ -52,7 +55,10 @@ type DraftSummary struct {
 // Both halves of keys are ordered and limited before the union, so a page
 // reads at most two pages' worth of index entries. $4 is false for a caller
 // who may not read drafts: neither half then sees one, and pages stay full.
-// Only a date trigger has a field and an offset, so no other body is parsed.
+// Only a date trigger has a field and an offset, so no other version's body is
+// parsed. The draft's body is read only for a key that has only a draft, and as
+// text: it may hold U+0000, which json's -> refuses, and one such draft would
+// fail the whole page.
 const listSQL = `
 WITH keys AS (
     SELECT key FROM (
@@ -65,7 +71,7 @@ SELECT k.key, CASE WHEN d.id IS NULL THEN w.name ELSE v.name END, e.key, coalesc
        v.published_at, v.trigger_on, 
        CASE WHEN v.trigger_on = '` + def.OnDateDue + `' THEN v.body->'trigger'->>'field' END,
        CASE WHEN v.trigger_on = '` + def.OnDateDue + `' THEN v.body->'trigger'->>'offset' END,
-       w.base_version, w.updated_at
+       w.base_version, w.updated_at, CASE WHEN d.id IS NULL THEN w.body::text END
 FROM keys k
 LEFT JOIN workflow_definitions d ON d.tenant_id = $1 AND d.key = k.key
 LEFT JOIN workflow_definition_versions v ON v.tenant_id = $1 AND v.definition_id = d.id AND v.version = d.current_version
@@ -87,10 +93,14 @@ func (Store) List(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, after stri
 			field, offset *string
 			base          *int
 			updated       *time.Time
+			body          []byte
 		)
-		err := row.Scan(&s.Key, &s.Name, &s.Entity, &s.Enabled, &s.CurrentVersion, &s.PublishedAt, &on, &field, &offset, &base, &updated)
+		err := row.Scan(&s.Key, &s.Name, &s.Entity, &s.Enabled, &s.CurrentVersion, &s.PublishedAt, &on, &field, &offset, &base, &updated, &body)
 		if on != nil {
 			s.Trigger = &Trigger{On: *on, Field: field, Offset: offset}
+		}
+		if body != nil {
+			s.Entity, s.Trigger = draftTrigger(body)
 		}
 		if base != nil && updated != nil {
 			s.Draft = &DraftSummary{BaseVersion: *base, UpdatedAt: *updated}
@@ -101,6 +111,38 @@ func (Store) List(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, after stri
 		return nil, fmt.Errorf("workflowdefs: list: %w", err)
 	}
 	return out, nil
+}
+
+// triggerFieldPattern is schema.json's pattern of a date trigger's field.
+var triggerFieldPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
+
+// draftTrigger reads the entity and the trigger of a draft's body, which may
+// be no valid definition. Each is nil when a member it needs is missing or
+// malformed.
+func draftTrigger(body []byte) (entity *string, trigger *Trigger) {
+	var doc, members map[string]json.RawMessage
+	if json.Unmarshal(body, &doc) != nil || json.Unmarshal(doc["trigger"], &members) != nil {
+		return nil, nil
+	}
+	text := func(name string) (s string) {
+		_ = json.Unmarshal(members[name], &s) // "" is malformed for every member
+		return s
+	}
+	if e := text("entity"); KeyPattern.MatchString(e) {
+		entity = &e
+	}
+	t := Trigger{On: text("on")}
+	if !slices.Contains(def.Triggers(), t.On) {
+		return entity, nil
+	}
+	if t.On == def.OnDateDue {
+		field, offset := text("field"), text("offset")
+		if !triggerFieldPattern.MatchString(field) || !def.ValidOffset(offset) {
+			return entity, nil
+		}
+		t.Field, t.Offset = &field, &offset
+	}
+	return entity, &t
 }
 
 // VersionSummary is one version of the versions list. PublishedBy is nil for

@@ -461,6 +461,8 @@
             label: "E1: the date sweep's pageSQL is a named D7 reader"
           - page: adr/adr-019-a3.md
             label: "A3: actions and rules on each record type"
+          - page: adr/adr-019-e2.md
+            label: "E2: limits, version check, switched-off workflows, null"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
@@ -651,6 +653,8 @@
             label: "Named actions on a record type, and why a record changed"
           - page: stories/s85.md
             label: "Stored secrets and connectors (in progress)"
+          - page: stories/s87.md
+            label: "Build a workflow on the screen"
           - page: stories/s90.md
             label: "Draft, check and switch off a workflow"
           - page: stories/s103.md

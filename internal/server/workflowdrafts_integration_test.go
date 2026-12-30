@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -207,6 +208,59 @@ func TestWorkflowListPagesAndHidesDraftsFromAnAuditor(t *testing.T) {
 	wantProblem(t, e.do(t, http.MethodGet, wfPath+"?cursor=nonsense", "admin-a", "", ""), http.StatusBadRequest, problem.InvalidCursor)
 	wantProblem(t, e.do(t, http.MethodGet, wfPath+"?cursor="+*p1.NextCursor, "admin-b", "", ""), http.StatusBadRequest, problem.InvalidCursor)
 	wantProblem(t, e.do(t, http.MethodGet, wfPath+"?limit=101", "admin-a", "", ""), http.StatusBadRequest, problem.ValidationFailed)
+}
+
+// TICK-1903: a key that has only a draft shows what starts the draft. A draft
+// that is unfinished, or that PostgreSQL cannot read a member of, has null
+// there and leaves the other rows as they are.
+// covers: listWorkflowDefinitions 200
+func TestWorkflowListShowsWhatStartsADraft(t *testing.T) {
+	e := newDateEnv(t)
+	e.addAuditor(t)
+	const created = `{"on": "record.created", "entity": "incident"}`
+	want := map[string]string{}
+	for i, tc := range []struct{ body, want string }{
+		{wfTriggerBody("record.created", ""), `incident map[on:record.created]`},
+		{wfTriggerBody("record.updated", ""), `incident map[on:record.updated]`},
+		{dueBody("due", "-P3D", ""), `incident map[field:due offset:-P3D on:date.due]`},
+		{`{"trigger": {"on": "record.created", "entity": "no_such_type"}}`, `no_such_type map[on:record.created]`},
+		{`{"note": "\u0000", "trigger": ` + created + `}`, `incident map[on:record.created]`},
+		{`{"trigger": {"on": "record.created\u0000", "entity": "inc\u0000ident"}}`, `null map[]`},
+		{`{"trigger": {"on": 7, "entity": "incident"}}`, `incident map[]`},
+		{`{"trigger": "record.created"}`, `null map[]`},
+		{`{"steps": []}`, `null map[]`},
+	} {
+		key := fmt.Sprintf("draft_%02d", i)
+		want[key] = tc.want
+		e.mustDraft(t, "admin-a", key, draftOf(tc.body, 0))
+	}
+	// Published, with a draft that starts on something else.
+	mustPublishID(t, e, "admin-a", "live", wfBody("incident", "short_description"))
+	e.mustDraft(t, "admin-a", "live", draftOf(dueBody("due", "P1D", ""), 1))
+	want["live"] = `incident map[on:record.created]`
+	// The other tenant has a draft under a key of this one.
+	e.mustDraft(t, "admin-b", "draft_00", draftOf(wfTriggerBody("record.updated", ""), 0))
+
+	started := func(token string) map[string]string {
+		got := map[string]string{}
+		for _, it := range e.wfList(t, token, "?limit=100").Items {
+			entity := "null"
+			if it.Entity != nil {
+				entity = *it.Entity
+			}
+			got[it.Key] = fmt.Sprint(entity, " ", it.Trigger)
+		}
+		return got
+	}
+	if got := started("admin-a"); !maps.Equal(got, want) {
+		t.Errorf("list = %v\nwant  %v", got, want)
+	}
+	if got, only := started("admin-b"), map[string]string{"draft_00": `incident map[on:record.updated]`}; !maps.Equal(got, only) {
+		t.Errorf("tenant B's list = %v, want %v", got, only)
+	}
+	if got, only := started("auditor-a"), map[string]string{"live": want["live"]}; !maps.Equal(got, only) {
+		t.Errorf("auditor's list = %v, want %v", got, only)
+	}
 }
 
 // covers: listWorkflowDefinitionVersions 200 400 404
