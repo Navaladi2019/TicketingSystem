@@ -267,6 +267,13 @@ func TestWhatCannotBeResolvedIsHidden(t *testing.T) {
 			t.Error("the run is shown under no policy")
 		}
 	})
+	t.Run("a policy test on another record type", func(t *testing.T) {
+		v := version(t, policyTest("c", "by_state", "requester", "x", "y"), end("x"), end("y"))
+		pol := policy()
+		pol.EntityType = "asset"
+		mask := visibility.MaskOf(pol, identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}, fixed)
+		check(t, visibility.Of(registry.ByName, v, mask, started), v, []string{"x", "y"}, []string{"c"})
+	})
 	t.Run("a step that isn't in the version", func(t *testing.T) {
 		if r := visibility.Of(registry.ByName, v, reader(), started); !r.StepHidden("ghost") {
 			t.Error("an unknown step is shown")
