@@ -53,10 +53,12 @@ owner: Technical Lead
 
 **Phase 2 and 3 tasks.** Each story's issue has the detail.
 
+**Issues of S80** (TICK-1569): P19-11 TICK-1644, P19-12 TICK-1643, P19-13 TICK-1645, P19-15 TICK-1646, P19-16 and P19-14 together TICK-1647, P19-17 TICK-1649. TICK-1648, first opened for P19-14, is cancelled.
+
 | Task | Story | Role | What | Depends on |
 |---|---|---|---|---|
 | P19-11 | S80 | `postgres-dev` | `entity_action_versions`, the empty pin column and its key, the audit values | — |
-| P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team" | P19-11 |
+| P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team". Went straight into `main` (PR #1452) | — |
 | P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-12 |
 | P19-14 | S80 | `backend-dev` | Two ready-made actions: onboarding, the operator command; the S80 kit | P19-13, P19-15, P19-16 |
 | P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-12 |

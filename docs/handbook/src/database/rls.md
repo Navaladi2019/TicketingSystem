@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021, ADR-023, ADR-024]
-stories: [S36, S63, S68, S75, S70, S85, S90]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021, ADR-023, ADR-024, ADR-019-A3]
+stories: [S36, S63, S68, S75, S70, S85, S90, S80]
 packages: [internal/db/catalog]
 ---
 
@@ -51,6 +51,9 @@ refuse an outside user as a member. Seven of its policies cross tenants:
 `external_identity_address_update`. They let it save a changed address, only of
 someone who signs in through a company, and only the columns `email` and
 `email_domain` (`TestTICK1836PortalUpdatesCompanyAddressesOnly`).
+
+[S80](../stories/s80.md) adds two policies on `entity_action_versions`, one to
+read and one to insert. Both are the plain tenant predicate.
 
 [S85](../stories/s85.md) adds four policies that cross tenants, all for
 `nava_rekey`, the key rotation's role: `tenant_secret_rekey_select`, and

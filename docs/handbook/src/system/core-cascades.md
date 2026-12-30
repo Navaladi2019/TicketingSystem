@@ -3,13 +3,13 @@ title: "Core: cascade bounds (I9)"
 section: system
 status: delivered
 normative: docs/adr/ADR-001-A5-i9-cycle-suppress-start.md
-sources: [docs/adr/ADR-001-A5-i9-cycle-suppress-start.md, docs/adr/ADR-004-E1-cascade-entries-and-diff-truncated.md, docs/architecture/record-write-pipeline.md, internal/records/cascade/cascade.go, internal/records/pipeline/pipeline.go, internal/records/pipeline/eventsink/eventsink.go, internal/records/pipeline/audit.go, internal/platform/config/config.go]
-packages: [internal/records/cascade, internal/records/pipeline]
-adrs: [ADR-001, ADR-001-A5, ADR-004-E1, ADR-012, ADR-024]
-stories: [S36]
+sources: [docs/adr/ADR-001-A5-i9-cycle-suppress-start.md, docs/adr/ADR-004-E1-cascade-entries-and-diff-truncated.md, docs/architecture/record-write-pipeline.md, internal/records/cascade/cascade.go, internal/records/pipeline/pipeline.go, internal/records/pipeline/eventsink/eventsink.go, internal/records/pipeline/audit.go, internal/platform/config/config.go, internal/records/actionrun/workflows.go]
+packages: [internal/records/cascade, internal/records/pipeline, internal/records/actionrun]
+adrs: [ADR-001, ADR-001-A5, ADR-004-E1, ADR-012, ADR-024, ADR-019, ADR-019-A3]
+stories: [S36, S80, S90]
 invariants: [I9, I6, I7]
 tables: [cascade_start, records, audit_log, outbox]
-tests: [TestEventSink_TwoWritesInOneCascadeStartOnce, TestCI10_G_SignalPingPongBetweenTwoRunsStopsAtDepth9, TestDepthZeroWritesMintTheirOrigin, TestWorkflowWriteAtDepthZeroIsInvalidEntry, TestCI10_DepthBeyondLimitRejectedAndAuditedOnTheRunner, TestCI10_TooDeepUpdateOfAnotherTenantsRecordLeaksNothing, TestCI10_StartKeyIsPerTenant, TestCI10_ConcurrentClaimsOfOneKey, TestCI10_RetriedActivityCreatesNoSecondStart, TestCI10_SiblingAndSelfRetriggeringWritesAreNotCycles, TestCI10_WriteBackToTriggeringRecordCommits, TestClaimStartReadsTheKeyFromTheRecord, TestCIA17CycleEntries, TestTooDeepAuditFailure]
+tests: [TestEventSink_TwoWritesInOneCascadeStartOnce, TestCI10_G_SignalPingPongBetweenTwoRunsStopsAtDepth9, TestDepthZeroWritesMintTheirOrigin, TestWorkflowWriteAtDepthZeroIsInvalidEntry, TestCI10_DepthBeyondLimitRejectedAndAuditedOnTheRunner, TestCI10_TooDeepUpdateOfAnotherTenantsRecordLeaksNothing, TestCI10_StartKeyIsPerTenant, TestCI10_ConcurrentClaimsOfOneKey, TestCI10_RetriedActivityCreatesNoSecondStart, TestCI10_SiblingAndSelfRetriggeringWritesAreNotCycles, TestCI10_WriteBackToTriggeringRecordCommits, TestClaimStartReadsTheKeyFromTheRecord, TestCIA17CycleEntries, TestTooDeepAuditFailure, TestActionStartsAWorkflow, TestActionSkipsAWorkflowThatIsSwitchedOff, TestActionAndWorkflowThatCallEachOtherStop, TestActionWhoseSaveAlreadyStartsTheWorkflow]
 ---
 
 ## Purpose
@@ -56,6 +56,19 @@ flowchart TD
 | 4 | Claim the start key K(tenant, origin, record, definition): lock the record row (naming the tenant), insert into `cascade_start` | `cascade.ClaimStart` | A5: at most one start per key; per tenant | `TestCI10_StartKeyIsPerTenant`, `TestCI10_ConcurrentClaimsOfOneKey`, `TestCI10_RetriedActivityCreatesNoSecondStart` |
 | 5 | Claimed: enqueue the start through `outbox.EnqueueStart`, which only takes a claimed `cascade.Claim` | outbox producer | I6: starts only through the outbox | `TestCascadeStartGuards` |
 | 6 | Repeat: enqueue nothing, append a `cascade_cycle` entry, let the write commit | `pipeline.AuditSuppressed` | A5-4: a cycle is suppressed, not failed | `TestCIA17CycleEntries`, `TestCI10_WriteBackToTriggeringRecordCommits`, `TestCI10_SiblingAndSelfRetriggeringWritesAreNotCycles` |
+
+## A start by a named action (S80)
+
+A [named action](../workflows/named-actions.md#starting-workflows) starts its workflows in the transaction of its save, with the same `cascade.ClaimStart` and `outbox.EnqueueStart` (`internal/records/actionrun/workflows.go`). The save is a person's, so it begins a new chain at depth 0.
+
+| Case | What happens |
+|---|---|
+| First start in this chain | Claimed and started (`TestActionStartsAWorkflow`) |
+| The save itself already started it, because the workflow's trigger fits too | Not started twice (`TestActionWhoseSaveAlreadyStartsTheWorkflow`) |
+| Any other repeat | Not started, one `cascade_cycle` entry (`TestActionAndWorkflowThatCallEachOtherStop`) |
+| The workflow is switched off | Not started, **not claimed**, no `cascade_cycle` entry (`TestActionSkipsAWorkflowThatIsSwitchedOff`) |
+
+In the last three cases the workflow's key is kept under `refused` in the `action_run` entry.
 
 ## Errors
 
