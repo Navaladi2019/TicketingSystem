@@ -128,7 +128,7 @@
 </tr>
 </tbody>
 </table>
-<p><strong>By S87</strong> (<a href="../system/console-admin.html#workflows-s87">page</a>, PRs #1534, #1557, #1600):</p>
+<p><strong>By S87</strong> (<a href="../system/console-admin.html#workflows-s87">page</a>, PRs #1534, #1557, #1598, #1600, #1603):</p>
 <table>
 <thead>
 <tr>
@@ -139,13 +139,13 @@
 </thead>
 <tbody>
 <tr>
-<td>D1, D4</td>
-<td>The list, the builder on the server's one draft, on/off and discard</td>
-<td>The number of failed runs in the list (S88); a page for an old version</td>
+<td>D1</td>
+<td>The builder reads and writes our own format, with the workflow's name, a label per step and a label per result</td>
+<td>A page for an old version</td>
 </tr>
 <tr>
 <td>D2</td>
-<td>The canvas, on React Flow. Its attribution link stays</td>
+<td>The canvas, on React Flow, with automatic layout. Its attribution link stays</td>
 <td></td>
 </tr>
 <tr>
@@ -154,17 +154,18 @@
 <td></td>
 </tr>
 <tr>
-<td>D5</td>
-<td>Check and publish, with each problem at its step</td>
-<td>The message for <code>actions_changed</code> (S82). The text for <code>result_hidden_for_some</code> is there, but the API sends it only from S89 on</td>
+<td>D4</td>
+<td>Step forms drawn from the server's description of each step type</td>
+<td><code>Action</code> and <code>Rules</code> (S82); an AI step (TICK-1871); an app step (<a href="../adr/adr-024-a1.html">ADR-024-A1</a>); choosing a person, which needs an API that lists people</td>
 </tr>
 <tr>
-<td>D13</td>
-<td>Step forms drawn from the server's description of each step type</td>
-<td><code>Action</code> and <code>Rules</code> (S82); choosing a person, which needs an API that lists people</td>
+<td>D5</td>
+<td>The list, the server's one draft per workflow, discard, on/off, and check and publish with each problem at its step</td>
+<td>The message for <code>actions_changed</code> (S82). The text for <code>result_hidden_for_some</code> is there, but the API sends it only from S89 on</td>
 </tr>
 </tbody>
 </table>
+<p>The number of failed runs in the list comes with S88.</p>
 <p>No screen shows a run yet (S89).</p>
 <p>SP-3, the storage test (TICK-1654), chose the index of open runs that S90 built (<a href="../database/workflow-state.html#drafts-on-and-off-and-retries-s90">Workflow state</a>).</p>
 <p>Amended by <a href="../adr/adr-012-a3.html">ADR-012-A3</a> (ACCEPTED, 2026-12-28): two rules for D8, on runs started by a hidden choice and on leaving one; Retry can't start at an AI step whose agent was created.</p>

@@ -736,7 +736,7 @@ stories:
     status: delivered
     verdict: ACCEPTED
     date: 2026-12-30
-    verdict_comment: "TICK-1679 VERDICT: ACCEPTED; fresh-stack run acceptance-s87 on the story PR"
+    verdict_comment: "TICK-1679 VERDICT: ACCEPTED; fresh-stack run 52721289852"
     evidence:
       - docs/acceptance/S87/README.md
       - docs/acceptance/S87/fresh-stack-run.txt

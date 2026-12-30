@@ -77,7 +77,7 @@ Details: [workflow interpreter](../workflows/nava-interpreter.md), [outbox, rela
 
 Since [S87](../stories/s87.md) an administrator can do all of this in the console, in a window at least 1024 pixels wide.
 
-1. Open **Admin**, then **Workflows** (`/admin/workflows`), and choose **New workflow**. Give it a name, say which record type starts it and when, and choose **Create draft**.
+1. Open **Admin**, then **Workflows** (`/admin/workflows`), and choose **New workflow**. Give it a name, say which record type starts it and when, and choose **Create draft**. With **A date is due** it starts on that day.
 2. Add steps with **+** on a line, for example **Update record**, **Timer** and **End**. Select a step to fill in its form. **Outline** shows the same workflow as a list that works with the keyboard alone.
 3. Wait for "Saved". The draft is the same one the API calls below use, so you can go on from another computer.
 4. Choose **Check and publish**. Each problem names its step, and **Go to step** opens it. Without problems, choose **Publish version 1**.
@@ -85,7 +85,11 @@ Since [S87](../stories/s87.md) an administrator can do all of this in the consol
 
 **Switch off** and **Discard draft** are in the row's menu in the list. How it saves, and what it says when something is refused: [The admin console](../system/console-admin.md#workflows-s87).
 
-**What the screen can't do yet:** choose a person in a step, edit the start (its record type, a `when` condition, or a number of days before or after a date), or edit a step with a [policy test](#the-named-policy-test). It shows such a step read-only and keeps what the API set.
+**What the screen can't do yet**
+
+- **In a step:** choose a field of a category, a person, a secret field, another id, a list or an object. A value set through the API is shown read-only and kept. So is a step with a [policy test](#the-named-policy-test).
+- **The start:** change it after **Create draft**, or choose a number of days before or after a date. Set through the API, the days are shown ("30 days before Contract End date"). A `when` condition is kept, but no screen mentions it.
+- **Dates:** the check page says nothing if records already due can't be counted, and the dialog for switching off doesn't say that records coming due meanwhile [don't start later](../workflows/date-sweep.md#switch-one-off-and-on-again-s90).
 
 ## Save, check and publish a draft (S90)
 
@@ -134,7 +138,12 @@ curl -i -X PUT "$CORE/api/v1/workflow-definitions/tour_draft/draft" \
   "open_runs": [], "open_runs_capped": false }
 ```
 
-It finds what a publish would find, with the same codes ([list](../system/api-errors.md#workflow-draft-codes-s90)). One thing it doesn't find: a condition whose value doesn't fit its operator. A list under `eq` passes, and the condition is then never true; use `in` for a list. For a published workflow it also counts the open runs of each version, up to 1,000.
+It finds what a publish would find, with the same codes ([list](../system/api-errors.md#workflow-draft-codes-s90)). For a published workflow it also counts the open runs of each version, up to 1,000.
+
+Two things it doesn't find:
+
+- **A value that doesn't fit its field** in an `update_record` step, such as a decimal for a whole number or "next week" for a date. The change is refused when the workflow runs. Only a [blank value](../system/api-errors.md#workflow-draft-codes-s90) is checked.
+- **A condition whose value doesn't fit its operator.** A list under `eq` passes, and the condition is then never true; use `in` for a list.
 
 A value that looks like a secret, such as an address with a password in it, isn't in the list of problems. If the draft has no other problem and is based on the current version, the check answers 422 `config_secret_in_content` instead of 200, as the publish would. It says where the value is, and never repeats it. Saving a draft doesn't look for secrets, so don't paste one in.
 

@@ -67,14 +67,19 @@
 <h2 id="build-one-on-the-screen-s87">Build one on the screen (S87)</h2>
 <p>Since <a href="../stories/s87.html">S87</a> an administrator can do all of this in the console, in a window at least 1024 pixels wide.</p>
 <ol>
-<li>Open <strong>Admin</strong>, then <strong>Workflows</strong> (<code>/admin/workflows</code>), and choose <strong>New workflow</strong>. Give it a name, say which record type starts it and when, and choose <strong>Create draft</strong>.</li>
+<li>Open <strong>Admin</strong>, then <strong>Workflows</strong> (<code>/admin/workflows</code>), and choose <strong>New workflow</strong>. Give it a name, say which record type starts it and when, and choose <strong>Create draft</strong>. With <strong>A date is due</strong> it starts on that day.</li>
 <li>Add steps with <strong>+</strong> on a line, for example <strong>Update record</strong>, <strong>Timer</strong> and <strong>End</strong>. Select a step to fill in its form. <strong>Outline</strong> shows the same workflow as a list that works with the keyboard alone.</li>
 <li>Wait for "Saved". The draft is the same one the API calls below use, so you can go on from another computer.</li>
 <li>Choose <strong>Check and publish</strong>. Each problem names its step, and <strong>Go to step</strong> opens it. Without problems, choose <strong>Publish version 1</strong>.</li>
 <li>Create a matching record. It starts the workflow.</li>
 </ol>
 <p><strong>Switch off</strong> and <strong>Discard draft</strong> are in the row's menu in the list. How it saves, and what it says when something is refused: <a href="../system/console-admin.html#workflows-s87">The admin console</a>.</p>
-<p><strong>What the screen can't do yet:</strong> choose a person in a step, edit the start (its record type, a <code>when</code> condition, or a number of days before or after a date), or edit a step with a <a href="#the-named-policy-test">policy test</a>. It shows such a step read-only and keeps what the API set.</p>
+<p><strong>What the screen can't do yet</strong></p>
+<ul>
+<li><strong>In a step:</strong> choose a field of a category, a person, a secret field, another id, a list or an object. A value set through the API is shown read-only and kept. So is a step with a <a href="#the-named-policy-test">policy test</a>.</li>
+<li><strong>The start:</strong> change it after <strong>Create draft</strong>, or choose a number of days before or after a date. Set through the API, the days are shown ("30 days before Contract End date"). A <code>when</code> condition is kept, but no screen mentions it.</li>
+<li><strong>Dates:</strong> the check page says nothing if records already due can't be counted, and the dialog for switching off doesn't say that records coming due meanwhile <a href="../workflows/date-sweep.html#switch-one-off-and-on-again-s90">don't start later</a>.</li>
+</ul>
 <h2 id="save-check-and-publish-a-draft-s90">Save, check and publish a draft (S90)</h2>
 <p>Since <a href="../stories/s90.html">S90</a> (ADR-024 D1, D4) an administrator can save an unfinished workflow and publish it later. A workflow has <strong>one</strong> draft, shared by all the tenant's administrators. An auditor sees no drafts.</p>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">flowchart LR
@@ -111,7 +116,12 @@
   &quot;warnings&quot;: [], &quot;date_trigger&quot;: null, &quot;base_version&quot;: 0, &quot;current_version&quot;: 0,
   &quot;open_runs&quot;: [], &quot;open_runs_capped&quot;: false }
 </code></pre>
-<p>It finds what a publish would find, with the same codes (<a href="../system/api-errors.html#workflow-draft-codes-s90">list</a>). One thing it doesn't find: a condition whose value doesn't fit its operator. A list under <code>eq</code> passes, and the condition is then never true; use <code>in</code> for a list. For a published workflow it also counts the open runs of each version, up to 1,000.</p>
+<p>It finds what a publish would find, with the same codes (<a href="../system/api-errors.html#workflow-draft-codes-s90">list</a>). For a published workflow it also counts the open runs of each version, up to 1,000.</p>
+<p>Two things it doesn't find:</p>
+<ul>
+<li><strong>A value that doesn't fit its field</strong> in an <code>update_record</code> step, such as a decimal for a whole number or "next week" for a date. The change is refused when the workflow runs. Only a <a href="../system/api-errors.html#workflow-draft-codes-s90">blank value</a> is checked.</li>
+<li><strong>A condition whose value doesn't fit its operator.</strong> A list under <code>eq</code> passes, and the condition is then never true; use <code>in</code> for a list.</li>
+</ul>
 <p>A value that looks like a secret, such as an address with a password in it, isn't in the list of problems. If the draft has no other problem and is based on the current version, the check answers 422 <code>config_secret_in_content</code> instead of 200, as the publish would. It says where the value is, and never repeats it. Saving a draft doesn't look for secrets, so don't paste one in.</p>
 <p><strong>3. Publish it.</strong> Correct the draft, save it, then send <code>POST .../tour_draft/draft:publish</code> with the newest <code>ETag</code> as <code>If-Match</code>, an <code>Idempotency-Key</code> and the body <code>{}</code>. The answer is 201 with the new version, and the draft is gone.</p>
 <ul>

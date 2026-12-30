@@ -26,6 +26,7 @@
 <h2 id="who-can-open-it">Who can open it</h2>
 <p>Members of the tenant's <code>admins</code> group see <strong>Admin</strong> in the side menu (<code>areasFor</code>, <code>console/src/hooks/useMe.ts</code>). Anyone else who opens an <code>/admin</code> address gets the permission-denied page. That only decides what is drawn: each route has its own check on the server.</p>
 <p>The audit API also accepts members of the tenant's auditors group. The console does not: an auditor who is not an admin uses the API.</p>
+<p><strong>One exception (S87):</strong> an auditor who opens <code>/admin/workflows</code> sees the published workflows, without drafts and without any way to change them. The side menu doesn't show them the link, and a workflow's own address stays closed to them.</p>
 <h2 id="the-screens">The screens</h2>
 <table>
 <thead>
@@ -79,7 +80,7 @@
 <tr>
 <td>Workflows (S87)</td>
 <td><code>/admin/workflows</code></td>
-<td>Every workflow: what starts it, its version, and whether it is on. <strong>New workflow</strong>, and a menu on each row.</td>
+<td>Every workflow: what starts it, its version, and whether it is on. <strong>New workflow</strong>, and a menu on each row. An auditor can read it, without drafts.</td>
 </tr>
 <tr>
 <td>One workflow (S87)</td>
@@ -735,10 +736,11 @@
 <li><strong>Canvas:</strong> the only component that uses React Flow (<code>WorkflowCanvas.tsx</code>). <strong>+</strong> on a line adds a step there.</li>
 <li><strong>Outline:</strong> a tree of the same steps, for the keyboard. A step that two paths lead to appears once; the other path says "Continues at: …".</li>
 <li><strong>No loops:</strong> "Next, go to" doesn't list a step that would make one.</li>
+<li><strong>The start</strong> is named with its day: "Contract End date is due", or "30 days before Contract End date" for an offset set through the API. If the builder can't read the offset, it names only the date field. The list shows "–" for such a draft. A <code>when</code> condition isn't mentioned.</li>
 <li><strong>See runs</strong> and <strong>See versions</strong> in the row's menu are there but off: their pages come later.</li>
 <li><strong>Undo and redo</strong> work on every change. A workflow has at most 200 steps.</li>
 </ul>
-<p><strong>Step forms</strong> are drawn from what <code>listWorkflowStepTypes</code> says about each type, not written for each type. The page shows a step read-only if it has a <a href="../tour/08-workflows.html#the-named-policy-test">policy test</a> or a control this console doesn't know. A person, another id, a list or a secret field set through the API is shown in a read-only box and kept. A secret field's value isn't in the page: the box says "Hidden value".</p>
+<p><strong>Step forms</strong> are drawn from what <code>listWorkflowStepTypes</code> says about each type, not written for each type. The page shows a step read-only if it has a <a href="../tour/08-workflows.html#the-named-policy-test">policy test</a> or a control this console doesn't know. The fields to choose from are the record type's own. A field of a category isn't offered, whatever its type; nor is a person, a secret field, another id, a list or an object. If one was set through the API, its value is shown in a read-only box and kept. A secret field's value isn't in the page: the box says "Hidden value".</p>
 <h3 id="saving">Saving</h3>
 <p>There is one draft per workflow, on the server, shared by the tenant's administrators. The builder saves it one second after the last change, with <code>If-Match</code>.</p>
 <table>
@@ -766,12 +768,20 @@
 <td>Says so, and doesn't send it again by itself</td>
 </tr>
 <tr>
-<td>You leave or reload with a change that isn't saved</td>
+<td>You leave after a save has failed or was refused</td>
 <td>Asks first</td>
 </tr>
 <tr>
+<td>You follow a link in the console while the page says "Saving"</td>
+<td>Sends the change and leaves, without asking</td>
+</tr>
+<tr>
+<td>You reload or close the page before the change is saved</td>
+<td>The browser asks first</td>
+</tr>
+<tr>
 <td>The window gets narrower than 1024 pixels</td>
-<td>Opens the list; with a change that isn't saved, asks you to widen the window</td>
+<td>Opens the list. If a save has failed, or a publish has no answer yet, asks you to widen the window instead</td>
 </tr>
 <tr>
 <td>The address of a workflow that doesn't exist, or of another tenant's</td>
@@ -968,7 +978,7 @@
 </tr>
 <tr>
 <td>Workflows (S87)</td>
-<td><a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=839a32227b02497d83097b6821ec9ced">List</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dd6d7a135dd74efdad7ad49be263c60c">Empty</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6b2322b4c3d643f8aaf28a54f20b4ceb">Row menu</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9c6c850d09494ff3a2bc1cbff31ca132">New workflow</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9449e2d55a7841a0a5631db1a3b696a8">Switch off</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1311a37a0b484553b544477652526d26">Discard draft</a></td>
+<td><a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=839a32227b02497d83097b6821ec9ced">List</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=eaef5fd310df4bf493b9845a388ee8b6">List, starts on a date</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dd6d7a135dd74efdad7ad49be263c60c">Empty</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6b2322b4c3d643f8aaf28a54f20b4ceb">Row menu</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9c6c850d09494ff3a2bc1cbff31ca132">New workflow</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=9449e2d55a7841a0a5631db1a3b696a8">Switch off</a>, <a href="https://stitch.withgoogle.com/projects/4532982388408271109?node-id=1311a37a0b484553b544477652526d26">Discard draft</a></td>
 </tr>
 <tr>
 <td>One workflow: the builder (S87)</td>
@@ -1009,7 +1019,7 @@
 <li><strong>The Fields tab shows shared fields only.</strong> A category's fields are on the Categories tab.</li>
 <li>States and transitions are read-only.</li>
 <li>A type with the key <code>new</code>, created through the API, can't be opened in the console: <code>/admin/types/new</code> is the create page. The console refuses the key; the API does not.</li>
-<li><strong>In the workflow builder</strong> you can't choose a person or edit the start; <a href="../stories/s87.html#known-limits">the rest</a>.</li>
+<li><strong>In the workflow builder</strong> you can't choose a person or a field of a category, or edit the start; <a href="../stories/s87.html#known-limits">the rest</a>.</li>
 <li><strong>Explain access</strong> answers for one person and one ticket, from the published rules only, never from the draft.</li>
 <li>An administrator who loses the role keeps seeing the type's definition already on screen until they reload (<code>AR-S55-01</code>). The server checks their rights on every read of the masks and every publish.</li>
 </ul>
@@ -1056,7 +1066,7 @@
 </tr>
 <tr>
 <td>Workflows: editing, forms, saving, refusals, check and publish (S87)</td>
-<td><code>console/test/component/admin-workflows.test.tsx</code>, <code>admin-workflow-forms.test.tsx</code>, <code>admin-workflow-recovery.test.tsx</code>, <code>admin-workflow-refusals.test.tsx</code>, <code>admin-workflow-publish.test.tsx</code>, <code>admin-workflow-review.test.tsx</code>; <code>console/test/unit/workflow*.test.ts</code></td>
+<td><code>console/test/component/admin-workflows.test.tsx</code>, <code>admin-workflow-forms.test.tsx</code>, <code>admin-workflow-recovery.test.tsx</code>, <code>admin-workflow-refusals.test.tsx</code>, <code>admin-workflow-publish.test.tsx</code>, <code>admin-workflow-review.test.tsx</code>, <code>admin-workflow-start.test.tsx</code>; <code>console/test/unit/workflow*.test.ts</code></td>
 </tr>
 <tr>
 <td>The workflow builder in a browser (S87)</td>
