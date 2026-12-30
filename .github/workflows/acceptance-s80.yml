@@ -3,9 +3,9 @@
 # way on a laptop. Not part of the ci workflow. The kit brings up a fresh stack, runs
 # scripts/acceptance/s80.sh twice on it, and then the Bruno folder S80 once.
 #
-# Triggers: a pull request into the S80 story branch or into main that touches the kit, the folder or
-# this file (the run is of the PR's merge result), and a manual run (workflow_dispatch, once this
-# file is on the default branch).
+# Triggers: a pull request into the S80 story branch or into main that touches the kit, S78's
+# helpers it uses, the folder or this file (the run is of the PR's merge result), and a manual run
+# (workflow_dispatch, once this file is on the default branch).
 #
 # The transcripts (no tokens) are uploaded as artifact s80-acceptance-transcripts.
 name: acceptance-s80
@@ -16,6 +16,7 @@ on:
     paths:
       - 'scripts/acceptance/s80.sh'
       - 'docs/acceptance/S80/**'
+      - 'docs/acceptance/S78/tools/lib.sh' # sourced by the S80 kit's lib.sh
       - 'docs/acceptance/guide/bruno/S80/**'
       - '.github/workflows/acceptance-s80.yml'
   workflow_dispatch:
