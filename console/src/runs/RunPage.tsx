@@ -8,14 +8,12 @@ import { Link } from "@tanstack/react-router"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from "@nava/ui"
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, HistoryIcon, InfoIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
 
-import { useCapabilities, useMe } from "~/hooks/useMe"
-import { useT } from "~/i18n/i18n"
+import { areasFor, useCapabilities, useMe } from "~/hooks/useMe"
+import { useT, type Translate } from "~/i18n/i18n"
 import { ForbiddenState } from "~/states/states"
-import { DraftTag } from "../DraftTag"
-import { useDraftT, type DraftTranslate } from "../i18n"
-import { RunError, type RunClient, type RunDetail } from "~/runs/client"
-import { resultName, stateName, StatusPill } from "~/runs/parts"
-import { failureText, useShortTime } from "./parts"
+
+import { RunError, type RunClient, type RunDetail } from "./client"
+import { failureText, resultName, stateName, StatusPill, useShortTime } from "./parts"
 import { Steps } from "./Steps"
 
 type View = RunDetail | "loading" | "notFound" | "forbidden" | "error"
@@ -32,33 +30,37 @@ function answered<T>(call: Promise<T>): Promise<T> {
   })
 }
 
-const WORKFLOWS = "/drafts/workflows"
+const WORKFLOWS = "/admin/workflows"
 const link = "text-primary hover:underline"
 const card = "rounded-xl border bg-card"
 
-function Breadcrumb({ t, run }: { t: DraftTranslate; run?: RunDetail }) {
+function Breadcrumb({ t, run, admin }: { t: Translate; run?: RunDetail; admin: boolean }) {
   const item = "inline-flex min-h-11 items-center hover:underline"
   return (
-    <nav aria-label={t("drafts.runs.page.breadcrumb")} className="text-sm text-muted-foreground">
+    <nav aria-label={t("runs.page.breadcrumb")} className="text-sm text-muted-foreground">
       <ol className="flex flex-wrap items-center gap-2">
         <li>
           <Link to={WORKFLOWS as never} className={item}>
             {run ? <ChevronLeftIcon aria-hidden="true" className="size-4 md:hidden" /> : null}
-            {t("drafts.runs.page.workflows")}
+            {t("runs.page.workflows")}
           </Link>
         </li>
         {run ? (
           <>
             <li className="hidden items-center gap-2 md:flex">
               <ChevronRightIcon aria-hidden="true" className="size-4" />
-              <Link to={`${WORKFLOWS}/${encodeURIComponent(run.workflow.key)}` as never} className={item}>
-                {run.workflow.name ?? run.workflow.key}
-              </Link>
+              {admin ? (
+                <Link to={`${WORKFLOWS}/${encodeURIComponent(run.workflow.key)}` as never} className={item}>
+                  {run.workflow.name ?? run.workflow.key}
+                </Link>
+              ) : (
+                <span>{run.workflow.name ?? run.workflow.key}</span>
+              )}
             </li>
             <li className="hidden items-center gap-2 md:flex">
               <ChevronRightIcon aria-hidden="true" className="size-4" />
               <span aria-current="page" className="font-medium text-foreground">
-                {t("drafts.runs.page.run")}
+                {t("runs.page.run")}
               </span>
             </li>
           </>
@@ -88,36 +90,35 @@ function Notice({ tone, title, text }: { tone: keyof typeof NOTICE; title?: stri
   )
 }
 
-function Failure({ t, run }: { t: DraftTranslate; run: RunDetail }) {
+function Failure({ t, run }: { t: Translate; run: RunDetail }) {
   const { failure } = run
-  if (!failure) return <Notice tone="danger" title={t("drafts.runs.failed.title")} text={t("drafts.runs.failed.hidden")} />
+  if (!failure) return <Notice tone="danger" title={t("runs.failed.title")} text={t("runs.failed.hidden")} />
   const step = run.steps.find((s) => s.key === failure.step)?.label ?? failure.step
-  return <Notice tone="danger" title={t(failure.exact ? "drafts.runs.failed.at" : "drafts.runs.failed.after", { step })} text={failureText(t, "why", failure.code)} />
+  return <Notice tone="danger" title={t(failure.exact ? "runs.failed.at" : "runs.failed.after", { step })} text={failureText(t, "why", failure.code)} />
 }
 
-function Details({ t, run, type }: { t: DraftTranslate; run: RunDetail; type: string }) {
-  const tc = useT()
+function Details({ t, run, type, admin }: { t: Translate; run: RunDetail; type: string; admin: boolean }) {
   const { time } = useShortTime()
   const { version, current_version } = run.workflow
   const result = resultName(run.result)
   const tone = run.state === "failed" ? "text-nava-danger" : run.state === "needs_attention" ? "text-nava-warning" : ""
   const rows: Array<[string, React.ReactNode]> = [
-    [t("drafts.runs.details.state"), <span className={tone}>{tc(`runs.state.${run.state}`)}</span>],
-    ...(run.state === "finished" && result !== null ? [[t("drafts.runs.details.result"), result] as [string, React.ReactNode]] : []),
+    [t("runs.details.state"), <span className={tone}>{t(`runs.state.${run.state}`)}</span>],
+    ...(run.state === "finished" && result !== null ? [[t("runs.details.result"), result] as [string, React.ReactNode]] : []),
     [
-      t("drafts.runs.details.record"),
+      t("runs.details.record"),
       <Link to={`/workspace/tickets/${run.record.entity}/${run.record.id}` as never} className={link}>
         {run.record.number}
       </Link>,
     ],
-    [t("drafts.runs.details.started"), time(run.started_at)],
-    ...(run.ended_at ? [[t("drafts.runs.details.ended"), time(run.ended_at)] as [string, React.ReactNode]] : []),
-    [t("drafts.runs.details.startedBy"), t(`drafts.runs.by.${run.started_by}`, { type })],
-    [t("drafts.runs.details.version"), version === current_version ? t("drafts.runs.details.current", { n: version }) : String(version)],
+    [t("runs.details.started"), time(run.started_at)],
+    ...(run.ended_at ? [[t("runs.details.ended"), time(run.ended_at)] as [string, React.ReactNode]] : []),
+    [t("runs.details.startedBy"), t(`runs.by.${run.started_by}`, { type })],
+    [t("runs.details.version"), version === current_version ? t("runs.details.current", { n: version }) : String(version)],
   ]
   return (
-    <section aria-label={t("drafts.runs.page.details")} className={`${card} grid gap-4 p-5`}>
-      <h2 className="text-base font-semibold">{t("drafts.runs.page.details")}</h2>
+    <section aria-label={t("runs.page.details")} className={`${card} grid gap-4 p-5`}>
+      <h2 className="text-base font-semibold">{t("runs.page.details")}</h2>
       <dl className="grid gap-3 text-sm">
         {rows.map(([name, value]) => (
           <div key={name} className="flex justify-between gap-4">
@@ -126,31 +127,33 @@ function Details({ t, run, type }: { t: DraftTranslate; run: RunDetail; type: st
           </div>
         ))}
       </dl>
-      <div className="border-t pt-2">
-        {/* The audit page has no filter by run in its address, so this opens the log itself. */}
-        <Link to={"/admin/audit" as never} className={`inline-flex min-h-11 items-center gap-2 text-sm ${link}`}>
-          <HistoryIcon aria-hidden="true" className="size-4" />
-          {t("drafts.runs.page.audit")}
-        </Link>
-      </div>
+      {admin ? (
+        <div className="border-t pt-2">
+          {/* The audit page has no filter by run in its address, so this opens the log itself. */}
+          <Link to={"/admin/audit" as never} className={`inline-flex min-h-11 items-center gap-2 text-sm ${link}`}>
+            <HistoryIcon aria-hidden="true" className="size-4" />
+            {t("runs.page.audit")}
+          </Link>
+        </div>
+      ) : null}
     </section>
   )
 }
 
-function Loading({ t }: { t: DraftTranslate }) {
+function Loading({ t }: { t: Translate }) {
   return (
-    <div role="status" aria-label={t("drafts.runs.page.loading")} className="grid gap-4">
+    <div role="status" aria-label={t("runs.page.loading")} className="grid gap-4">
       <Skeleton className="motion-reduce:animate-none h-10 w-full max-w-md" />
       <Skeleton className="motion-reduce:animate-none h-6 w-full max-w-lg" />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className={`${card} grid gap-5 p-5`}>
-          <h2 className="text-base font-semibold">{t("drafts.runs.page.steps")}</h2>
+          <h2 className="text-base font-semibold">{t("runs.page.steps")}</h2>
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="motion-reduce:animate-none h-10 w-2/3" />
           ))}
         </div>
         <div className={`${card} grid content-start gap-3 p-5`}>
-          <h2 className="text-base font-semibold">{t("drafts.runs.page.details")}</h2>
+          <h2 className="text-base font-semibold">{t("runs.page.details")}</h2>
           {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="motion-reduce:animate-none h-5" />
           ))}
@@ -161,11 +164,12 @@ function Loading({ t }: { t: DraftTranslate }) {
 }
 
 export function RunPage({ client, runId }: { client: RunClient; runId: string }) {
-  const t = useDraftT()
-  const tc = useT()
+  const t = useT()
   const { zone } = useShortTime()
   const me = useMe()
   const { types } = useCapabilities(me.data?.tenant_id)
+  // An auditor opens this page too, but not the builder or the audit log. Display only: the server decides.
+  const admin = me.data ? areasFor(me.data, false).includes("admin") : false
   const [view, setView] = React.useState<View>("loading")
   const [asking, setAsking] = React.useState(false)
   const [busy, setBusy] = React.useState(false)
@@ -240,22 +244,22 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
 
   return (
     <div ref={page} className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4 md:p-8">
-      <Breadcrumb t={t} {...(run ? { run } : {})} />
+      <Breadcrumb t={t} admin={admin} {...(run ? { run } : {})} />
       {view === "loading" ? <Loading t={t} /> : null}
       {view === "forbidden" ? <ForbiddenState admin /> : null}
       {view === "notFound" ? (
         <div className={`${card} grid max-w-2xl justify-items-start gap-3 p-8`}>
-          <h1 className="text-xl font-semibold">{t("drafts.runs.notFound.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("drafts.runs.notFound.text")}</p>
+          <h1 className="text-xl font-semibold">{t("runs.notFound.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("runs.notFound.text")}</p>
           <Button variant="outline" className="h-11" render={<Link to={WORKFLOWS as never} />}>
-            {t("drafts.runs.notFound.back")}
+            {t("runs.notFound.back")}
           </Button>
         </div>
       ) : null}
       {view === "error" ? (
         <div role="alert" className={`${card} grid max-w-2xl justify-items-start gap-3 p-8`}>
-          <h1 className="text-xl font-semibold">{t("drafts.runs.error.title")}</h1>
-          <p className="text-sm text-muted-foreground">{t("drafts.runs.error.text")}</p>
+          <h1 className="text-xl font-semibold">{t("runs.error.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("runs.error.text")}</p>
           <Button
             className="h-11"
             onClick={() => {
@@ -263,12 +267,12 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
               void read().then(setView)
             }}
           >
-            {t("drafts.runs.tryAgain")}
+            {t("runs.tryAgain")}
           </Button>
         </div>
       ) : null}
       {/* Always there, so what is put in it is announced. */}
-      <div role="status">{ended ? <Notice tone="info" text={t("drafts.runs.stop.ended")} /> : null}</div>
+      <div role="status">{ended ? <Notice tone="info" text={t("runs.stop.ended")} /> : null}</div>
       {run ? (
         // In reading and tab order: heading, record link, notices, the main button, steps, details.
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
@@ -277,36 +281,35 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
               <h1 ref={heading} tabIndex={-1} className="min-w-0 text-2xl font-semibold break-words">
                 {name}
               </h1>
-              <StatusPill state={run.state} text={stateName(tc, run.state, run.result)} icon />
-              <DraftTag />
+              <StatusPill state={run.state} text={stateName(t, run.state, run.result)} icon />
             </div>
             <p className="text-sm">
-              <span className="me-1">{t(open ? "drafts.runs.page.runningOn" : "drafts.runs.page.ranOn")}</span>
+              <span className="me-1">{t(open ? "runs.page.runningOn" : "runs.page.ranOn")}</span>
               <Link to={`/workspace/tickets/${run.record.entity}/${run.record.id}` as never} className="text-primary underline underline-offset-4">
                 {run.record.number}
               </Link>
-              {run.record.title === null ? null : t("drafts.runs.page.title", { title: run.record.title })}
+              {run.record.title === null ? null : t("runs.page.title", { title: run.record.title })}
             </p>
-            <p className="text-xs text-muted-foreground">{tc("time.zoneCaption", { zone })}</p>
+            <p className="text-xs text-muted-foreground">{t("time.zoneCaption", { zone })}</p>
           </div>
           <div className="grid gap-3 empty:hidden md:col-span-2 md:row-start-2">
             {run.state === "failed" ? <Failure t={t} run={run} /> : null}
             {run.state === "needs_attention" ? (
-              <Notice tone="warning" title={t("drafts.runs.attention.title")} text={run.can_stop ? `${t("drafts.runs.attention.text")} ${t("drafts.runs.attention.stop")}` : t("drafts.runs.attention.text")} />
+              <Notice tone="warning" title={t("runs.attention.title")} text={run.can_stop ? `${t("runs.attention.text")} ${t("runs.attention.stop")}` : t("runs.attention.text")} />
             ) : null}
-            {run.on_hold ? <Notice tone="hold" title={t("drafts.runs.hold.title")} text={t("drafts.runs.hold.text")} /> : null}
+            {run.on_hold ? <Notice tone="hold" title={t("runs.hold.title")} text={t("runs.hold.text")} /> : null}
           </div>
           {run.can_stop ? (
             <Button ref={stopButton} variant="outline" className="h-11 text-nava-danger md:col-start-2 md:row-start-1" onClick={() => setAsking(true)}>
-              {t("drafts.runs.stop.button")}
+              {t("runs.stop.button")}
             </Button>
           ) : null}
           <div className="grid items-start gap-4 md:col-span-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <section aria-label={t("drafts.runs.page.steps")} className={`${card} overflow-hidden`}>
-              <h2 className="border-b p-5 text-base font-semibold">{t("drafts.runs.page.steps")}</h2>
+            <section aria-label={t("runs.page.steps")} className={`${card} overflow-hidden`}>
+              <h2 className="border-b p-5 text-base font-semibold">{t("runs.page.steps")}</h2>
               <Steps t={t} run={run} />
             </section>
-            <Details t={t} run={run} type={type} />
+            <Details t={t} run={run} type={type} admin={admin} />
           </div>
         </div>
       ) : null}
@@ -314,7 +317,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
         {toast ? (
           <p className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-3 text-sm whitespace-nowrap text-background">
             <CheckIcon aria-hidden="true" className="size-4" />
-            {t("drafts.runs.stop.done")}
+            {t("runs.stop.done")}
           </p>
         ) : null}
       </div>
@@ -322,16 +325,16 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
         {asking && run ? (
           <DialogContent showCloseButton={false} className="sm:max-w-md" initialFocus={() => keep.current} finalFocus={() => stopButton.current ?? heading.current ?? newHeading()}>
             <DialogHeader>
-              <DialogTitle>{t("drafts.runs.stop.title")}</DialogTitle>
-              <DialogDescription>{t("drafts.runs.stop.text", { workflow: name, number: run.record.number })}</DialogDescription>
+              <DialogTitle>{t("runs.stop.title")}</DialogTitle>
+              <DialogDescription>{t("runs.stop.text", { workflow: name, number: run.record.number })}</DialogDescription>
             </DialogHeader>
             {unconfirmed ? (
               <div role="alert">
-                <Notice tone="danger" text={t("drafts.runs.stop.unconfirmed")} />
+                <Notice tone="danger" text={t("runs.stop.unconfirmed")} />
               </div>
             ) : null}
             <DialogFooter>
-              <DialogClose disabled={busy} render={<Button ref={keep} variant="outline" className="h-11" />}>{t("drafts.runs.stop.keep")}</DialogClose>
+              <DialogClose disabled={busy} render={<Button ref={keep} variant="outline" className="h-11" />}>{t("runs.stop.keep")}</DialogClose>
               {/* aria-disabled, not disabled: keyboard focus stays on the button while it sends. */}
               <Button
                 variant="destructive-solid"
@@ -346,10 +349,10 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
                 {busy ? (
                   <>
                     <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-                    {t("drafts.runs.stop.sending")}
+                    {t("runs.stop.sending")}
                   </>
                 ) : (
-                  t("drafts.runs.stop.button")
+                  t("runs.stop.button")
                 )}
               </Button>
             </DialogFooter>

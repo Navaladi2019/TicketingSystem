@@ -6,17 +6,17 @@ import { page, userEvent } from "vitest/browser"
 
 import { RunError, type Run, type RunClient } from "~/runs/client"
 import { CARD_SAMPLES, createMockRunClient, sampleRuns, type MockRunClient } from "~/drafts/runs/mock"
-import { FAILURE_CODES } from "~/drafts/runs/parts"
-import { RunPage } from "~/drafts/runs/RunPage"
+import { FAILURE_CODES } from "~/runs/parts"
+import { RunPage } from "~/runs/RunPage"
 import { RunsCard } from "~/runs/RunsCard"
 import { SamplePage } from "~/drafts/runs/SamplePage"
-import en from "~/drafts/runs/en.json"
+import en from "~/i18n/en.json"
 import { axeViolations, fakeApi, renderState, tokenColour } from "./harness"
 
-/** The screens link to other pages, so they need a router around them. */
+/** The screens link to other pages, so they need a router around them. The reader is a tenant admin. */
 function render(ui: React.ReactElement) {
   const router = createRouter({ routeTree: createRootRoute({ component: () => ui }), history: createMemoryHistory() })
-  return renderState(fakeApi().api, <RouterProvider router={router as never} />)
+  return renderState(fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api, <RouterProvider router={router as never} />)
 }
 const card = (client: RunClient) => render(<RunsCard client={client} entity="incident" id="r-412" runPath={(id) => `/drafts/runs/${id}`} />)
 const cardWith = (list: Run[]) => card(createMockRunClient({ list }))
@@ -192,8 +192,8 @@ describe("draft: run page", () => {
 
   it("has a sentence and a short reason for every failure code of the worker", async () => {
     for (const code of FAILURE_CODES) {
-      expect(en).toHaveProperty([`drafts.runs.why.${code}`])
-      expect(en).toHaveProperty([`drafts.runs.short.${code}`])
+      expect(en).toHaveProperty([`runs.why.${code}`])
+      expect(en).toHaveProperty([`runs.short.${code}`])
     }
   })
 

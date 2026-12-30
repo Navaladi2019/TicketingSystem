@@ -45,6 +45,7 @@ import {
   type NavaRecord,
 } from "./data"
 
+const runPath = (runId: string) => `/admin/workflow-runs/${encodeURIComponent(runId)}`
 const PEOPLE = ["assignee", "requester", "assignment_group", "state"]
 const FOCUS = "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 outline-none"
 const CONTROL = `h-8 rounded-lg border border-input bg-transparent px-2 aria-invalid:border-destructive ${FOCUS}`
@@ -1055,7 +1056,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
               </p>
             </div>
           </aside>
-          <RunsCard client={runClient} entity={type} id={id} />
+          <RunsCard client={runClient} entity={type} id={id} runPath={runPath} raisedByReader={requester === meId} />
         </div>
       </div>
       <Dialog open={askLeave} onOpenChange={(o) => (o ? undefined : blocker.reset?.())}>

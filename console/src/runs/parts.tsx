@@ -1,7 +1,9 @@
-// What the Workflows card and the run page share: the status pill and the words for a state.
+// What the Workflows card and the run page share: the status pill, the words for a state, the failure sentences and the short time.
+import * as React from "react"
 import { CircleAlertIcon, CircleCheckIcon, CircleHelpIcon, CirclePlayIcon, CircleStopIcon, HourglassIcon, TriangleAlertIcon } from "lucide-react"
 
-import type { Translate } from "~/i18n/i18n"
+import { useDisplayTimeZone } from "~/hooks/useDisplayTimeZone"
+import { useI18n, type MessageId, type Translate } from "~/i18n/i18n"
 import type { Run, RunState } from "./client"
 
 const ICONS = {
@@ -34,4 +36,34 @@ export function StatusPill({ state, text, icon = false }: { state: RunState; tex
       {text}
     </span>
   )
+}
+
+/** The words of internal/workerguard/runclose.go. A code this console does not know reads as `other`. */
+export const FAILURE_CODES = [
+  "not_found",
+  "bad_input",
+  "step_invalid",
+  "directive_invalid",
+  "validation",
+  "illegal_transition",
+  "forbidden",
+  "loop_limit",
+  "run_closed",
+  "position_refused",
+  "timeout",
+  "canceled",
+  "other",
+] as const
+
+export function failureText(t: Translate, kind: "why" | "short", code: string): string {
+  const known = (FAILURE_CODES as readonly string[]).includes(code) ? code : "other"
+  return t(`runs.${kind}.${known}` as MessageId)
+}
+
+/** "8 Dec, 09:14" in the display zone, which the page names once (ADR-013 D6). */
+export function useShortTime() {
+  const { locale } = useI18n()
+  const { zone } = useDisplayTimeZone()
+  const format = React.useMemo(() => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zone }), [locale, zone])
+  return { zone, time: (iso: string) => format.format(new Date(iso)) }
 }

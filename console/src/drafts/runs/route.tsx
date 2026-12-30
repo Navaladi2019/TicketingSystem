@@ -1,13 +1,12 @@
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useParams } from "@tanstack/react-router"
 
-import { useApi } from "~/api/context"
-import { createRunClient, RunError, type RunClient } from "~/runs/client"
+import { RunError, type RunClient } from "~/runs/client"
 import { CARD_SAMPLES, createMockRunClient, sampleRuns } from "./mock"
-import { RunPage } from "./RunPage"
+import { RunPage } from "~/runs/RunPage"
 import { SamplePage, type CardSample } from "./SamplePage"
 
-/** The only place that names the mock. A sample run is answered by it, and any other id by the API. */
+/** The only place that names the mock. Real runs are at /admin/workflow-runs/$id. */
 let client: ReturnType<typeof createMockRunClient> | undefined
 const runs = () => (client ??= createMockRunClient({ delayMs: 150 }))
 const runPath = (runId: string) => `/drafts/runs/${encodeURIComponent(runId)}`
@@ -32,7 +31,5 @@ export function RunsSampleDraftRoute() {
 
 export function RunDraftRoute() {
   const { id } = useParams({ strict: false }) as { id: string }
-  const api = useApi()
-  const real = useMemo(() => createRunClient(api), [api])
-  return <RunPage key={id} client={sampleRuns().some((r) => r.id === id) ? runs() : real} runId={id} />
+  return <RunPage key={id} client={runs()} runId={id} />
 }

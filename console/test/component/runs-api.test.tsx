@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { page } from "vitest/browser"
 
 import { createMockRunClient, CARD_SAMPLES, sampleRuns, type MockRunClient } from "~/drafts/runs/mock"
-import { RunPage } from "~/drafts/runs/RunPage"
+import { RunPage } from "~/runs/RunPage"
 import { createRunClient, RunError, type RunClient } from "~/runs/client"
 import { RunsCard } from "~/runs/RunsCard"
 import { fakeApi, renderState } from "./harness"
