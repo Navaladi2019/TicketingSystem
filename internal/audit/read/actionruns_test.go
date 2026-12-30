@@ -85,7 +85,7 @@ func TestOnlyDecisionsReadsRawActionRuns(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		src, err := os.ReadFile(path) //nolint:gosec // a file of this repository
+		src, err := os.ReadFile(path)
 		if err != nil || !bytes.Contains(src, []byte(name)) {
 			return err
 		}
