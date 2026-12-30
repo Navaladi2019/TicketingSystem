@@ -213,7 +213,7 @@ test("check 3 @problems: a team left out is shown at its step, and nothing is pu
   await b.add(page, b.plus(page, STEP.assign), "End", "Finish")
   const admin = await token(ADMIN)
 
-  const refused = async (what: string) => {
+  const refused = async (what: string, field: string) => {
     await b.saved(page)
     await b.check(page)
     await expect.soft(b.problems(page), what).toHaveCount(1)
@@ -227,13 +227,13 @@ test("check 3 @problems: a team left out is shown at its step, and nothing is pu
     await page.getByRole("button", { name: `Go to step: ${STEP.assign}` }).click()
     await expect(b.panel(page, STEP.assign), `${what}: the step is open`).toBeVisible()
     // Soft, so that a wrong sentence in the first case does not keep the second from running.
-    await expect.soft(page.getByRole("button", { name: new RegExp(`^${STEP.assign}.*Fill in`) }), `${what}: the step is marked`).toBeVisible()
+    await expect.soft(page.getByRole("button", { name: new RegExp(`^${STEP.assign}.*Fill in "${field}"\\.`) }), `${what}: the step is marked`).toBeVisible()
   }
 
-  await refused("no field")
+  await refused("no field", "Fields to set")
   await b.chooseField(page, STEP.assign, LABELS.teamField)
   // Needs PR 4 of TICK-1903: before it, the server finds no problem here.
-  await refused("blank team")
+  await refused("blank team", LABELS.teamField)
 })
 
 test("check 4 @shared: the draft is on another computer, a reload warns, and a colleague's publish wins", async ({ guard, browser }) => {
