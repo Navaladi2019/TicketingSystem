@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-024-E4
 title: "Erratum E4 to ADR-024: the page of a failed run leaves out the choice that the reader may not see, and a retry doesn't give it away"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-30
+accepted: 2026-12-30 (Solution Architect verdict, TICK-1963)
 issue: TICK-1963
 rfc: "none (a leak found in the reviews of PR #1606, TICK-1958)"
 supersedes: none
 amends: "[[ADR-024-workflow-builder-and-run-view]] D8 and D9 (run page, board, Retry), CI-7 and CI-8; [[ADR-012-A3-one-exit-from-an-ai-step]] D8-b and P16 (the answer `applied_unknown`)"
-evidence: "docs/adr/ADR-024/E4/spikes/README.md"
-deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, one blocking point; re-check open); Security & Multi-Tenancy Reviewer (E4-1 to E4-4 confirmed on TICK-1958; E4-5 to E4-8 round 1 CHANGES, two sentences; re-check open)"
+evidence: "docs/adr/ADR-024/E4/spikes/README.md; docs/adr/ADR-024/E4/critique/"
+deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re-check APPROVE); Security & Multi-Tenancy Reviewer (E4-1 to E4-4 confirmed on TICK-1958; E4-5 to E4-8 round 1 CHANGES, re-check APPROVE)"
 ---
 
 # ADR-024 erratum E4: a failed run hides the choice
 
-**Status: PROPOSED, 2026-12-30,** revised after round 1. Both reviewers agreed with the rules and asked for changes to E4-7 and E4-8, which are in. They still have to check the wording.
+**Status: ACCEPTED, 2026-12-30,** by the Solution Architect, after one revision, both reviewers' approval and the comprehension check.
 
 > **Invariants source.** The project description is empty, so the check against its invariants is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I5 (one place decides who may see what) holds, because the page, the board and Retry all use the same function. Tenants stay apart; everything here happens within one customer.
 
@@ -156,7 +157,7 @@ They are in the [register](../security/accepted-risks.md) as AR-TICK-1963-01 and
 | Refuse Retry if `failure` is null | An administrator with one hidden field couldn't repair such a run at all |
 | Count a failed run under "hidden step" as well | A run that failed before the choice would have to be counted there too, and the number would mean nothing |
 
-**Dissent:** the Technical Architect would drop "no result" from E4-7, since D8 hides every result behind a choice. Security disagreed, and so do I: a result that is visible also tells something, as explained under E4-7.
+**Dissent:** none. The Technical Architect first wanted to drop "no result" from E4-7, and withdrew that: a visible result says that the first run did not get past the choice.
 
 ## Competitive Gate (ADR-008)
 

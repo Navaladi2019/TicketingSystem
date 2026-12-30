@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-024-E3](ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (ACCEPTED 2026-12-28).** D6: a repeat of a walk that has saved returns the saved step and writes nothing; it never reaches the fence. D9: a retry starts at the step that the failed walk saved, if it saved one. CI-11 changes in eight expectations.
 
-> **Erratum [ADR-024-E4](ADR-024-E4-a-failed-run-hides-the-choice.md) (PROPOSED 2026-12-30).** D8: the page of a **failed** run ends before the first step that is, or lies behind, a choice hidden from the reader. A retried run shows no steps and no result to anyone from whom any choice in the workflow is hidden. The board counts a failed run only under "Failed". CI-8 gains cases.
+> **Erratum [ADR-024-E4](ADR-024-E4-a-failed-run-hides-the-choice.md) (ACCEPTED 2026-12-30).** D8: the page of a **failed** run ends before the first step that is, or lies behind, a choice hidden from the reader. A retried run shows no steps and no result to anyone from whom any choice in the workflow is hidden. The board counts a failed run only under "Failed". CI-8 gains cases.
 
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D8, for every step type: a step whose declared fields are hidden from the reader, or can't be resolved, is a hidden choice, however many ways out it has. A run that such a step started is hidden, and leaving such a step doesn't show. D9: Retry is refused if it would start at an AI step whose agent was already created, or if we can't tell whether an AI step's action ran. CI-8 gains cases.
 
