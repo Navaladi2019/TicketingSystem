@@ -1,5 +1,5 @@
 // The sample data's `draft:check`: the codes of TICK-1883, "Check and publish". The server's check is the real one;
-// this finds enough of each to show every answer. Deleted with ./mock.ts.
+// this finds enough of each to show every answer. Only the tests use it.
 import type { Control, Problem, RecordType } from "~/admin/workflows/client"
 import { durationSeconds, getAt } from "~/admin/workflows/form"
 import { waysOut, type Step, type WorkflowBody } from "~/admin/workflows/model"

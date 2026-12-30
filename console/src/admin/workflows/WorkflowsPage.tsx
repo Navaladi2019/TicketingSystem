@@ -1,5 +1,5 @@
 // Admin / Workflows (Stitch: List 839a32227b02497d83097b6821ec9ced, Empty, Loading, Could not load, Row menu, Switch off
-// dialog, Discard draft dialog, New workflow dialog, Auditor). Runs on a WorkflowClient; never imports the mock.
+// dialog, Discard draft dialog, New workflow dialog, Auditor). Runs on a WorkflowClient.
 import * as React from "react"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@nava/ui"
 import { CheckIcon, CircleCheckIcon, CirclePauseIcon, EllipsisIcon, HistoryIcon, ListIcon, PencilIcon, PlayIcon, PlusIcon, Trash2Icon } from "lucide-react"
