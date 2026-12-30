@@ -4,6 +4,8 @@
 package jsonnum
 
 import (
+	"cmp"
+	"io"
 	"strconv"
 	"strings"
 )
@@ -25,7 +27,11 @@ type Number struct {
 func Parse(s string) (Number, bool) {
 	s, negative := strings.CutPrefix(s, "-")
 	var exponent int64
-	if i := strings.IndexAny(s, "eE"); i >= 0 {
+	i := strings.IndexByte(s, 'e')
+	if i < 0 {
+		i = strings.IndexByte(s, 'E')
+	}
+	if i >= 0 {
 		var err error
 		if exponent, err = strconv.ParseInt(s[i+1:], 10, 64); err != nil {
 			return Number{}, false
@@ -57,6 +63,60 @@ func Parse(s string) (Number, bool) {
 		n.digits = whole + fraction
 	}
 	return n, true
+}
+
+// Encode is a text that Decode reads back in constant time, however long it
+// is: n's digits, "e" and its exponent. Equal numbers have the same text.
+func (n Number) Encode() string {
+	var b strings.Builder
+	n.EncodeTo(&b)
+	return b.String()
+}
+
+// EncodeTo writes Encode's text to w, whose errors it ignores: use it with a
+// writer that has none.
+func (n Number) EncodeTo(w io.StringWriter) {
+	if n.negative {
+		_, _ = w.WriteString("-")
+	}
+	_, _ = w.WriteString(n.digits)
+	_, _ = w.WriteString("e")
+	_, _ = w.WriteString(strconv.FormatInt(n.exponent, 10))
+}
+
+// Decode reads what Encode wrote. It does not check s.
+func Decode(s string) Number {
+	digits, negative := strings.CutPrefix(s, "-")
+	e := strings.LastIndexByte(digits, 'e')
+	exponent, _ := strconv.ParseInt(digits[e+1:], 10, 64)
+	return Number{negative: negative, digits: digits[:e], exponent: exponent}
+}
+
+// IsInteger reports whether n has no fraction.
+func (n Number) IsInteger() bool { return n.exponent >= 0 }
+
+// Compare is -1, 0 or 1 as n is less than, equal to or greater than m. It
+// reads no more digits than the shorter one has.
+func (n Number) Compare(m Number) int {
+	if a, b := n.sign(), m.sign(); a != b || a == 0 {
+		return cmp.Compare(a, b)
+	}
+	// Digits start with no zero, so the place of the first one decides.
+	size := cmp.Or(
+		cmp.Compare(int64(len(n.digits))+n.exponent, int64(len(m.digits))+m.exponent),
+		strings.Compare(n.digits, m.digits),
+	)
+	return size * n.sign()
+}
+
+func (n Number) sign() int {
+	switch {
+	case n.digits == "":
+		return 0
+	case n.negative:
+		return -1
+	}
+	return 1
 }
 
 func onlyDigits(s string) bool {

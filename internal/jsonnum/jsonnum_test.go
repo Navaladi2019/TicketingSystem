@@ -2,7 +2,9 @@ package jsonnum
 
 import (
 	"encoding/json"
+	"math"
 	"math/big"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -44,6 +46,46 @@ func agree(t *testing.T, a, b string) {
 	rb, _ := new(big.Rat).SetString(b)
 	if got, want := na == nb, ra.Cmp(rb) == 0; got != want {
 		t.Errorf("%q == %q is %v, big.Rat says %v", a, b, got, want)
+	}
+	if got, want := na.Compare(nb), ra.Cmp(rb); got != want {
+		t.Errorf("%q compared with %q is %d, big.Rat says %d", a, b, got, want)
+	}
+	if got, want := na.IsInteger(), ra.IsInt(); got != want {
+		t.Errorf("%q is an integer: %v, big.Rat says %v", a, got, want)
+	}
+	if rb.Sign() != 0 {
+		d := NewDivisor(nb)
+		want := new(big.Rat).Quo(ra, rb).IsInt()
+		for _, times := range []int64{1, 21} { // any multiple of the core will do
+			by := new(big.Int).Mul(d.Core(), big.NewInt(times))
+			if got := d.Divides(na, na.Rest(by)); got != want {
+				t.Errorf("%q is a multiple of %q: %v, big.Rat says %v", a, b, got, want)
+			}
+		}
+	}
+	if got := Decode(na.Encode()); got != na {
+		t.Errorf("Decode(Encode(%q)) = %v, want %v", a, got, na)
+	}
+}
+
+// Multiples and near multiples of divisors of every form agree with big.Rat:
+// longer than 64 bits, with many factors 2 or 5, with a fraction.
+func TestDivides(t *testing.T) {
+	divisors := []string{
+		"1", "2", "5", "7", "-7", "0.01", "2.5", "1e3", "12e5", "18446744073709551615", "18446744073709551616",
+		"99999999999999999999999999999999999999999999999977", new(big.Int).Lsh(big.NewInt(3), 200).String(),
+		new(big.Int).Exp(big.NewInt(5), big.NewInt(90), nil).String(), "0." + strings.Repeat("0", 30) + "35", "1" + strings.Repeat("3", 700),
+	}
+	factors := []string{"1", "-3", "10", "1000000", "0.5", "0.1", "1.0000000001", "123456789012345678901234567890", strings.Repeat("9871", 400)}
+	for _, d := range divisors {
+		by, _ := new(big.Rat).SetString(d)
+		for _, f := range factors {
+			product, _ := new(big.Rat).SetString(f)
+			product.Mul(product, by)
+			places, _ := product.FloatPrec()
+			agree(t, product.FloatString(places), d)
+			agree(t, product.Add(product, big.NewRat(1, 1)).FloatString(places), d)
+		}
 	}
 }
 
@@ -93,4 +135,30 @@ func FuzzParse(f *testing.F) {
 			agree(t, a, b)
 		}
 	})
+}
+
+// Whether an odd divisor of up to 64 bits divides a number agrees with big.Int
+// for every length of the number: multiples and their neighbours.
+func TestDividesAgreesOnEveryLength(t *testing.T) {
+	random := rand.New(rand.NewPCG(1953, 2))
+	for _, core := range []uint64{1, 3, 7, 1<<32 + 1, 1<<63 + 1, math.MaxUint64, 9999999999999999961} {
+		by := Divisor{core: new(big.Int).SetUint64(core)}
+		for size := range 40 {
+			factor := make([]byte, size)
+			for i := range factor {
+				factor[i] = byte(random.Uint32())
+			}
+			product := new(big.Int).Mul(new(big.Int).SetBytes(factor), by.core)
+			for _, add := range []int64{-1, 0, 1} {
+				n := new(big.Int).Add(product, big.NewInt(add))
+				if n.Sign() < 0 {
+					continue
+				}
+				want := new(big.Int).Rem(n, by.core).Sign() == 0
+				if got := by.coreDivides(string(n.Bytes())); got != want {
+					t.Errorf("%d divides %d = %t, want %t", core, n, got, want)
+				}
+			}
+		}
+	}
 }

@@ -1,60 +1,117 @@
 package metadata
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
+	"math/big"
 	"slices"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-
-	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 )
 
-// The jsonschema library reads both numbers again, in time quadratic in their
-// length, each time it compares a value with one of an enum or with a const
-// (TICK-1953). compileSchema therefore takes both keywords out of the compiled
-// schema and compares in their place, with the allowed values read once.
+// The jsonschema library reads a number again, in time quadratic in its
+// length, for each check of it (TICK-1953). documentCompiler therefore takes every
+// keyword that reads one out of the compiled schema and checks it in our own
+// code: const, enum and type here, the others in numbers.go.
 
 // Why a value is refused. collectFieldErrors turns them into their codes.
 var (
-	errNotConst  = errors.New("metadata: value is not the const")
-	errNotInEnum = errors.New("metadata: value is not in the enum")
+	errNotInteger = errors.New("metadata: value is not an integer")
+	errNotConst   = errors.New("metadata: value is not the const")
+	errNotInEnum  = errors.New("metadata: value is not in the enum")
 )
 
-// compileSchema is c.Compile, with every const and enum of the schema compared
-// by allowedValues.
-func compileSchema(c *jsonschema.Compiler, url string) (*jsonschema.Schema, error) {
-	sch, err := c.Compile(url)
+// checker is a compiled schema that checks numbers in our own code.
+type checker struct {
+	schema *jsonschema.Schema
+	// divisor is what readLongNumbers needs for the schema's multipleOf.
+	divisor *big.Int
+}
+
+// validate checks v as the library would.
+func (c *checker) validate(v any) error {
+	return c.schema.Validate(readLongNumbers(v, c.divisor))
+}
+
+// documentCompiler compiles the schemas of one document, with every check that
+// reads a number replaced. The library gives the same *Schema for the same
+// place each time, so what was replaced is kept here with it.
+type documentCompiler struct {
+	compiler *jsonschema.Compiler
+	doc      map[string]any
+	replaced map[*jsonschema.Schema]bool
+	divisor  *big.Int // see checker
+}
+
+// newDocumentCompiler registers doc as schemaURL in a compiler of its own.
+func newDocumentCompiler(doc map[string]any) (*documentCompiler, error) {
+	c := newSchemaCompiler()
+	if err := c.AddResource(schemaURL, doc); err != nil {
+		return nil, err
+	}
+	return &documentCompiler{compiler: c, doc: doc, replaced: map[*jsonschema.Schema]bool{}}, nil
+}
+
+// compile compiles the schema at a fragment of the document; "" is all of it.
+func (d *documentCompiler) compile(fragment string) (*checker, error) {
+	sch, err := d.compiler.Compile(schemaURL + fragment)
 	if err != nil {
 		return nil, err
 	}
-	replaceComparisons(sch, map[*jsonschema.Schema]bool{})
-	return sch, nil
+	if err := d.replaceChecks(sch); err != nil {
+		return nil, err
+	}
+	return &checker{schema: sch, divisor: d.divisor}, nil
 }
 
-// replaceComparisons moves the const and enum of s, and of every schema below
-// it, into its format check. The library checks a format right after them and,
-// as with them, stops at the first that fails: so a value gets the same
-// problems as before.
-func replaceComparisons(s *jsonschema.Schema, seen map[*jsonschema.Schema]bool) {
-	if s == nil || seen[s] {
-		return
+// replaceChecks replaces the checks of s and of every schema below it. type
+// "integer", const and enum move into the format check: the library makes it
+// right after them and, as with them, stops at the first that fails. The
+// others become an extension: the library makes them all, in any order. So a
+// value gets the same problems as before.
+func (d *documentCompiler) replaceChecks(s *jsonschema.Schema) error {
+	if s == nil || d.replaced[s] {
+		return nil
 	}
-	seen[s] = true
-	if s.Const != nil || s.Enum != nil {
-		s.Format = comparingFormat(s)
+	d.replaced[s] = true
+	if integers := integersOnly(s); integers || s.Const != nil || s.Enum != nil {
+		s.Format = comparingFormat(s, integers)
 		s.Const, s.Enum = nil, nil
 	}
-	for _, sub := range subschemas(s) {
-		replaceComparisons(sub, seen)
+	rules, divisors, err := takeNumberRules(s, d.doc)
+	if err != nil {
+		return err
 	}
+	if rules != nil {
+		s.Extensions = append(s.Extensions, rules)
+	}
+	for _, by := range divisors {
+		d.cover(by.Core())
+	}
+	if s.UniqueItems {
+		s.Extensions = append(s.Extensions, uniqueItems{})
+		s.UniqueItems = false
+	}
+	for _, sub := range subschemas(s) {
+		if err := d.replaceChecks(sub); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// comparingFormat is a format that checks s's const, its enum and then its
-// own format.
-func comparingFormat(s *jsonschema.Schema) *jsonschema.Format {
+// cover makes divisor a multiple of core too.
+func (d *documentCompiler) cover(core *big.Int) {
+	if d.divisor == nil {
+		d.divisor = big.NewInt(1)
+	}
+	common := new(big.Int).GCD(nil, nil, d.divisor, core)
+	d.divisor = new(big.Int).Mul(d.divisor, common.Quo(core, common))
+}
+
+// comparingFormat is a format that checks that a number is an integer, if
+// integers is set, then s's const, its enum and its own format.
+func comparingFormat(s *jsonschema.Schema, integers bool) *jsonschema.Format {
 	var fixed, enum *allowedValues
 	if s.Const != nil {
 		fixed = newAllowedValues([]any{*s.Const})
@@ -65,6 +122,8 @@ func comparingFormat(s *jsonschema.Schema) *jsonschema.Format {
 	next := s.Format
 	f := &jsonschema.Format{Validate: func(v any) error {
 		switch {
+		case integers && isNumber(v) && !isIntegral(v):
+			return errNotInteger
 		case fixed != nil && !fixed.contains(v):
 			return errNotConst
 		case enum != nil && !enum.contains(v):
@@ -213,15 +272,8 @@ func comparableValue(v any) any {
 			out[name] = comparableValue(item)
 		}
 		return out
-	case json.Number:
-		return readNumber(string(v))
-	default: // a Go number: the library has refused every other type
-		return readNumber(fmt.Sprint(v))
 	}
-}
-
-func readNumber(s string) any {
-	if n, ok := jsonnum.Parse(s); ok {
+	if n, ok := readNumber(v); ok {
 		return n
 	}
 	return math.NaN()
