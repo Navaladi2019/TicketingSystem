@@ -2,8 +2,9 @@
 type: adr-erratum
 id: ADR-019-E2
 title: "Erratum E2 to ADR-019 and ADR-024: all limits of named actions, where the version check goes, an action whose workflow is switched off, and no null in conditions"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-30
+accepted: 2026-12-30 (Solution Architect verdict, TICK-1964)
 issue: TICK-1964
 rfc: "none (records what S80 built and what was decided on TICK-1646, TICK-1647, TICK-1649 and TICK-1950)"
 supersedes: none
@@ -14,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 ACCEPT WITH
 
 # ADR-019 erratum E2: four rules of named actions that the design left out
 
-**Status: PROPOSED, 2026-12-30.** The Technical Architect accepts it with three changes to the text, which are in ([critique](ADR-019/E2/critique/technical-architect-round1.md)). The verdict follows. Changes no code: for people who run an action, all of it is in `main`. What it says about workflows and AI is for the stories that build them.
+**Status: ACCEPTED, 2026-12-30,** by the Solution Architect, after the Technical Architect's three changes to the text ([critique](ADR-019/E2/critique/technical-architect-round1.md)) and the comprehension check. Changes no code: for people who run an action, all of it is in `main`. What it says about workflows and AI is for the stories that build them.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead; see [below](#invariant-check-adr-001).
 
@@ -28,7 +29,9 @@ deciders: "Solution Architect (author); Technical Architect (round 1 ACCEPT WITH
 - **Input** = a value given when an action runs; `params` describes the inputs. **Criteria** = the conditions of an action, which must hold or it is refused; a **`field`** condition compares a field of the record with a fixed value, a **`param`** condition compares an input with one. **Suggestion** = an AI's proposal that waits for a person, the **accepter**. **Signal** = the message that tells the waiting workflow that it was accepted. **Path** = the JSON pointer to a value (RFC 6901), such as `/properties/team/type`.
 - **`Parse`**, **`Check`** = the two Go functions in `internal/entityactions` that read a document. `Parse` reads it at publish and again whenever a stored one runs. `Check` runs only at publish.
 - **`If-Match`** = the request header with the record version the person was looking at. **`action_run`** = the audit entry of an action; its **`refused`** lists workflows that didn't start. **Cause** = the change that began a chain of automatic steps. A workflow start is **claimed** once per record and cause, and a second claim is refused and leaves a **`cascade_cycle`** entry: this is what ends loops.
-- **`on_rejected`**, **`next`** = the ways out of an `action` step when the criteria failed, and otherwise.
+- **`on_rejected`**, **`next`** = the ways out of an `action` step when the criteria failed, and when the action was saved.
+- **`rule_sets`**, **`finished_states`**, **`paused_states`** = parts of a document that S82 switches on: the rule sets, and the lists of states in which work is over or on hold. Until then they must be empty, or publish answers **`not_available`**.
+- **Pipeline** = the one piece of code that saves every change to a record (`internal/records/pipeline`). **`ExpectedVersion`** = the version a save is based on; if the record has another one, the save is refused as a conflict. **`actionrun.Runner`** = the code that runs an action for a person.
 
 ## Decision
 

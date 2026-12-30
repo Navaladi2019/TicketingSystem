@@ -20,7 +20,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 >
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** A3-10: when the gate stores a suggestion, the workflow stays at the AI step and waits for a person. `on_suggested` is removed.
 >
-> **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (PROPOSED 2026-12-30).** A3-14: more limits, with the full list in [`docs/architecture/entity-actions.md`](../architecture/entity-actions.md). "Order of checks": for a person, 428 and 412 come between steps 1 and 2. A3-4: publish refuses `null` in a condition.
+> **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (ACCEPTED 2026-12-30).** A3-14: more limits, with the full list in [`docs/architecture/entity-actions.md`](../architecture/entity-actions.md). "Order of checks": for a person, 428 and 412 come between steps 1 and 2. A3-4: publish refuses `null` in a condition.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
