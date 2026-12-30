@@ -1,0 +1,27 @@
+meta {
+  name: S89K.44 Check 4: that person sees no step after the branch
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_branches_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s89k_admin2_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['look', 'done']]));
+  test('no way out, no result, no end time', () => {
+    expect([b.steps[0].exit, b.steps[0].exit_label, b.result, b.ended_at, b.failure]).to.eql([null, null, null, null, null]);
+    expect(b.further_steps_hidden).to.eql(true);
+  });
+  test('the answer names nothing behind the branch', () => ['review', 'board', 'plain', 'salary'].forEach(x => expect(N.text()).to.not.include(x)));
+}

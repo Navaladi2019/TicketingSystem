@@ -1,0 +1,27 @@
+meta {
+  name: S89K.42 Check 4: that administrator sees every step
+  type: http
+  seq: 42
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_branches_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['look', 'done'], ['review', 'done'], ['board', 'done']]));
+  test('the way it took, and the result', () => {
+    expect(b.steps[0].exit).to.eql('case');
+    expect(b.result.key).to.eql('board_review');
+    expect(b.further_steps_hidden).to.eql(false);
+  });
+}

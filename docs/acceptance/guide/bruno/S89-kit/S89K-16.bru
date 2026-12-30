@@ -1,0 +1,60 @@
+meta {
+  name: S89K.16 Setup: publish the workflow fails
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s89k_fails_{{s89k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.updated",
+      "entity": "s89k_ticket_{{s89k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "refuse"
+        }
+      }
+    },
+    "start": "pause",
+    "steps": [
+      {
+        "key": "pause",
+        "type": "timer",
+        "duration": "PT1S",
+        "next": "close"
+      },
+      {
+        "key": "close",
+        "type": "update_record",
+        "set": {
+          "state": "closed"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

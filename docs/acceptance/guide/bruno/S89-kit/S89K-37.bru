@@ -1,0 +1,27 @@
+meta {
+  name: S89K.37 Check 3: the run that nobody stopped went on and wrote
+  type: http
+  seq: 37
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_control}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s89k_ticket_{{s89k_run}}/{{s89k_control}}', b => b.data.outcome);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 3, written by the workflow', () => { expect(N.json().version).to.eql(3); expect(N.json().data.outcome).to.eql('went on'); });
+}

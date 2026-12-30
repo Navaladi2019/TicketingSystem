@@ -39,6 +39,8 @@ echo "== check 5 in the database"
 eq "check 5: the ticket created while it was off, also now that it is on again (starts|runs)" "$(starts "$A" "$(ticket "$A" "while off")")" "0|0"
 T=$(ticket "$A" "open run")
 wait_closed "$T"
+# signal_seq 0 on a run that still listens: the save came before the wait. Higher: a signal was booked and did not arrive.
+echo "the run's signals: $(psql_su "SELECT 'signal_seq ' || signal_seq || ', listens ' || (record_changed_signal_id IS NOT NULL) FROM workflow_ref WHERE tenant_id = '$A' AND record_id = '$T'")"
 eq "check 5: the run that was open completed" "$(ended "$T")" "$(wf waits) 1 completed end none"
 eq "check 5: the ticket after switching on (starts|runs)" "$(starts "$A" "$(ticket "$A" "on again")")" "1|1"
 
