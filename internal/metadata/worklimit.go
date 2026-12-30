@@ -17,15 +17,17 @@ import (
 // checks tells which validation they belong to. So the work is counted before
 // the library is called, and a record that takes more than maxWork is refused.
 //
-// The count walks the schema and the record as the library does, and adds an
-// estimate for each rule that it applies to a value. It is meant to be too high
+// The count walks the schema and the record as the library does, and adds the
+// cost of each rule that it applies to a value. It is meant to be too high
 // rather than too low: it doesn't know which rules fail, so it assumes that
-// each one that can fail does, and that every branch of an anyOf is tried. It counts and never
-// measures time, so a record gets the same answer on every server. It stops as
-// soon as the limit is passed, so counting is cheap as well.
+// each one that can fail does, and that every branch of an anyOf is tried. It
+// counts and never measures time, so a record gets the same answer on every
+// server. It stops as soon as the limit is passed, so counting is cheap as well.
 
-// maxWork is the most work one validation may take, in steps. A step is about
-// 10 ns of the library's work.
+// maxWork is the most work one validation may take, in steps. The target is 2 s.
+// A step takes at most about 10 ns on the server that timed it on 2026-12-30
+// (AMD EPYC, 4 cores): the slowest kind of record just under the limit took
+// 1.96 s (BenchmarkAtTheLimit). A slower server needs longer.
 const maxWork = 200_000_000
 
 // emptyTextWork is the most work that checking an empty text against one field
@@ -38,7 +40,7 @@ const emptyTextWork = maxWork / 20
 // ends the whole process.
 const maxNested = 100_000
 
-// What the parts of a validation cost, in steps.
+// What the parts of a validation cost, in steps. BenchmarkAtTheLimit times them.
 const (
 	visitWork  = 15  // to apply a schema to a value
 	errorWork  = 120 // to build an error and to collect it
