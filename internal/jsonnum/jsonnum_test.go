@@ -2,7 +2,9 @@ package jsonnum
 
 import (
 	"encoding/json"
+	"math"
 	"math/big"
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -133,4 +135,30 @@ func FuzzParse(f *testing.F) {
 			agree(t, a, b)
 		}
 	})
+}
+
+// Whether an odd divisor of up to 64 bits divides a number agrees with big.Int
+// for every length of the number: multiples and their neighbours.
+func TestDividesAgreesOnEveryLength(t *testing.T) {
+	random := rand.New(rand.NewPCG(1953, 2))
+	for _, core := range []uint64{1, 3, 7, 1<<32 + 1, 1<<63 + 1, math.MaxUint64, 9999999999999999961} {
+		by := Divisor{core: new(big.Int).SetUint64(core)}
+		for size := range 40 {
+			factor := make([]byte, size)
+			for i := range factor {
+				factor[i] = byte(random.Uint32())
+			}
+			product := new(big.Int).Mul(new(big.Int).SetBytes(factor), by.core)
+			for _, add := range []int64{-1, 0, 1} {
+				n := new(big.Int).Add(product, big.NewInt(add))
+				if n.Sign() < 0 {
+					continue
+				}
+				want := new(big.Int).Rem(n, by.core).Sign() == 0
+				if got := by.coreDivides(string(n.Bytes())); got != want {
+					t.Errorf("%d divides %d = %t, want %t", core, n, got, want)
+				}
+			}
+		}
+	}
 }

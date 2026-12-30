@@ -21,9 +21,9 @@ import (
 // A schema may check one number in thousands of subschemas, and nothing the
 // library passes to a check lives as long as one validation. So the record
 // itself carries what was read: before a validation, readLongNumbers replaces
-// each long number by "=", its rest for multipleOf in base 16 (numberRest),
-// "|" and its jsonnum encoding. A check decodes that without reading all
-// digits. The library can't read it: replaceChecks leaves it no check that
+// each long number by "=", its rest for multipleOf (numberRest), with its length
+// and ":" in front, and its jsonnum encoding. A check decodes that without
+// reading all digits. The library can't read it: replaceChecks leaves it no check that
 // reads a number.
 
 // readMark starts a json.Number that readLongNumbers wrote. No JSON number
@@ -54,9 +54,9 @@ func withLongNumbersRead(v any, divisor *big.Int) (_ any, changed bool) {
 		}
 		var rest string
 		if divisor != nil {
-			rest = n.Rest(divisor).Text(16)
+			rest = n.Rest(divisor)
 		}
-		return json.Number(readMark + rest + "|" + n.Encode()), true
+		return json.Number(readMark + strconv.Itoa(len(rest)) + ":" + rest + n.Encode()), true
 	case []any:
 		out := v
 		for i, item := range v {
@@ -91,8 +91,8 @@ func readNumber(v any) (jsonnum.Number, bool) {
 		return jsonnum.Parse(fmt.Sprint(v))
 	}
 	if read, ok := strings.CutPrefix(string(n), readMark); ok {
-		_, encoded, ok := strings.Cut(read, "|")
-		if !ok {
+		_, encoded := splitRead(read)
+		if encoded == "" {
 			return jsonnum.Number{}, false
 		}
 		return jsonnum.Decode(encoded), true
@@ -100,12 +100,19 @@ func readNumber(v any) (jsonnum.Number, bool) {
 	return jsonnum.Parse(string(n))
 }
 
+// splitRead splits what withLongNumbersRead wrote after readMark into the rest
+// and the encoding. Both are empty for a number that can't be read.
+func splitRead(read string) (rest, encoded string) {
+	size, tail, _ := strings.Cut(read, ":")
+	n, _ := strconv.Atoi(size)
+	return tail[:n], tail[n:]
+}
+
 // numberRest is a rest of n, the value of v, that serves by (Divisor.Divides).
-func numberRest(v any, n jsonnum.Number, by jsonnum.Divisor) *big.Int {
+func numberRest(v any, n jsonnum.Number, by jsonnum.Divisor) string {
 	if text, ok := v.(json.Number); ok {
 		if read, ok := strings.CutPrefix(string(text), readMark); ok {
-			hex, _, _ := strings.Cut(read, "|")
-			if rest, ok := new(big.Int).SetString(hex, 16); ok {
+			if rest, _ := splitRead(read); rest != "" {
 				return rest
 			}
 		}

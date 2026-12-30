@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -276,6 +277,27 @@ func TestLongNumberIsReadOnceForAllBranches(t *testing.T) {
 				t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
 			}
 		})
+	}
+}
+
+// A list of long numbers against very many multipleOfs, 60 of 16,000 digits
+// against the 1,650 that fit in a type, took 32 seconds and 2.1 GB: each
+// branch read the rest of each number again, slowly.
+func TestManyLongNumbersAgainstManyDivisorsAreCheap(t *testing.T) {
+	const most = 128 << 20 // most of it is the library's 99,000 anyOf errors
+	list := make([]any, 60)
+	for i := range list {
+		list[i] = json.Number(strconv.Itoa(i+1) + strings.Repeat("3", 16_000))
+	}
+	branches := repeated("anyOf", 1650, func(i int) map[string]any {
+		return map[string]any{"multipleOf": json.Number(strconv.Itoa(1_000_000_000_000_000_001 + 2*i))}
+	})
+	got, n := validateAgainst(t, map[string]any{"type": "array", "items": branches}, list)
+	if len(got) != len(list) || got[0].Code != "multipleOf" {
+		t.Errorf("Validate gives %d problems, want one multipleOf for each of %d numbers", len(got), len(list))
+	}
+	if n > most {
+		t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
 	}
 }
 
