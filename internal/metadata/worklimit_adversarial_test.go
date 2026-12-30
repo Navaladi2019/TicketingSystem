@@ -1,9 +1,11 @@
 package metadata
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Each record here is one that a tenant can send and that keeps a core busy
@@ -109,6 +111,71 @@ func TestWorkGrowsWithTheNamesOfMembers(t *testing.T) {
 			short, long := work(1), work(length)
 			if want := short + 1<<levels*length/200; long < want {
 				t.Errorf("%d steps with a name of %d bytes and %d with one of 1, want at least %d", long, length, short, want)
+			}
+		})
+	}
+}
+
+// nineMembers is an object whose last member has the name last. Go reads the
+// whole of a name to look it up in an object with more than 8 members.
+func nineMembers(last string) string {
+	return `{"a":1,"b":1,"c":1,"d":1,"e":1,"f":1,"g":1,"h":1,"` + last + `":1}`
+}
+
+// An enum compares each of its objects with the record's object. That must not
+// read a long name of the record again for each of them.
+func TestEnumOfObjectsDoesNotReadLongNames(t *testing.T) {
+	const objects = 500
+	enum := make([]any, objects)
+	for i := range enum {
+		enum[i] = decoded(t, nineMembers("i"+strconv.Itoa(i)))
+	}
+	allowed := newAllowedValues(enum)
+	name := strings.Repeat("n", 1_000_000)
+	v := decoded(t, nineMembers(name)).(map[string]any)
+
+	fastest := func(f func()) time.Duration {
+		best := time.Duration(math.MaxInt64)
+		for range 20 {
+			start := time.Now()
+			f()
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	const lookups = objects / 10
+	limit := fastest(func() {
+		for range lookups {
+			_ = v[name]
+		}
+	})
+	check := fastest(func() {
+		if allowed.contains(v) {
+			t.Fatal("the enum allows the object")
+		}
+	})
+	if check > limit {
+		t.Errorf("the check takes %v, more than the %v of %d lookups of the name", check, limit, lookups)
+	}
+}
+
+// What an enum or const of lists and objects compares has to count: the names
+// and texts it holds, and the numbers of a value that has the shape of one.
+func TestWorkOfAnEnumOfContainersGrowsWithTheirText(t *testing.T) {
+	const length = 50_000
+	long := strings.Repeat("n", length)
+	for name, tt := range map[string]struct{ short, long, shortValue, longValue string }{
+		"names":   {nineMembers("i"), nineMembers(long), nineMembers("i"), nineMembers(long)},
+		"texts":   {`["i"]`, `["` + long + `"]`, `["i"]`, `["` + long + `"]`},
+		"numbers": {`[1]`, `[1]`, `[1]`, `[` + strings.Repeat("1", length) + `]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			work := func(allowed, value string) int64 {
+				return newAllowedValues([]any{decoded(t, allowed)}).work(decoded(t, value))
+			}
+			short, long := work(tt.short, tt.shortValue), work(tt.long, tt.longValue)
+			if want := short + length/64; long < want {
+				t.Errorf("%d steps with %d bytes and %d with one, want at least %d", long, length, short, want)
 			}
 		})
 	}

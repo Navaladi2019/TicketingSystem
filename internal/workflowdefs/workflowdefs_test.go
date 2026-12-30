@@ -92,6 +92,38 @@ func TestCheckSetsRefusesABlankValue(t *testing.T) {
 	}
 }
 
+// countingType counts how often a field is checked for the empty text.
+type countingType struct {
+	recordType
+	asked map[string]int
+}
+
+func (c countingType) AcceptsEmptyText(name string) (bool, error) {
+	c.asked[name]++
+	return c.recordType.AcceptsEmptyText(name)
+}
+
+// The check of a field may be slow, and a workflow may set it in many steps.
+func TestCheckSetsChecksEachFieldOnce(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"a","steps":[
+{"key":"a","type":"update_record","set":{"title":"","n":""},"next":"b"},
+{"key":"b","type":"update_record","set":{"title":"","n":""},"next":"z"},
+{"key":"z","type":"end"}]}`
+	d, err := def.Parse([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	counting := countingType{compiled(t), map[string]int{}}
+	got, err := checkSets(d, namesOf([]byte(body)), counting)
+	want := []FieldError{{"/steps/a/set/n", def.RuleRequired}, {"/steps/b/set/n", def.RuleRequired}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("got %v, %v; want %v", got, err, want)
+	}
+	if want := map[string]int{"title": 1, "n": 1}; !maps.Equal(counting.asked, want) {
+		t.Errorf("checked %v times, want %v", counting.asked, want)
+	}
+}
+
 func TestNameStepsUsesTheKeyWhenThereIsOne(t *testing.T) {
 	body := []byte(`{"steps":[{"key":"wait","x":1},{"key":"Bad Key!"},{"key":7},{},{"key":"wait"},7]}`)
 	at := []string{"/steps/0/x", "/steps/1/key", "/steps/2", "/steps/3/key", "/steps/9", "/start", "", "/steps/0", "/steps/4/key", "/steps/5"}
