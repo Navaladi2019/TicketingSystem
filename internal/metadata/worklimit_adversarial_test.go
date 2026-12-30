@@ -46,6 +46,16 @@ func undercounted() map[string]func() (schema, value string) {
 	}
 }
 
+// doubling is a schema whose $refs apply last 2^levels times.
+func doubling(levels int, last string) string {
+	defs := `"s` + strconv.Itoa(levels) + `":` + last
+	for i := range levels {
+		next := `{"$ref":"#/properties/l/$defs/s` + strconv.Itoa(i+1) + `"}`
+		defs += `,"s` + strconv.Itoa(i) + `":{"allOf":[` + next + `,` + next + `]}`
+	}
+	return `{"$ref":"#/properties/l/$defs/s0","$defs":{` + defs + `}}`
+}
+
 func differentMembers(n int) string {
 	var b strings.Builder
 	b.WriteByte('{')
@@ -69,6 +79,36 @@ func TestSlowRecordsAreCountedAsSlow(t *testing.T) {
 			c := limitedType(t, schema)
 			if got := c.schema.work(map[string]any{"l": decoded(t, value)}, maxWork); got <= maxWork {
 				t.Errorf("counts %d steps, %.1f%% of the limit: the record is checked in full", got, float64(got)*100/maxWork)
+			}
+		})
+	}
+}
+
+// The length of a member's name costs time for each schema applied to the
+// object around it, so it has to count each time. The full attack takes
+// minutes, so this has 16 schemas and compares a long name with a short one.
+func TestWorkGrowsWithTheNamesOfMembers(t *testing.T) {
+	const levels, length = 4, 1_000_000
+	properties := make([]string, 20)
+	for i := range properties {
+		properties[i] = `"p` + strconv.Itoa(i) + `":true`
+	}
+	for name, schema := range map[string]string{
+		// unevalFrom puts every name into a map, which hashes it.
+		"unevaluatedProperties": strings.Replace(doubling(levels, `true`), `{"$ref"`, `{"unevaluatedProperties":true,"$ref"`, 1),
+		// So does a lookup among more than 8 properties, here and in the library.
+		"properties": doubling(levels, `{"properties":{`+strings.Join(properties, ",")+`}}`),
+		// Here only the count is slow: tokenBytes reads the name.
+		"minProperties": doubling(levels, `{"minProperties":1}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := limitedType(t, schema)
+			work := func(length int) int64 {
+				return c.schema.work(map[string]any{"l": map[string]any{strings.Repeat("n", length): true}}, maxWork)
+			}
+			short, long := work(1), work(length)
+			if want := short + 1<<levels*length/200; long < want {
+				t.Errorf("%d steps with a name of %d bytes and %d with one of 1, want at least %d", long, length, short, want)
 			}
 		})
 	}
