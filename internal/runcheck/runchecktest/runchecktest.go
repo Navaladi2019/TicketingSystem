@@ -16,11 +16,11 @@ import (
 	"google.golang.org/grpc"
 )
 
-// Response and Request are the describe call's.
-type (
-	Response = workflowservice.DescribeWorkflowExecutionResponse
-	Request  = workflowservice.DescribeWorkflowExecutionRequest
-)
+// Response is the describe call's.
+type Response = workflowservice.DescribeWorkflowExecutionResponse
+
+// Request is the describe call's.
+type Request = workflowservice.DescribeWorkflowExecutionRequest
 
 // Frontend answers DescribeWorkflowExecution and nothing else. An error it
 // returns reaches the caller through gRPC and the SDK, as a real one does.
