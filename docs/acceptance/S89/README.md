@@ -2,7 +2,7 @@
 
 Story TICK-1677 · task TICK-1959 (P24-08) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D7, D8, D11.
 
-**Result: pending.** The run of the kit with the screens is going; its result, transcript and screenshots are added here.
+**Result: PASS**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52866301559) on `21083a066ff` merged into the story branch. On one fresh stack: the API suite's folder S89 (22 of 22 requests), all six checks twice (58 of 58 requests, and checks 1 to 4 also on screen), S36's kit, and S90's (79 of 79 requests). Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt).
 
 ## What you can now do
 
@@ -68,6 +68,18 @@ On screen:
 | 4 | An administrator who may not see the salary: the steps after the branch and the result are hidden, and a workflow that starts only on a high salary isn't there | The same ticket read by both administrators. The second one's list has one run and no next page, and the other run is 404 |
 | 5 | The person who raised the ticket is refused. Tenant B's administrator gets the answer of an id that doesn't exist | Hanna: 403 for the list, 404 for the run, 403 for the stop. Tenant B, on all three routes: status, headers and body of the two answers are equal. Left out are only the time, the request id and the rate limit's count |
 | 6 | A run ended by hand in Temporal shows as stopped after the check | A run with a wait of 45 seconds is ended with the request behind the UI's **Terminate** button. Once its wait has been over for a minute, the check closes it: `stopped`, nothing written, no audit entry. A run that still waits two days is not asked about and stays `waiting`; an administrator can stop it |
+
+## Screenshots
+
+From the second round of the run above.
+
+| # | Shows |
+|---|---|
+| 1 | [Alice's card](evidence/1-service-desk.png), [the administrator's, with **View run**](evidence/1-administrator.png) |
+| 2 | [The failed run](evidence/2-failed-run.png) |
+| 3 | [The run waits two days](evidence/3-waiting.png), [the question before the stop](evidence/3-stop-dialog.png), [stopped](evidence/3-stopped.png), [the second administrator's stop comes too late](evidence/3-already-ended.png), [the ticket after the change: `outcome` is empty](evidence/3-ticket-after-change.png) |
+| 4, may see the salary | [Two workflows](evidence/4-sees-salary-card.png), [every step](evidence/4-sees-salary-run.png) |
+| 4, may not | [One workflow, no result](evidence/4-card.png), [further steps hidden](evidence/4-further-steps-hidden.png), [the other workflow's run](evidence/4-other-workflow.png) |
 
 ## Where it runs
 
