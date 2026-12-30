@@ -135,10 +135,10 @@ flowchart LR
 ```
 
 - **Work.** Before the library is called, `checker.work` walks the plan of the
-  schema and the record together and adds an estimate for each rule on each
-  value. It counts steps, never time, so a record gets the same answer on every
-  server. It is meant to be too high rather than too low: every rule that can fail counts as failed, and
-  every branch of an `anyOf` as tried.
+  schema and the record together and adds the cost of each rule on each value.
+  It counts steps, never time, so a record gets the same answer on every server.
+  It is meant to be too high rather than too low: every rule that can fail
+  counts as failed, and every branch of an `anyOf` as tried.
 - **Nesting.** A record on which the library would nest its calls deeper than
   `maxNested` is refused in the same way, as that could use up the stack.
 - **Problems.** `AddFieldError` keeps the limit where the write pipeline adds
@@ -147,7 +147,42 @@ flowchart LR
   validation. `CompileNew` refuses a type over it, at the default that goes
   over. `Compile`, which reads published types, leaves that default and those
   after it unchecked. Nothing else about a type is limited.
-- **A new keyword** needs its cost in `planWork` and its subschemas in `link`.
+- **A new keyword** needs its cost in `planWork` and its subschemas in `link`,
+  and a row in `BenchmarkAtTheLimit`.
+
+### Measured times
+
+The target is at most 2 s for one validation. Measured on 2026-12-30 on a cloud
+server (AMD EPYC, exact model not shown, 4 cores, 8 GB) with Go 1.27.5, at least
+five runs each. **A slower server needs longer**: the first case below took 24 to
+29 s on a laptop before the limit.
+
+Records just under the limit (`BenchmarkAtTheLimit`), the slowest kinds:
+
+| Kind of work | Median | Slowest |
+| --- | --- | --- |
+| items of the right type | 1.8 s | 1.96 s |
+| unknown members | 1.6 s | 1.7 s |
+| `uniqueItems` on a large object | 1.2 s | 1.5 s |
+| length of a long text | 1.1 s | 1.2 s |
+| every other kind | under 0.9 s | under 0.9 s |
+
+The records that were slow (`BenchmarkSlowRecords`), median before and after the
+limit. "Most" is as many branches as fit in a type of 64 KB.
+
+| Record | Branches | Before | After |
+| --- | --- | --- | --- |
+| 400,000 items of a wrong type | 25 | 6.4 s | 8 ms |
+| 400,000 items of a wrong type | most | not run: needs too much memory | 8 ms |
+| `uniqueItems` on 150,000 items | 25 | 0.29 s | 0.25 s |
+| `uniqueItems` on 150,000 items | 200 | 2.2 s | 11 ms |
+| `uniqueItems` on 150,000 items | most | 22 s | 11 ms |
+| `multipleOf` with 21 digits | 1,620 | 1.6 s | under 1 ms |
+| `multipleOf` with 21 digits | most | 2.0 s | under 1 ms |
+| `multipleOf` with 40 digits | 1,000 | 0.76 s | under 1 ms |
+| `multipleOf` with 40 digits | most | 0.87 s | under 1 ms |
+
+All but `uniqueItems` with 25 branches are now refused for too much work.
 
 ## Compatibility classes
 

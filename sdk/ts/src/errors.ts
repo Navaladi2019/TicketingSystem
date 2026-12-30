@@ -30,8 +30,19 @@ export interface ProblemInit {
   /** `second_approval_required`: why the change widens access. */
   reasons?: ChangeReason[];
   indexProgress?: number;
+  /** Members a problem adds about what changed meanwhile (412 and 409 of a workflow draft). */
+  changed?: ProblemChange;
   /** The problem's `instance`, the reference to quote to support; absent on the 404 of a resource that may be another tenant's. */
   instance?: string;
+}
+
+/** Who changed what the caller tried to change, and when: a workflow draft's 412 (`updated_*`) and 409 `version_changed`. */
+export interface ProblemChange {
+  updated_by?: { id: string; display_name: string | null };
+  updated_at?: string;
+  current_version?: number;
+  published_by?: { id: string; display_name: string | null } | null;
+  published_at?: string | null;
 }
 
 /** An RFC 9457 problem answered by the API. `code` is registered in api/errors.yaml. */
@@ -45,6 +56,7 @@ export class NavaProblem extends Error {
   readonly reasons?: ChangeReason[];
   /** `field_not_ready` (422): how far the filtered field's index is, a whole percentage 0 to 100. */
   readonly indexProgress?: number;
+  readonly changed?: ProblemChange;
   /** The problem's `instance`, a reference to quote to support. */
   readonly instance?: string;
 
@@ -59,6 +71,7 @@ export class NavaProblem extends Error {
     if (init.reasons) this.reasons = init.reasons;
     if (init.indexProgress !== undefined) this.indexProgress = init.indexProgress;
     if (init.instance !== undefined) this.instance = init.instance;
+    if (init.changed) this.changed = init.changed;
   }
 }
 
@@ -103,6 +116,8 @@ export async function problemFromResponse(res: Response): Promise<NavaProblem> {
   if (typeof body.instance === "string" && body.instance !== "") init.instance = body.instance;
   if (Array.isArray(body.errors)) init.fields = body.errors as FieldError[];
   if (Array.isArray(body.reasons)) init.reasons = body.reasons as ChangeReason[];
+  const changed = Object.fromEntries(["updated_by", "updated_at", "current_version", "published_by", "published_at"].filter((k) => k in body).map((k) => [k, body[k]]));
+  if (Object.keys(changed).length > 0) init.changed = changed as ProblemChange;
   if (res.status === 412) return new VersionConflict(init);
   if (res.status === 429) return new RateLimited(init, parseRetryAfter(res.headers.get("Retry-After")));
   return new NavaProblem(init);

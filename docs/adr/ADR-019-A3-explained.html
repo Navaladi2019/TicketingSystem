@@ -25,6 +25,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </head><body><main>
 <span class="pill" id="status">ACCEPTED · 2026-12-17</span> <span class="src">ADR-019-A3 · issue TICK-1595 · RFC-046</span>
 <h1>Actions and routing rules on each kind of record</h1>
+<p class="src"><strong>Added on 2026-12-30 by <a href="ADR-019-E2-explained.html">ADR-019-E2</a>:</strong> more size limits for the list of actions, a check that the person was looking at the newest version of the ticket, and no conditions that compare with "no value".</p>
 <p class="src"><strong>Changed on 2026-12-28 by <a href="ADR-012-A3-explained.html">ADR-012-A3</a>:</strong> when an AI's action needs a person's approval, the workflow waits there. It no longer moves on to a path of its own for "suggested".</p>
 <blockquote><strong>The decision.</strong> An administrator edits named actions ("Assign to team") and routing rules ("network tickets go to the network team") on the kind of record they belong to, such as incident. The planned shared document that described the whole business is dropped. Three gaps in that plan are closed: conditions on fields a person can't see, a chosen person who isn't in the chosen team, and an AI starting automatic steps without a person's approval.</blockquote>
 

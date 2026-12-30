@@ -5,5 +5,5 @@
 - **Why it was open:** ADR-024 D5 says only that nothing new starts while a workflow is off. It doesn't say what an action does that names one.
 - **Rejected:** refusing the action. Switching a workflow off would then also block the change of the record.
 - **Known gap:** no API route shows `refused`, so the person isn't told that the workflow was skipped.
-- **Next:** the Solution Architect adds the rule to ADR-024 with its next erratum. Code: `internal/records/actionrun/workflows.go`; test: `TestActionSkipsAWorkflowThatIsSwitchedOff`.
+- **Next:** the rule is E2-3 of [ADR-019-E2](../../adr/ADR-019-E2-limits-version-check-switched-off-null.md), which amends ADR-024 D5. Code: `internal/records/actionrun/workflows.go`; test: `TestActionSkipsAWorkflowThatIsSwitchedOff`.
 - **Dissent:** none.
