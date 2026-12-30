@@ -31,9 +31,35 @@ const STEP = b.ESCALATION
 
 test.beforeAll(() => expect(RUN, "S87_RUN: run scripts/acceptance/s87.sh, not this file").not.toBe(""))
 
+/**
+ * Waits until every /api/ answer has arrived and its body has been read. Chromium drops the bodies of a page that is
+ * left, and the guard rightly fails a test that forbids a value when it could not read one (s55-kit.spec.ts does the same).
+ */
+const settle = new WeakMap<Page, () => Promise<void>>()
+function trackApi(page: Page) {
+  const pending = new Set<unknown>()
+  const reads: Promise<unknown>[] = []
+  const isApi = (url: string) => new URL(url).pathname.startsWith("/api/")
+  page.on("request", (r) => void (isApi(r.url()) && pending.add(r)))
+  page.on("requestfinished", (r) => void pending.delete(r))
+  page.on("requestfailed", (r) => void pending.delete(r))
+  page.on("response", (r) => void (isApi(r.url()) && reads.push(r.text().catch(() => undefined))))
+  settle.set(page, async () => {
+    await page.waitForLoadState("networkidle")
+    await expect.poll(() => pending.size, { message: "/api/ calls still open before leaving the page" }).toBe(0)
+    await Promise.all(reads)
+  })
+}
+
+/** page.goto, once the page that is left has settled. */
+async function open(page: Page, path: string) {
+  await settle.get(page)?.()
+  await page.goto(path)
+}
+
 async function openList(page: Page, user = ADMIN) {
   await signInRequester(page, user)
-  await page.goto(LIST)
+  await open(page, LIST)
   await expect(page.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible({ timeout: 30_000 })
   await expect(page.getByRole("status", { name: "Loading workflows" })).toHaveCount(0)
 }
@@ -43,6 +69,7 @@ async function start(guard: Guard, user = ADMIN): Promise<Page> {
   const res = await page.request.get("/console/config.json")
   const { issuer } = (await res.json()) as { issuer: string }
   guard.setOrigins(new URL(res.url()).origin, issuer)
+  trackApi(page)
   await openList(page, user)
   return page
 }
@@ -199,7 +226,8 @@ test("check 3 @problems: a team left out is shown at its step, and nothing is pu
     await shot(page, `3-${what.replaceAll(" ", "-")}`)
     await page.getByRole("button", { name: `Go to step: ${STEP.assign}` }).click()
     await expect(b.panel(page, STEP.assign), `${what}: the step is open`).toBeVisible()
-    await expect(page.getByRole("button", { name: new RegExp(`^${STEP.assign}.*Fill in`) }), `${what}: the step is marked`).toBeVisible()
+    // Soft, so that a wrong sentence in the first case does not keep the second from running.
+    await expect.soft(page.getByRole("button", { name: new RegExp(`^${STEP.assign}.*Fill in`) }), `${what}: the step is marked`).toBeVisible()
   }
 
   await refused("no field")
@@ -343,7 +371,7 @@ test("isolation @tenant-b: tenant B sees nothing of tenant A's workflow", async 
   /** The builder page for a key, as text, once it has stopped changing. */
   const pageFor = async (wanted: string) => {
     const read = page.waitForResponse((r) => new URL(r.url()).pathname === `${definition(wanted)}/draft`)
-    await page.goto(`${LIST}/${wanted}`)
+    await open(page, `${LIST}/${wanted}`)
     expect((await read).status()).toBe(404)
     await page.waitForLoadState("networkidle")
     await expect(page.getByRole("status", { name: /^Loading/ })).toHaveCount(0)
