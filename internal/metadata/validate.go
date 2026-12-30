@@ -77,6 +77,15 @@ func collectFieldErrors(e *jsonschema.ValidationError, out *[]FieldError) {
 		*out = append(*out, FieldError{Path: at(), Code: "false"})
 	case *kind.InvalidJsonValue:
 		*out = append(*out, FieldError{Path: at(), Code: "type"})
+	case *kind.Format:
+		code := "format"
+		switch {
+		case errors.Is(k.Err, errNotConst):
+			code = "const"
+		case errors.Is(k.Err, errNotInEnum):
+			code = "enum"
+		}
+		*out = append(*out, FieldError{Path: at(), Code: code})
 	default:
 		code := "schema"
 		if kp := e.ErrorKind.KeywordPath(); len(kp) > 0 {
