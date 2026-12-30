@@ -858,6 +858,7 @@ const (
 	ListAuditEntriesParamsSubjectTypeEntityDefinition ListAuditEntriesParamsSubjectType = "entity_definition"
 	ListAuditEntriesParamsSubjectTypeErasureRequest   ListAuditEntriesParamsSubjectType = "erasure_request"
 	ListAuditEntriesParamsSubjectTypeRecord           ListAuditEntriesParamsSubjectType = "record"
+	ListAuditEntriesParamsSubjectTypeWorkflowRun      ListAuditEntriesParamsSubjectType = "workflow_run"
 )
 
 // Valid indicates whether the value is a known member of the ListAuditEntriesParamsSubjectType enum.
@@ -880,6 +881,8 @@ func (e ListAuditEntriesParamsSubjectType) Valid() bool {
 	case ListAuditEntriesParamsSubjectTypeErasureRequest:
 		return true
 	case ListAuditEntriesParamsSubjectTypeRecord:
+		return true
+	case ListAuditEntriesParamsSubjectTypeWorkflowRun:
 		return true
 	default:
 		return false
@@ -917,6 +920,7 @@ const (
 	ExportAuditEntriesParamsSubjectTypeEntityDefinition ExportAuditEntriesParamsSubjectType = "entity_definition"
 	ExportAuditEntriesParamsSubjectTypeErasureRequest   ExportAuditEntriesParamsSubjectType = "erasure_request"
 	ExportAuditEntriesParamsSubjectTypeRecord           ExportAuditEntriesParamsSubjectType = "record"
+	ExportAuditEntriesParamsSubjectTypeWorkflowRun      ExportAuditEntriesParamsSubjectType = "workflow_run"
 )
 
 // Valid indicates whether the value is a known member of the ExportAuditEntriesParamsSubjectType enum.
@@ -937,6 +941,8 @@ func (e ExportAuditEntriesParamsSubjectType) Valid() bool {
 	case ExportAuditEntriesParamsSubjectTypeErasureRequest:
 		return true
 	case ExportAuditEntriesParamsSubjectTypeRecord:
+		return true
+	case ExportAuditEntriesParamsSubjectTypeWorkflowRun:
 		return true
 	default:
 		return false
