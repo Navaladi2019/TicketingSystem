@@ -1,11 +1,12 @@
 // The Workflows card of a ticket (Stitch: Workspace / Ticket workflows / Running 542cad413b234bbaa2b9d5108238e0ec,
 // Several runs, tenant admin e4c305f3bfaa454e810b5215a04c2a33, Card states 798b7642743b4d8f964f7b41402cea5d).
-// It shows what the API returned and nothing else: no count, and no note that anything was left out.
+// It shows what the API returned and nothing else: no count, and no note that anything was left out. Until the first
+// answer there is no card at all, so the person who raised the ticket never sees one flash.
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 import { Button, Skeleton } from "@nava/ui"
 
-import { useDraftT } from "../i18n"
+import { useT } from "~/i18n/i18n"
 import { RunError, type Run, type RunClient } from "./client"
 import { StatusPill, stateName } from "./parts"
 
@@ -24,15 +25,17 @@ async function allRuns(client: RunClient, entity: string, id: string): Promise<R
 /** 403 (the person who raised the ticket) and 404 (a record that can't be read): there is no card at all. */
 const noCard = (error: unknown) => error instanceof RunError && (error.status === 403 || error.status === 404)
 
-export function RunsCard({ client, entity, id, runPath }: { client: RunClient; entity: string; id: string; runPath(runId: string): string }) {
-  const t = useDraftT()
+/** Without `runPath` the run page has no address, so no row links to it. */
+export function RunsCard({ client, entity, id, runPath }: { client: RunClient; entity: string; id: string; runPath?(runId: string): string }) {
+  const t = useT()
   const heading = React.useId()
   const record = `${entity}/${id}`
-  const [loaded, setLoaded] = React.useState<{ record: string; runs: Run[] | "error" | "none" } | null>(null)
+  const [loaded, setLoaded] = React.useState<{ record: string; runs: Run[] | "loading" | "error" | "none" } | null>(null)
   const [attempt, setAttempt] = React.useState(0)
   React.useEffect(() => {
     let current = true
-    setLoaded(null)
+    // Trying again keeps the card that offered it.
+    setLoaded((was) => (was?.record === record ? { record, runs: "loading" } : null))
     allRuns(client, entity, id).then(
       (runs) => current && setLoaded({ record, runs }),
       (error) => current && setLoaded({ record, runs: noCard(error) ? "none" : "error" }),
@@ -41,28 +44,28 @@ export function RunsCard({ client, entity, id, runPath }: { client: RunClient; e
   }, [client, entity, id, record, attempt])
   // Another record's answer is never drawn, not even for one frame.
   const runs = loaded?.record === record ? loaded.runs : null
-  if (runs === "none") return null
+  if (runs === null || runs === "none") return null
   return (
     <section aria-labelledby={heading} className="grid content-start gap-3 rounded-xl border bg-card p-5">
       <h2 id={heading} className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {t("drafts.runs.card.title")}
+        {t("runs.card.title")}
       </h2>
-      {runs === null ? (
-        <div role="status" aria-label={t("drafts.runs.card.loading")} className="grid gap-3">
+      {runs === "loading" ? (
+        <div role="status" aria-label={t("runs.card.loading")} className="grid gap-3">
           <Skeleton className="motion-reduce:animate-none h-5 w-3/4" />
           <Skeleton className="motion-reduce:animate-none h-5 w-1/2" />
         </div>
       ) : runs === "error" ? (
         <div className="grid justify-items-start gap-1">
           <p role="alert" className="text-sm text-muted-foreground">
-            {t("drafts.runs.card.error")}
+            {t("runs.card.error")}
           </p>
           <Button variant="link" className="h-11 px-0" onClick={() => setAttempt((n) => n + 1)}>
-            {t("drafts.runs.tryAgain")}
+            {t("runs.card.tryAgain")}
           </Button>
         </div>
       ) : runs.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t("drafts.runs.card.empty")}</p>
+        <p className="text-sm text-muted-foreground">{t("runs.card.empty")}</p>
       ) : (
         <ul className="grid grid-cols-[minmax(0,1fr)] divide-y">
           {runs.map((run) => {
@@ -72,13 +75,13 @@ export function RunsCard({ client, entity, id, runPath }: { client: RunClient; e
                 {/* A status that does not fit beside the name goes under it. */}
                 <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
                   <span className="min-w-0 text-sm font-medium break-words">{name}</span>
-                  <StatusPill state={run.state} text={run.state === "ended" ? t("drafts.runs.card.ended") : stateName(t, run.state, run.result)} />
+                  <StatusPill state={run.state} text={run.state === "ended" ? t("runs.card.ended") : stateName(t, run.state, run.result)} />
                 </div>
-                {run.state === "ended" ? <p className="text-sm text-muted-foreground">{t("drafts.runs.card.notRecorded")}</p> : null}
-                {run.state === "failed" && !run.can_open ? <p className="text-sm text-muted-foreground">{t("drafts.runs.card.why")}</p> : null}
-                {run.can_open ? (
-                  <Link to={runPath(run.id) as never} aria-label={t("drafts.runs.card.viewNamed", { name })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">
-                    {t("drafts.runs.card.view")}
+                {run.state === "ended" ? <p className="text-sm text-muted-foreground">{t("runs.card.notRecorded")}</p> : null}
+                {run.state === "failed" && !run.can_open ? <p className="text-sm text-muted-foreground">{t("runs.card.why")}</p> : null}
+                {run.can_open && runPath ? (
+                  <Link to={runPath(run.id) as never} aria-label={t("runs.card.viewNamed", { name })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">
+                    {t("runs.card.view")}
                   </Link>
                 ) : null}
               </li>

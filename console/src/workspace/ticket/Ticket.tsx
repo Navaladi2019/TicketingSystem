@@ -22,6 +22,8 @@ import { labelOfProperty } from "~/portal/SchemaForm"
 import { LIVE, summaryOf } from "~/shared/raise/data"
 import { isBlocking } from "~/states/blocking"
 import { ApiErrorState, Spinner } from "~/states/states"
+import { createRunClient } from "~/runs/client"
+import { RunsCard } from "~/runs/RunsCard"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
 import { Conversation, commentsKey, historyKey, History } from "./Activity"
 import { formatValue, PERSON_KEYS, useTenantGroups, type Formatter } from "./data"
@@ -321,6 +323,7 @@ interface Held {
 export function Ticket({ type, id }: { type: string; id: string }) {
   const t = useT()
   const api = useApi()
+  const runClient = React.useMemo(() => createRunClient(api), [api])
   const qc = useQueryClient()
   const me = useMe()
   const tenantId = me.data?.tenant_id
@@ -954,103 +957,106 @@ export function Ticket({ type, id }: { type: string; id: string }) {
             <History type={type} id={id} tenantId={tenantId} schema={schema} groups={groups} />
           </TabsContent>
         </Tabs>
-        <aside aria-label={t("workspace.ticket.details")} className="flex flex-col divide-y self-start rounded-xl border bg-card p-4" data-testid="ticket-details">
-          <h2 className="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.details")}</h2>
-          {stateKnown ? (
-            <div className="flex flex-col gap-1 py-2" data-testid="field-state">
-              <label htmlFor="ticket-state" className="text-sm text-muted-foreground">
-                {t("workspace.queue.col.state")}
-              </label>
-              {canWrite && writable.has("state") && next.length > 0 ? (
-                <select id="ticket-state" className={CONTROL} value={r.state} disabled={saving} onChange={(e) => changeState(e.target.value)}>
-                  <option value={r.state}>{r.state}</option>
-                  {next.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <p>{r.state}</p>
-              )}
+        <div className="flex min-w-0 flex-col gap-4 self-start">
+          <aside aria-label={t("workspace.ticket.details")} className="flex flex-col divide-y rounded-xl border bg-card p-4" data-testid="ticket-details">
+            <h2 className="pb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.details")}</h2>
+            {stateKnown ? (
+              <div className="flex flex-col gap-1 py-2" data-testid="field-state">
+                <label htmlFor="ticket-state" className="text-sm text-muted-foreground">
+                  {t("workspace.queue.col.state")}
+                </label>
+                {canWrite && writable.has("state") && next.length > 0 ? (
+                  <select id="ticket-state" className={CONTROL} value={r.state} disabled={saving} onChange={(e) => changeState(e.target.value)}>
+                    <option value={r.state}>{r.state}</option>
+                    {next.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p>{r.state}</p>
+                )}
+              </div>
+            ) : null}
+            {view ? (
+              view.sections.map((sec) => (
+                <section key={sec.key} aria-labelledby={`sec-${sec.key}`} data-testid={`section-${sec.key}`} className="flex flex-col py-2">
+                  <h3 id={`sec-${sec.key}`} className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    {sec.key === "other" ? t("workspace.ticket.section.other") : sec.title}
+                  </h3>
+                  {sec.fields.map(drawField)}
+                </section>
+              ))
+            ) : (
+              fieldKeys.map(drawField)
+            )}
+            {extraKeys.map((k) => (
+              <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
+            ))}
+            {requester || readable.has("assignee") || readable.has("assignment_group") ? (
+              <div className="flex flex-col py-2" data-testid="ticket-people">
+                <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.people")}</h2>
+                {requester ? (
+                  <p className="py-1">
+                    <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.requester")}</span>
+                    <span>{names.nameOf(requester)}</span>
+                  </p>
+                ) : null}
+                {readable.has("assignment_group") ? (
+                  <div className="flex flex-col gap-1 py-1">
+                    <label htmlFor="ticket-group" className="text-sm text-muted-foreground">
+                      {t("workspace.ticket.group")}
+                    </label>
+                    {canWrite && writable.has("assignment_group") && groups.length > 0 ? (
+                      <select
+                        id="ticket-group"
+                        className={CONTROL}
+                        value={currentGroup ?? ""}
+                        disabled={saving}
+                        onChange={(e) => {
+                          if (e.target.value && e.target.value !== currentGroup) void edit("assignment_group", e.target.value)
+                        }}
+                      >
+                        {!currentGroup || !groups.some((g) => g.id === currentGroup) ? (
+                          <option value={currentGroup ?? ""} disabled>
+                            {currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none")}
+                          </option>
+                        ) : null}
+                        {groups.map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.path.replace(/^\/+/, "")}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p>{groups.find((g) => g.id === currentGroup)?.path.replace(/^\/+/, "") ?? (currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none"))}</p>
+                    )}
+                    {tenantGroups.truncated ? <p className="text-xs text-muted-foreground">{t("workspace.ticket.group.truncated")}</p> : null}
+                  </div>
+                ) : null}
+                {readable.has("assignee") ? (
+                  <p className="py-1">
+                    <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.assignee")}</span>
+                    {assignee ? <span>{names.nameOf(assignee)}</span> : <span className="italic text-muted-foreground">{t("workspace.queue.unassigned")}</span>}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            <div className="flex flex-col py-2 tabular-nums" data-testid="ticket-dates">
+              <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.dates")}</h2>
+              <p className="py-1">
+                <span className="block text-sm text-muted-foreground">{t("portal.request.raised")}</span>
+                <TenantDateTime value={r.created_at} />
+              </p>
+              <p className="py-1">
+                <span className="block text-sm text-muted-foreground">{t("portal.request.updated")}</span>
+                <TenantDateTime value={r.updated_at} />
+              </p>
             </div>
-          ) : null}
-          {view ? (
-            view.sections.map((sec) => (
-              <section key={sec.key} aria-labelledby={`sec-${sec.key}`} data-testid={`section-${sec.key}`} className="flex flex-col py-2">
-                <h3 id={`sec-${sec.key}`} className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {sec.key === "other" ? t("workspace.ticket.section.other") : sec.title}
-                </h3>
-                {sec.fields.map(drawField)}
-              </section>
-            ))
-          ) : (
-            fieldKeys.map(drawField)
-          )}
-          {extraKeys.map((k) => (
-            <Field key={k} name={k} schema={{}} value={r.data[k]} required={false} editable={false} onCommit={edit} onDirty={setDirty} onDropped={dropped} quiet={quiet} failed={failed.current.has(k)} baseOf={baseOf} />
-          ))}
-          {requester || readable.has("assignee") || readable.has("assignment_group") ? (
-            <div className="flex flex-col py-2" data-testid="ticket-people">
-              <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.people")}</h2>
-              {requester ? (
-                <p className="py-1">
-                  <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.requester")}</span>
-                  <span>{names.nameOf(requester)}</span>
-                </p>
-              ) : null}
-              {readable.has("assignment_group") ? (
-                <div className="flex flex-col gap-1 py-1">
-                  <label htmlFor="ticket-group" className="text-sm text-muted-foreground">
-                    {t("workspace.ticket.group")}
-                  </label>
-                  {canWrite && writable.has("assignment_group") && groups.length > 0 ? (
-                    <select
-                      id="ticket-group"
-                      className={CONTROL}
-                      value={currentGroup ?? ""}
-                      disabled={saving}
-                      onChange={(e) => {
-                        if (e.target.value && e.target.value !== currentGroup) void edit("assignment_group", e.target.value)
-                      }}
-                    >
-                      {!currentGroup || !groups.some((g) => g.id === currentGroup) ? (
-                        <option value={currentGroup ?? ""} disabled>
-                          {currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none")}
-                        </option>
-                      ) : null}
-                      {groups.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.path.replace(/^\/+/, "")}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <p>{groups.find((g) => g.id === currentGroup)?.path.replace(/^\/+/, "") ?? (currentGroup ? t("workspace.ticket.group.other") : t("workspace.ticket.group.none"))}</p>
-                  )}
-                  {tenantGroups.truncated ? <p className="text-xs text-muted-foreground">{t("workspace.ticket.group.truncated")}</p> : null}
-                </div>
-              ) : null}
-              {readable.has("assignee") ? (
-                <p className="py-1">
-                  <span className="block text-sm text-muted-foreground">{t("workspace.queue.col.assignee")}</span>
-                  {assignee ? <span>{names.nameOf(assignee)}</span> : <span className="italic text-muted-foreground">{t("workspace.queue.unassigned")}</span>}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          <div className="flex flex-col py-2 tabular-nums" data-testid="ticket-dates">
-            <h2 className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("workspace.ticket.dates")}</h2>
-            <p className="py-1">
-              <span className="block text-sm text-muted-foreground">{t("portal.request.raised")}</span>
-              <TenantDateTime value={r.created_at} />
-            </p>
-            <p className="py-1">
-              <span className="block text-sm text-muted-foreground">{t("portal.request.updated")}</span>
-              <TenantDateTime value={r.updated_at} />
-            </p>
-          </div>
-        </aside>
+          </aside>
+          <RunsCard client={runClient} entity={type} id={id} />
+        </div>
       </div>
       <Dialog open={askLeave} onOpenChange={(o) => (o ? undefined : blocker.reset?.())}>
         <DialogContent data-testid="leave-dialog" className="sm:max-w-md">

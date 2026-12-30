@@ -33,6 +33,8 @@ export interface WorkspaceStub {
     admin: boolean
     /** While true the list honours `filter[assignment_group]` (`in` and `[empty]`), as the real API does; off, it ignores the group. */
     byGroup: boolean
+    /** While true the runs of a record answer 403, as they do to the person who raised it (ADR-024 D8). */
+    runsRefused: boolean
     /** While true every PATCH answers 500 (a save that fails). */
     failPatches: boolean
     /** A second session's save: changes the record and bumps its version. */
@@ -52,6 +54,7 @@ export function workspaceApi(): WorkspaceStub {
     byGroup: false,
     masked: [],
     comments: [],
+    runsRefused: false,
     records: Array.from({ length: 30 }, (_, i) => ({
       id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
       number: `INC${String(i + 1).padStart(4, "0")}`,
@@ -157,6 +160,10 @@ export function workspaceApi(): WorkspaceStub {
     }
     // TICK-1412: the portal request view asks for the requester's actions; this journey offers none.
     if (/^\/api\/v1\/records\/incident\/[0-9a-f-]{36}\/transitions$/.test(path)) return { status: 200, body: [] }
+    if (/^\/api\/v1\/records\/incident\/[0-9a-f-]{36}\/runs$/.test(path)) {
+      if (ctl.runsRefused) return { status: 403, body: problem(403, "forbidden") }
+      return { status: 200, body: { items: [{ id: "99999999-9999-4999-8999-999999999999", workflow: { key: "escalation", name: "Network incident escalation" }, state: "running", result: null, can_open: true }] } }
+    }
     const m = /^\/api\/v1\/records\/incident\/([0-9a-f-]{36})(\/comments|\/history)?$/.exec(path)
     if (m) {
       const r = ctl.records.find((x) => x.id === m[1])

@@ -112,6 +112,26 @@ test("S48 resolve by keyboard alone", async ({ guard }) => {
   expect(w.ctl.records[0]!.state).toBe("resolved")
 })
 
+test("S89 Workflows card (stub): under Dates with no link to the run page yet, and no card on a 403", async ({ guard }) => {
+  test.slow()
+  const { s, w } = await begin(guard)
+  const { page } = guard
+  await open(guard, s)
+  const card = page.getByRole("region", { name: "Workflows" })
+  await expect(card.getByRole("listitem")).toHaveText("Network incident escalationRunning")
+  await expect(card.getByRole("link")).toHaveCount(0)
+  const dates = (await page.getByTestId("ticket-dates").boundingBox())!
+  expect((await card.boundingBox())!.y).toBeGreaterThan(dates.y + dates.height)
+  await ticketA11y(guard, page, "ticket: workflows card")
+
+  w.ctl.runsRefused = true
+  const refused = page.waitForResponse((r) => r.url().endsWith("/runs") && r.status() === 403)
+  await page.reload()
+  await refused
+  await expect(page.getByTestId("ticket-view")).toBeVisible({ timeout: 15_000 })
+  await expect(card).toHaveCount(0)
+})
+
 test("S48 view only (stub): without `write` the fields are read-only and there is no Resolve or Assign", async ({ guard }) => {
   test.slow()
   const { s, w } = await begin(guard)
