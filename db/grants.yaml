@@ -107,8 +107,12 @@ roles:
       # INSERT ... RETURNING id and the dedupe-conflict lookup (T29).
       outbox: { SELECT: [tenant_id, id, dedupe_key], INSERT: [] }
       # TICK-1345 (ADR-012 D11): signal_seq, a signal's number, of its own
-      # tenant's runs (workflow_ref_update_app). No other column.
-      workflow_ref: { SELECT: [], INSERT: [], UPDATE: [signal_seq] }
+      # tenant's open runs (workflow_ref_update_app). TICK-1957 (ADR-024 D11,
+      # ADR-024-E1): closed_at and outcome, which that policy lets it set only
+      # to stop an open run at now(). No other column.
+      workflow_ref: { SELECT: [], INSERT: [], UPDATE: [signal_seq, closed_at, outcome] }
+      # TICK-1957 (ADR-024 D6): the run page reads the log; the worker writes it.
+      workflow_walk_log: { SELECT: [] }
       # lease_until: a takeover extends the lease of its own tenant's abandoned row (T22a, 00006).
       # response_headers: the allow-listed headers a replay restores (TICK-412).
       idempotency_keys: { SELECT: [], INSERT: [], UPDATE: [state, response_status, response_body, lease_until, response_headers] }
@@ -404,7 +408,11 @@ roles:
         INSERT: []
         UPDATE: [closed_at, record_changed_signal_id, signal_seq, outcome, failed_step_id, failure_code,
                  step_id, cause, wait_until, definition_version_id, definition_id,
-                 walk_step_id, walk_scheduled_at, walk_attempt, signal_taken_seq]
+                 walk_step_id, walk_scheduled_at, walk_attempt, signal_taken_seq, needs_attention_at]
+      # TICK-1957 (ADR-024 D6): one row per walk; a repeat may correct its
+      # steps, never when it was saved or where the run came from. No DELETE:
+      # the rows go with their run.
+      workflow_walk_log: { SELECT: [], INSERT: [], UPDATE: [steps] }
       tenant_admin_group: { SELECT: [] }
       tenant_auditor_group: { SELECT: [] }
       entity_definitions: { SELECT: [] }

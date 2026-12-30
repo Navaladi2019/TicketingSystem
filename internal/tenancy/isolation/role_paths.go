@@ -215,6 +215,11 @@ func purgeReach(ctx context.Context, c Cluster) (err error) {
 		"SELECT definition_id, definition_version_id FROM workflow_ref",
 		"SELECT walk_step_id, walk_scheduled_at, walk_attempt FROM workflow_ref",
 		"SELECT position_tracked FROM workflow_ref",
+		"SELECT needs_attention_at FROM workflow_ref",
+		"SELECT starter_version_ids, starter_step_ids FROM workflow_ref",
+		// Its rows go with their run, through the foreign key (TICK-1957).
+		"SELECT run_id FROM workflow_walk_log",
+		"DELETE FROM workflow_walk_log",
 		"SELECT address_key FROM external_challenge",
 		"SELECT code_hmac, browser_hash FROM external_challenge",
 		"SELECT identity_id FROM external_session",
