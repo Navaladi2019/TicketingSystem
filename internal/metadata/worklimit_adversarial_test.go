@@ -123,39 +123,36 @@ func nineMembers(last string) string {
 }
 
 // An enum compares each of its objects with the record's object. That must not
-// read a long name of the record again for each of them.
+// read a long name of the record again for each of them: the check takes as long
+// with a name of 20 MB as with one of a byte. When it read the name it took over
+// 100 times as long, so the factor of 20 leaves room for a busy machine.
 func TestEnumOfObjectsDoesNotReadLongNames(t *testing.T) {
-	const objects = 500
+	const objects, length, factor = 100, 20_000_000, 20
 	enum := make([]any, objects)
 	for i := range enum {
 		enum[i] = decoded(t, nineMembers("i"+strconv.Itoa(i)))
 	}
 	allowed := newAllowedValues(enum)
-	name := strings.Repeat("n", 1_000_000)
-	v := decoded(t, nineMembers(name)).(map[string]any)
 
-	fastest := func(f func()) time.Duration {
+	fastest := func(name string) time.Duration {
+		v := decoded(t, nineMembers(name))
 		best := time.Duration(math.MaxInt64)
-		for range 20 {
+		for range 5 {
 			start := time.Now()
-			f()
+			for range 10 {
+				if allowed.contains(v) {
+					t.Fatal("the enum allows the object")
+				}
+			}
 			best = min(best, time.Since(start))
 		}
 		return best
 	}
-	const lookups = objects / 10
-	limit := fastest(func() {
-		for range lookups {
-			_ = v[name]
-		}
-	})
-	check := fastest(func() {
-		if allowed.contains(v) {
-			t.Fatal("the enum allows the object")
-		}
-	})
-	if check > limit {
-		t.Errorf("the check takes %v, more than the %v of %d lookups of the name", check, limit, lookups)
+	short, long := fastest("n"), fastest(strings.Repeat("n", length))
+	t.Logf("%v with a name of one byte, %v with one of %d", short, long, length)
+	// A coarse clock may give 0 for the short one.
+	if long > factor*max(short, time.Millisecond) {
+		t.Errorf("a long name takes over %d times as long", factor)
 	}
 }
 
