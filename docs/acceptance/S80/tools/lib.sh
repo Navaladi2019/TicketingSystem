@@ -20,11 +20,33 @@ problem() { json "$tmp/body" '[j.code, ...(j.errors || []).map((e) => e.pointer 
 # me <token> <expression on j>
 me() { call "$1" GET /api/v1/me >/dev/null; json "$tmp/body" "$2"; }
 
+# second_team: puts Alice in a second team, the Keycloak group /t/<A>/s80-team, which the group sync
+# after it makes known. The realm gives her one team, /service-desk; /ou/eng/platform is an org unit.
+# Made as seed.sh makes /admins. Idempotent.
+second_team() {
+	curl -fsS -X POST "$KC/realms/master/protocol/openid-connect/token" -d grant_type=password -d client_id=admin-cli \
+		--data-urlencode "username=${KEYCLOAK_ADMIN:-admin}" --data-urlencode "password=${KEYCLOAK_ADMIN_PASSWORD:-dev-only-admin}" \
+		-o "$tmp/kc.json" || die "no Keycloak admin token from $KC"
+	kc_token=$(json "$tmp/kc.json" j.access_token)
+	parent=$(kc_get "group-by-path/t/$A" j.id) || exit 2
+	code=$(curl -sS -o "$tmp/kc.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $kc_token" -H 'Content-Type: application/json' \
+		-d '{"name":"s80-team"}' "$KC/admin/realms/nava/groups/$parent/children")
+	case $code in 201 | 409) ;; *) die "create /t/$A/s80-team: HTTP $code" ;; esac
+	team=$(kc_get "group-by-path/t/$A/s80-team" j.id) || exit 2
+	user=$(kc_get "users?username=alice%40tenant-a.test&exact=true" 'j[0].id') || exit 2
+	curl -fsS -o "$tmp/kc.json" -X PUT -H "Authorization: Bearer $kc_token" "$KC/admin/realms/nava/users/$user/groups/$team" || die "could not put alice in /t/$A/s80-team"
+}
+kc_get() { # <path> <expression on j>
+	curl -fsS -H "Authorization: Bearer $kc_token" "$KC/admin/realms/nava/$1" -o "$tmp/kc.json" || die "Keycloak: GET $1 failed"
+	json "$tmp/kc.json" "$2"
+}
+
 setup() {
 	curl -fsS -o /dev/null "$CORE/health/ready" || die "nava-core is not ready at $CORE: start the stack first"
 	sh docs/acceptance/guide/tools/seed.sh >/dev/null || die "seed.sh failed"
 	# The realm has no tenant B admin: S18's kit adds one (idempotent), and one group sync makes it known.
 	node docs/acceptance/S18/tools/kit.mjs admin-b >/dev/null || die "could not seed admin@tenant-b.test"
+	second_team
 	dc run --rm --no-deps nava-groupsync --once >/dev/null 2>&1 || die "the group sync failed"
 	again
 	[ "$(me "$ADMIN" j.tenant_id)" = "$A" ] || die "tenant A's admin: $(cat "$tmp/body")"
@@ -34,8 +56,8 @@ setup() {
 	ALICE_ID=$(me "$ALICE" j.user_id)
 	DESK=$(json "$tmp/body" "(j.group_paths.find((g) => g.path.endsWith('/service-desk')) || {}).id || ''")
 	[ -n "$DESK" ] || die "alice is not in /service-desk: $(cat "$tmp/body")"
-	PLATFORM=$(json "$tmp/body" "(j.group_paths.find((g) => g.path.endsWith('/ou/eng/platform')) || {}).id || ''")
-	[ -n "$PLATFORM" ] || die "alice is not in /ou/eng/platform: $(cat "$tmp/body")"
+	TEAM=$(json "$tmp/body" "(j.group_paths.find((g) => g.path === '/s80-team') || {}).id || ''")
+	[ -n "$TEAM" ] || die "alice is not in /s80-team: $(cat "$tmp/body")"
 	REQUESTER_ID=$(me "$REQUESTER" j.user_id)
 	DESK_B=$(psql_su "SELECT id FROM groups WHERE tenant_id = '$B' AND path = '/t/$B/service-desk' AND deleted_at IS NULL")
 	[ -n "$REQUESTER_ID" ] && [ -n "$DESK_B" ] || die "no requester, or no service-desk group in tenant B"

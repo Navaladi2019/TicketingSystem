@@ -38,12 +38,12 @@ eq "command: a run for tenant A wrote nothing in tenant B" "$(documents "$B")" "
 eq "command: the admin puts the actions back" "$(put_actions "$ADMIN" incident "$(cat "$tmp/kept")" "$TAG")" 200
 
 echo "== step 1: assign to a person"
-REC=$(record "$ADMIN" incident "{\"short_description\":\"S80 $RUN printer\",\"assignment_group\":\"$PLATFORM\"}")
+REC=$(record "$ADMIN" incident "{\"short_description\":\"S80 $RUN printer\",\"assignment_group\":\"$TEAM\"}")
 KEY=s80-$RUN-assign
 ONE="{\"team\":\"$DESK\",\"person\":\"$ALICE_ID\"}"
 eq "step 1: a person outside the team" "$(run_action "$ALICE" incident "$REC" assign_to_person "{\"team\":\"$DESK\",\"person\":\"$REQUESTER_ID\"}" 1) $(problem)" "422 action_criteria_failed"
 TEAM_PERSON='[j.version, j.data.assignment_group, j.data.assignee ?? "none"].join(" ")'
-eq "step 1: nothing changed (version, team, person)" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "1 $PLATFORM none"
+eq "step 1: nothing changed (version, team, person)" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "1 $TEAM none"
 eq "step 1: Alice, in both teams, moves it to the service desk and to herself" "$(run_action "$ALICE" incident "$REC" assign_to_person "$ONE" 1 "$KEY")" 200
 cp "$tmp/body" "$tmp/first"
 eq "step 1: team and person, in one save" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "2 $DESK $ALICE_ID"
@@ -52,8 +52,8 @@ eq "step 1: with the same answer" "$(cat "$tmp/body")" "$(cat "$tmp/first")"
 eq "step 1: and nothing changed" "$(data "$ALICE" incident "$REC" j.version)" 2
 eq "step 1: the history has the create and one entry for the action" "$(call "$ALICE" GET "/api/v1/records/incident/$REC/history") $(json "$tmp/body" 'j.items.length')" "200 2"
 eq "step 1: that entry has both fields" "$(json "$tmp/body" 'j.items.find((i) => i.action === "update").changed.sort().join(" ")')" "/data/assignee /data/assignment_group"
-eq "step 1: Alice assigns it to her other team" "$(run_action "$ALICE" incident "$REC" assign_to_team "{\"team\":\"$PLATFORM\"}" 2)" 200
-eq "step 1: the new team, and no person" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "3 $PLATFORM none"
+eq "step 1: Alice assigns it to her other team" "$(run_action "$ALICE" incident "$REC" assign_to_team "{\"team\":\"$TEAM\"}" 2)" 200
+eq "step 1: the new team, and no person" "$(data "$ALICE" incident "$REC" "$TEAM_PERSON")" "3 $TEAM none"
 
 echo "== step 2: publish an action"
 again

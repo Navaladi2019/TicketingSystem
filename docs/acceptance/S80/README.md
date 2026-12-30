@@ -21,14 +21,14 @@ make acceptance-s80
 
 This **deletes the stack's volumes**, brings up a fresh stack, runs `scripts/acceptance/s80.sh` twice on it and then the Bruno folder `S80` once. You should see `PASS` on every line, `s80-kit: PASS (both runs)` and `s80-bruno: PASS`. With a stack already up, `sh scripts/acceptance/s80.sh` runs the kit once. The GitHub workflow `acceptance-s80` runs the same target and uploads both transcripts as the artifact `s80-acceptance-transcripts`.
 
-The kit signs in as tenant A's admin, Alice (service desk), two requesters, and tenant B's admin.
+The kit signs in as tenant A's admin, Alice (service desk), two requesters, and tenant B's admin. Its setup makes a second team in Keycloak, `/s80-team`, and puts Alice in it, so that check 1 can move an incident from one of her teams to the other. The team stays on the stack.
 
 ## The checks
 
 | # | Check | How the kit tests it |
 |---|---|---|
 | Command | `nava-onboard reconcile-default-actions` gives incident, request and change their actions. A second run changes nothing, and neither does one after the administrator removed the actions | The counts on the command's last log line, and a hash of every stored document before and after |
-| 1 | An incident is with Alice's other team, `/ou/eng/platform`. She runs "Assign to person" for the service desk and herself: 200, team and person change in one save, with one history entry that has both fields. The same request with the same `Idempotency-Key` changes nothing. A person outside the team is 422. "Assign to team" then moves it back and clears the person | The requests, then the incident's version, fields and history |
+| 1 | An incident is with Alice's other team, `/s80-team`. She runs "Assign to person" for the service desk and herself: 200, team and person change in one save, with one history entry that has both fields. The same request with the same `Idempotency-Key` changes nothing. A person outside the team is 422. "Assign to team" then moves it back and clears the person | The requests, then the incident's version, fields and history |
 | 2 | The admin publishes one more action. A trial run gives the same answer and stores nothing. A field, state, team or person that tenant A lacks, tenant B's included, is 422 at its line. A second admin gets 412, a user who isn't an admin 403 | `PUT /entity-types/incident/actions`, with the hash of the stored documents before and after |
 | 3 | An action on a record you can read but not write is 403, on one you can't read 404. Conditions that fail are 422 with a fixed message. Conditions on a field hidden from you give the same 422, whatever the field holds: the two answers are equal except for the request id | A type of its own, whose `note` only the admin sees, and two records with different notes |
 | 4 | The admin and Alice read the same decisions: the input that set `note` is hidden from Alice. The audit list and the export hide every input, for the admin too | `GET /records/{type}/{id}/decisions`, `/audit/entries` and `/audit/entries:export` |
