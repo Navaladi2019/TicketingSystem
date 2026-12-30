@@ -1329,7 +1329,7 @@ export interface paths {
         };
         /**
          * One workflow run and the steps it took (tenant admin or auditor)
-         * @description For a tenant admin or an auditor who may read the run's record. What the caller's field masks hide is left out: a step after a choice that depends on a hidden field isn't in `steps`, and `further_steps_hidden` is true. From the moment the run reaches such a choice, the answer stays the same until the run ends, and neither the way out nor the time of leaving is given.
+         * @description For a tenant admin or an auditor who may read the run's record. What the caller's field masks hide is left out: a step after a choice that depends on a hidden field isn't in `steps`, and `further_steps_hidden` is true. From the moment the run reaches such a choice, the answer stays the same until the run ends, and neither the way out nor the time of leaving is given. A failed run doesn't show the choice either, nor the steps it took on the way there from the last step it stopped at.
          *
          *     The 404 is the same, byte for byte, for an unknown run, another tenant's, one hidden from the caller, one on a record the caller may not read, and for staff who are neither tenant admin nor auditor.
          */
@@ -3210,7 +3210,7 @@ export interface components {
             earlier_steps_missing: boolean;
             /** @description True when further steps depend on something the caller may not see. */
             further_steps_hidden: boolean;
-            /** @description Why the run failed. Null for a run that didn't fail; with `state` `failed`, null means that the failed step is hidden from the caller. */
+            /** @description Why the run failed. Null for a run that didn't fail; with `state` `failed`, null means that the failed step is hidden from the caller, or that the run may have failed at a hidden step or at a choice that depends on something hidden from them. Then `further_steps_hidden` is true. */
             failure: {
                 /** @description A fixed word, never a value. A client shows one it doesn't know as `other`. */
                 code: string;

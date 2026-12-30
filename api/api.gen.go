@@ -2585,7 +2585,7 @@ type WorkflowRun struct {
 	// EndedAt Null while the run is open, and when it is hidden from the caller.
 	EndedAt *time.Time `json:"ended_at"`
 
-	// Failure Why the run failed. Null for a run that didn't fail; with `state` `failed`, null means that the failed step is hidden from the caller.
+	// Failure Why the run failed. Null for a run that didn't fail; with `state` `failed`, null means that the failed step is hidden from the caller, or that the run may have failed at a hidden step or at a choice that depends on something hidden from them. Then `further_steps_hidden` is true.
 	Failure *struct {
 		// Code A fixed word, never a value. A client shows one it doesn't know as `other`.
 		Code string `json:"code"`
