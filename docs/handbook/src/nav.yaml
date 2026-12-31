@@ -705,6 +705,7 @@
       label: "Suspend a tenant"
     - page: operations/cancel-setup.md
       label: "Cancel a failed setup"
+    - page: operations/agent-missing-text.md
     - page: operations/troubleshooting.md
       label: "Troubleshooting"
     - page: operations/listeners.md

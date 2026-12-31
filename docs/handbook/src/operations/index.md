@@ -25,6 +25,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Run the support page](support-portal.md) | What a tenant's customers need to sign in: mail relay, wildcard address, proxy and keys; giving a tenant its address; connecting a company's sign-in; what to watch (S70, S71) |
 | [Suspend a tenant](suspend-tenant.md) | Switch one customer off and on again, and what keeps running meanwhile (S67) |
 | [Cancel a failed setup](cancel-setup.md) | Remove a customer setup that stopped halfway and free its email domains, what each refusal means, and the upgrade rule before the first cancel (S75) |
+| [An AI step can't read its texts](agent-missing-text.md) | The `claim_check` alert: which AI step is stuck, how to end it, and what happens to the ticket's workflow (S38 story branch) |
 | [Troubleshooting](troubleshooting.md) | Where to look first when something breaks |
 | [Using the TypeScript SDK](sdk.md) | Install `@nava/sdk`, token provider, records calls, typed errors, versioning, regeneration and the `sdk` CI job (story branch until S25 merges) |
 | [Registering a host app](host-apps.md) | Register a host app as the operator, switch it on for a tenant, the sign-in pair, and what each refusal means |
