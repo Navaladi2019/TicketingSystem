@@ -467,7 +467,6 @@ func TestOutsideAccessSettingsDocument(t *testing.T) {
 		code    problem.Code
 		pointer string
 	}{
-		`{"methods":{"guest":true}}`:                     {problem.MethodNotAvailable, "/methods/guest"},
 		`{"unknown":1}`:                                  {problem.InvalidExternalAccess, ""},
 		`{"enabled":true,"enabled":true}`:                {problem.InvalidExternalAccess, ""},
 		`{"registration":"anyone"}`:                      {problem.InvalidExternalAccess, "/registration"},

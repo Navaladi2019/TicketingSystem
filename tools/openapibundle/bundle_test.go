@@ -69,6 +69,20 @@ func TestBundleMergesGroupFiles(t *testing.T) {
 	}
 }
 
+// A path whose first segment carries a verb is in the noun's file.
+func TestBundleGroupsAVerbWithItsNoun(t *testing.T) {
+	t.Parallel()
+	verb := func(s string) string { return strings.ReplaceAll(s, "v1/things", "v1/things:sort") }
+	root := strings.ReplaceAll(verb(rootSpec), "~1things", "~1things:sort")
+	out, err := Bundle(tree(t, map[string]string{"openapi.yaml": root, "paths/things.yaml": verb(thingsSpec)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "/api/v1/things:sort:") {
+		t.Errorf("bundle lacks the path:\n%s", out)
+	}
+}
+
 func TestBundleFailures(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

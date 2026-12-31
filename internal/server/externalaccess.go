@@ -160,18 +160,13 @@ func outsideAccessError(err error) error {
 	return err
 }
 
-// invalidOutsideAccess is method_not_available when that is all that is wrong,
-// else invalid_external_access.
+// invalidOutsideAccess is invalid_external_access with each pointer and rule.
 func invalidOutsideAccess(bad *externalaccess.InvalidError) *problemError {
-	code := problem.MethodNotAvailable
 	fields := make([]problem.FieldError, 0, len(bad.Problems))
 	for _, p := range bad.Problems {
-		if p.Rule != externalaccess.RuleMethodNotAvailable {
-			code = problem.InvalidExternalAccess
-		}
 		fields = append(fields, invalid(p.Pointer, p.Rule))
 	}
-	return &problemError{code, fields, bad}
+	return &problemError{problem.InvalidExternalAccess, fields, bad}
 }
 
 // refusedOutsideAccess is the settings part of the publish checks (CI-X13),

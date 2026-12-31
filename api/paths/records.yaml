@@ -534,6 +534,104 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "503":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/guest-code:
+    post:
+      operationId: reissueGuestCode
+      summary: Give a guest's ticket a new code (staff)
+      description: >
+        For staff who may write the ticket (ADR-017 D12). The old code and
+        every session it opened stop working at once. The new code is in this
+        answer only: it is never stored or logged, so a retry with the same
+        `Idempotency-Key` is 409 `code_already_issued` and changes nothing.
+        Checks, in this order: 404 for a ticket the caller cannot see (the one
+        404 of getRecord), 403 `forbidden` for one they cannot write, 409
+        `not_a_guest_ticket` unless a guest raised the ticket, is still its
+        requester and has not had it moved into an account, 409
+        `guest_ticket_closed` when a code would not open it: its type is not
+        open to outside users, or it is in a final state and last changed more
+        than 30 days ago. It works while guests are switched off; the code
+        then works once they are on. No body. A refusal writes nothing.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "201":
+          description: The new code. Show it once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestCode"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/guest-code/revoke:
+    post:
+      operationId: revokeGuestCode
+      summary: Cancel the code of a guest's ticket (staff)
+      description: >
+        For a code that leaked. The code and every session it opened stop
+        working at once. The callers and checks of reissueGuestCode, without
+        `guest_ticket_closed`. Staff can give the ticket a new code later with
+        reissueGuestCode. No body. `Idempotency-Key` is required.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "204":
+          description: The code no longer works.
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
   /api/v1/records/{entity}/{id}/comments:
     post:
       operationId: addRecordComment
@@ -1351,6 +1449,13 @@ components:
           description: The target state, a string.
         comment:
           description: An optional public comment, 1 to 65,536 characters.
+    GuestCode:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: 12 characters, without dashes.
     RunRecordActionRequest:
       type: object
       description: >

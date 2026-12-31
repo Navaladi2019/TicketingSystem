@@ -31,9 +31,6 @@ func refuse(pointer, rule string) *InvalidError {
 	return &InvalidError{Problems: []Problem{{Pointer: pointer, Rule: rule}}}
 }
 
-// RuleMethodNotAvailable refuses a sign-in method this release does not serve.
-const RuleMethodNotAvailable = "method_not_available"
-
 // The limits of the free texts, in characters, and of the lists.
 const (
 	MaxNameRunes    = 128
@@ -255,9 +252,7 @@ func (d *decoder) methods(raw json.RawMessage, to *Methods) {
 	o := d.object(raw, "/methods", "email", "oidc", "guest")
 	d.value(o, "email", "/methods", &to.Email)
 	d.value(o, "oidc", "/methods", &to.OIDC)
-	if d.value(o, "guest", "/methods", &to.Guest) && to.Guest {
-		d.bad("/methods/guest", RuleMethodNotAvailable) // S72
-	}
+	d.value(o, "guest", "/methods", &to.Guest)
 }
 
 // id reads a UUID; nil when it is not one.

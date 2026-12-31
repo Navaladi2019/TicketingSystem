@@ -16,6 +16,7 @@ import (
 const (
 	StatePending = "pending"
 	StateActive  = "active"
+	StateRetired = "retired" // a guest whose ticket was moved into an account
 )
 
 // Person is one outside user: a principal of kind external and the ways they
@@ -101,6 +102,8 @@ func getPerson(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Person, er
 type auditedPerson struct {
 	Enabled *bool  `json:"enabled,omitempty"`
 	State   string `json:"state,omitempty"`
+	// GuestCode says what happened to a guest's code, never the code.
+	GuestCode string `json:"guest_code,omitempty"`
 }
 
 // SetPersonEnabled enables or disables an outside user, and audits it.

@@ -141,7 +141,7 @@ func (h *handler) LookUpPortalGuest(w http.ResponseWriter, r *http.Request) {
 		if err != nil || identity == uuid.Nil {
 			return err // no guest is no error here: the spent puzzle has to commit
 		}
-		session, err = h.newSession(ctx, tx, s.tenant, identity, guestSession)
+		session, err = h.sessionOfLiveCode(ctx, tx, s.tenant, identity, in.Code)
 		return err
 	})
 	if err != nil && undo != nil {
@@ -157,6 +157,44 @@ func (h *handler) LookUpPortalGuest(w http.ResponseWriter, r *http.Request) {
 	h.logSignIn(r.Context(), "outside user signed in", tenant, principal, externalaccess.MethodGuest, string(portalapi.SignedIn))
 	http.SetCookie(w, portalcookie.Cookie(session))
 	reply(w, http.StatusOK, portalapi.PortalSignIn{Status: portalapi.SignedIn})
+}
+
+// stillGuestSQL reads the identity again by the code that was looked up.
+const stillGuestSQL = `SELECT 1 FROM external_identity WHERE tenant_id = $1 AND id = $2 AND subject = $3 AND state = 'active'`
+
+// sessionOfLiveCode opens a session for the guest a code was found for, or
+// returns "" when the code was replaced, cancelled or claimed meanwhile
+// (TICK-1726).
+//
+// The session's foreign key locks the identity's row, and a change of subject
+// needs that row to itself because subject is in a unique constraint, so one
+// waits for the other. If the change was first, the read below finds nothing.
+// If this was, the change deletes the session in a later statement. FOR SHARE
+// can't take the lock instead: nava_portal's update policy covers only company
+// sign-ins, so it would find no guest.
+func (h *handler) sessionOfLiveCode(ctx context.Context, tx pgx.Tx, tenant, identity uuid.UUID, typed string) (session string, err error) {
+	code, _ := guestcode.Read(typed)
+	sp, err := tx.Begin(ctx) // the spent puzzle has to commit without the session
+	if err != nil {
+		return "", fmt.Errorf("portal: savepoint: %w", err)
+	}
+	if session, err = h.newSession(ctx, sp, tenant, identity, guestSession); err != nil {
+		return "", err
+	}
+	var one int
+	switch err := sp.QueryRow(ctx, stillGuestSQL, tenant, identity, h.GuestKey.Subject(tenant, code)).Scan(&one); {
+	case errors.Is(err, pgx.ErrNoRows):
+		if err := sp.Rollback(ctx); err != nil {
+			return "", fmt.Errorf("portal: drop session: %w", err)
+		}
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("portal: read guest again: %w", err)
+	}
+	if err := sp.Commit(ctx); err != nil {
+		return "", fmt.Errorf("portal: release savepoint: %w", err)
+	}
+	return session, nil
 }
 
 func (h *handler) spendPuzzle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, puzzle, solution string) error {

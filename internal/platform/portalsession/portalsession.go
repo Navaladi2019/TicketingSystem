@@ -91,7 +91,17 @@ func New(cfg Config, store Store, reg *problem.Registry, log *slog.Logger, mp me
 	}, nil
 }
 
-type hostKey struct{}
+type (
+	hostKey    struct{}
+	networkKey struct{}
+)
+
+// Network is the network a request to a portal address came from, as Front
+// worked it out. ok is false when the request did not come through Front.
+func Network(ctx context.Context) (network netip.Prefix, ok bool) {
+	network, ok = ctx.Value(networkKey{}).(netip.Prefix)
+	return network, ok
+}
 
 // Front sends requests on a portal address to api, which must be behind
 // Middleware, and every other request to staff untouched. On a portal address
@@ -134,7 +144,7 @@ func (c *Checker) Front(api, staff http.Handler) http.Handler {
 		case strings.HasPrefix(p, "/api/v1/") && p != "/api/v1/operator" && !strings.HasPrefix(p, "/api/v1/operator/"):
 			// The access log, the span and the metrics read the route from r,
 			// not from the copy (httpobs). Deferred, so a panic keeps it too.
-			inner := r.WithContext(context.WithValue(r.Context(), hostKey{}, host))
+			inner := r.WithContext(context.WithValue(context.WithValue(r.Context(), hostKey{}, host), networkKey{}, network))
 			defer func() { r.Pattern = inner.Pattern }()
 			api.ServeHTTP(w, inner)
 		default:

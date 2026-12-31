@@ -67,6 +67,7 @@ func TestDecodeSettingsTakesTheServedMethods(t *testing.T) {
 		`{"methods":{"oidc":true}}`:                {OIDC: true},
 		`{"methods":{"email":true,"oidc":true}}`:   {Email: true, OIDC: true},
 		`{"methods":{"oidc":false,"guest":false}}`: {},
+		`{"methods":{"guest":true}}`:               {Guest: true},
 	} {
 		s, err := DecodeSettings(json.RawMessage(doc), DefaultNewCodesPerDay)
 		if err != nil || s.Methods != want {
@@ -87,7 +88,6 @@ func TestDecodeSettingsRefuses(t *testing.T) {
 		{"null flag", `{"enabled":null}`, "/enabled type"},
 		{"string flag", `{"public_domains":"yes"}`, "/public_domains type"},
 		{"unknown method", `{"methods":{"sms":true}}`, "/methods unknown_member"},
-		{"guest before S72", `{"methods":{"guest":true}}`, "/methods/guest method_not_available"},
 		{"registration", `{"registration":"anyone"}`, "/registration enum"},
 		{"blocked address", `{"blocked_domains":["a@b.example"]}`, "/blocked_domains/0 domain"},
 		{"blocked twice", `{"blocked_domains":["b.example","B.example"]}`, "/blocked_domains/1 unique"},

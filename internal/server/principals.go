@@ -21,15 +21,18 @@ const maxPrincipalIDs = 100
 
 // principalNamesSQL resolves ids ($2) to names in the tenant ($1), on top of
 // row-level security. An outside user (kind external, ADR-017) is labelled
-// external, never user, so a screen never shows one as staff. A disabled
+// external, never user, so a screen never shows one as staff, and a guest is
+// marked whatever the state of their identity. A disabled
 // principal is absent; a removed one (which
 // group sync also disables) still resolves, as a removed group does, because
 // records keep naming them.
 const principalNamesSQL = `
-SELECT id, CASE WHEN kind = 'external' THEN 'external' ELSE 'user' END, display_name FROM principals
+SELECT id, CASE WHEN kind = 'external' THEN 'external' ELSE 'user' END, display_name,
+    EXISTS (SELECT 1 FROM external_identity i WHERE i.tenant_id = $1 AND i.principal_id = principals.id AND i.method = 'guest')
+FROM principals
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND (enabled OR deleted_at IS NOT NULL)
 UNION ALL
-SELECT id, 'group', path FROM groups
+SELECT id, 'group', path, false FROM groups
 WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 ORDER BY 1`
 
@@ -101,9 +104,15 @@ func (h *handlers) ListPrincipals(ctx context.Context, req api.ListPrincipalsReq
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var item api.PrincipalName
-			if err := rows.Scan(&item.Id, &item.Kind, &item.DisplayName); err != nil {
+			var (
+				item  api.PrincipalName
+				guest bool
+			)
+			if err := rows.Scan(&item.Id, &item.Kind, &item.DisplayName, &guest); err != nil {
 				return err
+			}
+			if guest {
+				item.Guest = &guest
 			}
 			switch {
 			case item.Kind == api.Group:

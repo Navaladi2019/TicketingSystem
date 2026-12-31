@@ -23,11 +23,12 @@ const outsideCreatesPerHour = 10
 // outsideCaller keys a limit on one outside user.
 type outsideCaller struct{ tenant, principal uuid.UUID }
 
-// tooManyTicketsError refuses an outside user's ticket over the hourly limit.
+// tooManyTicketsError refuses an outside user's ticket, or a claim of a
+// guest's, over the hourly limit.
 type tooManyTicketsError struct{ after time.Duration }
 
 func (e *tooManyTicketsError) Error() string {
-	return "server: outside user over the hourly ticket limit"
+	return "server: outside user over an hourly limit"
 }
 
 // takeTicket counts one ticket for an outside caller, or refuses it over the

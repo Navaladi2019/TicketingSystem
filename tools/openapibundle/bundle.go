@@ -57,6 +57,7 @@ func Bundle(rootFile string) ([]byte, error) {
 			return nil, fmt.Errorf("path %s: $ref %q is not paths/<group>.yaml#/pointer", route, ref.Value)
 		}
 		want, _, _ := strings.Cut(strings.TrimPrefix(route, pathPrefix), "/")
+		want, _, _ = strings.Cut(want, ":") // things:verb is in things.yaml; ':' can't be in a Windows file name
 		if !strings.HasPrefix(route, pathPrefix) || want != group {
 			return nil, fmt.Errorf("path %s belongs in paths/%s.yaml (group = first segment after /v1)", route, want)
 		}

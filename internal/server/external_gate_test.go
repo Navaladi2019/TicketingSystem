@@ -29,8 +29,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
-// e16Operations is E1-6's table of operations open to outside users in R1,
-// less claim (E1-5), which S72 builds. A change to this list is a change to
+// e16Operations is E1-6's table of operations open to outside users in R1. A change to this list is a change to
 // the ADR: it needs an amendment first.
 var e16Operations = []string{ //nolint:gochecknoglobals // a constant list
 	"getMe",
@@ -39,6 +38,7 @@ var e16Operations = []string{ //nolint:gochecknoglobals // a constant list
 	"listRecordComments", "addRecordComment", "getRecordHistory",
 	// ADR-007-A2's two transitions operations and its theme read.
 	"listRecordTransitions", "transitionRecord", "getTenantTheme",
+	"claimGuestTicket", // E1-5
 }
 
 // outsideAndStaff resolves "token-x" to an outside user and "token-a" to a
