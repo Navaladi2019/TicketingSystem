@@ -2,7 +2,7 @@
 
 Story TICK-1680 · task TICK-1971 (P24-24) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D8, D9 and [E4](../../adr/ADR-024-E4-a-failed-run-hides-the-choice.md).
 
-**Result: not run yet.** This is the first part of the kit: checks 3 to 7. Checks 1 and 2 (the board) are added when the board is on the story branch. The result, the transcript and the screenshots come from the GitHub workflow `acceptance-s88`.
+**Result so far: PASS for checks 3 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52962470480) on `9e361335`. On one fresh stack: checks 3 to 7 twice (48 of 48 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). **Checks 1 and 2 (the board) are not in the kit yet;** they are added when the board's screens are on the story branch.
 
 ## What you can now do
 
@@ -62,6 +62,19 @@ On every screen of the first signed-in user, a violation of the console's securi
 4. It kills the worker and starts both again. Each of the engine's ten attempts waits for that table and times out. After about six minutes the run fails.
 
 Locking only the ticket would not do: an attempt that finds its saved change never asks for the ticket, so the step would succeed.
+
+## Screenshots
+
+From the second round of the run above.
+
+| # | Shows |
+|---|---|
+| 3 | [The failed run](evidence/3-failed.png), [the question before the retry](evidence/3-dialog.png), [the new run](evidence/3-retried.png), [the ticket with both](evidence/3-ticket.png) |
+| 4 | [A colleague's retry comes too late](evidence/4-already-retried.png) |
+| 5, may see the salary | [The failed run](evidence/5-failed.png), [its retry](evidence/5-retried.png) |
+| 5, may not | [The failed run, without a step](evidence/5-hidden-failed.png), [the question, without a step](evidence/5-hidden-dialog.png), [the retry](evidence/5-hidden-retried.png) |
+| 6 | [The run the loop limit ended: no **Retry**](evidence/6-loop-stop.png) |
+| 7 | [Waiting](evidence/7-waiting.png), [failed](evidence/7-failed.png), [stopped](evidence/7-stopped.png), [every step](evidence/7-every-step.png), [further progress hidden](evidence/7-hidden.png) |
 
 ## Where it runs
 

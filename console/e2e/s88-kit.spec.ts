@@ -16,7 +16,7 @@ import { axeFindsNothing } from "./workflows/builder.ts"
 
 const EVIDENCE = process.env.S88_EVIDENCE ?? fileURLToPath(new URL("../../docs/acceptance/S88/evidence", import.meta.url))
 mkdirSync(EVIDENCE, { recursive: true })
-const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE, `${name}.png`) })
+const shot = (page: Page, name: string) => page.screenshot({ path: join(EVIDENCE, `${name}.png`), animations: "disabled" })
 
 const RUN = process.env.S88_RUN ?? ""
 const TICKET = process.env.S88_TICKET ?? ""
