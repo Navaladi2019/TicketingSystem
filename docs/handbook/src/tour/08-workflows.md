@@ -142,6 +142,8 @@ It finds what a publish would find, with the same codes ([list](../system/api-er
 
 A step or start condition that uses a field marked as secret is a problem too (`secret_field`): auditors can read a published version, and nobody should read a secret there. Only administrators can read a draft.
 
+A condition that compares with `null` is a problem as well (`null_comparison`), in the start, a condition step or a branch case. An empty field equals nothing, not even `null`, so "is not `null`" would be true for every record.
+
 Three things it doesn't find:
 
 - **A value that doesn't fit its field** in an `update_record` step, such as a decimal for a whole number or "next week" for a date, or a number sent as text (`"5"`). The change is refused when the workflow runs. Only a [blank value](../system/api-errors.md#workflow-draft-codes-s90) is checked.
