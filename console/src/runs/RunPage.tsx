@@ -1,18 +1,20 @@
 // Admin / Workflow run (Stitch: Waiting 888402ef810c47049d6153464bb4e08f, Stop dialog, Stopping
 // b44cfbffcc7f44fc996563cda93cd29b, Stop not confirmed, Stopped,
 // Failed, Failed (mobile), Failed at a hidden step, Further steps hidden, Earlier steps not recorded, Finished with
-// result, Needs attention, Auditor, Loading, Not found, Could not load). Retry and List / Diagram come with S88.
+// result, Needs attention, Auditor, Loading, Not found, Could not load). Retry comes with S88.
 // Runs on a RunClient; never imports the mock. Mount it with key={runId}.
 import * as React from "react"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from "@nava/ui"
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, HistoryIcon, InfoIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
 
+import { useNarrow } from "~/admin/workflows/parts"
 import { areasFor, useAreas, useCapabilities, useMe } from "~/hooks/useMe"
 import { useT, type Translate } from "~/i18n/i18n"
 import { ForbiddenState } from "~/states/states"
 
 import { RunError, type RunClient, type RunDetail } from "./client"
+import { RunDiagram } from "./RunDiagram"
 import { failureText, resultName, stateName, StatusPill, useShortTime } from "./parts"
 import { Steps } from "./Steps"
 
@@ -144,6 +146,37 @@ function Details({ t, run, type, admin, workspace }: { t: Translate; run: RunDet
           </Link>
         </div>
       ) : null}
+    </section>
+  )
+}
+
+const tab = "flex min-h-11 items-center rounded-md px-4 text-sm has-checked:bg-background has-checked:font-semibold has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-ring"
+
+/** The steps as a list or as a diagram. The choice is in the address, so a link opens the same view (specs 2a). */
+function StepsCard({ t, client, run, type }: { t: Translate; client: RunClient; run: RunDetail; type: string }) {
+  const narrow = useNarrow()
+  const search = useSearch({ strict: false }) as { view?: unknown }
+  const navigate = useNavigate()
+  const diagram = !narrow && search.view === "diagram"
+  const choices = { list: React.useRef<HTMLInputElement>(null), diagram: React.useRef<HTMLInputElement>(null) }
+  const show = (view: "list" | "diagram") => void navigate({ to: ".", search: (view === "diagram" ? { view } : {}) as never, replace: true })
+  return (
+    <section aria-label={t("runs.page.steps")} className={`${card} overflow-hidden`}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-5">
+        <h2 className="text-base font-semibold">{t("runs.page.steps")}</h2>
+        {narrow ? null : (
+          <fieldset className="-my-2 flex gap-1 rounded-lg bg-muted p-1">
+            <legend className="sr-only">{t("admin.wf.builder.view")}</legend>
+            {(["list", "diagram"] as const).map((v) => (
+              <label key={v} className={tab}>
+                <input ref={choices[v]} type="radio" name="run-view" className="sr-only" checked={diagram === (v === "diagram")} onChange={() => show(v)} />
+                {t(`runs.view.${v}`)}
+              </label>
+            ))}
+          </fieldset>
+        )}
+      </div>
+      {diagram ? <RunDiagram t={t} client={client} run={run} type={type} onShowList={() => (choices.list.current?.focus(), show("list"))} onTryAgain={() => choices.diagram.current?.focus()} /> : <Steps t={t} run={run} />}
     </section>
   )
 }
@@ -314,10 +347,7 @@ export function RunPage({ client, runId }: { client: RunClient; runId: string })
             </Button>
           ) : null}
           <div className="grid items-start gap-4 md:col-span-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <section aria-label={t("runs.page.steps")} className={`${card} overflow-hidden`}>
-              <h2 className="border-b p-5 text-base font-semibold">{t("runs.page.steps")}</h2>
-              <Steps t={t} run={run} />
-            </section>
+            <StepsCard t={t} client={client} run={run} type={type} />
             <Details t={t} run={run} type={type} admin={admin} workspace={workspace} />
           </div>
         </div>

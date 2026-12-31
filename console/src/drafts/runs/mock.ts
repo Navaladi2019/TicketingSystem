@@ -1,6 +1,6 @@
 // The sample-data RunClient: held in memory, nothing stored in the browser (ADR-013 D3, D5). The runs are those of
 // the Stitch screens (TICK-1655). Replaced by the real client in the second PR of TICK-1947; delete this file then.
-import { RunError, type Run, type RunClient, type RunDetail, type RunStep } from "~/runs/client"
+import { RunError, type Run, type RunClient, type RunDetail, type RunShape, type RunStep } from "~/runs/client"
 
 export interface MockRunOptions {
   /** Milliseconds to wait before each answer (default 0). */
@@ -90,6 +90,47 @@ export function sampleRuns(): RunDetail[] {
   ]
 }
 
+const update = (key: string, next: string) => ({ key, type: "update_record", next, set: {} })
+const end = (key: string) => ({ key, type: "end" })
+
+/** The versions the sample runs follow, for the diagram. */
+const SHAPES: Record<string, RunShape> = {
+  [NETWORK.key]: {
+    body: {
+      format: "nava.workflow/v1",
+      trigger: { on: "record.created", entity: "incident" },
+      start: "is_network",
+      steps: [
+        { key: "is_network", type: "condition", then: "assign", else: "no_escalation" },
+        update("assign", "wait"),
+        { key: "wait", type: "timer", next: "escalate" },
+        update("escalate", "escalated"),
+        end("escalated"),
+        end("no_escalation"),
+        update("priority", "no_escalation"),
+      ],
+    },
+    labels: {
+      is_network: "Is it a network incident?",
+      assign: "Assign to the network team",
+      wait: "Wait two days",
+      escalate: "Escalate to the duty manager",
+      escalated: "Escalated",
+      no_escalation: "No escalation needed",
+      priority: "Set the priority",
+    },
+  },
+  [PURCHASE.key]: {
+    body: {
+      format: "nava.workflow/v1",
+      trigger: { on: "record.created", entity: "request" },
+      start: "cost",
+      steps: [{ key: "cost", type: "condition", then: "decision", else: "approved" }, { key: "decision", type: "wait_signal", next: "approved", on_timeout: "rejected" }, end("approved"), end("rejected")],
+    },
+    labels: { cost: "Is the cost over £1,000?", decision: "Wait for the manager's decision", approved: "Approved", rejected: "Rejected" },
+  },
+}
+
 const listed = (id: string, over: Partial<Run> = {}): Run => ({
   id,
   workflow: { key: NETWORK.key, name: NETWORK.name },
@@ -153,6 +194,12 @@ export function createMockRunClient(opts: MockRunOptions = {}): MockRunClient {
       const from = Number(cursor ?? 0)
       const to = from + (opts.pageSize ?? 50)
       return { items: structuredClone(list.slice(from, to)), ...(to < list.length ? { next_cursor: String(to) } : {}) }
+    },
+    async getShape(key) {
+      await wait("getShape")
+      const shape = SHAPES[key]
+      if (!shape) throw new RunError(404, "not_found")
+      return structuredClone(shape)
     },
     async getRun(id) {
       await wait("getRun")

@@ -3,6 +3,8 @@
 //
 // Whatever is hidden from the reader is simply not in an answer: nothing here lets a screen work out that
 // something is missing, except `further_steps_hidden`.
+import { rawMembers } from "~/admin/workflows/api"
+import { readBody, type WorkflowBody } from "~/admin/workflows/model"
 import { NavaProblem, type NavaClient, type RecordRun, type RecordRunList, type WorkflowRun, type WorkflowRunState, type WorkflowRunStep } from "@nava/sdk"
 
 export type RunState = WorkflowRunState
@@ -10,6 +12,14 @@ export type Run = RecordRun
 export type RunPage = RecordRunList
 export type RunStep = WorkflowRunStep
 export type RunDetail = WorkflowRun
+
+/** One published version of a workflow, as the diagram draws it. */
+export interface RunShape {
+  body: WorkflowBody
+  labels: Record<string, string>
+  /** The title of the date field that starts the workflow; only for a date trigger whose field has one. */
+  dateLabel?: string
+}
 
 /** A refusal of the API, as its problem document says it. Any other failure means no clear answer. */
 export class RunError extends Error {
@@ -29,6 +39,8 @@ export interface RunClient {
   getRun(id: string): Promise<RunDetail>
   /** `POST /workflow-runs/{id}:stop` with an `Idempotency-Key`. 409 `run_closed` when the run had already ended. */
   stopRun(id: string, idempotencyKey: string): Promise<RunDetail>
+  /** `GET /workflow-definitions/{key}/versions/{n}`. Tenant admins and auditors. */
+  getShape(key: string, version: number): Promise<RunShape>
 }
 
 const answer = <T>(call: Promise<T>): Promise<T> =>
@@ -36,10 +48,26 @@ const answer = <T>(call: Promise<T>): Promise<T> =>
     throw error instanceof NavaProblem ? new RunError(error.status, error.code) : error
   })
 
+async function readShape(api: NavaClient, key: string, version: number): Promise<RunShape> {
+  const raw = rawMembers((await api.workflows.version(key, version)).text)
+  const body = readBody(raw.body!)
+  const labels = ((raw.labels ? JSON.parse(raw.labels) : null) ?? {}) as Record<string, string>
+  const { on, entity, field } = body.trigger
+  if (on !== "date.due" || typeof field !== "string") return { body, labels }
+  // Without the type the trigger still reads, with the field's key for its name.
+  const schema = await api.entityTypes.get(entity).then(
+    (type) => type.schema as { properties?: Record<string, { title?: unknown }> },
+    () => undefined,
+  )
+  const title = schema?.properties?.[field]?.title
+  return { body, labels, ...(typeof title === "string" && title !== "" ? { dateLabel: title } : {}) }
+}
+
 export function createRunClient(api: NavaClient): RunClient {
   return {
     listRuns: (entity, id, cursor) => answer(api.records.runs(entity, id, cursor === undefined ? {} : { cursor })),
     getRun: (id) => answer(api.workflowRuns.get(id)),
     stopRun: (id, idempotencyKey) => answer(api.workflowRuns.stop(id, { idempotencyKey })),
+    getShape: (key, version) => answer(readShape(api, key, version)),
   }
 }
