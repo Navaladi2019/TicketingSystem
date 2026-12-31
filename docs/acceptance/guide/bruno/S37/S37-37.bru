@@ -1,16 +1,32 @@
 meta {
-  name: S37.37 getAIModel 401: no token
+  name: S37.37 putAISettings 422: an unknown region
   type: http
   seq: 37
 }
 
-get {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
-  body: none
+put {
+  url: {{core_url}}/api/v1/ai/settings
+  body: json
   auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s37_settings}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"opt_in": true, "residency": "not-a-region", "turn_text_retention_days": 30}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('invalid_token', 401);
+  N.problem('unknown_region', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/residency'));
+}
+
+docs {
+  Check 6.
 }

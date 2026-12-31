@@ -40,6 +40,7 @@ import (
 func goImages() []struct{ mod, glob string } {
 	return []struct{ mod, glob string }{
 		{"go.mod", "deploy/compose/nava-*/Dockerfile"},
+		{"go.mod", "deploy/compose/fake-model/Dockerfile"},
 		{"temporal-server/go.mod", "temporal-server/Dockerfile"},
 	}
 }

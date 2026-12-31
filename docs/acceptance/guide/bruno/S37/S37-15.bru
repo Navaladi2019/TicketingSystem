@@ -1,17 +1,16 @@
 meta {
-  name: S37.15 putAIModel 428: no If-Match
+  name: S37.15 createAIModel 401: no token
   type: http
   seq: 15
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+post {
+  url: {{core_url}}/api/v1/ai/models
   body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
   Idempotency-Key: {{$guid}}
   Content-Type: application/json
 }
@@ -22,5 +21,5 @@ body:json {
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('if_match_required', 428);
+  N.problem('invalid_token', 401);
 }

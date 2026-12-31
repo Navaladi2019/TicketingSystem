@@ -1,0 +1,305 @@
+S37 kit, images tick1351, 2026-12-31T12:58:08Z
+== setup: two seeded tenants, each with an administrator
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-tick1351-nava-groupsync-run-35cfe32b5842 Creating 
+ Container nava-tick1351-nava-groupsync-run-35cfe32b5842 Created 
+== stack: one configuration, and the fake model behind it
+PASS stack: nava-core and nava-worker read the same file
+PASS stack: the address of every installation model: http://fake-model:8089/v1
+PASS stack: the fake model has no script and saw no request: {"remaining":0,"unexpected":[]}
+PASS stack: a request from nava-worker reaches the fake model: {"remaining":0,"unexpected":["a request after the last step"]}
+== checks 1 to 6 through the API (docs/acceptance/guide/bruno/S37)
+bruno-cli: npm ci in tools/bruno (from package-lock.json)
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+npm warn deprecated uuid@10.0.0: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+npm warn deprecated crypto-js@4.2.0: Active development of CryptoJS has been discontinued. This library is no longer maintained.
+
+added 509 packages in 2m
+S37\S37-1 (200 OK) - 203 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S37\S37-2 (200 OK) - 92 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S37\S37-3 (200 OK) - 86 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S37\S37-4 (200 OK) - 79 ms
+Tests
+   ✓ HTTP 200
+   ✓ the jobs, regions, currency and models, and nothing else
+   ✓ no address and no name of the provider
+S37\S37-5 (422 Unprocessable Entity) - 22 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code ai_model_url_refused
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-6 (422 Unprocessable Entity) - 19 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code ai_model_url_refused
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-7 (422 Unprocessable Entity) - 18 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code ai_model_url_refused
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-8 (422 Unprocessable Entity) - 26 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code ai_model_url_refused
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-9 (422 Unprocessable Entity) - 64 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code secret_store_not_available
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-10 (422 Unprocessable Entity) - 29 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code unknown_ai_role
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-11 (422 Unprocessable Entity) - 24 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code unknown_region
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-12 (422 Unprocessable Entity) - 20 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code unknown_installation_model
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-13 (400 Bad Request) - 36 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code unknown_field
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-14 (403 Forbidden) - 36 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-15 (401 Unauthorized) - 8 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-16 (200 OK) - 25 ms
+Tests
+   ✓ HTTP 200
+   ✓ no model
+S37\S37-17 (201 Created) - 27 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1, by the admin, in the configured region, with no address and no price
+S37\S37-18 (409 Conflict) - 25 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code ai_role_taken
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-19 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, with the price and region sent
+S37\S37-20 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ both versions, the newest first
+S37\S37-21 (412 Precondition Failed) - 15 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the current ETag
+S37\S37-22 (428 Precondition Required) - 28 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-23 (422 Unprocessable Entity) - 17 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code ai_model_url_refused
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-24 (422 Unprocessable Entity) - 16 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code unknown_ai_role
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-25 (400 Bad Request) - 19 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code unknown_field
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-26 (403 Forbidden) - 15 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-27 (401 Unauthorized) - 5 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-28 (404 Not Found) - 23 ms
+Tests
+   ✓ HTTP 404
+   ✓ not_found
+S37\S37-29 (404 Not Found) - 15 ms
+Tests
+   ✓ HTTP 404
+   ✓ not_found
+S37\S37-30 (404 Not Found) - 20 ms
+Tests
+   ✓ HTTP 404
+   ✓ not_found
+S37\S37-31 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ empty
+S37\S37-32 (201 Created) - 21 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1, in the configured region
+S37\S37-33 (404 Not Found) - 12 ms
+Tests
+   ✓ HTTP 404
+   ✓ not_found
+S37\S37-34 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ one model, version 2
+S37\S37-35 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ AI is off
+S37\S37-36 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+   ✓ on, with the new version in the ETag
+S37\S37-37 (422 Unprocessable Entity) - 17 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code unknown_region
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-38 (400 Bad Request) - 13 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the pointer
+S37\S37-39 (412 Precondition Failed) - 22 ms
+Tests
+   ✓ HTTP 412
+   ✓ problem+json, code version_conflict
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-40 (428 Precondition Required) - 20 ms
+Tests
+   ✓ HTTP 428
+   ✓ problem+json, code if_match_required
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-41 (403 Forbidden) - 13 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-42 (401 Unauthorized) - 27 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-43 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ off, with no region
+S37\S37-44 (403 Forbidden) - 9 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-45 (401 Unauthorized) - 6 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-46 (403 Forbidden) - 13 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-47 (401 Unauthorized) - 5 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-48 (403 Forbidden) - 9 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-49 (401 Unauthorized) - 14 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-50 (403 Forbidden) - 14 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-51 (401 Unauthorized) - 5 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S37\S37-52 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ off
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 52 (52 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    153/153     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      3118      │
+└───────────────┴────────────────┘
+Wrote html results to docs/acceptance/guide/reports/S37.html
+Wrote json results to docs/acceptance/guide/reports/S37.json
+Wrote junit results to docs/acceptance/guide/reports/S37.junit.xml
+api-test: reports in docs/acceptance/guide/reports/S37.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 6: every request answered as expected
+== after the requests
+PASS checks 1 and 2: tenant A has two versions, and nothing of the refused requests: 1 superseded triage standard eu-central, 2 active triage own us-east
+PASS check 5: tenant B has only its own: 1 active triage large us-east
+PASS check 4: tenant A's settings, AI off again; tenant B never changed any: 00000000-0000-4000-8000-0000000000a1 false any
+PASS one audit entry for each change (tenant A models|settings, tenant B models|settings): 2|2 1|0
+PASS no request went to the model: {"remaining":0,"unexpected":["a request after the last step"]}
+s37: PASS
+s37-kit: PASS

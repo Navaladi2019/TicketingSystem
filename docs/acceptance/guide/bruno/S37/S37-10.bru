@@ -1,5 +1,5 @@
 meta {
-  name: S37.10 createAIModel 403: not a tenant admin
+  name: S37.10 createAIModel 422: an unknown job
   type: http
   seq: 10
 }
@@ -11,16 +11,21 @@ post {
 }
 
 headers {
-  Authorization: Bearer {{alice_token}}
+  Authorization: Bearer {{admin_a_token}}
   Idempotency-Key: {{$guid}}
   Content-Type: application/json
 }
 
 body:json {
-  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
+  {"role": "other", "installation_model": "standard"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('forbidden', 403);
+  N.problem('unknown_ai_role', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/role'));
+}
+
+docs {
+  Check 6.
 }

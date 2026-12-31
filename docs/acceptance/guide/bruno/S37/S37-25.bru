@@ -1,21 +1,27 @@
 meta {
-  name: S37.25 listAIModels 200: tenant B has none
+  name: S37.25 putAIModel 400: a member that does not exist
   type: http
   seq: 25
 }
 
-get {
-  url: {{core_url}}/api/v1/ai/models
-  body: none
+put {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_b_token}}
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"2"
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model", "version": 3}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(200);
-  test('empty', () => expect(N.json().items).to.eql([]));
+  N.problem('unknown_field', 400);
 }

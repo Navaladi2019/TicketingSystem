@@ -1,5 +1,5 @@
 meta {
-  name: S37.7 createAIModel 409: the job has a model
+  name: S37.7 createAIModel 422: a name with a private address
   type: http
   seq: 7
 }
@@ -17,10 +17,15 @@ headers {
 }
 
 body:json {
-  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
+  {"role": "triage", "base_url": "https://fake-model:8089/v1", "model": "example-model"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('ai_role_taken', 409);
+  N.problem('ai_model_url_refused', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/base_url'));
+}
+
+docs {
+  Check 2. `fake-model` is the installation's model server: nava-core can look the name up, and a customer still can't enter it.
 }

@@ -1,19 +1,18 @@
 meta {
-  name: S37.14 putAIModel 412: another version
+  name: S37.14 createAIModel 403: not a tenant admin
   type: http
   seq: 14
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+post {
+  url: {{core_url}}/api/v1/ai/models
   body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
+  Authorization: Bearer {{alice_token}}
   Idempotency-Key: {{$guid}}
-  If-Match: W/"1"
   Content-Type: application/json
 }
 
@@ -23,6 +22,5 @@ body:json {
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('version_conflict', 412);
-  test('the current ETag', () => expect(res.getHeader('etag')).to.eql('W/"2"'));
+  N.problem('forbidden', 403);
 }

@@ -1,20 +1,33 @@
 meta {
-  name: S37.36 getAIModel 403: not a tenant admin
+  name: S37.36 putAISettings 200: switch AI on, in one region
   type: http
   seq: 36
 }
 
-get {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
-  body: none
+put {
+  url: {{core_url}}/api/v1/ai/settings
+  body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{alice_token}}
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s37_settings}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"opt_in": true, "residency": "eu-central", "turn_text_retention_days": 30}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('forbidden', 403);
+  N.status(200);
+  bru.setVar('s37_settings', String(N.json().version));
+  test('on, with the new version in the ETag', () => { expect([N.json().opt_in, N.json().residency]).to.eql([true, 'eu-central']); expect(res.getHeader('etag')).to.eql('W/"' + N.json().version + '"'); });
+}
+
+docs {
+  Checks 4 and 6.
 }
