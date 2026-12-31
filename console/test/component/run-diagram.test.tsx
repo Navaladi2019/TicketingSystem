@@ -226,6 +226,7 @@ describe("run page: the diagram of a branch", () => {
     client.getRun = async () => ({ ...base, ...over })
     client.getShape = async () => ({ body: BODY, labels: {} })
     const unmount = await mount(<RunPage client={client} runId="running" />, "/?view=diagram")
+    await expect.element(diagram()).toBeVisible()
     await expect.poll(() => lines().length).toBe(8)
     await new Promise((r) => setTimeout(r, 400))
     return unmount

@@ -144,19 +144,24 @@ function Card({ t, run, workspace }: { t: Translate; run: WorkflowBoardCard; wor
           <Line t={t} run={run} />
         </p>
       </div>
-      <Link to={`/admin/workflow-runs/${encodeURIComponent(run.id)}` as never} aria-label={t("admin.wf.board.viewRunOf", { number })} className={`inline-flex min-h-11 shrink-0 items-center text-sm font-medium ${link}`}>
+      <Link to={`/admin/workflow-runs/${encodeURIComponent(run.id)}` as never} data-run={run.id} aria-label={t("admin.wf.board.viewRunOf", { number })} className={`inline-flex min-h-11 shrink-0 items-center text-sm font-medium ${link}`}>
         {t("admin.wf.board.viewRun")}
       </Link>
     </li>
   )
 }
 
-function CouldNotLoad({ t, onRetry }: { t: Translate; onRetry(): void }) {
+/** `focus` when this follows a Try again that failed too: the button that had the focus is a new one. */
+function CouldNotLoad({ t, title, focus, onRetry }: { t: Translate; title: string; focus: boolean; onRetry(): void }) {
+  const button = React.useRef<HTMLButtonElement>(null)
+  React.useEffect(() => {
+    if (focus) button.current?.focus()
+  }, [focus])
   return (
     <div role="alert" className={`${card} grid justify-items-start gap-3 p-8`}>
-      <h2 className="font-semibold">{t("admin.wf.board.error.title")}</h2>
+      <h2 className="font-semibold">{title}</h2>
       <p className="text-sm text-muted-foreground">{t("admin.wf.board.error.text")}</p>
-      <Button className="h-11" onClick={onRetry}>
+      <Button ref={button} className="h-11" onClick={onRetry}>
         {t("admin.wf.retry")}
       </Button>
     </div>
@@ -177,13 +182,29 @@ function CardSkeletons() {
 }
 
 /** The runs behind the selected entry. Mount it with a key of the entry and the version. */
-function Runs({ t, client, workflowKey, entry, version, nothingOpen, workspace }: { t: Translate; client: BoardClient; workflowKey: string; entry: Entry; version: number | undefined; nothingOpen: boolean; workspace: boolean }) {
+function Runs({ t, client, workflowKey, entry, version, nothingOpen, workspace, retried }: { t: Translate; client: BoardClient; workflowKey: string; entry: Entry; version: number | undefined; nothingOpen: boolean; workspace: boolean; retried: React.RefObject<boolean> }) {
   const [items, setItems] = React.useState<WorkflowBoardCard[] | null>(null)
   const [next, setNext] = React.useState<string>()
   const [failed, setFailed] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
   const left = React.useRef<AbortController>(null)
   const sending = React.useRef(false)
+  const panel = React.useRef<HTMLDivElement>(null)
+  const heading = React.useRef<HTMLHeadingElement>(null)
+  /** The first run of the page Load more brought, "" when it brought none. */
+  const [brought, setBrought] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    if (brought === null) return
+    const link = [...(panel.current?.querySelectorAll<HTMLElement>("a[data-run]") ?? [])].find((a) => a.dataset.run === brought)
+    ;(link ?? heading.current)?.focus()
+    setBrought(null)
+  }, [brought])
+  // After Try again, of the board or of these runs, the focus goes to the list's heading.
+  React.useEffect(() => {
+    if (!retried.current || !heading.current) return
+    heading.current.focus()
+    if (items !== null) retried.current = false
+  })
 
   const read = React.useCallback(
     (cursor?: string) => {
@@ -199,6 +220,7 @@ function Runs({ t, client, workflowKey, entry, version, nothingOpen, workspace }
           setLoading(false)
           setItems((had) => (cursor === undefined ? page.items : [...(had ?? []), ...page.items]))
           setNext(page.next_cursor)
+          if (cursor !== undefined) setBrought(page.items[0]?.id ?? "")
         },
         () => {
           if (signal.aborted) return
@@ -211,28 +233,44 @@ function Runs({ t, client, workflowKey, entry, version, nothingOpen, workspace }
     [client, workflowKey, entry.id, version],
   )
   React.useEffect(() => {
-    const panel = (left.current = new AbortController())
+    const open = (left.current = new AbortController())
     sending.current = false
     read()
-    return () => panel.abort()
+    return () => open.abort()
   }, [read])
 
-  if (failed && items === null) return <CouldNotLoad t={t} onRetry={() => read()} />
+  if (failed && items === null) {
+    return (
+      <CouldNotLoad
+        t={t}
+        title={t("admin.wf.board.error.runs")}
+        focus={retried.current}
+        onRetry={() => {
+          retried.current = true
+          read()
+        }}
+      />
+    )
+  }
 
   const empty = items?.length === 0 && next === undefined
   const title = entry.id === "failed" ? (empty ? t("admin.wf.board.noFailed") : t("admin.wf.board.failedRuns")) : entry.name
   return (
-    <div className={`${card} grid content-start gap-3 p-6`}>
-      <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{title}</h2>
-      {entry.id === "hidden" ? <Info text={t("admin.wf.board.hiddenNote")} /> : null}
-      {capped(entry.count) ? <Info text={t(entry.id === "failed" ? "admin.wf.board.cappedFailed" : "admin.wf.board.capped")} /> : null}
+    <div ref={panel} className={`${card} grid content-start gap-3 p-6`}>
+      <h2 ref={heading} tabIndex={-1} className="text-lg font-semibold [overflow-wrap:anywhere]">
+        {title}
+      </h2>
+      {entry.id === "hidden" && !empty ? <Info text={t("admin.wf.board.hiddenNote")} /> : null}
+      {capped(entry.count) && items !== null && items.length > 0 ? (
+        <Info text={[t(entry.id === "failed" ? "admin.wf.board.cappedFailed" : entry.id === "hidden" ? "admin.wf.board.cappedHidden" : "admin.wf.board.capped"), ...(next === undefined ? [] : [t("admin.wf.board.rest")])].join(" ")} />
+      ) : null}
       {items === null ? (
         <div role="status" aria-label={t("admin.wf.board.loading")}>
           <CardSkeletons />
         </div>
       ) : empty ? (
         entry.id !== "failed" ? (
-          <p className="text-sm text-muted-foreground">{t("admin.wf.board.noRunsHere")}</p>
+          <p className="text-sm text-muted-foreground">{t(entry.id === "hidden" ? "admin.wf.board.noRunsHidden" : "admin.wf.board.noRunsHere")}</p>
         ) : nothingOpen ? (
           <p className="text-sm text-muted-foreground">{t("admin.wf.board.nothingOpen")}</p>
         ) : null
@@ -249,8 +287,9 @@ function Runs({ t, client, workflowKey, entry, version, nothingOpen, workspace }
               {t("admin.wf.board.moreFailed")}
             </p>
           ) : null}
+          {/* Not `disabled` while it loads: that would drop the focus. */}
           {next === undefined ? null : (
-            <Button variant="outline" className="h-11" disabled={loading} onClick={() => read(next)}>
+            <Button variant="outline" className="h-11 aria-disabled:opacity-60" aria-disabled={loading} onClick={() => read(next)}>
               {t("admin.wf.board.more")}
             </Button>
           )}
@@ -279,6 +318,8 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
   const [read, setRead] = React.useState<{ of: string; view: View } | null>(null)
   /** The last board read, for the heading and the version list while another version loads. */
   const [workflow, setWorkflow] = React.useState<WorkflowBoard["workflow"] | null>(null)
+  const retried = React.useRef(false)
+  const title = React.useRef<HTMLHeadingElement>(null)
   const of = `${version ?? "all"}:${attempt}`
   const view = read?.of === of ? read.view : "loading"
 
@@ -344,7 +385,9 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
       </nav>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{name}</h1>
+          <h1 ref={title} tabIndex={-1} className="text-2xl font-semibold [overflow-wrap:anywhere]">
+            {name}
+          </h1>
           <p className="text-sm text-muted-foreground">{t("admin.wf.board.intro")}</p>
           {view === "error" ? null : <p className="text-xs text-muted-foreground">{t("admin.wf.board.counted", { zone })}</p>}
         </div>
@@ -367,7 +410,17 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
         ) : null}
       </div>
       {view === "error" ? (
-        <CouldNotLoad t={t} onRetry={() => setAttempt((n) => n + 1)} />
+        <CouldNotLoad
+          t={t}
+          title={t("admin.wf.board.error.title")}
+          focus={retried.current}
+          onRetry={() => {
+            retried.current = true
+            // The heading holds the focus until the run list is there.
+            title.current?.focus()
+            setAttempt((n) => n + 1)
+          }}
+        />
       ) : !board || !selected ? (
         <div role="status" aria-label={t("admin.wf.board.loading")} className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
           <div className={`${card} grid self-start divide-y`}>
@@ -386,7 +439,7 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
         <div className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
           <EntryList t={t} list={list} selected={selected.id} onSelect={(runs) => onSelect({ runs, ...(version === undefined ? {} : { version }) })} />
           <div role="tabpanel" id={PANEL} aria-labelledby={tabId(selected.id)} className="grid content-start">
-            <Runs key={`${of}:${selected.id}`} t={t} client={client} workflowKey={workflowKey} entry={selected} version={version} nothingOpen={nothingOpen} workspace={workspace} />
+            <Runs key={`${of}:${selected.id}`} t={t} client={client} workflowKey={workflowKey} entry={selected} version={version} nothingOpen={nothingOpen} workspace={workspace} retried={retried} />
           </div>
         </div>
       )}

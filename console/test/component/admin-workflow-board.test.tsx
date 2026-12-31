@@ -89,7 +89,7 @@ describe("the board", () => {
     await expect.poll(() => cards().length).toBe(4)
     expect(cards()).toEqual([
       ["INC-0377Title of INC-0377", expect.stringMatching(/^Failed Dec 4, \d\d:20 at Assign to the network team$/)],
-      ["INC-0390Title of INC-0390", expect.stringMatching(/^Failed Dec 4, \d\d:20 after escalate$/)],
+      ["INC-0390Title of INC-0390", expect.stringMatching(/^Failed Dec 4, \d\d:20 at or after escalate$/)],
       ["INC-0396Title of INC-0396", expect.stringMatching(/^Failed Dec 4, \d\d:20$/)],
       ["INC-0397Title of INC-0397", "Failed"],
     ])
@@ -194,11 +194,90 @@ describe("the board", () => {
   })
 
   it.each([
+    ["a step", "s3", "Not all runs on this step were counted, because there are too many."],
+    ["the hidden steps", "hidden", "Not all runs on these steps were counted, because there are too many."],
+    ["Failed", "failed", "Not all failed runs were counted, because there are too many."],
+  ])("points %s to Load more only while the button is there", async (_, runs, note) => {
+    await start(`/admin/workflows/escalation/board?runs=${runs}`, {
+      board: () => ({ ...BOARD, failed: CAPPED, hidden: CAPPED }),
+      runs: (_r, cursor) => (cursor ? { items: [run("INC-2")] } : { items: [run("INC-1")], next_cursor: "c1" }),
+    })
+    await expect.element(page.getByText(`${note} Load more to see the rest.`, { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Load more" }).click()
+    await expect.element(page.getByText(note, { exact: true })).toBeVisible()
+    expect(document.body.textContent).not.toContain("Load more")
+  })
+
+  it.each(["failed", "s3", "hidden"])("says nothing about counting on an empty list (%s)", async (runs) => {
+    await start(`/admin/workflows/escalation/board?runs=${runs}`, { board: () => ({ ...BOARD, failed: CAPPED, hidden: CAPPED }), runs: () => ({ items: [] }) })
+    await expect.poll(() => panel()?.querySelector("[role=status]")).toBe(null)
+    await expect.poll(() => panel()?.textContent).toMatch(/No (failed|open) runs/)
+    expect(panel()!.textContent).not.toMatch(/counted|too many|Load more/)
+  })
+
+  it("has its own words for hidden steps without a run", async () => {
+    await start("/admin/workflows/escalation/board?runs=hidden", { runs: () => ({ items: [] }) })
+    await expect.element(page.getByText("No open runs on steps that depend on information you can't see.")).toBeVisible()
+    expect(panel()!.textContent).not.toContain("These runs are on steps")
+  })
+
+  const focused = () => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent
+
+  it.each([
+    ["with a page after it", "c2"],
+    ["as the last page", undefined],
+  ])("moves the focus to the first new run after Load more, %s", async (_, after) => {
+    await start(undefined, { runs: (_r, cursor) => (cursor ? { items: [run("INC-2"), run("INC-3")], ...(after ? { next_cursor: after } : {}) } : { items: [run("INC-1")], next_cursor: "c1" }) })
+    await expect.element(page.getByRole("button", { name: "Load more" })).toBeVisible()
+    ;(page.getByRole("button", { name: "Load more" }).element() as HTMLElement).focus()
+    await userEvent.keyboard("{Enter}")
+    await expect.poll(focused).toBe("View run: INC-2")
+  })
+
+  const failsOnce = <T,>(then: T) => {
+    let calls = 0
+    return () => (calls++ === 0 ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(then))
+  }
+  const tryAgain = async () => {
+    await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible()
+    ;(page.getByRole("button", { name: "Try again" }).element() as HTMLElement).focus()
+    await userEvent.keyboard("{Enter}")
+  }
+
+  it.each([
+    ["the board", { board: failsOnce(BOARD) }],
+    ["the runs", { runs: failsOnce({ items: [run("INC-1")] }) }],
+  ])("moves the focus to the list's heading after Try again for %s", async (_, over) => {
+    await start(undefined, over)
+    await tryAgain()
+    await expect.poll(() => cards().length).toBeGreaterThan(0)
+    expect(document.activeElement?.tagName).toBe("H2")
+    expect(focused()).toBe("Failed runs")
+  })
+
+  it.each([
+    ["the board", { board: () => Promise.reject(new TypeError("Failed to fetch")) }],
+    ["the runs", { runs: () => Promise.reject(new TypeError("Failed to fetch")) }],
+  ])("keeps the focus on Try again when %s still can't be read", async (_, over) => {
+    await start(undefined, over)
+    await tryAgain()
+    await new Promise((r) => setTimeout(r, 200))
+    expect(focused()).toBe("Try again")
+  })
+
+  it("says these runs, not the board, when only one entry's runs fail", async () => {
+    await start(undefined, { runs: () => Promise.reject(new TypeError("Failed to fetch")) })
+    await expect.element(page.getByRole("heading", { name: "We couldn't load these runs" })).toBeVisible()
+    expect(document.body.textContent).not.toContain("couldn't load the board")
+    expect(tabs().length).toBe(6)
+  })
+
+  it.each([
     ["the board", { board: vi.fn<() => Promise<WorkflowBoard>>().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(BOARD) }],
     ["the runs", { runs: vi.fn<() => Promise<WorkflowBoardCardList>>().mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue({ items: [run("INC-1")] }) }],
   ])("says it could not load %s, and tries again", async (_, over) => {
     await start(undefined, over)
-    await expect.element(page.getByRole("heading", { name: "We couldn't load the board" })).toBeVisible()
+    await expect.element(page.getByRole("heading", { name: /We couldn't load (the board|these runs)/ })).toBeVisible()
     await page.getByRole("button", { name: "Try again" }).click()
     await expect.poll(() => cards().length).toBeGreaterThan(0)
   })
@@ -269,6 +348,8 @@ describe("the workflow list", () => {
     await page.getByRole("button", { name: /Starter/ }).last().click()
     await expect.element(page.getByRole("menuitem", { name: "See runs" })).toHaveAttribute("aria-disabled", "true")
     await userEvent.keyboard("{Escape}")
+    // The first menu is still closing: opening the second now would leave two "See runs".
+    await expect.poll(() => page.getByRole("menuitem").elements().length).toBe(0)
     await page.getByRole("button", { name: /Escalation/ }).last().click()
     await page.getByRole("menuitem", { name: "See runs" }).click()
     await expect.poll(() => tabs().length).toBe(6)
