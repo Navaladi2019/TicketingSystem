@@ -38,10 +38,11 @@ The machine is `nava-bench`: Linux, 4 cores, 8 GB, 20 GB of disk. It needs Docke
 - If the machine is paused during a pair or a round and then goes on, that pair or round is repeated.
 - **A lost database:** if PostgreSQL stops during a pair or a table's last round, its file can still be finished, with the flag "failed saves", and `start` then skips it. Look at `error_text`. If the database was gone, move that file out of the folder and run `start` again. Do this only for a lost database, never because of the numbers, and name the file in the results.
 
-**What was different in the slot of 31 December 2026.** Nothing in the harness changed; this is what the machine needed.
+**What was different in the slot of 31 December 2026.** This is what the machine needed, and one later decision.
 
 - **Disk:** the harness was planned for 200 saves a second. The first minutes gave about 780, and the database grew 5.4 MB a second with 11 GB free, so a whole table on one database would have filled the disk.
 - **Rounds of 30 s, not 60 s** (`NAVA_PERF_SECONDS=30`), on a database of their own. `slot-drive.sh` ran beside `run.sh`: after a table's three pairs it ended the test once and started it again. The pairs are unchanged. It also ends the test when less than 1.5 GB is free.
+- **3 and 5 handlers** became a fixed part during the run. Only the choice of tables changed, not how a save or a round works. The new test was built elsewhere; `slot-more.sh` puts it in place when the planned tables are finished, and starts it.
 - **Docker** kept its data on the root disk (7 GB free) and saw 2 of the 4 cores. Its data folder was moved to `/data` and Docker was restarted before `build`.
 - The harness log says "400 tenants". That is a fixed text of the older test; the database had 20.
 
@@ -75,7 +76,7 @@ The machine is `nava-bench`: Linux, 4 cores, 8 GB, 20 GB of disk. It needs Docke
     - Before each round and each pair: `VACUUM (ANALYZE)` on `outbox`, `app_execution`, `records` and `app_trigger`, a wait for autovacuum, then `CHECKPOINT`.
     - The order changes each round. In the counted rounds, today follows a different state each time and never comes first; `TestSP1Order` checks that.
 - **Nothing voids a round or a pair.** A slow host or storage probe, autovacuum still running, other busy containers, failed saves and "today" over 50 ms are flags on the line.
-- **If 10 handlers miss** in either shape for create on `gaps`, 3 and 5 run in both shapes, with a "today" of their own.
+- **3 and 5 handlers always run** for create on `gaps`, large and small tenants, in both shapes, with a "today" of their own. (Until 20:20 UTC on 31 December 2026 they ran only if 10 missed. The Technical Lead changed that before any handler result was read: on a fast machine 10 can pass 50 ms and still add more than the reference machine has to spare, 2.8 ms or 5.9%.)
 - **Cost per save** comes from a separate pass that isn't timed: 200 saves, 1 client, PostgreSQL's own counters. Buffers leave out the system catalogs. WAL includes background writes, so read it as a rough number.
 - **Relay:** the real `nava-relay`, PgBouncer and Temporal of `compose.yaml` in the project `nava-sp1-relay`, with `fsync` on; 10,000 waiting rows of one tenant, 3 times. The rows have kind `nava.interpreter`, because Temporal's authorizer refuses `nava.app` today. No worker runs, so nothing executes what the relay starts.
 

@@ -40,10 +40,10 @@ index d825da22..5c603e36 100644
  const perfSchema = `{
 diff --git a/internal/server/records_perf_sp1_integration_test.go b/internal/server/records_perf_sp1_integration_test.go
 new file mode 100644
-index 00000000..03d8c446
+index 00000000..3993b3aa
 --- /dev/null
 +++ b/internal/server/records_perf_sp1_integration_test.go
-@@ -0,0 +1,1260 @@
+@@ -0,0 +1,1214 @@
 +//go:build integration && perf
 +
 +// SP-1 of ADR-026 (TICK-1748): what apps add to saving a ticket. Throwaway.
@@ -90,8 +90,6 @@ index 00000000..03d8c446
 +)
 +
 +const (
-+	sp1Line      = 50.0 // ms, create p95 at 8 clients (docs/budgets.md)
-+	sp1Added     = 2.8  // ms over today, when today itself is above sp1Line
 +	sp1Miss      = "never"
 +	sp1Created   = "record.created"
 +	sp1Updated   = "record.updated"
@@ -802,7 +800,7 @@ index 00000000..03d8c446
 +}
 +
 +// sp1Todo lists the units of c that aren't there yet, with those of its table
-+// of 3 and 5 handlers once the rounds show that it is needed.
++// of 3 and 5 handlers last.
 +func sp1Todo(t *testing.T, dir string, c sp1Combo) []string {
 +	t.Helper()
 +	var all []string
@@ -810,47 +808,32 @@ index 00000000..03d8c446
 +		all = append(all, sp1Unit("pair", c.name, name))
 +	}
 +	all = append(all, sp1Unit("rounds", c.name), sp1Unit("costs", c.name))
-+	if more, ok := sp1More(t, dir, c); ok {
++	if more, ok := sp1More(c); ok {
 +		all = append(all, sp1Unit("rounds", more.name), sp1Unit("costs", more.name))
 +	}
 +	return slices.DeleteFunc(all, func(u string) bool { return sp1Done(dir, u) })
 +}
 +
-+// sp1More is the table of 3 and 5 handlers, if 10 miss the line in one shape.
++// sp1More is the table of 3 and 5 handlers beside a table with pairs. It always
++// runs: on a fast machine 10 handlers can pass the line and still add too much.
 +// It has both shapes, so that today has four other states to follow.
-+func sp1More(t *testing.T, dir string, c sp1Combo) (sp1Combo, bool) {
-+	t.Helper()
-+	if len(c.paired) == 0 || !sp1Done(dir, sp1Unit("rounds", c.name)) {
-+		return sp1Combo{}, false
-+	}
-+	b, err := os.ReadFile(filepath.Join(dir, sp1Unit("rounds", c.name)))
-+	if err != nil {
-+		t.Fatal(err)
-+	}
-+	p95s := map[string][]float64{}
-+	for line := range strings.Lines(string(b)) {
-+		var r sp1Round
-+		if err := json.Unmarshal([]byte(line), &r); err != nil {
-+			t.Fatal(err)
-+		}
-+		if r.Round > 0 {
-+			p95s[r.State] = append(p95s[r.State], r.P95)
-+		}
-+	}
-+	today := sp1Median(p95s["today"])
-+	if sp1Passes(today, sp1Median(p95s[sp1Name(10, sp1ShapeEach)])) && sp1Passes(today, sp1Median(p95s[sp1Name(10, sp1ShapeOne)])) {
++func sp1More(c sp1Combo) (sp1Combo, bool) {
++	if len(c.paired) == 0 {
 +		return sp1Combo{}, false
 +	}
 +	return sp1Combo{name: c.name + ", 3 and 5 handlers", small: c.small, states: []string{"today",
 +		sp1Name(3, sp1ShapeEach), sp1Name(5, sp1ShapeEach), sp1Name(3, sp1ShapeOne), sp1Name(5, sp1ShapeOne)}}, true
 +}
 +
-+// sp1Passes is the issue's pass line for medians of the rounds' p95.
-+func sp1Passes(today, p95 float64) bool {
-+	if today <= sp1Line {
-+		return p95 <= sp1Line
++// sp1Next is the table this process runs: c, or its table of 3 and 5 handlers
++// once nothing else of c is left in todo.
++func sp1Next(c sp1Combo, todo []string) sp1Combo {
++	if more, ok := sp1More(c); ok && !slices.ContainsFunc(todo, func(u string) bool {
++		return u != sp1Unit("rounds", more.name) && u != sp1Unit("costs", more.name)
++	}) {
++		return more
 +	}
-+	return p95 <= today+sp1Added
++	return c
 +}
 +
 +func TestSP1(t *testing.T) {
@@ -943,12 +926,8 @@ index 00000000..03d8c446
 +			}
 +		})
 +	}
-+	// 3 and 5 handlers, if needed, are a table of their own: the next process runs it.
-+	if more, ok := sp1More(t, dir, c); ok && !slices.ContainsFunc(sp1Todo(t, dir, c), func(u string) bool {
-+		return u != sp1Unit("rounds", more.name) && u != sp1Unit("costs", more.name)
-+	}) {
-+		c = more
-+	}
++	// 3 and 5 handlers are a table of their own: the next process runs it.
++	c = sp1Next(c, sp1Todo(t, dir, c))
 +	run(c)
 +	sizes("at the end")
 +}
@@ -973,18 +952,11 @@ index 00000000..03d8c446
 +func TestSP1Resume(t *testing.T) {
 +	gaps, _ := sp1Combos()
 +	c, dir := gaps[0], t.TempDir()
++	more, ok := sp1More(c)
 +	units := sp1Todo(t, dir, c)
-+	if len(units) != 5 { // three pairs, the rounds, the cost pass
++	// Three pairs, the rounds, the cost pass; then 3 and 5 handlers, whatever 10 show.
++	if len(units) != 7 || !ok || !slices.Equal(units[5:], []string{sp1Unit("rounds", more.name), sp1Unit("costs", more.name)}) {
 +		t.Fatalf("units = %v", units)
-+	}
-+	rounds := func(ten float64) func(put func(any)) {
-+		return func(put func(any)) {
-+			for r := range 5 {
-+				put(sp1Round{State: "today", Round: r, P95: 60})
-+				put(sp1Round{State: sp1Name(10, sp1ShapeEach), Round: r, P95: ten})
-+				put(sp1Round{State: sp1Name(10, sp1ShapeOne), Round: r, P95: 61})
-+			}
-+		}
 +	}
 +	for i, u := range units {
 +		// A cut leaves a .part file, which doesn't count.
@@ -997,9 +969,7 @@ index 00000000..03d8c446
 +		ran := false
 +		sp1Write(t, dir, u, func(put func(any)) {
 +			ran = true
-+			if strings.HasPrefix(u, "rounds") {
-+				rounds(61)(put)
-+			}
++			put(sp1Round{State: "today"})
 +		})
 +		sp1Write(t, dir, u, func(func(any)) { t.Fatalf("%s ran twice", u) })
 +		if !ran {
@@ -1009,14 +979,9 @@ index 00000000..03d8c446
 +	if got := sp1Todo(t, dir, c); len(got) != 0 {
 +		t.Fatalf("a complete table still has %v", got)
 +	}
-+	// 10 handlers miss in one shape: the table of 3 and 5 is still to do.
-+	if err := os.Remove(filepath.Join(dir, sp1Unit("rounds", c.name))); err != nil {
-+		t.Fatal(err)
-+	}
-+	sp1Write(t, dir, sp1Unit("rounds", c.name), rounds(70))
-+	more, ok := sp1More(t, dir, c)
-+	if want := []string{sp1Unit("rounds", more.name), sp1Unit("costs", more.name)}; !ok || !slices.Equal(sp1Todo(t, dir, c), want) {
-+		t.Fatalf("after a miss: %v, want %v", sp1Todo(t, dir, c), want)
++	// What the first five leave to a process of its own: a fresh database for 3 and 5.
++	if sp1Next(c, units[4:]).name == more.name || sp1Next(c, units[5:]).name != more.name {
++		t.Fatal("3 and 5 handlers run after the rest of their table, not with it")
 +	}
 +	if sp1Paused(time.Now().Add(-time.Minute), time.Minute) || !sp1Paused(time.Now().Add(-2*time.Minute), time.Minute) {
 +		t.Fatal("a pause is more than 30 s over plan")
@@ -1029,17 +994,6 @@ index 00000000..03d8c446
 +	if rec.Code != http.StatusCreated {
 +		t.Fatalf("switch to gapless = %d: %s", rec.Code, rec.Body)
 +	}
-+}
-+
-+func sp1Median(v []float64) float64 {
-+	s := slices.Sorted(slices.Values(v))
-+	if len(s) == 0 {
-+		return 0
-+	}
-+	if len(s)%2 == 1 {
-+		return s[len(s)/2]
-+	}
-+	return (s[len(s)/2-1] + s[len(s)/2]) / 2
 +}
 +
 +// ---- correctness, on a small seed --------------------------------------------
