@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"net"
@@ -39,11 +40,16 @@ func (s *syncBuffer) String() string {
 }
 
 // freeAddrs holds both ports before it frees either, so they differ.
+// The host is a random 127.x.y.z, so that no other package's test server on
+// 127.0.0.1 can take a port and answer before run listens (TICK-1973).
 func freeAddrs(t *testing.T) (a, b string) {
 	t.Helper()
+	var r [3]byte
+	_, _ = rand.Read(r[:]) // never fails
+	host := net.IPv4(127, 1+r[0]%254, r[1], 1+r[2]%254).String()
 	var addrs [2]string
 	for i := range addrs {
-		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", net.JoinHostPort(host, "0"))
 		if err != nil {
 			t.Fatal(err)
 		}
