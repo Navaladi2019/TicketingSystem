@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -213,7 +212,7 @@ func (e *runEnv) traced(t *testing.T, q *runQueries) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := newTestHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), e.tel, e.tokens, stubPaths{},
+	h, err := newTestHandler(slog.New(slog.DiscardHandler), e.tel, e.tokens, stubPaths{},
 		server.WithLimiter(e.lim), server.WithPool(pool), server.WithAllocatorPool(etAllocPool(t, pool)), server.WithAuditReader(etAuditReader(t, pool)), server.WithCursors(kr))
 	if err != nil {
 		t.Fatal(err)
