@@ -1,0 +1,25 @@
+meta {
+  name: S90.46 The step types: 200, all that can be published
+  type: http
+  seq: 46
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-step-types
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const t = N.json().step_types;
+  test('six types, each with a form and a schema', () => {
+    expect(t.map(x => x.type)).to.include.members(['condition', 'branch', 'timer', 'wait_signal', 'update_record', 'end']);
+    t.forEach(x => { expect(x.schema).to.be.an('object'); expect(x.form).to.be.an('array'); });
+  });
+}

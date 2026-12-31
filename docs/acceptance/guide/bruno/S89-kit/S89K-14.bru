@@ -1,0 +1,70 @@
+meta {
+  name: S89K.14 Setup: a draft of the approval, with a name and a label for its result
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s89k_approves_{{s89k_run}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "s89k_ticket_{{s89k_run}}",
+        "when": {
+          "field": {
+            "path": "/flow",
+            "op": "eq",
+            "value": "approve"
+          }
+        }
+      },
+      "start": "ask",
+      "steps": [
+        {
+          "key": "ask",
+          "type": "condition",
+          "field": "/state",
+          "op": "eq",
+          "value": "open",
+          "then": "approved",
+          "else": "denied"
+        },
+        {
+          "key": "approved",
+          "type": "end",
+          "result": "approved"
+        },
+        {
+          "key": "denied",
+          "type": "end",
+          "result": "denied"
+        }
+      ]
+    },
+    "base_version": 0,
+    "name": "Approval",
+    "result_labels": {
+      "approved": "Approved"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s89k_etag', N.header('ETag'));
+}

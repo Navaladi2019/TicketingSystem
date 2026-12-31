@@ -9,9 +9,9 @@
   --nava-color-bg: #f8f9fb;
   --nava-color-border: #c2c6d4;
   --nava-color-border-strong: #737784;
-  --nava-color-danger: #ba1a1a;
+  --nava-color-danger: #b42318;
   --nava-color-danger-hover: #93000a;
-  --nava-color-danger-subtle: #ffdad6;
+  --nava-color-danger-subtle: #fdecea;
   --nava-color-focus: #1f5fbf;
   --nava-color-on-accent: #ffffff;
   --nava-color-scrim: #191c1e;
@@ -23,9 +23,9 @@
   --nava-color-text-2: #424752;
   --nava-color-text-3: #6b6f7b;
   --nava-color-text-inv: #ffffff;
-  --nava-color-warning: #7c3600;
-  --nava-color-warning-border: #ffb68e;
-  --nava-color-warning-subtle: #ffdbc9;
+  --nava-color-warning: #8a5a00;
+  --nava-color-warning-border: #f0d9a0;
+  --nava-color-warning-subtle: #fff5dc;
   --nava-font-family-sans: Inter, system-ui, sans-serif;
   --nava-font-size-body: 0.875rem;
   --nava-font-size-callout: 0.8125rem;

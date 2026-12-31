@@ -5,10 +5,13 @@ package server
 // accessrequests_integration_test.go.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,10 +19,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
 // changeRequestCalls calls every route of the two-person rule once.
@@ -102,6 +107,33 @@ func TestTick1422RoutesFailWithoutACallerOrADatabase(t *testing.T) {
 		if _, err := h.ListAccessChangeRequests(caller, api.ListAccessChangeRequestsRequestObject{Params: params}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// A secret that the audit entry refused is named by its place in the request,
+// and logged without its value.
+func TestSecretRefusalsPointIntoTheRequest(t *testing.T) {
+	t.Parallel()
+	var logged bytes.Buffer
+	h := &handlers{log: slog.New(slog.NewTextHandler(&logged, nil))}
+	refused := func(path string) error {
+		return fmt.Errorf("audit: %w", secrets.Check([]byte(`[{"op":"add","path":"`+path+`","value":"https://u:canary@h"}]`), nil, secrets.DomainConfig))
+	}
+	for _, tc := range []struct {
+		got  error
+		want string
+	}{
+		{h.changeRequestProblem(t.Context(), refused("/rules/policies/0/name")), "/document/policies/0/name"},
+		{h.changeRequestProblem(t.Context(), refused("/masks/0/path")), "/masks/0/path"},
+		{h.numberFormatError(t.Context(), refused("/fields/priority/high")), "/document/fields/priority/high"},
+	} {
+		pe, ok := errors.AsType[*problemError](tc.got)
+		if !ok || pe.code != problem.ConfigSecretInContent || len(pe.fields) != 1 || pe.fields[0] != invalid(tc.want, "secret") {
+			t.Errorf("got %+v, want %s at %s", tc.got, problem.ConfigSecretInContent, tc.want)
+		}
+	}
+	if n := strings.Count(logged.String(), "secret in content"); n != 3 || strings.Contains(logged.String(), "canary") {
+		t.Errorf("%d refusals logged, want 3 without the value: %s", n, logged.String())
 	}
 }
 

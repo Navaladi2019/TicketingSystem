@@ -1,0 +1,41 @@
+# Hourly run check alerts (ADR-024 D7, TICK-1946). Local dev only, like the
+# scrape config; prometheus.yml loads every file in this directory. Runbook:
+# docs/operator/run-check.md.
+#
+# Each nava-worker reports run_check_need_attention: the open workflow runs
+# that Temporal keeps failing to continue, over the tenants it checked in the
+# last 2 hours. No series has a tenant label; the tenant_id and the run's
+# outbox_id are on the nava-worker "run check" log lines. Tests:
+# ../tests/runcheck_test.yml (lineage.TestAlertRules).
+groups:
+  - name: runcheck
+    rules:
+      - alert: WorkflowRunNeedsAttention
+        expr: max(run_check_need_attention) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A workflow run cannot go on; Temporal has failed to continue it at least 5 times (ADR-024 D7).
+          description: >-
+            Find the tenant_id and outbox_id on the nava-worker "Temporal keeps
+            failing to continue this workflow run" log line. See
+            docs/operator/run-check.md.
+      - alert: RunCheckNoAnswer
+        expr: sum(increase(run_check_no_answer_total[2h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Temporal refused or did not answer a question about a workflow run, so a dead run may look open (ADR-024 D7).
+          description: >-
+            The run was left as it is and is asked about again within the hour.
+            The kind of error is on the nava-worker "no answer from Temporal"
+            log line. See docs/operator/run-check.md.
+      - alert: RunCheckFailing
+        expr: sum(increase(run_check_failures_total[2h])) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: The hourly check for dead workflow runs keeps failing (ADR-024 D7).
+          description: >-
+            The reason is on the nava-worker "run check failed" log line. See
+            docs/operator/run-check.md.

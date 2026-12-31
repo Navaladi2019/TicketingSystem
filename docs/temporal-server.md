@@ -73,20 +73,27 @@ So a platform identity must never name a workflow type or task queue it does not
 own (S1: a relay start of `temporal-sys-batch-workflow` terminated another
 tenant's workflow). A request is allowed only if **every** workflow type, task
 queue and workflow id it names is on the compiled-in allow-list in
-`authz/policy.go` (`platformWorkflowTypes = {audit.seal, field_index.backfill.run, field_index.coordinator, nava.interpreter}`,
-`platformTaskQueues = {nava-tq}`; `nava.interpreter` is the one generic type every
-workflow definition runs as, PLAN-003 D-3-11). `audit.seal` is the ADR-004 R16
-audit sealer (R18, TICK-438). It is also the one entry of
-`startOnlyWorkflowTypes`: only a relay start may name it, and a worker's
+`authz/policy.go`: `platformWorkflowTypes` (`audit.seal`, `date.sweep`,
+`field_index.coordinator`, `field_index.backfill.run`, `field_index.remove.run`,
+`field_index.promote.run`, `field_index.demote.run`, `nava.agent`,
+`nava.interpreter`, `run.check`, `schema.backfill`) and `platformTaskQueues`
+(`nava-tq`, `schema-backfill`, and the agent's queue
+`nava-agent-gadk1.0.0-adk2.8.0`). `nava.interpreter` is the one generic type every
+workflow definition runs as (PLAN-003 D-3-11). `audit.seal` is the ADR-004 R16
+audit sealer (R18, TICK-438). It is also in `startOnlyWorkflowTypes`, with
+`date.sweep`, `run.check` and `schema.backfill`: only a relay start may name one
+of these, and a worker's
 `StartChildWorkflowExecution` or `ContinueAsNewWorkflowExecution` of it is
-denied (TICK-449), because the sealer reschedules through the outbox
-(`authz/workload_audit_seal_test.go`). `field_index.coordinator` and
+denied (TICK-449), because each run must start from an outbox row, through the relay
+(`authz/workload_audit_seal_test.go`). `run.check` is the hourly check of
+workflow runs (ADR-024 D7, TICK-1946; `authz/workload_run_check_test.go`). `field_index.coordinator` and
 `field_index.backfill.run` are the ADR-006 D10 field-index backfill (PLAN-007
 D-7-12, TICK-745). The coordinator is one workflow per tenant,
 `t:<tenant>:field_index.coordinator`: `nava-relay` signal-with-starts it from a
 `field_index.backfill` outbox row, and it continues as new, so it is not
-start-only. `field_index.backfill.run` is the one entry of
-`childOnlyWorkflowTypes`: only a worker's child (or continue-as-new) may name it,
+start-only. `field_index.backfill.run` is in
+`childOnlyWorkflowTypes`, with `field_index.remove.run`, `field_index.promote.run`,
+`field_index.demote.run` and `nava.agent`: only a worker's child (or continue-as-new) may name it,
 and a relay `StartWorkflowExecution` or `SignalWithStartWorkflowExecution` of it
 is denied, so no backfill runs around the coordinator's one-per-tenant rule
 (`authz/workload_field_index_test.go`). The two M1 smoke types were
@@ -102,7 +109,7 @@ prints both sets.
 | D9a | `nava-relay` `StartWorkflowExecution`, `SignalWithStartWorkflowExecution` | type not in the set (empty included) | `workflow_type_not_allowed` |
 | | | queue kind not NORMAL / UNSPECIFIED | `task_queue_kind_not_allowed` |
 | | | queue name not in the set | `task_queue_not_allowed` |
-| | | type in `childOnlyWorkflowTypes` (`field_index.backfill.run`; TICK-745) | `workflow_type_not_allowed` |
+| | | type in `childOnlyWorkflowTypes` (`field_index.backfill.run`, `field_index.remove.run`, `field_index.promote.run`, `field_index.demote.run`, `nava.agent`) | `workflow_type_not_allowed` |
 | | | workflow id without `t:<tenant>:` | `workflow_id_no_tenant` |
 | | | `CronSchedule` set (any non-empty string; TICK-573) | `start_cron` |
 | | | workflow `RetryPolicy` set (any, an empty one included; TICK-573) | `start_retry_policy` |
@@ -113,7 +120,7 @@ prints both sets.
 | | | queue not in the set | `task_queue_not_allowed` |
 | D9c | `ScheduleActivityTask` | queue set and not in the set | `task_queue_not_allowed` |
 | D9c | `StartChildWorkflowExecution`, `ContinueAsNewWorkflowExecution` | type not in the set (empty is denied, not inherited) | `workflow_type_not_allowed` |
-| | | type in `startOnlyWorkflowTypes` (`audit.seal`) | `workflow_type_not_allowed` |
+| | | type in `startOnlyWorkflowTypes` (`audit.seal`, `date.sweep`, `run.check`, `schema.backfill`) | `workflow_type_not_allowed` |
 | | | queue set and not in the set | `task_queue_not_allowed` |
 | D9c | `ScheduleActivityTask`, `StartChildWorkflowExecution`, `ContinueAsNewWorkflowExecution` | queue kind not NORMAL / UNSPECIFIED | `task_queue_kind_not_allowed` |
 | D9c | `StickyAttributes` (`command=StickyAttributes`) | the D9b STICKY rule fails | `sticky_queue_not_allowed` |
@@ -122,7 +129,7 @@ prints both sets.
 | | | token workflow id without `t:<tenant>:` | `workflow_id_no_tenant` |
 | D9d query clause | `nava-worker` `RespondQueryTaskCompleted` | task token does not decode as `token.v1.QueryTask` | `task_token_invalid` |
 | | | token task queue neither in the set nor `<host>:<uuid>` | `task_queue_not_allowed` |
-| D9e | `nava-worker` `GetWorkflowExecutionHistory` | workflow id without `t:<tenant>:` | `workflow_id_no_tenant` |
+| D9e | `nava-worker` `GetWorkflowExecutionHistory`, `DescribeWorkflowExecution` (the hourly run check, TICK-1946) | workflow id without `t:<tenant>:` | `workflow_id_no_tenant` |
 | D9f | `nava-core` `RequestCancelWorkflowExecution`, `UpdateWorkflowExecution`, `QueryWorkflow`, `DescribeWorkflowExecution`, `GetWorkflowExecutionHistory` | workflow id without `t:<tenant>:` (empty included) | `workflow_id_no_tenant` |
 | D9g | `nava-worker` `ShutdownWorker` | `StickyTaskQueue` set and not `<host>:<uuid>`, or in the set | `sticky_queue_not_allowed` |
 | | `ShutdownWorker`, `RecordWorkerHeartbeat`, `PollWorkflowTaskQueue`, `PollActivityTaskQueue` | a present `WorkerHeartbeat` whose `TaskQueue` is not in the set (empty included) | `task_queue_not_allowed` |
@@ -145,7 +152,9 @@ D9b+ stops a versioned poll from making matching start the
 `temporal-sys-worker-deployment*` workflows in `nava`. D9g stops `ShutdownWorker`
 force-unloading the `nava-tq` root partition. D9e and D9f prove the workflow is
 *a* tenant's, not *which* tenant's: the `nava-core` and `nava-worker`
-certificates carry no tenant. `nava-operator` stays outside D9.
+certificates carry no tenant. For the worker's `DescribeWorkflowExecution`,
+`internal/runcheck/temporalstatus` keeps tenants apart: it builds the id from a
+row it reads as the verified tenant. `nava-operator` stays outside D9.
 
 `nava-offboard` is the identity of the command that removes a tenant (ADR-022
 D10). It may call only the two APIs above, not even `GetSystemInfo`, so its

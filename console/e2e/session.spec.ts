@@ -8,6 +8,7 @@ import type { Page } from "@playwright/test"
 
 import { expect, test, type Guard } from "./guards/fixture.ts"
 import { arrowTo, secondTabDropped, tabTo } from "./guards/session.ts"
+import { openSignIn } from "./guards/stall.ts"
 import { dumpStorage, pendingIn } from "./guards/storage.ts"
 
 const ALICE = { username: process.env.NAVA_ALICE_USER ?? "alice@tenant-a.test", password: process.env.NAVA_ALICE_PASSWORD ?? "dev-only-alice" }
@@ -27,7 +28,7 @@ async function forbidTenantName(guard: Guard, page: Page) {
 }
 
 async function signIn(page: Page) {
-  await page.goto("/")
+  await openSignIn(page, "/")
   await page.locator("#username").fill(ALICE.username)
   // Keycloak 26 with organizations enabled signs in identity-first: the username on one page, the
   // password on the next. A single-page form (both fields at once) is handled too.
@@ -65,7 +66,7 @@ test("sign in, see the shell, reload with no prompt, sign out", async ({ guard }
   await page.getByRole("button", { name: /account menu/ }).click()
   await page.getByRole("menuitem", { name: "Sign out" }).click()
   await expect(page.locator("#username")).toBeVisible()
-  await page.goto("/")
+  await openSignIn(page, "/")
   await expect(page.locator("#username")).toBeVisible()
   await expect(page.getByTestId("account-menu")).toHaveCount(0)
 })
@@ -77,7 +78,7 @@ test("signing out in one tab signs out the other", async ({ guard }) => {
   await forbidTenantName(guard, page)
   const other = await context.newPage()
   await guard.watch(other)
-  await other.goto("/")
+  await openSignIn(other, "/")
   await expect(other.getByTestId("account-menu")).toBeVisible() // SSO session: no prompt in the second tab
 
   await page.getByRole("button", { name: /account menu/ }).click()
@@ -94,7 +95,7 @@ test("an unknown path shows the reference 404 inside the signed-in shell", async
   await guarded(guard)
   await signIn(page)
   await forbidTenantName(guard, page)
-  await page.goto("/no/such/page")
+  await openSignIn(page, "/no/such/page")
   await expect(page.getByTestId("state-not-found")).toBeVisible()
   await guard.a11y(page, "reference 404")
 })
@@ -102,7 +103,7 @@ test("an unknown path shows the reference 404 inside the signed-in shell", async
 test("keyboard only: sign in with the Keycloak form, then move between areas", async ({ guard }) => {
   const { page } = guard
   await guarded(guard)
-  await page.goto("/")
+  await openSignIn(page, "/")
   await expect(page.locator("#username")).toBeVisible()
   await page.locator("#username").focus() // Keycloak autofocuses it; this only makes the start deterministic
   await page.keyboard.type(ALICE.username)

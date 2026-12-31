@@ -54,6 +54,7 @@ ALTER TABLE entity_definition_versions DISABLE TRIGGER entity_definition_version
 ALTER TABLE acl_versions DISABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE workflow_definitions DISABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions DISABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE entity_action_versions DISABLE TRIGGER entity_action_versions_audit_commit_check;
 ALTER TABLE comments DISABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links DISABLE TRIGGER record_links_audit_commit_check;
 
@@ -324,6 +325,16 @@ FROM (VALUES
         '{"format": "v1"}', '0b000000-0000-4000-8000-0000000006b2', '0b000000-0000-4000-8000-0000000003b1')
 ) AS v (tenant_id, id, definition_id, version, body, entity, published_by);
 
+-- workflow_drafts (TICK-1882, ADR-024 D5): both tenants have a draft of triage,
+-- with the same id, and only tenant B has one of escalate.
+INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 1,
+        '0a000000-0000-4000-8000-0000000003a1', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 2,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'escalate', '0b000000-0000-4000-8000-0000000018b2', '{}', 0,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1');
+
 -- workflow_cause (P3-40, D-3-29): outbox id 0d…9d5 is a delivery in both
 -- tenants, so a lookup by it alone would find tenant B's row. Each names its
 -- own tenant's seeded workflow_ref.
@@ -334,6 +345,14 @@ INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origi
         '0d000000-0000-4000-8000-0000000009d1', 1),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000012b5', '0b000000-0000-4000-8000-0000000001b2',
         '0d000000-0000-4000-8000-0000000009d1', 2);
+
+-- workflow_walk_log (TICK-1957, ADR-024 D6): run a1 and run b1 each walked a
+-- step of the same id.
+INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000001a1', '0d000000-0000-4000-8000-0000000019d1',
+        '{0d000000-0000-4000-8000-0000000019d1}'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000001b1', '0d000000-0000-4000-8000-0000000019d1',
+        '{0d000000-0000-4000-8000-0000000019d1}');
 
 -- One open waiting run per tenant (the D-3-29 waiting state), on the same
 -- signal id, so a lookup by it alone would find both tenants' refs.
@@ -422,6 +441,12 @@ INSERT INTO rfv_bool (tenant_id, field_id, record_id, ord, value) VALUES
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0a000000-0000-4000-8000-0000000000a1', 0, true),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0b000000-0000-4000-8000-0000000000b1', 0, false);
 
+-- TICK-1644 (ADR-019-A3): one version of the ticket type's action document in
+-- tenant A and two in tenant B.
+INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256, published_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000006a1', 1, '{"actions": {}}', sha256('{"actions": {}}'), '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000006b1', 1, '{"actions": {}}', sha256('{"actions": {}}'), '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000006b1', 2, '{"actions": {"b": {}}}', sha256('{"actions": {"b": {}}}'), '0b000000-0000-4000-8000-0000000003b1');
 -- Comments and links (S12 P3-50, TICK-902). Tenant B comments on and links
 -- its own record whose id is tenant A's record a1, so a lookup by record id
 -- alone reaches tenant B's rows.
@@ -447,6 +472,7 @@ ALTER TABLE acl_versions ENABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE entity_definition_versions ENABLE TRIGGER entity_definition_versions_audit_commit_check;
 ALTER TABLE workflow_definitions ENABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions ENABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE entity_action_versions ENABLE TRIGGER entity_action_versions_audit_commit_check;
 ALTER TABLE comments ENABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links ENABLE TRIGGER record_links_audit_commit_check;
 COMMIT;
@@ -492,7 +518,7 @@ INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_sys
 RESET ROLE;
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
-    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
+    ('host-b-only', 'Sample host app', 'browser', 'seed-operator');
 COMMIT;
 -- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
 -- in their own transaction, and back on before it commits.
@@ -622,4 +648,25 @@ ALTER TABLE portal_address ENABLE TRIGGER portal_address_platform_audit_commit_c
 ALTER TABLE external_customer ENABLE TRIGGER external_customer_audit_commit_check;
 ALTER TABLE external_customer_domain ENABLE TRIGGER external_customer_domain_audit_commit_check;
 ALTER TABLE external_connection ENABLE TRIGGER external_connection_audit_commit_check;
+COMMIT;
+
+-- TICK-1664 (S85 P23-02): one secret, one wrap and one connector per tenant,
+-- all under the same key and names. Not real ciphertext.
+-- Tenant B's second secret (...28b2) has no wrap (TICK-1665), so that no foreign
+-- key refuses its delete: only the tenant check can.
+BEGIN;
+ALTER TABLE tenant_secret DISABLE TRIGGER tenant_secret_audit_commit_check;
+ALTER TABLE tenant_adapter DISABLE TRIGGER tenant_adapter_audit_commit_check;
+INSERT INTO tenant_secret (tenant_id, id, kind, version, ciphertext) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b2', 'inbound_hmac', 1, sha256('value'));
+INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key'));
+INSERT INTO tenant_adapter (tenant_id, adapter_key, id, enabled, adapter_version) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'webhook.generic', '0a000000-0000-4000-8000-0000000029a1', true, 1),
+    ('0b000000-0000-4000-8000-00000000000b', 'webhook.generic', '0b000000-0000-4000-8000-0000000029b1', true, 1);
+ALTER TABLE tenant_secret ENABLE TRIGGER tenant_secret_audit_commit_check;
+ALTER TABLE tenant_adapter ENABLE TRIGGER tenant_adapter_audit_commit_check;
 COMMIT;

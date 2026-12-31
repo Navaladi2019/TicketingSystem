@@ -1,0 +1,36 @@
+meta {
+  name: S80.33 runRecordAction 422: a missing and an unknown input
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_rename
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: s80-{{s80_run}}-inputs
+  If-Match: W/"2"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "colour": "red"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('action_inputs_invalid', 422);
+  test('both', () => expect(N.json().errors).to.eql([{ pointer: '/inputs/colour', rule: 'unknown_input' }, { pointer: '/inputs/text', rule: 'required' }]));
+}
+
+docs {
+  Every problem at once, as a place and a rule, never the value.
+}

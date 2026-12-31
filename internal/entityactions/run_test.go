@@ -2,6 +2,7 @@ package entityactions
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -169,6 +170,13 @@ func TestCheck(t *testing.T) {
 	from := func(name, schema string) string {
 		return doc(`"params":` + params(`"to":`+schema, ``) + `,"edits":[{"set":{"field":"` + name + `","param":"to"}}]`)
 	}
+	// toState sets the state from the input "to" and the title from "why", and
+	// compares one of them with a literal.
+	toState := func(name, op, value string) string {
+		return doc(`"params":` + params(`"to":{"type":"string"},"why":{"type":"string"}`, `"to"`) +
+			`,"edits":[{"set":{"field":"title","param":"why"}},{"set":{"field":"state","param":"to"}}],` +
+			`"criteria":{"param":{"name":"` + name + `","op":"` + op + `","value":` + value + `}}`)
+	}
 	const (
 		inField  = a + "/criteria/field/value"
 		inParam  = a + "/criteria/param/value"
@@ -230,12 +238,12 @@ func TestCheck(t *testing.T) {
 		{"below the state is not the state", leaf("state/x", "eq", `"closd"`), nil},
 		{"any text on another field", leaf("title", "eq", `"closd"`), nil},
 		{"misspelt state", leaf("state", "ne", `"closd"`), []Problem{{inField, RuleUnknownState}}},
-		{"misspelt state in a list", leaf("state", "in", `["new","closd",null]`), []Problem{{inField + "/1", RuleUnknownState}, {inField + "/2", RuleUnknownState}}},
-		{"no state", leaf("state", "eq", `null`), []Problem{{inField, RuleUnknownState}}},
+		{"misspelt state in a list", leaf("state", "in", `["new","closd",null]`), []Problem{{inField + "/1", RuleUnknownState}, {inField + "/2", RuleNullComparison}}},
+		{"no state", leaf("state", "eq", `null`), []Problem{{inField, RuleNullComparison}}},
 		{"state in capitals", leaf("state", "eq", `"New"`), []Problem{{inField, RuleUnknownState}}},
 		{"known team in a criterion", leaf("assignment_group", "eq", `"`+teamID+`"`), nil},
-		{"no team in a criterion", leaf("assignment_group", "eq", `null`), nil},
-		{"known person or none", leaf("assignee", "in", `[null,"`+userID+`"]`), nil},
+		{"no team in a criterion", leaf("assignment_group", "eq", `null`), []Problem{{inField, RuleNullComparison}}},
+		{"known person or none", leaf("assignee", "in", `[null,"`+userID+`"]`), []Problem{{inField + "/0", RuleNullComparison}}},
 		{"another tenant's team", leaf("assignment_group", "ne", `"`+otherTeamID+`"`), []Problem{{inField, RuleUnknownReference}}},
 		{"another tenant's person in a list", leaf("requester", "in", `["`+userID+`","`+otherUserID+`"]`), []Problem{{inField + "/1", RuleUnknownReference}}},
 		{"a team is no person", leaf("assignee", "eq", `"`+teamID+`"`), []Problem{{inField, RuleUnknownReference}}},
@@ -245,7 +253,7 @@ func TestCheck(t *testing.T) {
 		{"known team of an input", param("team", "eq", `"`+strings.ToUpper(teamID)+`"`), nil},
 		{"unknown team of an input", param("opt", "eq", `"`+otherTeamID+`"`), []Problem{{inParam, RuleUnknownReference}}},
 		{"unknown person of an input", param("person", "in", `["`+userID+`","`+teamID+`","kim"]`), []Problem{{inParam + "/1", RuleUnknownReference}, {inParam + "/2", RuleUnknownReference}}},
-		{"no input is null", param("team", "ne", `null`), []Problem{{inParam, RuleUnknownReference}}},
+		{"no input is null", param("team", "ne", `null`), []Problem{{inParam, RuleNullComparison}}},
 		{"an input that names nobody", param("p", "eq", `"`+otherTeamID+`"`), nil},
 		{"team enum", from("assignment_group", group+`,"enum":["`+strings.ToUpper(teamID)+`"]}`), nil},
 		{"unknown in a team enum", from("assignment_group", group+`,"enum":["`+teamID+`","`+otherTeamID+`"]}`), []Problem{{enum + "1", RuleUnknownReference}}},
@@ -256,12 +264,93 @@ func TestCheck(t *testing.T) {
 		{"person from an unmarked id", from("assignee", `{"type":"string","format":"uuid"}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
 		{"requester from a team", from("requester", group+`}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
 		{"team from a person", from("assignment_group", person+`}`), []Problem{{setParam, RuleRequiredReferenceInput}}},
+
+		{"input that sets the state, real states", toState("to", "in", `["new","closed"]`), nil},
+		{"input that sets the state, misspelt", toState("to", "ne", `"closd"`), []Problem{{inParam, RuleUnknownState}}},
+		{"input that sets the state, null", toState("to", "ne", `null`), []Problem{{inParam, RuleNullComparison}}},
+		{"input that sets the state, one misspelt in a list", toState("to", "in", `["new","closd","closed"]`), []Problem{{inParam + "/1", RuleUnknownState}}},
+		{"input that doesn't set the state", toState("why", "ne", `"closd"`), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := mustParse(t, tc.doc).Check(incident(t), known); !slices.Equal(got, tc.want) {
 				t.Fatalf("Check = %+v\nwant    %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// A missing value equals nothing, not even null, so a leaf that compares with
+// null never does what it seems to say. Check refuses it, with that one problem
+// at that place. Parse accepts it: a stored document must stay readable.
+func TestCheckRefusesComparingWithNull(t *testing.T) {
+	known := Known{Groups: map[uuid.UUID]bool{id(teamID): true}, Principals: map[uuid.UUID]bool{id(userID): true}}
+	// "to" sets the state; "note" is an ordinary input.
+	document := func(node string) string {
+		return doc(`"params":` + params(`"to":{"type":"string"},"note":{"type":"string"},
+"team":{"type":"string","format":"uuid","x-nava-ref":"group"},"person":{"type":"string","format":"uuid","x-nava-ref":"principal"}`, ``) +
+			`,"edits":[{"set":{"field":"state","param":"to"}}],"criteria":` + node)
+	}
+	for _, target := range []struct{ kind, name, valid string }{
+		{"field", `"path":"/state"`, `"new"`},
+		{"field", `"path":"/assignment_group"`, `"` + teamID + `"`},
+		{"field", `"path":"/assignee"`, `"` + userID + `"`},
+		{"field", `"path":"/title"`, `"x"`},
+		{"field", `"path":"/address/city"`, `"x"`},
+		{"param", `"name":"to"`, `"new"`},
+		{"param", `"name":"team"`, `"` + teamID + `"`},
+		{"param", `"name":"person"`, `"` + userID + `"`},
+		{"param", `"name":"note"`, `"x"`},
+	} {
+		for _, tc := range []struct {
+			op, value string
+			at        []string // of the problems, below the leaf's value
+		}{
+			{"eq", `null`, []string{""}},
+			{"ne", `null`, []string{""}},
+			{"in", `[null]`, []string{"/0"}},
+			{"in", `[ null , ` + target.valid + `, null ]`, []string{"/0", "/2"}},
+			{"eq", target.valid, nil},
+			{"in", `[` + target.valid + `]`, nil},
+		} {
+			leaf := `{"` + target.kind + `":{` + target.name + `,"op":"` + tc.op + `","value": ` + tc.value + ` }}`
+			for _, around := range []struct{ open, end, ptr string }{
+				{``, ``, ``},
+				{`{"not":`, `}`, "/not"},
+				{`{"any":[{"all":[{"not":`, `}]}]}`, "/any/0/all/0/not"},
+			} {
+				node := around.open + leaf + around.end
+				t.Run(node, func(t *testing.T) {
+					var want []Problem
+					for _, at := range tc.at {
+						want = append(want, Problem{"/actions/a/criteria" + around.ptr + "/" + target.kind + "/value" + at, RuleNullComparison})
+					}
+					if got := mustParse(t, document(node)).Check(incident(t), known); !slices.Equal(got, want) {
+						t.Fatalf("Check = %+v\nwant    %+v", got, want)
+					}
+				})
+			}
+		}
+	}
+
+	// null that isn't compared with, or stands deeper in the value.
+	for name, s := range map[string]string{
+		"in a list value":        document(`{"field":{"path":"/tags","op":"eq","value":[null]}}`),
+		"in an object value":     document(`{"field":{"path":"/address","op":"ne","value":{"city":null}}}`),
+		"in a list in an in":     document(`{"field":{"path":"/tags","op":"in","value":[[null],["a"]]}}`),
+		"the text null":          document(`{"field":{"path":"/title","op":"eq","value":"null"}}`),
+		"in an enum":             doc(`"params":` + params(`"x":{"type":"string","enum":["a",null]}`, ``) + `,"edits":` + oneEdit),
+		"an edit clears a field": literal("assignee", `null`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := mustParse(t, s).Check(incident(t), known); got != nil {
+				t.Fatalf("Check = %+v, want none", got)
+			}
+		})
+	}
+	// The enum of an input with x-nava-ref keeps the answer it had.
+	s := doc(`"params":` + params(`"g":{"type":"string","format":"uuid","x-nava-ref":"group","enum":["`+teamID+`",null]}`, ``) + `,"edits":` + oneEdit)
+	if got, want := mustParse(t, s).Check(incident(t), known), []Problem{{"/actions/a/params/properties/g/enum/1", RuleUnknownReference}}; !slices.Equal(got, want) {
+		t.Fatalf("Check = %+v, want %+v", got, want)
 	}
 }
 
@@ -464,6 +553,118 @@ func TestValidateInputs(t *testing.T) {
 	}
 	if _, bad := a.ValidateInputs(map[string]any{"s": struct{}{}}); !slices.Equal(bad, []Problem{{"/inputs/s", RuleType}}) {
 		t.Errorf("a Go value that is no JSON value: %+v", bad)
+	}
+}
+
+// The pointers of all values given are limited together, exactly: a refusal
+// builds each of them, and names chosen by the caller make them long.
+func TestValidateInputsLimitsPointers(t *testing.T) {
+	if MaxInputPointers > 65_536 {
+		t.Errorf("MaxInputPointers = %d, want at most 65,536", MaxInputPointers)
+	}
+	// given has pointers of this total: "/inputs", "/inputs/p", one for each
+	// value in the list, and "/inputs/" with a name that uses up the rest.
+	given := func(total int) (*Action, map[string]any) {
+		rest := total - len("/inputs") - len("/inputs/p") - len("/inputs/")
+		var list []any
+		for {
+			next := len(fmt.Sprintf("/inputs/p/%d", len(list)))
+			if rest-next < 1 {
+				break
+			}
+			list, rest = append(list, "x"), rest-next
+		}
+		name := strings.Repeat("n", rest)
+		a := parseAction(t, doc(`"params":`+params(`"p":{"type":"array","items":{"type":"string"}},"`+name+`":{"type":"boolean"}`, ``)+`,"edits":`+oneEdit), "a")
+		return a, map[string]any{"p": list, name: true}
+	}
+	a, values := given(MaxInputPointers)
+	if _, bad := a.ValidateInputs(values); len(bad) > 0 {
+		t.Errorf("at the limit: %+v", bad)
+	}
+	if n := len(values["p"].([]any)); n < 4_700 {
+		t.Errorf("a list of %d values reaches the limit, want room for 4,700", n)
+	}
+	// One byte more; nothing else is checked then.
+	a, values = given(MaxInputPointers + 1)
+	values["p"].([]any)[0] = json.Number("1e999")
+	want := []Problem{{"/inputs", RuleLimitExceeded}}
+	if _, bad := a.ValidateInputs(values); !slices.Equal(bad, want) {
+		t.Errorf("one over: %+v, want %+v", bad, want)
+	}
+	// Names count as they are written in a pointer: "~" and "/" take two.
+	for _, name := range []string{"~", "/"} {
+		n := MaxInputPointers/2 - 5 // over the limit only if each takes two
+		values := map[string]any{strings.Repeat(name, n): true}
+		if _, bad := a.ValidateInputs(values); !slices.Equal(bad, want) {
+			t.Errorf("a name of %d %q: %d problems, want %+v", n, name, len(bad), want)
+		}
+	}
+}
+
+// Numbers compared by the schema library are short and have a small exponent:
+// those in a document's enum, minimum and maximum, and every number given.
+func TestComparedNumbersAreSmall(t *testing.T) {
+	const at = "/actions/a/params/properties/p/items/"
+	items := func(schema string) string { return input(`{"type":"array","items":{"type":"number",` + schema + `}}`) }
+	keywords := map[string]struct{ before, after, pointer string }{
+		"enum":    {`"enum":[1,`, `]`, at + "enum/1"},
+		"minimum": {`"minimum":`, ``, at + "minimum"},
+		"maximum": {`"maximum":`, ``, at + "maximum"},
+	}
+	a := parseAction(t, items(`"title":"any"`), "a")
+	for number, allowed := range map[string]bool{
+		"0." + strings.Repeat("1", MaxNumber-2): true,
+		"0." + strings.Repeat("1", MaxNumber-1): false,
+		"-" + strings.Repeat("7", MaxNumber-1):  true,
+		"-" + strings.Repeat("7", MaxNumber):    false,
+		"1e32":                                  true,
+		"1E+32":                                 true,
+		"1e33":                                  false,
+		"1E33":                                  false,
+		"1E+0308":                               false,
+		"1e-32":                                 true,
+		"1e-33":                                 false,
+		"1e308":                                 false,
+		"1e-7":                                  true,
+	} {
+		for keyword, k := range keywords {
+			var want []Problem
+			if !allowed {
+				want = []Problem{{k.pointer, RuleLimitExceeded}}
+			}
+			if _, got := Parse([]byte(items(k.before + number + k.after))); !slices.Equal(got, want) {
+				t.Errorf("%s of %s: %+v, want %+v", keyword, number, got, want)
+			}
+		}
+		var want []Problem
+		if !allowed {
+			want = []Problem{{"/inputs/p/0", RuleRange}}
+		}
+		if _, got := a.ValidateInputs(map[string]any{"p": []any{json.Number(number)}}); !slices.Equal(got, want) {
+			t.Errorf("input %s: %+v, want %+v", number, got, want)
+		}
+	}
+	// A number that isn't compared keeps the limit of comparableNumber.
+	long := "0." + strings.Repeat("1", 900)
+	mustParse(t, literal("n", long))
+	mustParse(t, criteria(`{"param":{"name":"p","op":"eq","value":`+long+`}}`))
+}
+
+// A value in an enum is a scalar: with lists, each level of nesting would
+// compare the same input values again.
+func TestEnumsHoldScalarsOnly(t *testing.T) {
+	const p = "/actions/a/params/properties/p"
+	for schema, want := range map[string][]Problem{
+		`{"type":"string","enum":["a",1,-1.5,true,false,null]}`:   nil,
+		`{"type":"array","items":{"type":"string","enum":["a"]}}`: nil,
+		`{"type":"array","enum":["a",[],{}]}`:                     {{p + "/enum/1", RuleInvalid}, {p + "/enum/2", RuleInvalid}},
+		`{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"q":{"type":"array","enum":[[1e99]]}}}}`: {
+			{p + "/items/properties/q/enum/0", RuleInvalid}},
+	} {
+		if _, got := Parse([]byte(input(schema))); !slices.Equal(got, want) {
+			t.Errorf("%s: %+v, want %+v", schema, got, want)
+		}
 	}
 }
 

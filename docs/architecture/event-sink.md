@@ -14,7 +14,7 @@ sequenceDiagram
     participant C as cascade
     participant O as outbox
     P->>S: RecordChanged(tx, Event)
-    S->>S: current versions triggered by (entity, op) or date.due,<br/>with the stored trigger and tenants.time_zone (one query)
+    S->>S: current versions of workflows that are on, triggered by<br/>(entity, op) or date.due, with the stored trigger and tenants.time_zone (one query)
     loop each triggered definition, by id
         alt date.due
             S->>S: create, or this write changed the date, and it is due today
@@ -87,7 +87,7 @@ workflow id, and it returns origin and depth + 1. It takes no `RunInput`,
 
 ## Waiting state
 
-`NextStep` calls `WaitTracker.SetRecordChangedWait` before it returns a
+`NextStep` calls `WaitTracker.SavePosition` before it returns a
 Directive. A `wait_signal` on `record_changed` sets the signal id, and any
 other Directive clears it. `workerguard.WaitTracker` updates the calling run's
 own `workflow_ref` row as `nava_worker`.

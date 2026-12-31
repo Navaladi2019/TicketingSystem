@@ -138,10 +138,11 @@ func TestOperatorServicesNeedTheProfile(t *testing.T) {
 
 // The profile=operator cases TICK-696 agreed. trace, logs and redact read the
 // Collector's debug exporter, but run with OpenObserve as its second exporter,
-// as on a laptop; the temporal_* two check temporal-ui itself. All five are
+// as on a laptop; the temporal_* two check temporal-ui itself, and
+// s89_workflow_runs ends a run through it. All are
 // full-tier, so a fast run starts none of the three services.
 func TestRealOperatorCases(t *testing.T) {
-	want := []string{"logs", "redact", "s22_s29_acceptance", "temporal_custody", "temporal_operator_reach", "trace"}
+	want := []string{"logs", "redact", "s22_s29_acceptance", "s89_workflow_runs", "temporal_custody", "temporal_operator_reach", "trace"}
 	out, code := run(t, casesDir, nil, "registry")
 	if code != 0 {
 		t.Fatalf("registry failed (%d): %s", code, out)

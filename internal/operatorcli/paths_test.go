@@ -98,7 +98,7 @@ func TestBadFile(t *testing.T) {
 		"wrong type": {`{"admin_email":["` + testIdPSec + `"]}`, "wrong type"},
 		"empty":      {"", "empty input"},
 		"cut short":  {`{"admin_email":"` + testIdPSec, "invalid JSON"},
-		"no config":  {`{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":null}}`, "entityId"},
+		"no config":  {`{"admin_email":"a@acme.example","email_domains":["acme.example"],"identity_provider":{"provider_id":"saml","config":null}}`, "idpEntityId"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -128,11 +128,11 @@ func TestSAMLPromptsForItsSettings(t *testing.T) {
 		_, _ = io.WriteString(w, `{"tenant_id":"11111111-2222-4333-8444-555555555555","state":"active"}`)
 	}
 	term := &fakeTerm{interactive: true, secrets: []string{testPassword, testTOTP}}
-	stdin := "a@acme.example\nacme.example\nsaml\nurn:acme\nhttps://idp.acme.example/sso\nMIIB\noperator@nava.test\n"
+	stdin := "a@acme.example\nacme.example\nsaml\nurn:acme\nurn:acme:login\nhttps://idp.acme.example/sso\nMIIB\noperator@nava.test\n"
 	r := run(t, nil, term, stdin, createArgs(f, "--idp-name", "Acme SSO")...)
 	idp, _ := got["identity_provider"].(map[string]any)
 	cfg, _ := idp["config"].(map[string]any)
-	if r.code != ExitOK || idp["display_name"] != "Acme SSO" || cfg["entityId"] != "urn:acme" ||
+	if r.code != ExitOK || idp["display_name"] != "Acme SSO" || cfg["entityId"] != "urn:acme" || cfg["idpEntityId"] != "urn:acme:login" ||
 		cfg["singleSignOnServiceUrl"] != "https://idp.acme.example/sso" || cfg["signingCertificate"] != "MIIB" {
 		t.Errorf("exit %d: %s body %v", r.code, r.stderr, got)
 	}

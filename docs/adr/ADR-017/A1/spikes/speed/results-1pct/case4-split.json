@@ -1,0 +1,247 @@
+{
+  "Table": [
+    [
+      "The INSERT of a create",
+      "Planning it",
+      "Stamp's trigger",
+      "Stamp's foreign key",
+      "Other foreign keys",
+      "Rest: row and indexes"
+    ],
+    [
+      "without section 6",
+      "0.11 / 0.19",
+      "0.00 / 0.00",
+      "0.00 / 0.00",
+      "0.25 / 0.52",
+      "0.82 / 1.56"
+    ],
+    [
+      "section 6 as written",
+      "0.11 / 0.20",
+      "0.18 / 0.38",
+      "0.04 / 0.10",
+      "0.23 / 0.54",
+      "0.84 / 1.61"
+    ],
+    [
+      "section 6, every inner plan kept",
+      "0.11 / 0.21",
+      "0.07 / 0.19",
+      "0.02 / 0.04",
+      "0.10 / 0.27",
+      "0.60 / 1.31"
+    ],
+    [
+      "without section 6, second round",
+      "0.10 / 0.16",
+      "0.00 / 0.00",
+      "0.00 / 0.00",
+      "0.20 / 0.44",
+      "0.67 / 1.18"
+    ],
+    [
+      "section 6, trigger keeps its plan",
+      "0.10 / 0.17",
+      "0.07 / 0.15",
+      "0.04 / 0.07",
+      "0.20 / 0.40",
+      "0.74 / 1.39"
+    ]
+  ],
+  "Notes": [
+    "Inside PostgreSQL, p50 / p95 ms, from `EXPLAIN ANALYZE` of the pipeline's own statement, rolled back. Its timing costs something itself, so read the shares. The create's extra statements are in case4."
+  ],
+  "Cells": [
+    {
+      "What": "without section 6",
+      "Planning": {
+        "N": 200,
+        "P50": 0.113,
+        "P95": 0.191,
+        "Max": 0.42,
+        "Noisy": false
+      },
+      "Stamp": {
+        "N": 200,
+        "P50": 0,
+        "P95": 0,
+        "Max": 0,
+        "Noisy": false
+      },
+      "StampFK": {
+        "N": 200,
+        "P50": 0,
+        "P95": 0,
+        "Max": 0,
+        "Noisy": false
+      },
+      "OtherFKs": {
+        "N": 200,
+        "P50": 0.254,
+        "P95": 0.517,
+        "Max": 0.837,
+        "Noisy": false
+      },
+      "Rest": {
+        "N": 200,
+        "P50": 0.817,
+        "P95": 1.560999,
+        "Max": 3.12,
+        "Noisy": false
+      }
+    },
+    {
+      "What": "section 6 as written",
+      "Planning": {
+        "N": 200,
+        "P50": 0.11,
+        "P95": 0.203,
+        "Max": 0.37,
+        "Noisy": false
+      },
+      "Stamp": {
+        "N": 200,
+        "P50": 0.177,
+        "P95": 0.375,
+        "Max": 0.861,
+        "Noisy": false
+      },
+      "StampFK": {
+        "N": 200,
+        "P50": 0.042,
+        "P95": 0.096,
+        "Max": 0.209,
+        "Noisy": false
+      },
+      "OtherFKs": {
+        "N": 200,
+        "P50": 0.23,
+        "P95": 0.537999,
+        "Max": 1.080999,
+        "Noisy": false
+      },
+      "Rest": {
+        "N": 200,
+        "P50": 0.836,
+        "P95": 1.613,
+        "Max": 2.424,
+        "Noisy": false
+      }
+    },
+    {
+      "What": "section 6, every inner plan kept",
+      "Planning": {
+        "N": 200,
+        "P50": 0.111,
+        "P95": 0.211,
+        "Max": 0.35,
+        "Noisy": false
+      },
+      "Stamp": {
+        "N": 200,
+        "P50": 0.075,
+        "P95": 0.19,
+        "Max": 0.35,
+        "Noisy": false
+      },
+      "StampFK": {
+        "N": 200,
+        "P50": 0.02,
+        "P95": 0.037,
+        "Max": 0.077,
+        "Noisy": false
+      },
+      "OtherFKs": {
+        "N": 200,
+        "P50": 0.095,
+        "P95": 0.265,
+        "Max": 0.958,
+        "Noisy": false
+      },
+      "Rest": {
+        "N": 200,
+        "P50": 0.605,
+        "P95": 1.311,
+        "Max": 2.177999,
+        "Noisy": false
+      }
+    },
+    {
+      "What": "without section 6, second round",
+      "Planning": {
+        "N": 200,
+        "P50": 0.095,
+        "P95": 0.157,
+        "Max": 0.285,
+        "Noisy": false
+      },
+      "Stamp": {
+        "N": 200,
+        "P50": 0,
+        "P95": 0,
+        "Max": 0,
+        "Noisy": false
+      },
+      "StampFK": {
+        "N": 200,
+        "P50": 0,
+        "P95": 0,
+        "Max": 0,
+        "Noisy": false
+      },
+      "OtherFKs": {
+        "N": 200,
+        "P50": 0.2,
+        "P95": 0.444,
+        "Max": 0.687,
+        "Noisy": false
+      },
+      "Rest": {
+        "N": 200,
+        "P50": 0.673999,
+        "P95": 1.179,
+        "Max": 1.970999,
+        "Noisy": false
+      }
+    },
+    {
+      "What": "section 6, trigger keeps its plan",
+      "Planning": {
+        "N": 200,
+        "P50": 0.095,
+        "P95": 0.165,
+        "Max": 0.25,
+        "Noisy": false
+      },
+      "Stamp": {
+        "N": 200,
+        "P50": 0.07,
+        "P95": 0.149,
+        "Max": 0.245,
+        "Noisy": false
+      },
+      "StampFK": {
+        "N": 200,
+        "P50": 0.037,
+        "P95": 0.069,
+        "Max": 0.177,
+        "Noisy": false
+      },
+      "OtherFKs": {
+        "N": 200,
+        "P50": 0.205,
+        "P95": 0.397999,
+        "Max": 2.122,
+        "Noisy": false
+      },
+      "Rest": {
+        "N": 200,
+        "P50": 0.739,
+        "P95": 1.394,
+        "Max": 1.835,
+        "Noisy": false
+      }
+    }
+  ]
+}

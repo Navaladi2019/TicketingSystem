@@ -73,12 +73,13 @@ WHERE tenant_id = $1 FOR UPDATE`
 	repointSQL = `UPDATE date_sweep_head SET next_outbox_id = $2, next_at = now() + make_interval(secs => $3)
 WHERE tenant_id = $1`
 	endSQL = `UPDATE date_sweep_head SET next_outbox_id = NULL, next_at = NULL WHERE tenant_id = $1`
-	// Does a current definition have a date.due trigger? Served by
+	// Does a current definition that is switched on have a date.due trigger?
+	// One that is off (ADR-024 D5) does not keep the chain going. Served by
 	// workflow_definition_versions_trigger's tenant prefix and a primary-key
 	// probe of workflow_definitions.
 	anyTriggerSQL = `SELECT EXISTS (SELECT 1 FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.current_version = v.version
-WHERE v.tenant_id = $1 AND v.trigger_on = '` + def.OnDateDue + `')`
+WHERE v.tenant_id = $1 AND v.trigger_on = '` + def.OnDateDue + `' AND d.enabled)`
 )
 
 // Book is run self's first activity (annex 2, "Booking"). self is the
@@ -87,7 +88,7 @@ WHERE v.tenant_id = $1 AND v.trigger_on = '` + def.OnDateDue + `')`
 //
 //   - next_outbox_id is not self (a retry after commit, an old run, a
 //     duplicate start): nothing;
-//   - no current definition has a date.due trigger: the chain ends, both
+//   - no definition that is on has a date.due trigger: the chain ends, both
 //     next_* set to NULL, nothing booked;
 //   - otherwise the next run is booked at now + the interval.
 //

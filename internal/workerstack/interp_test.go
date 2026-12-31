@@ -111,8 +111,8 @@ func startInterpWorker(t *testing.T, extraEnv ...string) *interpWorker {
 	t.Cleanup(func() { stopInterpWorker(t, env) })
 	// --no-deps: the stack is up; --wait: the service's /readyz healthcheck.
 	// --build builds it from the real Dockerfile, unless make image-ci
-	// IMAGE_THIN=1 already built it from Dockerfile.ci (NAVA_INTERPTEST_PREBUILT=1,
-	// TICK-628 follow-up).
+	// already built it, as in CI (NAVA_INTERPTEST_PREBUILT=1, TICK-628
+	// follow-up).
 	up := []string{"up", "-d", "--no-deps", "--wait", "--wait-timeout", "180", interpService}
 	if os.Getenv("NAVA_INTERPTEST_PREBUILT") != "1" {
 		up = append([]string{"up", "-d", "--build"}, up[2:]...)
@@ -300,7 +300,7 @@ func (r *interpRow) workflowID(t *testing.T) string {
 }
 
 // enqueue writes what cascade.ClaimStart and outbox.EnqueueStart write for a
-// start of nava.interpreter (A5-6): the row at the record's version with no
+// start of nava.interpreter (A5-6): the row as number 0 (ADR-012 D11), with no
 // version bump (D-3-6), carrying the record's causation, with payload
 // {definition_version_id, record_id} (D-3-12); the claimed start key, whose
 // outbox_id is the row's id; and the row's workflow_ref. The
@@ -314,7 +314,7 @@ func (r *interpRow) enqueue(t *testing.T, version, record uuid.UUID) {
 		t.Fatal(err)
 	}
 	psql(t, fmt.Sprintf(`INSERT INTO outbox (id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq, causation_id, causation_depth, payload)
-SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', version, causation_origin_id, causation_depth, '%[6]s'::jsonb
+SELECT '%[3]s', '%[1]s', '%[4]s', 1, '%[3]s', '%[5]s', 0, causation_origin_id, causation_depth, '%[6]s'::jsonb
 FROM records WHERE tenant_id = '%[1]s' AND id = '%[2]s';
 INSERT INTO cascade_start (tenant_id, causation_origin_id, record_id, definition_id, outbox_id)
 VALUES ('%[1]s', '%[7]s', '%[2]s', '%[8]s', '%[3]s');
@@ -391,8 +391,8 @@ func TestInterpreterStartedByTheRelayCompletes(t *testing.T) {
 	if err := clients.result(t, r.workflowID(t)); err != nil {
 		t.Fatalf("nava.interpreter %s: %v", r.workflowID(t), err)
 	}
-	if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NOT NULL FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, r.tenant, r.start)); got != "t" {
-		t.Errorf("workflow_ref closed: %q, want t", got)
+	if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NOT NULL, outcome FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, r.tenant, r.start)); got != "t|completed" {
+		t.Errorf("workflow_ref closed|outcome: %q, want t|completed", got)
 	}
 }
 
@@ -440,10 +440,10 @@ func TestInterpreterCrossTenantIsNotFound(t *testing.T) {
 			if app.Type() != workerguard.ErrTypeWorkflowRejected || app.Message() != want {
 				t.Errorf("failure %s %q, want %s %q", app.Type(), app.Message(), workerguard.ErrTypeWorkflowRejected, want)
 			}
-			// Not found must come from the header tenant's lookup, never
-			// from a run that read B's data and then failed.
-			if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NULL FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, a.tenant, a.start)); got != "t" {
-				t.Errorf("workflow_ref open: %q, want t (the run never reached its end step)", got)
+			// The run closes as failed at its first call (TICK-1676). The
+			// fixture's version is no row of the database, so no step.
+			if got := psql(t, fmt.Sprintf(`SELECT closed_at IS NOT NULL, outcome, failure_code, failed_step_id IS NULL FROM workflow_ref WHERE tenant_id = '%s' AND outbox_id = '%s';`, a.tenant, a.start)); got != "t|failed|not_found|t" {
+				t.Errorf("workflow_ref closed|outcome|code|no step: %q, want t|failed|not_found|t", got)
 			}
 		})
 	}

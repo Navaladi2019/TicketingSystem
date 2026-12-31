@@ -74,8 +74,24 @@ func TestEnqueueStartPathsRefuseBeforeAnyWrite(t *testing.T) {
 		t.Fatalf("EnqueueAtVersion of an interpreter start = %v, want ErrInvalidEntry", err)
 	}
 	// Only cascade.ClaimStart builds a claimed Claim; the zero one is not.
-	if _, err := EnqueueStart(context.Background(), nil, cascade.Claim{}, interp); !errors.Is(err, ErrInvalidEntry) {
+	if _, err := EnqueueStart(context.Background(), nil, cascade.Claim{}, uuid.Nil, interp); !errors.Is(err, ErrInvalidEntry) {
 		t.Fatalf("EnqueueStart with no claim = %v, want ErrInvalidEntry", err)
+	}
+}
+
+// No Enqueue function takes the start of a retried run (ADR-024 D9): the check
+// every one of them runs refuses its payload, and takes the same without the step.
+func TestNoEntryPointTakesARetryStart(t *testing.T) {
+	e := validEntry()
+	e.Kind, e.Target = InterpreterKind, TargetStart{Kind: InterpreterKind}
+	ref := `"` + uuid.NewString() + `"`
+	e.Payload = json.RawMessage(`{"definition_version_id":` + ref + `,"record_id":` + ref + `}`)
+	if _, err := validate(e); err != nil {
+		t.Fatalf("a normal start = %v", err)
+	}
+	e.Payload = json.RawMessage(`{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `}`)
+	if _, err := validate(e); !errors.Is(err, ErrInvalidEntry) {
+		t.Errorf("the start of a retried run = %v, want ErrInvalidEntry", err)
 	}
 }
 
@@ -108,6 +124,29 @@ func TestSealPathsRefuseBeforeAnyWrite(t *testing.T) {
 		if _, err := EnqueueSeal(context.Background(), nil, 1, opts...); !errors.Is(err, ErrInvalidEntry) {
 			t.Fatalf("EnqueueSeal with a negative delay = %v, want ErrInvalidEntry", err)
 		}
+	}
+}
+
+// A run-check start has its own entry point too: the generic path refuses one
+// and any row with its dedupe namespace, and EnqueueRunCheck refuses a negative
+// delay and an interval of no whole second, all before any query.
+func TestRunCheckPathsRefuseBeforeAnyWrite(t *testing.T) {
+	check := validEntry()
+	check.Kind, check.Target, check.Payload = RunCheckKind, TargetStart{Kind: RunCheckKind}, json.RawMessage(`{}`)
+	reserved := validEntry()
+	reserved.DedupeKey = "run.check:0"
+	for name, e := range map[string]Entry{"a run.check start": check, "a run.check dedupe key": reserved} {
+		if _, err := EnqueueAtVersion(context.Background(), nil, e, 1); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("EnqueueAtVersion with %s = %v, want ErrInvalidEntry", name, err)
+		}
+	}
+	for _, d := range [][2]time.Duration{{-time.Second, time.Hour}, {0, 0}, {0, time.Millisecond}} {
+		if err := EnqueueRunCheck(context.Background(), nil, d[0], d[1]); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("EnqueueRunCheck(%v, %v) = %v, want ErrInvalidEntry", d[0], d[1], err)
+		}
+	}
+	if !ValidKind(RunCheckKind) {
+		t.Error("RunCheckKind is not a valid kind, so the relay would mark its rows dead")
 	}
 }
 
@@ -306,6 +345,17 @@ func TestValidateKindPayload(t *testing.T) {
 		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"extra":` + ref + `}`, false},
 		{InterpreterKind, `{"record_id":` + ref + `}`, false},
 		{InterpreterKind, `{"definition_version_id":` + ref + `,"record":` + ref + `}`, false},
+		// The start of a retried run (ADR-024 D9) names its first step too.
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `}`, true},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"start_step":` + ref + `}`, false},
+		{InterpreterKind, `{"record_id":` + ref + `,"start_step":` + ref + `,"extra":` + ref + `}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `,"extra":` + ref + `}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":"approve"}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":"` + uuid.Nil.String() + `"}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":[` + ref + `]}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":[]}`, false},
+		{InterpreterKind, `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":null}`, false},
+		{InterpreterSignalKind, `{"signal":` + ref + `,"start_step":` + ref + `}`, false},
 		{InterpreterSignalKind, `{"signal":` + ref + `}`, true},
 		{InterpreterSignalKind, `{"signal":` + ref + `,"record_id":` + ref + `}`, false},
 		{InterpreterSignalKind, `{}`, false},
@@ -313,6 +363,8 @@ func TestValidateKindPayload(t *testing.T) {
 		{SealKind, `{"record_id":` + ref + `}`, false},
 		{DateSweepKind, `{}`, true},
 		{DateSweepKind, `{"tenant_id":` + ref + `}`, false},
+		{RunCheckKind, `{}`, true},
+		{RunCheckKind, `{"tenant_id":` + ref + `}`, false},
 		{FieldIndexBackfillKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `}`, true},
 		{FieldIndexBackfillKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `,"record_id":` + ref + `}`, false},
 		{FieldIndexBackfillKind, `{"field_id":` + ref + `}`, false},

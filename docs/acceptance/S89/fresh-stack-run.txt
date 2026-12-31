@@ -1,0 +1,1178 @@
+S89 kit, images d4c7cda1ceff, 2026-12-31T00:09:53Z
+==== API suite, folder S89
+S89/S89-1 (200 OK) - 93 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89/S89-2 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89/S89-3 (201 Created) - 47 ms
+Tests
+   ✓ HTTP 201
+S89/S89-4 (201 Created) - 18 ms
+Tests
+   ✓ HTTP 201
+S89/S89-5 (201 Created) - 24 ms
+Tests
+   ✓ HTTP 201
+S89/S89-6 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ waiting, no result yet, and the admin may open it
+S89/S89-7 (400 Bad Request) - 4 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code invalid_cursor
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-8 (403 Forbidden) - 7 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-9 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-10 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89/S89-11 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ the run, its ticket and its step
+S89/S89-12 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89/S89-13 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-14 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89/S89-15 (400 Bad Request) - 3 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-16 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-17 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-18 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89/S89-19 (200 OK) - 17 ms
+Tests
+   ✓ HTTP 200
+   ✓ stopped at the step it waited at
+S89/S89-20 (200 OK) - 3 ms
+Tests
+   ✓ HTTP 200
+   ✓ the first answer
+S89/S89-21 (409 Conflict) - 12 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code run_closed
+   ✓ problem instance is this response's X-Request-Id
+S89/S89-22 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 22 (22 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     50/50      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      518       │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89.{junit.xml,html,json}
+api-test: PASS
+==== S89, run 1 of 2 on the same stack
+== setup: run 5d00a7c2, the kit's users, a run check every minute
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s89-nava-groupsync-run-b547bf0383d4 Creating 
+ Container nava-s89-nava-groupsync-run-b547bf0383d4 Created 
+== checks 1 to 5 through the API (docs/acceptance/guide/bruno/S89-kit)
+S89-kit/S89K-1 (200 OK) - 45 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-2 (200 OK) - 46 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-3 (200 OK) - 36 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-4 (200 OK) - 39 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-5 (200 OK) - 43 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-6 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-7 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-8 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-9 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-10 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-11 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-12 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-13 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-14 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-15 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-16 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-17 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-18 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-19 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-20 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-21 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-22 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-23 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, finished
+S89-kit/S89K-24 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S89-kit/S89K-25 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 3
+S89-kit/S89K-26 (200 OK) - 21 ms
+Tests
+   ✓ HTTP 200
+   ✓ three runs, newest first, with Finished: Approved last
+S89-kit/S89K-27 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ three runs, newest first, with Finished: Approved last
+S89-kit/S89K-28 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ failed at close, for a refused change
+   ✓ the times rise from the start to the end
+   ✓ nothing is missing or hidden, and it can no longer be stopped
+S89-kit/S89K-29 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-30 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-31 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, waiting
+S89-kit/S89K-32 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, waiting
+S89-kit/S89K-33 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ until two days after it began to wait
+S89-kit/S89K-34 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ stopped
+S89-kit/S89K-35 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S89-kit/S89K-36 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S89-kit/S89K-37 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 3, written by the workflow
+S89-kit/S89K-38 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, as the change left it
+S89-kit/S89K-39 (409 Conflict) - 11 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code run_closed
+   ✓ problem instance is this response's X-Request-Id
+S89-kit/S89K-40 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-41 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ both workflows, each with its result
+S89-kit/S89K-42 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ the way it took, and the result
+S89-kit/S89K-43 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ the workflow that starts on a high salary is not there
+   ✓ no next page
+S89-kit/S89K-44 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ no way out, no result, no end time
+   ✓ the answer names nothing behind the branch
+S89-kit/S89K-45 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-46 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-47 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, waiting
+S89-kit/S89K-48 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-49 (403 Forbidden) - 6 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S89-kit/S89K-50 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-51 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S89-kit/S89K-52 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-53 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S89-kit/S89K-54 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-55 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S89-kit/S89K-56 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-57 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S89-kit/S89K-58 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ waiting
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 58 (58 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    115/115     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │     19283      │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 5: every request answered as expected
+== checks 1 to 4 on screen
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:102:1 › check 1 @three: three workflows, newest first; the service desk sees no step, time or reason (4.6s)
+
+  1 passed (6.9s)
+PASS check 1 on screen: three workflows, newest first; Alice sees no step, time or reason
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:118:1 › check 2 @failed: the administrator sees the steps, their times, the failed step and the reason (3.6s)
+
+  1 passed (4.5s)
+PASS check 2 on screen: the failed run, its steps, times and reason
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:138:1 › check 3 @stop: the administrator stops a run that waits two days; a colleague's stop finds it ended (5.8s)
+
+  1 passed (6.7s)
+PASS check 3 on screen: stopped, and a second stop says it had already ended
+PASS check 3 on screen: the ticket before the change (version, outcome): 1 none
+PASS check 3 on screen: change it, which is what the workflow waited for: 200
+PASS check 3 on screen: change the other ticket in the same way: 200
+PASS check 3 on screen: the run nobody stopped went on and wrote (version, outcome): 3 went on
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:184:1 › check 3 @changed: after the change, the stopped run's ticket still shows it as stopped (2.1s)
+
+  1 passed (3.0s)
+PASS check 3 on screen: the changed ticket shows the run as stopped, and nothing written
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:191:1 › check 4 @salary: who may not see the salary sees neither the steps after the branch nor the second workflow (7.2s)
+
+  1 passed (8.2s)
+PASS check 4 on screen: the steps after the branch and the other workflow are hidden
+== check 6: end a run in Temporal
+PASS check 6: right after it, nothing has told the platform: waiting pause:current true
+PASS check 6: its wait is over, and it is still open: t
+PASS check 6: the run's page after the check: stopped pause:stopped false
+PASS check 6: the ticket's list: stopped
+PASS check 6: it wrote nothing to the ticket (version, outcome): 1 none
+PASS check 6: no person stopped it, so no audit entry says so: 0
+PASS check 6: the run that still waits two days is not asked about: waiting hold:current true
+PASS check 6: an administrator can stop that one: 200
+PASS check 6: and it shows so: stopped hold:stopped false
+== check 3 in the database, minutes after the change
+PASS check 3: the ticket of the stopped run is as the change left it (version, outcome): 2 none
+PASS check 3: the run nobody stopped did write (version, outcome): 3 went on
+PASS check 3: one audit entry for two attempts: 1
+PASS check 3 on screen: the ticket is as the change left it (version, outcome): 2 none
+PASS check 3 on screen: one audit entry for two attempts: 1
+== check 5 in the database
+PASS check 5: the run the others tried to stop is open, without an audit entry (open|entries): t|0
+PASS check 5: tenant B has no run on a ticket of the kit's type: 0
+s89: PASS
+==== S89, run 2 of 2 on the same stack
+== setup: run a2709188, the kit's users, a run check every minute
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s89-nava-groupsync-run-c6e34b8e751f Creating 
+ Container nava-s89-nava-groupsync-run-c6e34b8e751f Created 
+== checks 1 to 5 through the API (docs/acceptance/guide/bruno/S89-kit)
+S89-kit/S89K-1 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-2 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-3 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-4 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-5 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S89-kit/S89K-6 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-7 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-8 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-9 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-10 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-11 (200 OK) - 19 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-12 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-13 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-14 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-15 (201 Created) - 18 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-16 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-17 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-18 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-19 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-20 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-21 (201 Created) - 16 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-22 (201 Created) - 16 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-23 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, finished
+S89-kit/S89K-24 (200 OK) - 17 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S89-kit/S89K-25 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 3
+S89-kit/S89K-26 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ three runs, newest first, with Finished: Approved last
+S89-kit/S89K-27 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ three runs, newest first, with Finished: Approved last
+S89-kit/S89K-28 (200 OK) - 13 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ failed at close, for a refused change
+   ✓ the times rise from the start to the end
+   ✓ nothing is missing or hidden, and it can no longer be stopped
+S89-kit/S89K-29 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-30 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-31 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, waiting
+S89-kit/S89K-32 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, waiting
+S89-kit/S89K-33 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ until two days after it began to wait
+S89-kit/S89K-34 (200 OK) - 20 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ stopped
+S89-kit/S89K-35 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S89-kit/S89K-36 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2
+S89-kit/S89K-37 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 3, written by the workflow
+S89-kit/S89K-38 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 2, as the change left it
+S89-kit/S89K-39 (409 Conflict) - 11 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code run_closed
+   ✓ problem instance is this response's X-Request-Id
+S89-kit/S89K-40 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-41 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ both workflows, each with its result
+S89-kit/S89K-42 (200 OK) - 11 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ the way it took, and the result
+S89-kit/S89K-43 (200 OK) - 15 ms
+Tests
+   ✓ HTTP 200
+   ✓ the workflow that starts on a high salary is not there
+   ✓ no next page
+S89-kit/S89K-44 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ no way out, no result, no end time
+   ✓ the answer names nothing behind the branch
+S89-kit/S89K-45 (404 Not Found) - 8 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-46 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+S89-kit/S89K-47 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, waiting
+S89-kit/S89K-48 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S89-kit/S89K-49 (403 Forbidden) - 7 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S89-kit/S89K-50 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-51 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S89-kit/S89K-52 (404 Not Found) - 7 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-53 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S89-kit/S89K-54 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-55 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S89-kit/S89K-56 (404 Not Found) - 7 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S89-kit/S89K-57 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S89-kit/S89K-58 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+   ✓ its steps
+   ✓ waiting
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 58 (58 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    115/115     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │     19466      │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S89-kit.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 5: every request answered as expected
+== checks 1 to 4 on screen
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:102:1 › check 1 @three: three workflows, newest first; the service desk sees no step, time or reason (4.1s)
+
+  1 passed (5.0s)
+PASS check 1 on screen: three workflows, newest first; Alice sees no step, time or reason
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:118:1 › check 2 @failed: the administrator sees the steps, their times, the failed step and the reason (3.8s)
+
+  1 passed (4.7s)
+PASS check 2 on screen: the failed run, its steps, times and reason
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:138:1 › check 3 @stop: the administrator stops a run that waits two days; a colleague's stop finds it ended (6.3s)
+
+  1 passed (7.2s)
+PASS check 3 on screen: stopped, and a second stop says it had already ended
+PASS check 3 on screen: the ticket before the change (version, outcome): 1 none
+PASS check 3 on screen: change it, which is what the workflow waited for: 200
+PASS check 3 on screen: change the other ticket in the same way: 200
+PASS check 3 on screen: the run nobody stopped went on and wrote (version, outcome): 3 went on
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:184:1 › check 3 @changed: after the change, the stopped run's ticket still shows it as stopped (2.1s)
+
+  1 passed (3.1s)
+PASS check 3 on screen: the changed ticket shows the run as stopped, and nothing written
+
+Running 1 test using 1 worker
+
+  ✓  1 [s89-kit] › e2e/s89-kit.spec.ts:191:1 › check 4 @salary: who may not see the salary sees neither the steps after the branch nor the second workflow (7.5s)
+
+  1 passed (8.5s)
+PASS check 4 on screen: the steps after the branch and the other workflow are hidden
+== check 6: end a run in Temporal
+PASS check 6: right after it, nothing has told the platform: waiting pause:current true
+PASS check 6: its wait is over, and it is still open: t
+PASS check 6: the run's page after the check: stopped pause:stopped false
+PASS check 6: the ticket's list: stopped
+PASS check 6: it wrote nothing to the ticket (version, outcome): 1 none
+PASS check 6: no person stopped it, so no audit entry says so: 0
+PASS check 6: the run that still waits two days is not asked about: waiting hold:current true
+PASS check 6: an administrator can stop that one: 200
+PASS check 6: and it shows so: stopped hold:stopped false
+== check 3 in the database, minutes after the change
+PASS check 3: the ticket of the stopped run is as the change left it (version, outcome): 2 none
+PASS check 3: the run nobody stopped did write (version, outcome): 3 went on
+PASS check 3: one audit entry for two attempts: 1
+PASS check 3 on screen: the ticket is as the change left it (version, outcome): 2 none
+PASS check 3 on screen: one audit entry for two attempts: 1
+== check 5 in the database
+PASS check 5: the run the others tried to stop is open, without an audit entry (open|entries): t|0
+PASS check 5: tenant B has no run on a ticket of the kit's type: 0
+s89: PASS
+==== S36
+== setup: run 2bd1e052, both tenants, the type s36_incident_2bd1e052 and its workflows
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s89-nava-groupsync-run-94d90f9cdc81 Creating 
+ Container nava-s89-nava-groupsync-run-94d90f9cdc81 Created 
+PASS setup: publish the waiting workflow: 201
+PASS setup: publish the failing workflow: 201
+PASS setup: publish the waiting workflow in tenant B: 201
+== check 1: three saves within a second
+PASS check 1: three saves: 200 200 200
+PASS check 1: within a second: t
+PASS check 1: one signal per save: 3
+PASS check 1: their numbers rise with the saves: t
+PASS check 1: the workflow history shows the three wakes in the order of the saves: 01a2c974-46cf-7ce3-87ce-5b1ac3e7dd7e 01a2c974-46da-7bb4-b0cf-b066386734e4 01a2c974-46e5-71b3-b302-42573ad8d0ab
+PASS check 1: nothing dead or undelivered: 0
+PASS check 1: the workflow completed: completed
+== check 2: a signal right after the start
+PASS check 2: the start is 0 and the signal 1, both written before anything is sent: 0:true 1:true
+PASS check 2: nothing dead or undelivered: 0
+PASS check 2: the signal went out after the start: t
+PASS check 2: the workflow received it: 3182aa5f-d97b-4471-8420-96b3092d1ea4
+== check 3: a run from before the migration
+PASS check 3: the save whose signal stays pending: 200
+PASS check 3: the run is as the migration leaves it (counter, number of the pending signal): 2 2
+PASS check 3: a new save: 200
+PASS check 3: the pending signal arrives first, then the new ones: 01a2c974-6686-73ca-9186-bc38dab32707 3b23dff2-b9c8-4899-8366-ad8a06121e0c 01a2c974-68dd-7dc5-a74d-a6a1567c6f4d
+PASS check 3: nothing dead or undelivered: 0
+== check 4: a save's answer
+PASS check 4: a save, workflow: none: 200
+PASS check 4: its members: created_at,data,id,number,schema_version,state,updated_at,version
+PASS check 4: its version is one up: 2
+PASS check 4: its ETag: W/"2"
+PASS check 4: a save, workflow: waits: 200
+PASS check 4: its members: created_at,data,id,number,schema_version,state,updated_at,version
+PASS check 4: its version is one up: 2
+PASS check 4: its ETag: W/"2"
+== check 5: the saved position
+PASS check 5: while it waits: step, number of the signal taken: wait1 0
+PASS check 5: the wait ends a day after it began: t
+PASS check 5: its definition and version are the published ones: t
+PASS check 5: the save that wakes it: 200
+PASS check 5: after the wake-up: the new step, the number of the signal it took: wait2 2
+PASS check 5: and a new end of the wait: t
+== check 6: purge keeps a signal until it is taken
+PASS check 6: a save while no worker runs: 200
+PASS check 6: sent 8 days ago and not taken: still there after a purge run (signal|taken): 1|0
+PASS check 6: once taken, purge deletes it, while the workflow goes on waiting (signal|open): 0|true
+== check 7: a workflow that fails
+PASS check 7: the save that wakes it: 200
+PASS check 7: outcome, failed step and reason: failed bad validation
+PASS check 7: the refused value was not written: none
+PASS check 7: the next save: 200
+PASS check 7: it writes no signal for the failed run: 1
+== tenant B
+PASS tenant B: its waiting run has its own start and nothing else (rows|counter|open): nava.interpreter:0|0|true
+PASS tenant B: its position did not move (step, signal taken): wait1 0
+PASS tenant B: A's incident does not exist for it: 404
+PASS tenant B: nor can it save it: 404
+PASS tenant B: which wrote nothing: 4
+s36: PASS
+==== S90
+== setup: run 7dbfd844, two administrators in tenant A, one in tenant B
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s89-nava-groupsync-run-6dbeeea7e912 Creating 
+ Container nava-s89-nava-groupsync-run-6dbeeea7e912 Created 
+== checks 1 to 6 through the API (docs/acceptance/guide/bruno/S90-kit)
+S90-kit/S90K-1 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-2 (200 OK) - 33 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-3 (200 OK) - 31 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-4 (200 OK) - 33 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S90-kit/S90K-5 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-6 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-7 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-8 (201 Created) - 10 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-9 (200 OK) - 18 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-10 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-11 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-12 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ the types the kit publishes, no more and no fewer
+   ✓ condition has a form description
+   ✓ branch has a form description
+   ✓ timer has a form description
+   ✓ wait_signal has a form description
+   ✓ update_record has a form description
+   ✓ end has a form description
+S90-kit/S90K-13 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-14 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-15 (200 OK) - 9 ms
+Tests
+   ✓ HTTP 200
+   ✓ both problems, and no other
+   ✓ never published
+S90-kit/S90K-16 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-17 (422 Unprocessable Entity) - 8 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code workflow_definition_invalid
+   ✓ problem instance is this response's X-Request-Id
+   ✓ the codes of the check
+S90-kit/S90K-18 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-19 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-20 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-21 (201 Created) - 11 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-22 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is open
+S90-kit/S90K-23 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-24 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 2
+S90-kit/S90K-25 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 3
+S90-kit/S90K-26 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-27 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 4
+S90-kit/S90K-28 (409 Conflict) - 10 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code version_changed
+   ✓ problem instance is this response's X-Request-Id
+   ✓ version 4 is current, published by the second administrator
+S90-kit/S90K-29 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ the draft as it was saved
+S90-kit/S90K-30 (200 OK) - 3 ms
+Tests
+   ✓ HTTP 200
+   ✓ the draft as it was saved
+S90-kit/S90K-31 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ versions 4 to 1, 4 is current
+S90-kit/S90K-32 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-33 (201 Created) - 14 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-34 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-35 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-36 (201 Created) - 13 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-37 (201 Created) - 15 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-38 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is open
+S90-kit/S90K-39 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is open
+S90-kit/S90K-40 (201 Created) - 12 ms
+Tests
+   ✓ HTTP 201
+   ✓ version 1
+S90-kit/S90K-41 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-42 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-43 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-44 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ one run, and it is waiting
+S90-kit/S90K-45 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ its state
+S90-kit/S90K-46 (201 Created) - 7 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-47 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-48 (200 OK) - 12 ms
+Tests
+   ✓ HTTP 200
+S90-kit/S90K-49 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ what the workflow wrote
+   ✓ the ticket is pending
+S90-kit/S90K-50 (200 OK) - 7 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-51 (200 OK) - 10 ms
+Tests
+   ✓ HTTP 200
+   ✓ its state
+S90-kit/S90K-52 (201 Created) - 9 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-53 (200 OK) - 8 ms
+Tests
+   ✓ HTTP 200
+   ✓ open runs
+S90-kit/S90K-54 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ no workflow wrote to it
+S90-kit/S90K-55 (201 Created) - 7 ms
+Tests
+   ✓ HTTP 201
+S90-kit/S90K-56 (403 Forbidden) - 3 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-57 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-58 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-59 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-60 (403 Forbidden) - 3 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-61 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-62 (403 Forbidden) - 3 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-63 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-64 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-65 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-66 (403 Forbidden) - 4 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-67 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S90-kit/S90K-68 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-69 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-70 (404 Not Found) - 3 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-71 (404 Not Found) - 4 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-72 (404 Not Found) - 5 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-73 (404 Not Found) - 7 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-74 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-75 (404 Not Found) - 7 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-76 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S90-kit/S90K-77 (200 OK) - 6 ms
+Tests
+   ✓ HTTP 200
+   ✓ response names nothing of the other tenant
+S90-kit/S90K-78 (200 OK) - 4 ms
+Tests
+   ✓ HTTP 200
+   ✓ the draft as it was saved
+S90-kit/S90K-79 (200 OK) - 5 ms
+Tests
+   ✓ HTTP 200
+   ✓ version 4 is current
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 79 (79 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    166/166     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      6290      │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S90-kit.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 6: every request answered as expected
+== check 3 in the database
+PASS check 3: four versions, 4 is current, the draft is kept, on (versions|current|drafts|on): 4|4|1|true
+== check 4 in the database
+PASS check 4: completed at the end step with the result approved: s90k_approves_7dbfd844 1 completed end approved
+PASS check 4: the refused change went on and completed: s90k_refused_7dbfd844 1 completed end needs_review
+== check 5 in the database
+PASS check 5: the ticket created while it was off, also now that it is on again (starts|runs): 0|0
+the run's signals: signal_seq 2, listens false
+PASS check 5: the run that was open completed: s90k_waits_7dbfd844 1 completed end none
+PASS check 5: the ticket after switching on (starts|runs): 1|1
+== check 6 in the database
+PASS check 6: tenant B has no version, workflow or draft under the key: 0||0|
+PASS check 6: tenant B's ticket of the same type started nothing (starts|runs): 0|0
+s90: PASS
+s89-kit: PASS (all five)

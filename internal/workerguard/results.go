@@ -40,7 +40,7 @@ const opaqueMessage = "error withheld from the history; the worker log has its s
 const sideEffectDenied = "\x00nava.TenantGuard: side effect withheld"
 
 // resultOK reports whether an activity, workflow or update result may be
-// recorded: nil (or a typed nil value, which encodes as null), or a value
+// recorded: nil (or a typed nil value, which records no data), or a value
 // argOK accepts. With directive set (the result of an activity, not a local
 // one), a Directive is accepted too if directiveOK passes its encoding, and a
 // typed nil *Directive is refused: it goes to directiveResultOK, which fails
@@ -68,7 +68,9 @@ func resultOK(v any, directive bool) bool {
 	if err != nil {
 		return false
 	}
-	return string(p.GetData()) == "null" || argOK(v)
+	// A nil pointer has an encoding of its own, with no data at all.
+	return string(p.GetMetadata()[converter.MetadataEncoding]) == converter.MetadataEncodingNil ||
+		string(p.GetData()) == "null" || argOK(v)
 }
 
 // sideEffectValueOK reports whether a SideEffect value may be recorded: nil,
@@ -109,12 +111,13 @@ func sideEffectValueOK(v any) bool {
 // failureTypeAllowed lists the ApplicationError types whose message is
 // recorded as is. Their messages are constants or ids (review rule, TICK-245):
 // add a type here only with that review. The audit.seal types joined with
-// TICK-585 (guard review there), ErrTypeTenantSuspended with TICK-1490.
+// TICK-585 (guard review there), ErrTypeTenantSuspended with TICK-1490 and
+// ErrTypePositionRefused with TICK-1589.
 func failureTypeAllowed(t string) bool {
 	switch t {
 	case ErrTypeTenantGuard, ErrTypeWorkflowRef, ErrTypeWorkflowRejected,
 		ErrTypeAuditSealUnsealable, ErrTypeAuditSealHeadNotFound,
-		ErrTypeTenantSuspended:
+		ErrTypeTenantSuspended, ErrTypePositionRefused:
 		return true
 	}
 	return false
@@ -122,14 +125,16 @@ func failureTypeAllowed(t string) bool {
 
 // failureMessageAllowed: an allowed type keeps its message, except that an
 // ErrTypeWorkflowRejected failure keeps only a message Rejected writes
-// (P3-22a), and an ErrTypeTenantSuspended one only its fixed message, so one
-// built elsewhere with other text is withheld.
+// (P3-22a), and an ErrTypeTenantSuspended or ErrTypePositionRefused one only
+// its fixed message, so one built elsewhere with other text is withheld.
 func failureMessageAllowed(app *temporal.ApplicationError) bool {
 	switch app.Type() {
 	case ErrTypeWorkflowRejected:
 		return rejectionMessageOK(app.Message())
 	case ErrTypeTenantSuspended:
 		return app.Message() == tenantSuspendedMessage
+	case ErrTypePositionRefused:
+		return app.Message() == positionRefusedMessage
 	}
 	return true
 }

@@ -182,6 +182,8 @@ type Options struct {
 	Domains DomainOwnership
 	// ACL publishes the default incident ACL of the new tenant (P3-35).
 	ACL ACLPublisher
+	// Actions publishes the ready-made actions of the seeded types (TICK-1647).
+	Actions ActionsPublisher
 	// Index registers the seeded types' field-index rows, as nava_app (P7-12).
 	Index    SeedIndexer
 	Specs    *Specs
@@ -201,8 +203,8 @@ type Service struct {
 
 // New returns a Service.
 func New(o Options) (*Service, error) {
-	if o.Store == nil || o.Directory == nil || o.Specs == nil || o.Domains == nil || o.ACL == nil || o.Index == nil || o.Resolver == nil || o.Log == nil || o.Issuer == "" {
-		return nil, errors.New("onboard: store, directory, domains, acl, specs, resolver, issuer and logger are required")
+	if o.Store == nil || o.Directory == nil || o.Specs == nil || o.Domains == nil || o.ACL == nil || o.Actions == nil || o.Index == nil || o.Resolver == nil || o.Log == nil || o.Issuer == "" {
+		return nil, errors.New("onboard: store, directory, domains, acl, actions, index, specs, resolver, issuer and logger are required")
 	}
 	return &Service{o: o}, nil
 }
@@ -333,6 +335,15 @@ func (s *Service) Onboard(ctx context.Context, operator identity.Operator, key s
 	// gets its default ACL before the tenant is active. After the admins
 	// group, which the default names. Idempotent for a retry.
 	if _, err := s.o.ACL.PublishDefaultIncident(ctx, tenantID); err != nil {
+		return Result{}, err
+	}
+	// Then the ready-made actions, before anyone can use the tenant
+	// (TICK-1647). Every type is tried; any failure fails the step.
+	var actionErrs []error
+	publishDefaultActions(ctx, s.o.Actions, tenantID, func(_ string, _ ActionsResult, err error) {
+		actionErrs = append(actionErrs, err)
+	})
+	if err := errors.Join(actionErrs...); err != nil {
 		return Result{}, err
 	}
 	// Every audited write has committed by now, while the tenant is still

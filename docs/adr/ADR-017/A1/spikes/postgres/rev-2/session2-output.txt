@@ -1,0 +1,42 @@
+7766016
+00000000-0000-4000-8000-0000000000a1
+rows of a plain join, 0 / 1 / 10 groups
+1
+20
+200
+cardinality
+2e64d53a-2914-1d5f-377c-6b246412f009|{type1,type10,type11,type12,type13,type14,type15,type16,type17,type18,type19,type2,type20,type3,type4,type5,type6,type7,type8,type9}|{type10,type12,type14,type16,t
+BASE
+2e64d53a-2914-1d5f-377c-6b246412f009
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+--
+ZERO
+fee9219f-9297-6fe2-d6fa-ec47f7c3a413|||
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+--
+                                      ->  Index Only Scan using external_customer_group_right_pkey on external_customer_group_right r (never executed)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (group_id = m.group_id))
+                                            Heap Fetches: 0
+                                ->  Hash (never executed)
+--
+ONE
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+  Buffers: shared hit=13
+--
+                                      ->  Index Only Scan using external_customer_group_right_pkey on external_customer_group_right r (actual rows=20 loops=1)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (group_id = m.group_id))
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=4
+--
+TEN
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+  Buffers: shared hit=43
+--
+                                      ->  Index Only Scan using external_customer_group_right_pkey on external_customer_group_right r (actual rows=20 loops=10)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (group_id = m.group_id))
+                                            Heap Fetches: 1
+                                            Buffers: shared hit=34

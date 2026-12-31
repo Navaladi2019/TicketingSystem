@@ -1,0 +1,70 @@
+meta {
+  name: S89K.11 Setup, tenant A: who reads and writes the tickets, and who sees the salary
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/s89k_ticket_{{s89k_run}}/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": [
+      {
+        "id": "s89-staff",
+        "ops": [
+          "read",
+          "write"
+        ],
+        "who": {
+          "users": [
+            "{{s89k_me}}",
+            "{{s89k_me2}}",
+            "{{s89k_alice}}"
+          ]
+        }
+      },
+      {
+        "id": "s89-requester",
+        "ops": [
+          "read",
+          "write"
+        ],
+        "who": {
+          "requester": true
+        }
+      }
+    ],
+    "masks": [
+      {
+        "field": "salary",
+        "read": {
+          "users": [
+            "{{s89k_me}}",
+            "{{s89k_alice}}"
+          ]
+        },
+        "write": {
+          "users": [
+            "{{s89k_me}}"
+          ]
+        }
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

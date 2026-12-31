@@ -1,0 +1,43 @@
+{
+  "Table": [
+    [
+      "Object",
+      "MB after the load",
+      "MB built afresh"
+    ],
+    [
+      "records_list_shared_customer",
+      "0.7",
+      "0.5"
+    ],
+    [
+      "records_list_shared_customer_state",
+      "0.8",
+      "0.5"
+    ],
+    [
+      "both",
+      "1.4",
+      "1.0"
+    ],
+    [
+      "records, heap",
+      "26.0",
+      ""
+    ],
+    [
+      "records, all indexes",
+      "22.3",
+      ""
+    ],
+    [
+      "database",
+      "136.8",
+      ""
+    ]
+  ],
+  "Notes": [
+    "5000 stamped tickets of 20000 in the table.",
+    "PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit. default_statistics_target=100, effective_cache_size=4GB, fsync=off, full_page_writes=off, jit=off, max_connections=250, random_page_cost=4, shared_buffers=128MB, synchronous_commit=off, work_mem=4MB."
+  ]
+}

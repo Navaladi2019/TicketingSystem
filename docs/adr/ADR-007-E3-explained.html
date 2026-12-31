@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-007-E3 explained: we also check who issued a sign-in answer</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2026-12-28</span> <span class="src">ADR-007-E3 · issue TICK-1934 · corrects ADR-007-A4 · if this page and the erratum disagree, the erratum wins</span>
+<h1>We also check who issued a sign-in answer</h1>
+<blockquote><strong>The decision.</strong> Before a customer goes live, we compare its sign-in settings with its own system. For customers whose login system uses SAML, a common sign-in standard, that comparison left out one setting: the name of the system that issues the sign-in answers. We add it, and no such customer goes live without it.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Only a customer’s own people can sign in as that customer’s people.</td></tr>
+<tr><td><strong>Today</strong></td><td>Many companies use a login provider: an outside service that confirms who a person is and sends us an answer with a signature, a digital seal that shows which key made it. We check the seal. For customers whose provider uses SAML, a common sign-in standard, we don’t check whose login system issued the answer. If a provider uses one key, and so the same seal, for all its customers, the seal alone can’t tell them apart.</td></tr>
+<tr><td><strong>What’s new</strong></td><td>The customer sends us a file from its login system, and that file contains the system’s name. We enter this name in our own sign-in system, which then refuses answers that carry another name. People compare the two names before the customer goes live. We also ask whether the name belongs to this customer alone.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers that use SAML:</strong> one more question before they go live. One that is already live is checked at once, and suspended if the name is missing or wrong, until it is corrected. <strong>Our staff:</strong> they enter one more value by hand, until the service with which they create customers can store it. <strong>Everyone else:</strong> nothing changes.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Until the service with which our staff create customers insists on the name, only the people who do the check, and its form, make sure that it is there. And if a provider gives several customers the same key and the same name, the comparison doesn’t help. Such a customer doesn’t go live, or is suspended if it is live, until our security reviewer has evidence of something else that tells them apart at every sign-in.</td></tr>
+<tr><td><strong>How we’ll know it worked</strong></td><td><strong>Now:</strong> the record of each check has a line with both names. <strong>When that service insists on the name:</strong> a test sends an answer with the right signature and the wrong name, and is refused.</td></tr>
+</table>
+
+<h2>2. How the attack would work</h2>
+<figure><svg viewBox="0 0 780 124" role="img" aria-label="An attacker at another company gets an answer signed with the shared key. Without the issuer’s name set, it is accepted. With it, it is refused."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="20" width="170" height="84" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="90.0" y="44.0" font-weight="600">Someone at company A</text><text x="90.0" y="61.5">claims to be a person</text><text x="90.0" y="79.0">at company B</text><path d="M175,62 L195,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="195" y="20" width="180" height="84" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="285.0" y="44.0" font-weight="600">Shared login provider</text><text x="285.0" y="61.5">signs the answer with the</text><text x="285.0" y="79.0">key it uses for A and B</text><path d="M375,62 L395,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="395" y="20" width="180" height="84" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="485.0" y="44.0" font-weight="600">Issuer’s name not set</text><text x="485.0" y="61.5">The signature is right,</text><text x="485.0" y="79.0">so they get in as B</text><rect x="595" y="20" width="180" height="84" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="685.0" y="44.0" font-weight="600">Issuer’s name set</text><text x="685.0" y="61.5">The answer comes from A,</text><text x="685.0" y="79.0">not B: refused</text><text x="585" y="66" font-size="12">or</text></g></svg><figcaption>Companies A and B use the same login provider. Company B is our customer. We found this by reading the source of our sign-in system; nobody has tried it.</figcaption></figure>
+<p>It works only if the provider uses one key for several customers. We don’t know whether any of our customers uses SAML, or whether its provider does this.</p>
+
+<h2>3. The rules</h2>
+<table>
+<tr><th>Rule</th><th>Why</th></tr>
+<tr><td>The name must be exactly the one in the customer’s file. An empty one is never accepted</td><td>If it is missing, our sign-in system (Keycloak) skips the check</td></tr>
+<tr><td>A customer that uses SAML doesn’t go live until the whole check has passed with the name. One that is already live is checked at once, and suspended if the name is missing or wrong</td><td>The gap is open for as long as the name is missing</td></tr>
+<tr><td>We ask whether the provider gives this name to this customer alone. If not, or if nobody can say, the customer doesn’t go live until Security has recorded what else tells the provider’s customers apart. One that is already live is suspended until then. It must be something Keycloak checks at every sign-in, with evidence, for example a second account at the same provider that shows a different signing certificate</td><td>A name that several companies share proves nothing, and we can’t verify what the customer or the provider tells us</td></tr>
+</table>
+<p><strong>Two settings look alike.</strong> In Keycloak, <code>idpEntityId</code> is the name of the customer’s login system. <code>entityId</code> is our own name.</p>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Always require the name and compare it</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>Accept an empty name if the provider says it doesn’t share its key</td><td><span class="bad">Rejected.</span> We can’t verify that, and it can change without our knowing</td></tr>
+<tr><td>Rely on the field that says whom an answer is meant for</td><td><span class="bad">Rejected.</span> Security expects that an attacker may be able to set it in their own account at the provider. Not tested</td></tr>
+<tr><td>Wait until our setup service can store the name</td><td><span class="bad">Rejected.</span> Customers could go live with the gap in the meantime</td></tr>
+</table>
+
+<h2>5. What stays open</h2>
+<table>
+<tr><th>Risk</th><th>Rating</th><th>Who watches it</th><th>Until when</th></tr>
+<tr><td>Only people make sure that the name is there. If they miss it, someone at another company with the same provider might sign in as our customer’s staff (register: AR-TICK-1934-01)</td><td>Medium</td><td>Security reviewer</td><td>Our setup service requires the name</td></tr>
+<tr><td>A provider gives several customers the same key and the same name, now or after a later change, and nobody notices. The same could then happen (register: AR-TICK-1934-02)</td><td>Low</td><td>Security reviewer</td><td>It stays. We look again when a customer answers “shared” or “don’t know”, or when its certificate or name changes</td></tr>
+</table>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Question</th><th>What we found</th></tr>
+<tr><td>Does Keycloak 26.8.1 skip the check when the name is missing?</td><td>Yes, in both places where it compares the issuer (<code>SAMLEndpoint.java</code>, lines 596 and 640). Read, not run</td></tr>
+<tr><td>Can our setup service store the name today?</td><td>No. It refuses this setting</td></tr>
+<tr><td><span class="warn">Not tested</span></td><td>The attack itself, and that a wrong name is refused. The change to the setup service brings that test</td></tr>
+</table>
+
+<p class="src">Normative text: <a href="ADR-007-E3-a4-saml-answer-issuer.md">ADR-007-E3</a>. Corrected decision: <a href="ADR-007-A4-explained.html">ADR-007-A4 explained</a>.</p>
+</main></body></html>

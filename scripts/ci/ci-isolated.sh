@@ -50,9 +50,9 @@ NAVA_OPERATOR_PORT=${NAVA_OPERATOR_PORT:-$((base + 4))}
 export NAVA_CORE_PORT KEYCLOAK_PORT TEMPORAL_TEST_PORT UI_PORT TEMPORAL_UI_PORT
 export NAVA_OPERATOR_PORT
 
-# Every nava/* image compose.yaml builds; the teardown check fails on any
+# Every nava/* image compose.yaml and compose.test.yaml build; the teardown check fails on any
 # nava/*:<id> tag left, so an image added there and missed here shows up.
-images="nava/keycloak nava/nava-core nava/nava-db nava/nava-groupsync nava/nava-onboard nava/nava-portal nava/nava-purge nava/nava-relay nava/nava-worker nava/otel-collector nava/temporal-server"
+images="nava/keycloak nava/nava-core nava/nava-db nava/nava-groupsync nava/nava-onboard nava/nava-portal nava/nava-purge nava/nava-relay nava/nava-secrets nava/nava-worker nava/nava-worker-interptest nava/otel-collector nava/temporal-server"
 stack_files="-f compose.yaml -f deploy/compose/compose.internal.yaml"
 
 teardown() {

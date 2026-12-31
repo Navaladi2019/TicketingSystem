@@ -1,0 +1,22 @@
+{
+  "drafts.runs.nav": "Workflow runs",
+  "drafts.runs.sample.title": "Workflows card: every state",
+  "drafts.runs.sample.pages": "Run page: sample runs",
+  "drafts.runs.sample.error": "Could not load",
+  "drafts.runs.sample.requester": "Requester: no card",
+  "drafts.runs.sample.empty": "Empty",
+  "drafts.runs.sample.running": "Running",
+  "drafts.runs.sample.waiting": "Waiting",
+  "drafts.runs.sample.finished": "Finished, no result or result hidden",
+  "drafts.runs.sample.result": "Finished with a result",
+  "drafts.runs.sample.failedStaff": "Failed, staff",
+  "drafts.runs.sample.failedAdmin": "Failed, tenant admin",
+  "drafts.runs.sample.stopped": "Stopped",
+  "drafts.runs.sample.unknown": "Status unknown",
+  "drafts.runs.sample.attention": "Needs attention, tenant admin only",
+  "drafts.runs.sample.ended": "Ended, result not recorded",
+  "drafts.runs.sample.long": "Long name",
+  "drafts.runs.sample.longResult": "Long result",
+  "drafts.runs.sample.several": "Several runs, tenant admin"
+
+}

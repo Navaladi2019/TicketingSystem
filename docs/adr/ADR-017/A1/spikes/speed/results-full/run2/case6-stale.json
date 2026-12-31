@@ -1,0 +1,61 @@
+{
+  "Table": [
+    [
+      "Rights table",
+      "Check",
+      "p50 / p95 ms",
+      "Pages"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "RFC-059",
+      "9.74 / 12.41",
+      "248"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A",
+      "3.02 / 4.74",
+      "255"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A+C",
+      "1.35 / 1.94",
+      "255"
+    ],
+    [
+      "grown from empty, not analyzed",
+      "A without the guard",
+      "270.09 / 292.02",
+      "170368"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "RFC-059",
+      "10.48 / 21.22 (noisy)",
+      "114"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A",
+      "3.87 / 7.18 (noisy)",
+      "121"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A+C",
+      "1.60 / 3.15 (noisy)",
+      "121"
+    ],
+    [
+      "then vacuumed and analyzed",
+      "A without the guard",
+      "3.76 / 7.12 (noisy)",
+      "114"
+    ]
+  ],
+  "Notes": [
+    "Recorded. A person in 10 groups at the cap. The connection first ran each check 10 times while the table was empty. Autovacuum is off here, so the first half lasts; with section 6's settings it ends at the next autovacuum."
+  ]
+}

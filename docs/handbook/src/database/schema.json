@@ -2179,6 +2179,131 @@
       "policies": []
     },
     {
+      "name": "entity_action_versions",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "entity_definition_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "doc",
+          "type": "json",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "doc_sha256",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "published_by",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "entity_definition_id",
+        "version"
+      ],
+      "foreign_keys": [
+        {
+          "name": "entity_action_versions_entity_definition_fkey",
+          "columns": [
+            "tenant_id",
+            "entity_definition_id"
+          ],
+          "ref_table": "entity_definitions",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "entity_action_versions_published_by_fkey",
+          "columns": [
+            "tenant_id",
+            "published_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "entity_action_versions_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "version"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "entity_action_versions_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "entity_action_versions_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
       "name": "entity_definition_versions",
       "kind": "table",
       "partition_of": "",
@@ -3825,6 +3950,16 @@
         }
       ],
       "policies": [
+        {
+          "name": "external_identity_address_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (method = 'oidc'::text))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (method = 'oidc'::text))"
+        },
         {
           "name": "external_identity_delete",
           "command": "DELETE",
@@ -5793,6 +5928,18 @@
           "predicate": ""
         },
         {
+          "name": "outbox_interpreter_target_seq",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "target_key",
+            "target_seq"
+          ],
+          "include": [],
+          "predicate": "target_key ~~ 'nava.interpreter:%'::text"
+        },
+        {
           "name": "outbox_pending_available",
           "method": "btree",
           "unique": false,
@@ -5845,6 +5992,16 @@
           ],
           "include": [],
           "predicate": "dispatched_at IS NOT NULL"
+        },
+        {
+          "name": "outbox_retrying_created",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "created_at"
+          ],
+          "include": [],
+          "predicate": "dispatched_at IS NULL AND dead_at IS NULL AND attempts >= 2"
         }
       ],
       "policies": [
@@ -5876,7 +6033,7 @@
             "nava_purge"
           ],
           "permissive": true,
-          "using": "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))",
+          "using": "((dead_at < (now() - '30 days'::interval)) OR ((dispatched_at < (now() - '7 days'::interval)) AND\nCASE\n    WHEN ((kind = 'nava.interpreter.signal'::text) AND starts_with(target_key, 'nava.interpreter:'::text)) THEN COALESCE(( SELECT ((w.closed_at IS NOT NULL) OR (outbox.target_seq <= w.signal_taken_seq))\n       FROM workflow_ref w\n      WHERE ((w.tenant_id = outbox.tenant_id) AND (w.outbox_id =\n            CASE\n                WHEN (outbox.target_key ~ '^nava\\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'::text) THEN (substr(outbox.target_key, 18))::uuid\n                ELSE NULL::uuid\n            END))), false)\n    ELSE true\nEND))",
           "check": ""
         },
         {
@@ -5886,7 +6043,7 @@
             "nava_purge"
           ],
           "permissive": true,
-          "using": "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))",
+          "using": "((dead_at < (now() - '30 days'::interval)) OR ((dispatched_at < (now() - '7 days'::interval)) AND\nCASE\n    WHEN ((kind = 'nava.interpreter.signal'::text) AND starts_with(target_key, 'nava.interpreter:'::text)) THEN COALESCE(( SELECT ((w.closed_at IS NOT NULL) OR (outbox.target_seq <= w.signal_taken_seq))\n       FROM workflow_ref w\n      WHERE ((w.tenant_id = outbox.tenant_id) AND (w.outbox_id =\n            CASE\n                WHEN (outbox.target_key ~ '^nava\\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'::text) THEN (substr(outbox.target_key, 18))::uuid\n                ELSE NULL::uuid\n            END))), false)\n    ELSE true\nEND))",
           "check": ""
         },
         {
@@ -6509,6 +6666,16 @@
         }
       ],
       "policies": [
+        {
+          "name": "principals_external_address_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_portal"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
+        },
         {
           "name": "principals_external_insert",
           "command": "INSERT",
@@ -7324,12 +7491,18 @@
         {
           "name": "audit_entry_id",
           "type": "uuid",
-          "nullable": false,
+          "nullable": true,
           "default": ""
         },
         {
           "name": "actor_principal_id",
           "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "way_out",
+          "type": "text",
           "nullable": true,
           "default": ""
         }
@@ -9144,6 +9317,146 @@
       ]
     },
     {
+      "name": "tenant_adapter",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "adapter_key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "adapter_version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "config",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "adapter_key"
+      ],
+      "foreign_keys": [
+        {
+          "name": "tenant_adapter_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "tenant_adapter_id_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "tenant_adapter_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "adapter_key"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "tenant_adapter_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "tenant_adapter_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "tenant_adapter_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "tenant_admin_group",
       "kind": "table",
       "partition_of": "",
@@ -9696,6 +10009,296 @@
       ]
     },
     {
+      "name": "tenant_secret",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "ciphertext",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "replaced_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "tenant_secret_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "tenant_secret_id_version_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id",
+            "version"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "tenant_secret_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "tenant_secret_delete",
+          "command": "DELETE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "tenant_secret_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "tenant_secret_rekey_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_rekey"
+          ],
+          "permissive": true,
+          "using": "true",
+          "check": ""
+        },
+        {
+          "name": "tenant_secret_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "tenant_secret_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "tenant_secret_key",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "secret_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "kek_id",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "secret_version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "wrapped_dek",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "secret_id",
+        "kek_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "tenant_secret_key_secret_fkey",
+          "columns": [
+            "tenant_id",
+            "secret_id",
+            "secret_version"
+          ],
+          "ref_table": "tenant_secret",
+          "ref_columns": [
+            "tenant_id",
+            "id",
+            "version"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "tenant_secret_key_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "secret_id",
+            "kek_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "tenant_secret_key_delete",
+          "command": "DELETE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "tenant_secret_key_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "tenant_secret_key_rekey_delete",
+          "command": "DELETE",
+          "roles": [
+            "nava_rekey"
+          ],
+          "permissive": true,
+          "using": "true",
+          "check": ""
+        },
+        {
+          "name": "tenant_secret_key_rekey_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_rekey"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "true"
+        },
+        {
+          "name": "tenant_secret_key_rekey_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_rekey"
+          ],
+          "permissive": true,
+          "using": "true",
+          "check": ""
+        },
+        {
+          "name": "tenant_secret_key_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
       "name": "tenant_theme",
       "kind": "table",
       "partition_of": "",
@@ -10171,6 +10774,36 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "layout",
+          "type": "json",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "labels",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "result_labels",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "action_version",
+          "type": "integer",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -10179,6 +10812,21 @@
         "version"
       ],
       "foreign_keys": [
+        {
+          "name": "workflow_definition_versions_action_version_fkey",
+          "columns": [
+            "tenant_id",
+            "trigger_entity_definition_id",
+            "action_version"
+          ],
+          "ref_table": "entity_action_versions",
+          "ref_columns": [
+            "tenant_id",
+            "entity_definition_id",
+            "version"
+          ],
+          "on_delete": "NO ACTION"
+        },
         {
           "name": "workflow_definition_versions_definition_fkey",
           "columns": [
@@ -10342,6 +10990,18 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "switched_off_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -10446,6 +11106,201 @@
       ]
     },
     {
+      "name": "workflow_drafts",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "body",
+          "type": "json",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "layout",
+          "type": "json",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "labels",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "result_labels",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "base_version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "updated_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "key"
+      ],
+      "foreign_keys": [
+        {
+          "name": "workflow_drafts_created_by_fkey",
+          "columns": [
+            "tenant_id",
+            "created_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "workflow_drafts_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "workflow_drafts_updated_by_fkey",
+          "columns": [
+            "tenant_id",
+            "updated_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workflow_drafts_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "key"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "workflow_drafts_delete",
+          "command": "DELETE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "workflow_drafts_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "workflow_drafts_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "workflow_drafts_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "workflow_ref",
       "kind": "table",
       "partition_of": "",
@@ -10497,6 +11352,126 @@
           "type": "uuid",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "signal_seq",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "failed_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "failure_code",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "cause",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "wait_until",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "definition_version_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "definition_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "walk_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "walk_scheduled_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "walk_attempt",
+          "type": "integer",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "signal_taken_seq",
+          "type": "bigint",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "position_tracked",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "retry_of",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "write_key_run_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "start_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "needs_attention_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "starter_version_ids",
+          "type": "uuid[]",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "starter_step_ids",
+          "type": "uuid[]",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -10519,6 +11494,19 @@
         }
       ],
       "indexes": [
+        {
+          "name": "workflow_ref_open",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "step_id",
+            "outbox_id"
+          ],
+          "include": [],
+          "predicate": "closed_at IS NULL"
+        },
         {
           "name": "workflow_ref_pkey",
           "method": "btree",
@@ -10552,6 +11540,17 @@
           ],
           "include": [],
           "predicate": ""
+        },
+        {
+          "name": "workflow_ref_retry_of",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "retry_of"
+          ],
+          "include": [],
+          "predicate": "retry_of IS NOT NULL"
         },
         {
           "name": "workflow_ref_waiting",
@@ -10594,7 +11593,7 @@
             "nava_purge"
           ],
           "permissive": true,
-          "using": "(closed_at < (now() - '30 days'::interval))",
+          "using": "true",
           "check": ""
         },
         {
@@ -10610,6 +11609,138 @@
         },
         {
           "name": "workflow_ref_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "workflow_ref_update_app",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (closed_at IS NULL))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (((closed_at IS NULL) AND (outcome IS NULL)) OR ((closed_at = now()) AND (outcome = 'stopped'::text))))"
+        }
+      ]
+    },
+    {
+      "name": "workflow_walk_log",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "walk_step_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "from_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "from_exit",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "steps",
+          "type": "uuid[]",
+          "nullable": false,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "run_id",
+        "walk_step_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "workflow_walk_log_run_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "ref_table": "workflow_ref",
+          "ref_columns": [
+            "tenant_id",
+            "outbox_id"
+          ],
+          "on_delete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workflow_walk_log_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "walk_step_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "workflow_walk_log_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "workflow_walk_log_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "workflow_walk_log_update",
           "command": "UPDATE",
           "roles": [
             "nava_worker"

@@ -56,7 +56,7 @@ func TestOperatorWebClient(t *testing.T) {
 			if got, _ := web["webOrigins"].([]any); !reflect.DeepEqual(got, origins) {
 				t.Errorf("webOrigins = %v, want %v", got, origins)
 			}
-			if got, _ := web["defaultClientScopes"].([]any); !reflect.DeepEqual(got, []any{"basic", "roles", "nava-operator-audience"}) {
+			if got, _ := web["defaultClientScopes"].([]any); !reflect.DeepEqual(got, []any{"basic", "roles", "nava-operator-audience", "nava-operator-profile"}) {
 				t.Errorf("defaultClientScopes = %v", got)
 			}
 			mapped := false

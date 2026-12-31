@@ -1,0 +1,32 @@
+meta {
+  name: S89K.36 Check 3: change the other ticket in the same way
+  type: http
+  seq: 36
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_control}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/merge-patch+json
+  If-Match: W/"1"
+}
+
+body:json {
+  {
+    "data": {
+      "state": "pending"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2', () => expect(N.json().version).to.eql(2));
+}

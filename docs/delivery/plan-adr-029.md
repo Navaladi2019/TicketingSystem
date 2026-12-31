@@ -11,6 +11,8 @@ owner: Technical Lead
 
 # PLAN-029: support access
 
+> **Changed on 2026-12-28 by [PLAN-007-A4](plan-adr-007-a4.md):** S101 is accepted only after S118 (TICK-1905), TICK-1914 and TICK-1915 are in `main`. S118 goes before S100 and is never open beside S100 or S101.
+
 ## Summary
 
 **Decided: asking and agreeing first, reading second.** Before both, one standalone task makes sure that an operator can't change the name and email the customer will see.

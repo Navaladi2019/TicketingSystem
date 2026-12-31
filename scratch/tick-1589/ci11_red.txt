@@ -1,0 +1,74 @@
+--- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack (89.92s)
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/first_walk,_after_its_next_attempt (2.07s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/first_walk,_after_the_next_walk (1.30s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/later_walk,_after_its_next_attempt (0.90s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/later_walk,_after_the_next_walk (0.93s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/walk_to_one_step,_after_its_next_attempt (0.95s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/walk_to_one_step,_after_the_next_walk (1.36s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+        position_integration_test.go:223: the run ended at step 01a2b8f8-ebd2-7c66-b569-4790b4375717, want done (01a2b8f8-ebd2-7c67-921c-93f7fbf3e03a)
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_known_exception,_the_first_walk_scheduled_again (9.03s)
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_first_walk,_after_the_next_walk (5.82s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_later_walk_scheduled_again (4.65s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_later_walk,_after_the_next_walk (4.17s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_walk_to_one_step_scheduled_again (6.54s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/suspended:_walk_to_one_step,_after_the_next_walk (4.61s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+        position_integration_test.go:223: the run ended at step 01a2b8f8-ebd2-7c66-b569-4790b4375717, want done (01a2b8f8-ebd2-7c67-921c-93f7fbf3e03a)
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_first_walk,_before_the_new_run (0.51s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_known_exception,_the_new_run_saved_the_first_step (0.56s)
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_first_walk,_after_the_new_run's_next_walk (0.65s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_later_walk,_before_the_new_run (0.54s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_later_walk,_after_the_new_run's_first (0.62s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+    --- FAIL: TestCI11_LateAttemptCannotMoveThePositionBack/continued:_later_walk,_after_the_new_run's_next (0.60s)
+        position_integration_test.go:215: late attempt: <nil>, want ErrLateAttempt
+        position_integration_test.go:218: the late attempt changed the row
+        position_integration_test.go:221: 1 guard alerts, want 0:
+FAIL
+FAIL	github.com/Navaladi2019/TicketingSystem/internal/records/pipeline	90.886s
+FAIL

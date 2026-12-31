@@ -1,0 +1,27 @@
+meta {
+  name: S85.12 putAdapter 404: an unknown connector
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{core_url}}/api/v1/adapters/webhook.nope
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s85_version}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"enabled": true, "adapter_version": 1, "config": {}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

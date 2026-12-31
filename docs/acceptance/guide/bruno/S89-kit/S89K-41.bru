@@ -1,0 +1,35 @@
+meta {
+  name: S89K.41 Check 4: the administrator who sees the salary: two runs
+  type: http
+  seq: 41
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_salary}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s89k_ticket_{{s89k_run}}/{{s89k_salary}}/runs', ({ items }) => items.some(i => i.workflow.key === 's89k_branches_' + N.v('s89k_run') && i.state === 'finished') && items.some(i => i.workflow.key === 's89k_highpay_' + N.v('s89k_run') && i.state === 'finished'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  const find = (f) => items.find(i => i.workflow.key === `s89k_${f}_${N.v('s89k_run')}`);
+  test('both workflows, each with its result', () => {
+    expect(items).to.have.length(2);
+    expect(find('branches').result).to.eql({ key: 'board_review', label: null });
+    expect(find('highpay').result).to.eql({ key: 'informed', label: null });
+  });
+  bru.setVar('s89k_branches_run', find('branches').id);
+  bru.setVar('s89k_highpay_run', find('highpay').id);
+}

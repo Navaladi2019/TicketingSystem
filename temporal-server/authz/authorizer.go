@@ -188,6 +188,7 @@ var workloadChecks = map[Identity]map[string]workloadCheck{
 		wf + "RecordActivityTaskHeartbeat":  {"D9d", checkTaskToken},
 		wf + "RespondQueryTaskCompleted":    {"D9d query clause, D9h-failures", checkQueryTaskToken},
 		wf + "GetWorkflowExecutionHistory":  {"D9e", checkWorkerHistory},
+		wf + "DescribeWorkflowExecution":    {"D9e", checkWorkerDescribe},
 		wf + "ShutdownWorker":               {"D9g", checkShutdownWorker},
 		wf + "RecordWorkerHeartbeat":        {"D9g", checkRecordWorkerHeartbeat},
 	},
@@ -315,6 +316,19 @@ func checkCoreWorkflowID(request any) *commandDenial {
 // workflow id.
 func checkWorkerHistory(request any) *commandDenial {
 	req, ok := request.(*workflowservice.GetWorkflowExecutionHistoryRequest)
+	if !ok {
+		return malformed(request)
+	}
+	return tenantPrefixDenial(req.GetExecution().GetWorkflowId())
+}
+
+// checkWorkerDescribe is D9e for describes (ADR-024 D7): the workflow id a
+// nava-worker describe names carries a tenant prefix. It proves the id is a
+// tenant's, not which tenant's: the nava-worker certificate has no tenant. The
+// hourly check's port, which builds the id from the verified tenant, is what
+// keeps tenants apart.
+func checkWorkerDescribe(request any) *commandDenial {
+	req, ok := request.(*workflowservice.DescribeWorkflowExecutionRequest)
 	if !ok {
 		return malformed(request)
 	}

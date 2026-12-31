@@ -53,6 +53,8 @@ const (
 	SchemaBreakingChange      Code = "schema_breaking_change"
 	InvalidLayout             Code = "invalid_layout" // ADR-014 L2
 	WorkflowDefinitionInvalid Code = "workflow_definition_invalid"
+	ActionInputsInvalid       Code = "action_inputs_invalid"
+	ActionCriteriaFailed      Code = "action_criteria_failed"
 	RecordInvalid             Code = "record_invalid"
 	IfMatchRequired           Code = "if_match_required"
 	VersionConflict           Code = "version_conflict"
@@ -65,6 +67,7 @@ const (
 	MaskedField               Code = "masked_field"
 	FieldNotWritable          Code = "field_not_writable"
 	InvalidAccessPolicy       Code = "invalid_access_policy"
+	InvalidActions            Code = "invalid_actions"
 	ExportInProgress          Code = "export_in_progress"
 	ChainAlive                Code = "chain_alive"
 	// ADR-019 D11: the restart of a date sweep chain that is running, or absent.
@@ -178,6 +181,24 @@ const (
 	ConnectionExists          Code = "connection_exists"
 	ConnectionAlreadyEnabled  Code = "connection_already_enabled"
 	ConnectionInUse           Code = "connection_in_use"
+	// ADR-023 D7 (TICK-1666): the installation has no pepper file, or no public
+	// key file for the secret's pair.
+	SecretStoreNotAvailable Code = "secret_store_not_available"
+	// ADR-024 D5 (TICK-1883): a draft part over its limit, and the tenant's
+	// limit on drafts.
+	DraftTooLarge Code = "draft_too_large"
+	TooManyDrafts Code = "too_many_drafts"
+	// VersionChanged is the 409 of publishing a workflow draft when another
+	// version was published since it was made (ADR-024 D1).
+	VersionChanged Code = "version_changed"
+	// TICK-1645: the audit diff of the change would pass jsondiff.MaxBytes.
+	ChangeTooLarge Code = "change_too_large"
+	// ADR-023 D16 (TICK-1667): connectors.
+	AdapterVersionUnsupported Code = "adapter_version_unsupported"
+	AdapterConfigInvalid      Code = "adapter_config_invalid"
+	AdapterDisabled           Code = "adapter_disabled"
+	// ADR-024 D11 (TICK-1958): stopping a workflow run that has ended.
+	RunClosed Code = "run_closed"
 )
 
 // Codes lists every Code constant.
@@ -186,8 +207,9 @@ func Codes() []Code {
 		TenantUnresolved, InvalidToken, TenantSuspended, IdempotencyKeyReuse, IdempotencyInFlight, Forbidden, DomainClaimed, InvalidIdPConfig, OnboardingConflict, OnboardingTenantSuspended, OnboardingAbandoned, InvalidCursor,
 		RateLimited, RetryLater, NotFound, ValidationFailed, MethodNotAllowed,
 		NotImplemented, InternalError, InvalidDefinition, EntityTypeExists, NumberPrefixTaken, SchemaBreakingChange, InvalidLayout, WorkflowDefinitionInvalid, RecordInvalid,
+		ActionInputsInvalid, ActionCriteriaFailed,
 		IfMatchRequired, VersionConflict, IllegalTransition, UniqueViolation, ConfigSecretInContent, DefinitionSecretRequired, AssignmentGroupRemoved, HistoryTooLong, ExportInProgress, ChainAlive, DateSweepAlive, DateSweepAbsent, TriggerReference,
-		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy,
+		MaskedField, FieldNotWritable, FieldImmutable, InvalidAccessPolicy, InvalidActions,
 		FilterableFieldNotTopLevel, FilterableFieldTypeChange, SearchableNotAvailable,
 		FieldNotFilterable, FieldNotReady,
 		IndexQuotaExceeded, FieldIndexBusy, FieldNotPromotable, CategoriesNotEnabled,
@@ -201,6 +223,10 @@ func Codes() []Code {
 		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
+		SecretStoreNotAvailable, ChangeTooLarge,
+		DraftTooLarge, TooManyDrafts, VersionChanged,
+		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
+		RunClosed,
 	}
 }
 

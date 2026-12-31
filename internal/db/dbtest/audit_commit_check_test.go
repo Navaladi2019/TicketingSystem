@@ -177,14 +177,18 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	// tenant_limits (TICK-751), comments and record_links (TICK-902), embedding_client (TICK-815), tenant_theme (TICK-1406),
 	// access_change_request (TICK-1419), external_access_settings (TICK-1512),
 	// external_customer and external_customer_domain (TICK-1534),
-	// external_connection (TICK-1639).
+	// external_connection (TICK-1639), tenant_adapter and tenant_secret (TICK-1664),
+	// entity_action_versions (TICK-1644).
 	const wantTriggers = "access_change_request:access_change_request_audit_commit_check:O," +
 		"acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
 		"embedding_client:embedding_client_audit_commit_check:O," +
+		"entity_action_versions:entity_action_versions_audit_commit_check:O," +
 		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
 		"entity_definitions:entity_definitions_audit_commit_check:O,external_access_settings:external_access_settings_audit_commit_check:O,external_connection:external_connection_audit_commit_check:O,external_customer:external_customer_audit_commit_check:O,external_customer_domain:external_customer_domain_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
 		"records:records_audit_commit_check:O," +
+		"tenant_adapter:tenant_adapter_audit_commit_check:O," +
 		"tenant_limits:tenant_limits_audit_commit_check:O," +
+		"tenant_secret:tenant_secret_audit_commit_check:O," +
 		"tenant_theme:tenant_theme_audit_commit_check:O," +
 		"workflow_definition_versions:workflow_definition_versions_audit_commit_check:O,workflow_definitions:workflow_definitions_audit_commit_check:O"
 	if got := queryString(t, super, `SELECT coalesce(string_agg(t.tgrelid::regclass::text || ':' || t.tgname || ':' || t.tgenabled::text, ','

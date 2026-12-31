@@ -1,0 +1,660 @@
+S85 kit, images 3ae22c832160, 2026-12-29T10:07:43Z
+== setup: both tenants, and three secrets of each kind for each
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s85-nava-groupsync-run-c34f43e6ea04 Creating 
+ Container nava-s85-nava-groupsync-run-c34f43e6ea04 Created 
+put: tenant 00000000-0000-4000-8000-0000000000a1: 3 of kind inbound_hmac
+put: tenant 00000000-0000-4000-8000-0000000000a1: 3 of kind ai_model_key
+put: tenant 00000000-0000-4000-8000-0000000000b1: 3 of kind inbound_hmac
+put: tenant 00000000-0000-4000-8000-0000000000b1: 3 of kind ai_model_key
+PASS setup: every secret opens, and no other tenant finds it: yes
+open: 12 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS setup: the seed program's tests
+== step 1: the admin of tenant A switches a connector on
+PASS step 1: A's admin lists the connectors: 200
+PASS step 1: webhook.generic is there and off: [false,1,0]
+PASS step 1: A's admin switches it on, version 1: 200
+PASS step 1: the answer: [true,1,1]
+PASS step 1: B's admin lists the connectors: 200
+PASS step 1: B's is still off: [false,1,0]
+PASS step 1: Alice, not an admin, lists them: 403 forbidden
+PASS step 1: Alice switches it on: 403 forbidden
+-- an app: kit-backend of tenant Kit A
+PASS step 1: the app is signed in to Kit A: 200 e63632c3-d559-54ad-b3cc-bab76962c51e
+PASS step 1: the app lists the connectors: 403 forbidden
+PASS step 1: the app switches one on: 403 forbidden
+== step 2: refused changes write nothing
+PASS step 2: rows, highest version and audit entries before: 1|1|1
+PASS step 2: an unknown connector: 404 not_found
+PASS step 2: a version this release lacks: 422 adapter_version_unsupported
+PASS step 2: a configuration that doesn't fit: 422 adapter_config_invalid
+PASS step 2: an outdated If-Match: 412 version_conflict
+PASS step 2: nothing was written: 1|1|1
+PASS step 2: A's connector is as it was: 200 [true,1,1]
+== step 3: rotate the inbound pair by the runbook while secrets are read and replaced
+a database dump from before the rotation: 581135 bytes
+-- runbook: functions
+-- runbook: step0
+ Container nava-s85-nava-secrets-run-2a9f34a7b1f6 Creating 
+ Container nava-s85-nava-secrets-run-2a9f34a7b1f6 Created 
+{"time":"2026-12-29T10:08:02.613068195Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","count":6,"expected":true}
+{"time":"2026-12-29T10:08:02.613108975Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":6,"expected":true}
+{"time":"2026-12-29T10:08:02.613112661Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:02.613115184Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:02.613116717Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:02.613118169Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+-- runbook: step1
+ Container nava-s85-nava-secrets-run-de9aebc02f5d Creating 
+ Container nava-s85-nava-secrets-run-de9aebc02f5d Created 
+{"time":"2026-12-29T10:08:02.962891638Z","level":"INFO","msg":"key pair written","command":"keygen","pair":"inbound","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","holders":["Kit Holder One","Kit Holder Two"]}
+old inbound:local:s1:48b50da0c3875847e54c3598ce3d933e, new inbound:local:s1:12371b453b4e9982c539173a1ca929de
+PASS inbound, step 1: only the operator can open the new files: 700 600 600 600 
+PASS inbound: the offline copies: 420037682 1971
+-- runbook: step2
+inbound:local:s1:48b50da0c3875847e54c3598ce3d933e
+inbound:local:s1:12371b453b4e9982c539173a1ca929de
+PASS inbound, step 2: keys in the private file: inbound:local:s1:48b50da0c3875847e54c3598ce3d933e inbound:local:s1:12371b453b4e9982c539173a1ca929de 
+-- runbook: step3
+ Container nava-s85-nava-core-1 Recreate 
+ Container nava-s85-nava-core-1 Recreated 
+ Container nava-s85-nava-core-1 Starting 
+ Container nava-s85-nava-core-1 Started 
+ Container nava-s85-nava-core-1 Waiting 
+ Container nava-s85-nava-core-1 Healthy 
+nava_secrets_sealing_key{kek_id="inbound:local:s1:12371b453b4e9982c539173a1ca929de",otel_scope_name="github.com/Navaladi2019/TicketingSystem/cmd/nava-core",otel_scope_schema_url="",otel_scope_version="",pair="inbound"} 1
+-- runbook: step4
+ Container nava-s85-nava-secrets-run-15ad6f16c972 Creating 
+ Container nava-s85-nava-secrets-run-15ad6f16c972 Created 
+{"time":"2026-12-29T10:08:09.404022184Z","level":"INFO","msg":"wraps added","command":"rekey","pair":"inbound","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","changed":4,"skipped":0,"passes":1}
+PASS inbound, step 4: rekey, exit code: 0
+PASS inbound, step 4: it added a wrap to each secret that nobody replaced: yes
+ Container nava-s85-nava-secrets-run-50246a4c02ba Creating 
+ Container nava-s85-nava-secrets-run-50246a4c02ba Created 
+
+{"time":"2026-12-29T10:08:09.774532704Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:09.774573264Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","count":4,"expected":false}
+{"time":"2026-12-29T10:08:09.774575748Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":6,"expected":true}
+{"time":"2026-12-29T10:08:09.774579223Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:09.774582308Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:09.77458393Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:09.774585623Z","level":"WARN","msg":"finding","command":"status","finding":"unexpected_key","count":4}
+PASS inbound: status between steps 4 and 5 finds the old key, exit code: 4
+-- runbook: step5
+ Container nava-s85-nava-secrets-run-fa3bb6626dea Creating 
+ Container nava-s85-nava-secrets-run-fa3bb6626dea Created 
+{"time":"2026-12-29T10:08:10.184708388Z","level":"INFO","msg":"wraps dropped","command":"drop","old":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","target":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","changed":4,"skipped":0,"passes":1}
+PASS inbound, step 5: drop, exit code: 0
+PASS inbound, step 5: it deleted their old wraps: yes
+-- runbook: step6
+ Container nava-s85-nava-secrets-run-5fb1cfe85966 Creating 
+ Container nava-s85-nava-secrets-run-5fb1cfe85966 Created 
+{"time":"2026-12-29T10:08:10.5332762Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:10.533305714Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":6,"expected":true}
+{"time":"2026-12-29T10:08:10.533309099Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:10.533311372Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:10.533312734Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:10.533313966Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+inbound:local:s1:12371b453b4e9982c539173a1ca929de
+-- runbook: step7
+ Container nava-s85-nava-secrets-run-f50c5bd2cb28 Creating 
+ Container nava-s85-nava-secrets-run-f50c5bd2cb28 Created 
+{"time":"2026-12-29T10:08:10.866956441Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:10.867001468Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":6,"expected":true}
+{"time":"2026-12-29T10:08:10.867006075Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:10.867008959Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:10.867014287Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:10.86701606Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS inbound: the seven steps, status ends with 0
+PASS inbound: every wrap is under the new key: inbound:local:s1:12371b453b4e9982c539173a1ca929de
+PASS inbound: the private file holds the new key alone: inbound:local:s1:12371b453b4e9982c539173a1ca929de
+PASS step 3: the outbound pair's private file is unchanged: 2026649006 185
+PASS step 3: the outbound secrets are under the same key: outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1
+== step 3, also for the outbound pair
+-- runbook: functions
+-- runbook: step0
+ Container nava-s85-nava-secrets-run-0d2565b7736e Creating 
+ Container nava-s85-nava-secrets-run-0d2565b7736e Created 
+{"time":"2026-12-29T10:08:11.422244978Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:11.422282574Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":6,"expected":true}
+{"time":"2026-12-29T10:08:11.42228635Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:11.422292469Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:11.422294502Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:11.422296605Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+-- runbook: step1
+ Container nava-s85-nava-secrets-run-99f995bda470 Creating 
+ Container nava-s85-nava-secrets-run-99f995bda470 Created 
+{"time":"2026-12-29T10:08:11.732738392Z","level":"INFO","msg":"key pair written","command":"keygen","pair":"outbound","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","holders":["Kit Holder One","Kit Holder Two"]}
+old outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1, new outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+PASS outbound, step 1: only the operator can open the new files: 700 600 600 600 
+PASS outbound: the offline copies: 2107190994 1973
+-- runbook: step2
+outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1
+outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+PASS outbound, step 2: keys in the private file: outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1 outbound:local:s1:e45b53dd9647a60954878e836ebcdd65 
+-- runbook: step3
+ Container nava-s85-nava-core-1 Recreate 
+ Container nava-s85-nava-core-1 Recreated 
+ Container nava-s85-nava-core-1 Starting 
+ Container nava-s85-nava-core-1 Started 
+ Container nava-s85-nava-core-1 Waiting 
+ Container nava-s85-nava-core-1 Healthy 
+nava_secrets_sealing_key{kek_id="outbound:local:s1:e45b53dd9647a60954878e836ebcdd65",otel_scope_name="github.com/Navaladi2019/TicketingSystem/cmd/nava-core",otel_scope_schema_url="",otel_scope_version="",pair="outbound"} 1
+-- runbook: step4
+ Container nava-s85-nava-secrets-run-3c5675d71a4e Creating 
+ Container nava-s85-nava-secrets-run-3c5675d71a4e Created 
+{"time":"2026-12-29T10:08:18.203782518Z","level":"INFO","msg":"wraps added","command":"rekey","pair":"outbound","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","changed":4,"skipped":0,"passes":1}
+PASS outbound, step 4: rekey, exit code: 0
+PASS outbound, step 4: it added a wrap to each secret that nobody replaced: yes
+ Container nava-s85-nava-secrets-run-e122faff13f4 Creating 
+ Container nava-s85-nava-secrets-run-e122faff13f4 Created 
+
+{"time":"2026-12-29T10:08:18.534897167Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:18.534926231Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":4,"expected":false}
+{"time":"2026-12-29T10:08:18.534928955Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":6,"expected":true}
+{"time":"2026-12-29T10:08:18.53493203Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:18.534934864Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:18.534936446Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:18.534937898Z","level":"WARN","msg":"finding","command":"status","finding":"unexpected_key","count":4}
+PASS outbound: status between steps 4 and 5 finds the old key, exit code: 4
+-- runbook: step5
+ Container nava-s85-nava-secrets-run-f0327b316ac8 Creating 
+ Container nava-s85-nava-secrets-run-f0327b316ac8 Created 
+{"time":"2026-12-29T10:08:18.861923187Z","level":"INFO","msg":"wraps dropped","command":"drop","old":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","target":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","changed":4,"skipped":0,"passes":1}
+PASS outbound, step 5: drop, exit code: 0
+PASS outbound, step 5: it deleted their old wraps: yes
+-- runbook: step6
+ Container nava-s85-nava-secrets-run-cb1b06efb497 Creating 
+ Container nava-s85-nava-secrets-run-cb1b06efb497 Created 
+{"time":"2026-12-29T10:08:19.274854567Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:19.274902158Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":6,"expected":true}
+{"time":"2026-12-29T10:08:19.274906805Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:19.27491002Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:19.27492396Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:19.274925833Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+-- runbook: step7
+ Container nava-s85-nava-secrets-run-59f49a8b2697 Creating 
+ Container nava-s85-nava-secrets-run-59f49a8b2697 Created 
+{"time":"2026-12-29T10:08:19.611373677Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:19.611405775Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":6,"expected":true}
+{"time":"2026-12-29T10:08:19.61140952Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:19.611412174Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:19.611416551Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:19.611418594Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS outbound: the seven steps, status ends with 0
+PASS outbound: every wrap is under the new key: outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+PASS outbound: the private file holds the new key alone: outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+loop: started on 12 secrets
+loop: 2712 reads, 180 replaces, 0 failed
+PASS step 3: the loop ran through both rotations without a failed call, exit code: 0
+PASS step 3: every secret has exactly one wrap: t
+open: 12 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS step 3: every secret opens with the new keys, exit code: 0
+== step 4: the dump from before the rotation
+open: 12 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS step 4: it opens with the old private keys, exit code: 0
+open: 0 opened, 12 refused because no key here fits (want 12), 0 without a wrap (want 0), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS step 4: it doesn't open with the new ones, exit code: 0
+PASS step 4: A's audit export: 200
+PASS step 4: B's audit export: 200
+PASS step 4: the export of tenant a has the secrets' entries: yes
+PASS step 4: the export of tenant b has the secrets' entries: yes
+scan: /tmp/tmp.WK8S9l3asM/control, 41 bytes: marker found in 1 of 5 forms
+seed: a marker value is readable
+PASS step 4: the search finds a marker that is there, exit code: 1
+scan: /tmp/tmp.WK8S9l3asM/before.sql, 581135 bytes: marker found in 0 of 5 forms
+scan: /tmp/tmp.WK8S9l3asM/stack.log, 2103383 bytes: marker found in 0 of 5 forms
+scan: /tmp/tmp.WK8S9l3asM/nava-secrets.log, 8616 bytes: marker found in 0 of 5 forms
+scan: /tmp/tmp.WK8S9l3asM/export-a.jsonl, 131220 bytes: marker found in 0 of 5 forms
+scan: /tmp/tmp.WK8S9l3asM/export-b.jsonl, 129845 bytes: marker found in 0 of 5 forms
+PASS step 4: no marker in the dump, the logs of all services, the command log and both exports, exit code: 0
+== step 5: the check on which service gets a private key
+--- PASS: TestPrivateKeyMounts (0.00s)
+--- PASS: TestNavaCoreGetsPublicKeysOnly (0.00s)
+--- PASS: TestPrivateKeyMountsFixtures (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_key_from_a_variable (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_inbound_file_on_nava-worker (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_folder (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_folder_above_it (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_setting_with_the_other_pair (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_in_an_overlay (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_env_file (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_as_a_config's_text (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_folder_through_a_named_volume (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_file_on_nava-core (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_another_name_on_the_host (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_folder_through_a_named_volume_in_the_long_form (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_named_volume_that_only_the_environment_places (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_named_volume_that_an_overlay_hides (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_key_as_a_variable_of_that_name (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_include (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_through_a_variable's_default (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_folder_of_a_new_key,_before_it_exists (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_file_with_both_keys_on_a_service_that_may_have_one (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_outbound_file_on_nava-inbound (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_folder_outside (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_path_from_a_variable_alone (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_as_a_compose_secret_from_the_environment (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_an_absolute_folder_with_a_dot_in_its_name (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_volumes_from (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_repository (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_setting (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_setting_in_a_list (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_long_form (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_as_a_compose_secret_from_another_file (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_compose_secret_from_a_variable_of_that_name (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_key_as_a_variable (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_key_as_a_variable_of_a_service_that_may_have_a_file (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_service_this_check_doesn't_know (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_file_with_both_keys (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_extends (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_the_folder_on_a_service_that_may_have_a_file (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/refused:_a_key_as_a_variable's_default (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_nava-secrets_with_either (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_nava-core_with_public_keys (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_a_private_key_by_its_path (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_another_folder (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_another_secret (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_a_named_volume (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_a_tmpfs_volume (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_nava-inbound_with_its_file (0.00s)
+    --- PASS: TestPrivateKeyMountsFixtures/allowed:_nava-worker_with_its_file (0.00s)
+--- PASS: TestSecretKeysStayOutOfGitAndImages (0.00s)
+ok  	github.com/Navaladi2019/TicketingSystem/deploy/compose	0.016s
+PASS step 5: passes on this stack, and refuses each wrong one, exit code: 0
+PASS step 5: one of the wrong ones gives nava-core a private key: yes
+== extra 1: a stolen nava_rekey login deletes every wrap, and the backup is older than the rotations
+-- runbook: functions
+DELETE 12
+PASS extra 1: the deletion left no audit entry: 192
+open: 0 opened, 0 refused because no key here fits (want 0), 12 without a wrap (want 12), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS extra 1: no secret opens, exit code: 0
+ Container nava-s85-nava-secrets-run-581f265ce3bd Creating 
+ Container nava-s85-nava-secrets-run-581f265ce3bd Created 
+
+{"time":"2026-12-29T10:08:22.355658257Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":0,"expected":true}
+{"time":"2026-12-29T10:08:22.355748191Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":0,"expected":true}
+{"time":"2026-12-29T10:08:22.355767089Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":12}
+{"time":"2026-12-29T10:08:22.355791976Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:22.35580785Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:22.355818445Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 1: status finds it, exit code: 4
+-- runbook: wraps-password
+ Container nava-s85-db-roles-run-1d16dff69440 Creating 
+ Container nava-s85-db-roles-run-1d16dff69440 Created 
+{"time":"2026-12-29T10:08:22.655794195Z","level":"WARN","msg":"converged role attributes or password","role":"nava_rekey"}
+{"time":"2026-12-29T10:08:22.666521352Z","level":"INFO","msg":"db-roles done","created":0,"changed":1,"revoked":0,"existing":20}
+ ended 
+-------
+     1
+(1 row)
+
+PASS extra 1: the new password is in .env, once: 1
+NOTICE:  database "s85_restore" does not exist, skipping
+NOTICE:  database "wrap_restore" does not exist, skipping
+PASS extra 1: after docker compose up -d in a new shell, the stolen password is refused: 2 1
+ Container nava-s85-nava-secrets-run-21591d2d0f1b Creating 
+ Container nava-s85-nava-secrets-run-21591d2d0f1b Created 
+
+{"time":"2026-12-29T10:08:27.2185901Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":0,"expected":true}
+{"time":"2026-12-29T10:08:27.21863739Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":0,"expected":true}
+{"time":"2026-12-29T10:08:27.218642648Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":12}
+{"time":"2026-12-29T10:08:27.218646473Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:27.218648967Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:27.2186509Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 1: and the new one works: status runs, exit code: 4
+-- runbook: functions
+-- runbook: wraps-load
+REVOKE
+-- runbook: wraps-check
+saved 0 wraps in /home/runner/wraps-before-restore-20261229T100827Z
+backup key inbound:local:s1:48b50da0c3875847e54c3598ce3d933e: /tmp/tmp.WK8S9l3asM/holder-2
+backup key outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1: /tmp/tmp.WK8S9l3asM/holder-2
+PASS extra 1: it saved every wrap there is now: 1 4294967295 0
+PASS extra 1: only the operator can open the saved wraps: 600
+PASS extra 1: a holder has the private key of each key in the backup: inbound yes outbound yes 
+-- runbook: wraps-copy
+BEGIN
+CREATE TABLE
+COPY 12
+DELETE 0
+INSERT 0 8
+              tenant_id               |     kind     | not_in_backup 
+--------------------------------------+--------------+---------------
+ 00000000-0000-4000-8000-0000000000a1 | ai_model_key |             1
+ 00000000-0000-4000-8000-0000000000a1 | inbound_hmac |             1
+ 00000000-0000-4000-8000-0000000000b1 | ai_model_key |             1
+ 00000000-0000-4000-8000-0000000000b1 | inbound_hmac |             1
+(4 rows)
+
+COMMIT
+-- runbook: wraps-status
+ Container nava-s85-nava-secrets-run-08b2c1d1b57d Creating 
+ Container nava-s85-nava-secrets-run-08b2c1d1b57d Created 
+
+{"time":"2026-12-29T10:08:28.923694081Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":0,"expected":true}
+{"time":"2026-12-29T10:08:28.923724907Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","count":4,"expected":false}
+{"time":"2026-12-29T10:08:28.92372738Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":4,"expected":false}
+{"time":"2026-12-29T10:08:28.923729203Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":0,"expected":true}
+{"time":"2026-12-29T10:08:28.923732087Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:28.923734371Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:28.923736053Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:28.923737706Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:28.923739358Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":1}
+{"time":"2026-12-29T10:08:28.923744306Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":1}
+{"time":"2026-12-29T10:08:28.923745978Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":1}
+{"time":"2026-12-29T10:08:28.92374761Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":1}
+{"time":"2026-12-29T10:08:28.923749373Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:28.923753028Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:28.923756814Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:28.923759108Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:28.923762763Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":4}
+{"time":"2026-12-29T10:08:28.923765697Z","level":"WARN","msg":"finding","command":"status","finding":"no_expected_wrap","count":8}
+{"time":"2026-12-29T10:08:28.923767921Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:28.923770264Z","level":"WARN","msg":"finding","command":"status","finding":"unexpected_key","count":8}
+PASS extra 1: status finds the old keys, exit code: 4
+PASS extra 1: keys of a wrap that shouldn't be there: inbound outbound 
+-- runbook: functions
+-- runbook: old-rekey
+ Container nava-s85-nava-secrets-run-80615f815266 Creating 
+ Container nava-s85-nava-secrets-run-80615f815266 Created 
+
+{"time":"2026-12-29T10:08:31.299329157Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000a1","secret_id":"01a2c145-31e5-7080-959c-a57af875c7c7","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:31.299391761Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000b1","secret_id":"01a2c145-31f1-77c4-a040-073c5e7aee36","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:31.299395697Z","level":"WARN","msg":"wraps added","command":"rekey","pair":"inbound","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","changed":4,"skipped":2,"passes":3}
+PASS extra 1, inbound: rekey with the old key from an offline copy adds 4 wraps: yes
+PASS extra 1, inbound: and skips the 2 secrets without a wrap, exit code: 3 yes
+-- runbook: old-drop
+ Container nava-s85-nava-secrets-run-ffa9b2271753 Creating 
+ Container nava-s85-nava-secrets-run-ffa9b2271753 Created 
+{"time":"2026-12-29T10:08:31.626840212Z","level":"INFO","msg":"wraps dropped","command":"drop","old":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","target":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","changed":4,"skipped":0,"passes":1}
+PASS extra 1, inbound: drop deletes the 4 old wraps: yes
+PASS extra 1, inbound: every wrap is under the key in use: inbound:local:s1:12371b453b4e9982c539173a1ca929de
+-- runbook: functions
+-- runbook: old-rekey
+ Container nava-s85-nava-secrets-run-6bc3cb8438c5 Creating 
+ Container nava-s85-nava-secrets-run-6bc3cb8438c5 Created 
+
+{"time":"2026-12-29T10:08:34.106558372Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000a1","secret_id":"01a2c145-31ec-7b6d-98eb-e95c9f5c972f","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:34.106633193Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000b1","secret_id":"01a2c145-31f6-72c5-8d9b-8dfa80319c5c","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:34.106636649Z","level":"WARN","msg":"wraps added","command":"rekey","pair":"outbound","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","changed":4,"skipped":2,"passes":3}
+PASS extra 1, outbound: rekey with the old key from an offline copy adds 4 wraps: yes
+PASS extra 1, outbound: and skips the 2 secrets without a wrap, exit code: 3 yes
+-- runbook: old-drop
+ Container nava-s85-nava-secrets-run-c534884eeca5 Creating 
+ Container nava-s85-nava-secrets-run-c534884eeca5 Created 
+{"time":"2026-12-29T10:08:34.450262478Z","level":"INFO","msg":"wraps dropped","command":"drop","old":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","target":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","changed":4,"skipped":0,"passes":1}
+PASS extra 1, outbound: drop deletes the 4 old wraps: yes
+PASS extra 1, outbound: every wrap is under the key in use: outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+-- runbook: old-status
+ Container nava-s85-nava-secrets-run-ab8c368188f9 Creating 
+ Container nava-s85-nava-secrets-run-ab8c368188f9 Created 
+
+{"time":"2026-12-29T10:08:34.868475818Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":4,"expected":true}
+{"time":"2026-12-29T10:08:34.868507385Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":4,"expected":true}
+{"time":"2026-12-29T10:08:34.868512492Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":4}
+{"time":"2026-12-29T10:08:34.868515677Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:34.86851775Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:34.868521876Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 1: only the 4 replaced secrets are left, exit code: 4 yes yes yes
+open: 8 opened, 0 refused because no key here fits (want 0), 4 without a wrap (want 4), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS extra 1: the 8 others open, exit code: 0
+== extra 2: the login swaps every wrap for garbage, and the backup is older than the rotations
+BEGIN
+DELETE 8
+INSERT 0 8
+COMMIT
+open: 0 opened, 0 refused because no key here fits (want 0), 4 without a wrap (want 4), 8 with a damaged one (want 8); 12 reads by another tenant, 0 calls with another answer than expected
+PASS extra 2: no secret opens, exit code: 0
+-- runbook: functions
+-- runbook: wraps-load
+REVOKE
+-- runbook: wraps-check
+saved 8 wraps in /home/runner/wraps-before-restore-20261229T100835Z
+backup key inbound:local:s1:48b50da0c3875847e54c3598ce3d933e: /tmp/tmp.WK8S9l3asM/holder-2
+backup key outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1: /tmp/tmp.WK8S9l3asM/holder-2
+PASS extra 2: it saved every wrap there is now: 1 1447740135 19732
+PASS extra 2: only the operator can open the saved wraps: 600
+PASS extra 2: a holder has the private key of each key in the backup: inbound yes outbound yes 
+-- runbook: wraps-copy
+BEGIN
+CREATE TABLE
+COPY 12
+DELETE 8
+INSERT 0 8
+              tenant_id               |     kind     | not_in_backup 
+--------------------------------------+--------------+---------------
+ 00000000-0000-4000-8000-0000000000a1 | ai_model_key |             1
+ 00000000-0000-4000-8000-0000000000a1 | inbound_hmac |             1
+ 00000000-0000-4000-8000-0000000000b1 | ai_model_key |             1
+ 00000000-0000-4000-8000-0000000000b1 | inbound_hmac |             1
+(4 rows)
+
+COMMIT
+-- runbook: wraps-status
+ Container nava-s85-nava-secrets-run-93aae087f230 Creating 
+ Container nava-s85-nava-secrets-run-93aae087f230 Created 
+
+{"time":"2026-12-29T10:08:36.731060239Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":0,"expected":true}
+{"time":"2026-12-29T10:08:36.731095852Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","count":4,"expected":false}
+{"time":"2026-12-29T10:08:36.731098996Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","count":4,"expected":false}
+{"time":"2026-12-29T10:08:36.731101109Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":0,"expected":true}
+{"time":"2026-12-29T10:08:36.731104544Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:36.731107379Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:36.731112937Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:36.73111511Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_expected_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:36.731117474Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":1}
+{"time":"2026-12-29T10:08:36.731119897Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":1}
+{"time":"2026-12-29T10:08:36.73112198Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":1}
+{"time":"2026-12-29T10:08:36.731124674Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":1}
+{"time":"2026-12-29T10:08:36.731126908Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:36.731129682Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:36.731131945Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":2}
+{"time":"2026-12-29T10:08:36.731134098Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":2}
+{"time":"2026-12-29T10:08:36.731137714Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":4}
+{"time":"2026-12-29T10:08:36.731140698Z","level":"WARN","msg":"finding","command":"status","finding":"no_expected_wrap","count":8}
+{"time":"2026-12-29T10:08:36.731142771Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:36.731144624Z","level":"WARN","msg":"finding","command":"status","finding":"unexpected_key","count":8}
+PASS extra 2: status finds the old keys, exit code: 4
+PASS extra 2: keys of a wrap that shouldn't be there: inbound outbound 
+-- runbook: functions
+-- runbook: old-rekey
+ Container nava-s85-nava-secrets-run-cccf6feb208f Creating 
+ Container nava-s85-nava-secrets-run-cccf6feb208f Created 
+
+{"time":"2026-12-29T10:08:39.061184262Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000a1","secret_id":"01a2c145-31e5-7080-959c-a57af875c7c7","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:39.061260655Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000b1","secret_id":"01a2c145-31f1-77c4-a040-073c5e7aee36","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:39.061264081Z","level":"WARN","msg":"wraps added","command":"rekey","pair":"inbound","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","changed":4,"skipped":2,"passes":3}
+PASS extra 2, inbound: rekey with the old key from an offline copy adds 4 wraps: yes
+PASS extra 2, inbound: and skips the 2 secrets without a wrap, exit code: 3 yes
+-- runbook: old-drop
+ Container nava-s85-nava-secrets-run-08dc0bf82e4f Creating 
+ Container nava-s85-nava-secrets-run-08dc0bf82e4f Created 
+{"time":"2026-12-29T10:08:39.403770916Z","level":"INFO","msg":"wraps dropped","command":"drop","old":"inbound:local:s1:48b50da0c3875847e54c3598ce3d933e","target":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","changed":4,"skipped":0,"passes":1}
+PASS extra 2, inbound: drop deletes the 4 old wraps: yes
+PASS extra 2, inbound: every wrap is under the key in use: inbound:local:s1:12371b453b4e9982c539173a1ca929de
+-- runbook: functions
+-- runbook: old-rekey
+ Container nava-s85-nava-secrets-run-32ae0635b639 Creating 
+ Container nava-s85-nava-secrets-run-32ae0635b639 Created 
+
+{"time":"2026-12-29T10:08:41.820879817Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000a1","secret_id":"01a2c145-31ec-7b6d-98eb-e95c9f5c972f","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:41.820944604Z","level":"WARN","msg":"secret skipped","command":"rekey","tenant_id":"00000000-0000-4000-8000-0000000000b1","secret_id":"01a2c145-31f6-72c5-8d9b-8dfa80319c5c","reason":"no_wrap_this_key_opens"}
+{"time":"2026-12-29T10:08:41.820949331Z","level":"WARN","msg":"wraps added","command":"rekey","pair":"outbound","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","changed":4,"skipped":2,"passes":3}
+PASS extra 2, outbound: rekey with the old key from an offline copy adds 4 wraps: yes
+PASS extra 2, outbound: and skips the 2 secrets without a wrap, exit code: 3 yes
+-- runbook: old-drop
+ Container nava-s85-nava-secrets-run-a856c1c425ff Creating 
+ Container nava-s85-nava-secrets-run-a856c1c425ff Created 
+{"time":"2026-12-29T10:08:42.141294628Z","level":"INFO","msg":"wraps dropped","command":"drop","old":"outbound:local:s1:89c6f2874509c80b6d0e1561c05942a1","target":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","changed":4,"skipped":0,"passes":1}
+PASS extra 2, outbound: drop deletes the 4 old wraps: yes
+PASS extra 2, outbound: every wrap is under the key in use: outbound:local:s1:e45b53dd9647a60954878e836ebcdd65
+-- runbook: old-status
+ Container nava-s85-nava-secrets-run-b9120e188e32 Creating 
+ Container nava-s85-nava-secrets-run-b9120e188e32 Created 
+
+{"time":"2026-12-29T10:08:42.556553473Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":4,"expected":true}
+{"time":"2026-12-29T10:08:42.556587544Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":4,"expected":true}
+{"time":"2026-12-29T10:08:42.556592171Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":4}
+{"time":"2026-12-29T10:08:42.556595295Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:42.556597629Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:42.556599391Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 2: only the 4 replaced secrets are left, exit code: 4 yes yes yes
+open: 8 opened, 0 refused because no key here fits (want 0), 4 without a wrap (want 4), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS extra 2: the 8 others open, exit code: 0
+renew: 12 secrets replaced
+ Container nava-s85-nava-secrets-run-2f1de20d45c0 Creating 
+ Container nava-s85-nava-secrets-run-2f1de20d45c0 Created 
+{"time":"2026-12-29T10:08:42.962904018Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":6,"expected":true}
+{"time":"2026-12-29T10:08:42.962933922Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":6,"expected":true}
+{"time":"2026-12-29T10:08:42.962937608Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:42.962940172Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:42.962941604Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:42.962942906Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 2: after the customers entered theirs again, status, exit code: 0
+open: 12 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 12 reads by another tenant, 0 calls with another answer than expected
+PASS extra 2: every secret opens, exit code: 0
+== extra 3: every wrap is deleted, and the backup is recent
+-- runbook: functions
+INSERT 0 1
+renew: 3 secrets replaced
+put: tenant 00000000-0000-4000-8000-0000000000a1: 1 of kind inbound_hmac
+put: tenant 00000000-0000-4000-8000-0000000000a1: 1 of kind ai_model_key
+put: tenant 00000000-0000-4000-8000-0000000000b1: 1 of kind inbound_hmac
+put: tenant 00000000-0000-4000-8000-0000000000b1: 1 of kind ai_model_key
+DELETE 17
+open: 0 opened, 0 refused because no key here fits (want 0), 16 without a wrap (want 16), 0 with a damaged one (want 0); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 3: no secret opens, exit code: 0
+-- runbook: wraps-load
+REVOKE
+-- runbook: wraps-check
+saved 0 wraps in /home/runner/wraps-before-restore-20261229T100844Z
+backup key inbound:local:s1:12371b453b4e9982c539173a1ca929de: no
+backup key inbound:local:s1:ffffffffffffffffffffffffffffffff: no
+backup key outbound:local:s1:e45b53dd9647a60954878e836ebcdd65: no
+PASS extra 3, without the holders' folders: it saved every wrap there is now: 1 4294967295 0
+PASS extra 3, without the holders' folders: only the operator can open the saved wraps: 600
+PASS extra 3, without the holders' folders: a holder has the private key of each key in the backup: inbound no inbound no outbound no 
+PASS extra 3, without the holders' folders: secrets of the backup that nobody could open: 12
+-- runbook: wraps-check
+saved 0 wraps in /home/runner/wraps-before-restore-20261229T100844Z
+backup key inbound:local:s1:12371b453b4e9982c539173a1ca929de: /tmp/tmp.WK8S9l3asM/holder-2
+backup key inbound:local:s1:ffffffffffffffffffffffffffffffff: no
+backup key outbound:local:s1:e45b53dd9647a60954878e836ebcdd65: /tmp/tmp.WK8S9l3asM/holder-2
+PASS extra 3, with one invented key in the backup: it saved every wrap there is now: 1 4294967295 0
+PASS extra 3, with one invented key in the backup: only the operator can open the saved wraps: 600
+PASS extra 3, with one invented key in the backup: a holder has the private key of each key in the backup: inbound yes inbound no outbound yes 
+PASS extra 3: secrets that have only the invented key, so the backup is good: 0
+-- runbook: wraps-copy
+BEGIN
+CREATE TABLE
+COPY 13
+DELETE 0
+INSERT 0 10
+              tenant_id               |     kind     | not_in_backup 
+--------------------------------------+--------------+---------------
+ 00000000-0000-4000-8000-0000000000a1 | ai_model_key |             1
+ 00000000-0000-4000-8000-0000000000a1 | inbound_hmac |             1
+ 00000000-0000-4000-8000-0000000000b1 | ai_model_key |             1
+ 00000000-0000-4000-8000-0000000000b1 | inbound_hmac |             4
+(4 rows)
+
+COMMIT
+-- runbook: wraps-status
+ Container nava-s85-nava-secrets-run-7b8bc9c679bd Creating 
+ Container nava-s85-nava-secrets-run-7b8bc9c679bd Created 
+
+{"time":"2026-12-29T10:08:45.752448254Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":3,"expected":true}
+{"time":"2026-12-29T10:08:45.752494633Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:ffffffffffffffffffffffffffffffff","count":1,"expected":false}
+{"time":"2026-12-29T10:08:45.752497618Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":6,"expected":true}
+{"time":"2026-12-29T10:08:45.752501874Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"ai_model_key","count":1}
+{"time":"2026-12-29T10:08:45.752505409Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":1}
+{"time":"2026-12-29T10:08:45.752508604Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"ai_model_key","count":1}
+{"time":"2026-12-29T10:08:45.752510847Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"no_wrap","tenant_id":"00000000-0000-4000-8000-0000000000b1","kind":"inbound_hmac","count":4}
+{"time":"2026-12-29T10:08:45.752513141Z","level":"WARN","msg":"finding by tenant","command":"status","finding":"unexpected_key","tenant_id":"00000000-0000-4000-8000-0000000000a1","kind":"inbound_hmac","count":1}
+{"time":"2026-12-29T10:08:45.752516586Z","level":"WARN","msg":"finding","command":"status","finding":"no_wrap","count":7}
+{"time":"2026-12-29T10:08:45.752520462Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:45.752522325Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:45.752524107Z","level":"WARN","msg":"finding","command":"status","finding":"unexpected_key","count":1}
+PASS extra 3: status still finds the 7 secrets from after the backup, exit code: 4 yes
+open: 9 opened, 0 refused because no key here fits (want 0), 7 without a wrap (want 7), 0 with a damaged one (want 0); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 3: all others open again, exit code: 0
+renew: 16 secrets replaced
+-- runbook: wraps-status
+ Container nava-s85-nava-secrets-run-cce27528ad42 Creating 
+ Container nava-s85-nava-secrets-run-cce27528ad42 Created 
+{"time":"2026-12-29T10:08:46.167463147Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":8,"expected":true}
+{"time":"2026-12-29T10:08:46.167495064Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":8,"expected":true}
+{"time":"2026-12-29T10:08:46.167499561Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:46.167502505Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:46.167504328Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:46.167506021Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 3: after the customers entered theirs again, status, exit code: 0
+open: 16 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 3: every secret opens, exit code: 0
+== extra 4: every wrap is swapped for garbage, and the backup is recent
+BEGIN
+DELETE 16
+INSERT 0 16
+COMMIT
+ Container nava-s85-nava-secrets-run-6ef44c29efed Creating 
+ Container nava-s85-nava-secrets-run-6ef44c29efed Created 
+{"time":"2026-12-29T10:08:46.756544152Z","level":"INFO","msg":"wraps","command":"status","kek_id":"inbound:local:s1:12371b453b4e9982c539173a1ca929de","count":8,"expected":true}
+{"time":"2026-12-29T10:08:46.756580396Z","level":"INFO","msg":"wraps","command":"status","kek_id":"outbound:local:s1:e45b53dd9647a60954878e836ebcdd65","count":8,"expected":true}
+{"time":"2026-12-29T10:08:46.756584862Z","level":"INFO","msg":"finding","command":"status","finding":"no_wrap","count":0}
+{"time":"2026-12-29T10:08:46.756587696Z","level":"INFO","msg":"finding","command":"status","finding":"no_expected_wrap","count":0}
+{"time":"2026-12-29T10:08:46.756589429Z","level":"INFO","msg":"finding","command":"status","finding":"wrong_pair","count":0}
+{"time":"2026-12-29T10:08:46.756591222Z","level":"INFO","msg":"finding","command":"status","finding":"unexpected_key","count":0}
+PASS extra 4: status doesn't see it, exit code: 0
+open: 0 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 16 with a damaged one (want 16); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 4: but no secret opens, exit code: 0
+-- runbook: wraps-load
+REVOKE
+-- runbook: wraps-check
+saved 16 wraps in /home/runner/wraps-before-restore-20261229T100847Z
+backup key inbound:local:s1:12371b453b4e9982c539173a1ca929de: /tmp/tmp.WK8S9l3asM/holder-2
+backup key outbound:local:s1:e45b53dd9647a60954878e836ebcdd65: /tmp/tmp.WK8S9l3asM/holder-2
+PASS extra 4: it saved every wrap there is now: 1 2224723189 39468
+PASS extra 4: only the operator can open the saved wraps: 600
+PASS extra 4: a holder has the private key of each key in the backup: inbound yes outbound yes 
+-- runbook: wraps-copy
+BEGIN
+CREATE TABLE
+COPY 16
+DELETE 16
+INSERT 0 16
+ tenant_id | kind | not_in_backup 
+-----------+------+---------------
+(0 rows)
+
+COMMIT
+open: 16 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 4: the same restore repairs it, exit code: 0
+BEGIN
+CREATE TABLE
+COPY 16
+DELETE 16
+INSERT 0 16
+ tenant_id | kind | not_in_backup 
+-----------+------+---------------
+(0 rows)
+
+COMMIT
+PASS extra 4: the undo puts back exactly the saved wraps: 2224723189 39468
+open: 0 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 16 with a damaged one (want 16); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 4: which are the garbage, so no secret opens, exit code: 0
+renew: 16 secrets replaced
+open: 16 opened, 0 refused because no key here fits (want 0), 0 without a wrap (want 0), 0 with a damaged one (want 0); 16 reads by another tenant, 0 calls with another answer than expected
+PASS extra 4: after the customers entered theirs again, every secret opens, exit code: 0
+== last: the kit's login is gone
+PASS last: login, policies, table rights, databases while the kit runs: 1|2|2|0
+NOTICE:  database "s85_restore" does not exist, skipping
+NOTICE:  database "wrap_restore" does not exist, skipping
+PASS last: after the clean-up: 0|0|0|0
+PASS last: a run that fails half-way, exit code: 1
+PASS last: it failed where it was told to: 1
+PASS last: and left nothing either: 0|0|0|0
+s85: PASS
+NOTICE:  database "s85_restore" does not exist, skipping
+NOTICE:  database "wrap_restore" does not exist, skipping
+s85-kit: PASS

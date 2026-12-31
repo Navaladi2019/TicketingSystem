@@ -484,3 +484,33 @@ test("evaluate sends If-Match with the version read; the list passes state and c
   await h.client.groups.list({ q: "contr" });
   assert.equal(new URL(h.calls[2]!.url).searchParams.get("q"), "contr");
 });
+
+const runBody = { id: "r1", state: "stopped", steps: [] };
+
+test("workflow runs: one page of a record's runs, with the cursor", async () => {
+  const h = harness([() => json(200, { items: [], next_cursor: "n" })]);
+  const page = await h.client.records.runs("incident", "a b", { cursor: "c1" });
+  assert.equal(page.next_cursor, "n");
+  assert.equal(h.calls[0]!.method, "GET");
+  const url = new URL(h.calls[0]!.url);
+  assert.equal(url.pathname, "/api/v1/records/incident/a%20b/runs");
+  assert.equal(url.searchParams.get("cursor"), "c1");
+});
+
+test("workflow runs: get reads one run; a 404 is a NavaProblem", async () => {
+  const h = harness([() => json(200, runBody), () => json(404, problem(404, "not_found"))]);
+  assert.equal((await h.client.workflowRuns.get("r1")).id, "r1");
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/workflow-runs/r1");
+  await assert.rejects(h.client.workflowRuns.get("r2"), (e) => e instanceof NavaProblem && e.status === 404);
+});
+
+test("workflow runs: stop posts to :stop with the caller's key, and no body", async () => {
+  const h = harness([() => json(200, runBody), () => json(409, problem(409, "run_closed"))]);
+  await h.client.workflowRuns.stop("r1", { idempotencyKey: "k-1" });
+  assert.equal(h.calls[0]!.method, "POST");
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/workflow-runs/r1:stop");
+  assert.equal(h.calls[0]!.headers.get("Idempotency-Key"), "k-1");
+  assert.equal(await h.calls[0]!.text(), "");
+  await assert.rejects(h.client.workflowRuns.stop("r1"), (e) => e instanceof NavaProblem && e.code === "run_closed");
+  assert.ok(h.calls[1]!.headers.get("Idempotency-Key"));
+});

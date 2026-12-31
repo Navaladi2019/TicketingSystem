@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 )
 
 // base is a valid definition; each rejection case mutates one part of it.
@@ -85,12 +87,12 @@ func TestParseRejects(t *testing.T) {
 		{name: "key too long", mutate: func(d map[string]any) { step(d, 5)["key"] = "a" + strings.Repeat("b", 40) }, paths: []string{"/steps/5/key"}},
 		{name: "key with colon", mutate: func(d map[string]any) { step(d, 5)["key"] = "signal:x" }, paths: []string{"/steps/5/key"}},
 		{name: "unknown type", mutate: func(d map[string]any) { step(d, 5)["type"] = "script" }, paths: []string{"/steps/5/type"}},
-		{name: "unknown next", mutate: func(d map[string]any) { step(d, 0)["next"] = "nowhere" }, paths: []string{"/steps/0/next"}},
-		{name: "unknown then", mutate: func(d map[string]any) { step(d, 1)["then"] = "nowhere" }, paths: []string{"/steps/1/then"}},
+		{name: "unknown next", mutate: func(d map[string]any) { step(d, 0)["next"] = "nowhere" }, paths: []string{"/steps/0/next", "/steps/1", "/steps/2", "/steps/3", "/steps/4", "/steps/5"}},
+		{name: "unknown then", mutate: func(d map[string]any) { step(d, 1)["then"] = "nowhere" }, paths: []string{"/steps/1/then", "/steps/2", "/steps/3", "/steps/4"}},
 		{name: "unknown else", mutate: func(d map[string]any) { step(d, 1)["else"] = "nowhere" }, paths: []string{"/steps/1/else"}},
 		{name: "unknown case next", mutate: func(d map[string]any) {
 			step(d, 2)["cases"].([]any)[0].(map[string]any)["next"] = "nowhere"
-		}, paths: []string{"/steps/2/cases/0/next"}},
+		}, paths: []string{"/steps/2/cases/0/next", "/steps/3", "/steps/4"}},
 		{name: "unknown default", mutate: func(d map[string]any) { step(d, 2)["default"] = "nowhere" }, paths: []string{"/steps/2/default"}},
 		{name: "unknown on_timeout", mutate: func(d map[string]any) { step(d, 3)["on_timeout"] = "nowhere" }, paths: []string{"/steps/3/on_timeout"}},
 		{name: "end with next", mutate: func(d map[string]any) { step(d, 5)["next"] = "wait" }, paths: []string{"/steps/5/next"}},
@@ -99,7 +101,7 @@ func TestParseRejects(t *testing.T) {
 		{name: "cycle via on_timeout", mutate: func(d map[string]any) { step(d, 3)["on_timeout"] = "check" }, paths: []string{"/steps/3/on_timeout"}},
 		{name: "cycle via case", mutate: func(d map[string]any) {
 			step(d, 2)["cases"].([]any)[0].(map[string]any)["next"] = "route"
-		}, paths: []string{"/steps/2/cases/0/next"}},
+		}, paths: []string{"/steps/2/cases/0/next", "/steps/3", "/steps/4"}},
 		{name: "self loop default", mutate: func(d map[string]any) { step(d, 2)["default"] = "route" }, paths: []string{"/steps/2/default"}},
 		{name: "unreachable step", mutate: func(d map[string]any) {
 			d["steps"] = append(d["steps"].([]any), map[string]any{"key": "orphan", "type": "end"})
@@ -170,11 +172,11 @@ func TestErrInvalidDefinitionCarriesNoValues(t *testing.T) {
 
 func TestParseReportsEveryUnknownEdge(t *testing.T) {
 	d := base()
-	step(d, 0)["next"] = "x"
+	step(d, 1)["else"] = "x"
 	step(d, 4)["next"] = "y"
 	_, err := Parse(encode(t, d))
 	var inv *ErrInvalidDefinition
-	if !errors.As(err, &inv) || !reflect.DeepEqual(inv.Paths, []string{"/steps/0/next", "/steps/4/next"}) {
+	if !errors.As(err, &inv) || !reflect.DeepEqual(inv.Paths, []string{"/steps/1/else", "/steps/4/next"}) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -274,19 +276,23 @@ func TestStepUnknownKey(t *testing.T) {
 // refused with the same pointers.
 func TestCheckKeyRulesWithoutSchema(t *testing.T) {
 	tooMany := &Definition{Steps: make([]Step, MaxSteps+1)}
-	if got := tooMany.check(); !reflect.DeepEqual(got, []string{"/steps"}) {
+	var problems condition.Problems
+	tooMany.check(&problems)
+	if got := problems.List(); len(got) != 1 || got[0].Pointer != "/steps" {
 		t.Errorf("check(%d steps) = %v, want [/steps]", MaxSteps+1, got)
 	}
 
 	bad := &Definition{Start: "a", Steps: []Step{
 		{Key: "Upper", Type: TypeEnd},
-		{Key: "a", Type: TypeEnd},
-		{Key: "has-dash", Type: TypeEnd},
-		{Key: "a", Type: TypeEnd},
-		{Key: "", Type: TypeEnd},
+		{Key: "a", Type: TypeEnd, pos: 1},
+		{Key: "has-dash", Type: TypeEnd, pos: 2},
+		{Key: "a", Type: TypeEnd, pos: 3},
+		{Key: "", Type: TypeEnd, pos: 4},
 	}}
 	want := []string{"/steps/0/key", "/steps/2/key", "/steps/3/key", "/steps/4/key"}
-	if got := bad.check(); !reflect.DeepEqual(got, want) {
+	problems = condition.Problems{}
+	bad.check(&problems)
+	if got := refused(problems.List()).Paths; !reflect.DeepEqual(got, want) {
 		t.Errorf("check = %v, want %v", got, want)
 	}
 }

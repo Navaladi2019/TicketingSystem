@@ -46,6 +46,11 @@ func TestClassifyImages(t *testing.T) {
 		{name: "a nested real Dockerfile", files: []string{"deploy/compose/keycloak/Dockerfile"}, want: imagesReal},
 		{name: "Dockerfile.ci", files: []string{"deploy/compose/Dockerfile.ci"}, want: imagesReal},
 		{name: ".dockerignore", files: []string{".dockerignore"}, want: imagesReal},
+		{name: "the image-ci recipe", files: []string{"make/stack.mk"}, want: imagesReal, why: "how make image-ci builds"},
+		{name: "the base image fetch", files: []string{"scripts/ci/fetch-base-images.sh"}, want: imagesReal},
+		{name: "the base image sources", files: []string{"scripts/ci/base-sources.sh"}, want: imagesReal},
+		{name: "the build retry", files: []string{"scripts/ci/retry-registry.sh"}, want: imagesReal},
+		{name: "another CI script", files: []string{"scripts/ci/ci-isolated.sh"}, want: imagesThin},
 		{name: "go.mod", files: []string{"go.mod"}, want: imagesReal},
 		{name: "go.sum among Go files", files: []string{"cmd/nava-core/main.go", "go.sum"}, want: imagesReal},
 		{

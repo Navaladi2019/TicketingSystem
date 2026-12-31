@@ -599,3 +599,59 @@ func TestP1903_NoTriggerWhenNeverReadsValues(t *testing.T) {
 		t.Errorf("Values called %d times once a date trigger exists, want 1 (computed once per write)", got)
 	}
 }
+
+// switchOff switches a definition off, with the audit entry the commit check
+// wants.
+func switchOff(t *testing.T, e env, def uuid.UUID) {
+	t.Helper()
+	mustExec(t, e.super, `WITH r AS (UPDATE workflow_definitions SET enabled = false, switched_off_at = now() WHERE id = $1 RETURNING tenant_id, id)
+		INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, actor_system, source, content_sha256)
+		SELECT tenant_id, gen_random_uuid(), 'config', 'disable', 'workflow_definition', id, 'system', 'system', sha256(''::bytea) FROM r`, def)
+}
+
+// TICK-1883 (ADR-024 D5): a workflow that is switched off starts nothing from
+// a create, a change or a date that is already due when it is saved; one that
+// is on beside it still starts.
+func TestTICK1883_SwitchedOffStartsNothingFromASave(t *testing.T) {
+	e := migrated(t)
+	f := seedDueTenant(t, e)
+	p := newPipeline(e, dueSink(dueNow()))
+	offCreate, vCreate := publishRecord(t, e, f, "record.created", "")
+	offUpdate, vUpdate := publishRecord(t, e, f, "record.updated", "")
+	offDue, vDue := publishDue(t, e, f, "P0D", "")
+	for _, d := range []uuid.UUID{offCreate, offUpdate, offDue} {
+		switchOff(t, e, d)
+	}
+	triggered := func() (ok bool) {
+		if err := e.super.QueryRow(t.Context(), `SELECT `+eventsink.Sink{}.CreateTriggeredSQL()+` FROM entity_definitions e WHERE e.tenant_id = $1 AND e.key = $2`,
+			f.id, entityKey).Scan(&ok); err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if triggered() {
+		t.Error("the create's prefetch finds a trigger, and every workflow is off")
+	}
+	r := mustCreate(t, e, p, f, map[string]any{"title": "a", "end_date": dueBefore})
+	dueUpdate(t, e, p, f, &r, map[string]any{"title": "b"})
+	for name, v := range map[string]uuid.UUID{"record.created": vCreate, "record.updated": vUpdate, "date.due": vDue} {
+		if n := len(startsOf(t, e, f.id, v)); n != 0 {
+			t.Errorf("%s: %d starts while off, want 0", name, n)
+		}
+	}
+	if got := fired(t, e, f.id, r.RecordID, offDue); len(got) != 0 {
+		t.Errorf("fired %q while off, want none, so that a sweep can still start it", got)
+	}
+
+	_, on := publishRecord(t, e, f, "record.created", "")
+	if !triggered() {
+		t.Error("the create's prefetch misses the workflow that is on")
+	}
+	mustCreate(t, e, p, f, map[string]any{"title": "c", "end_date": dueBefore})
+	if n := len(startsOf(t, e, f.id, on)); n != 1 {
+		t.Errorf("%d starts of the workflow that is on, want 1", n)
+	}
+	if n := len(startsOf(t, e, f.id, vCreate)) + len(startsOf(t, e, f.id, vDue)); n != 0 {
+		t.Errorf("%d starts of the workflows that are off, want 0", n)
+	}
+}

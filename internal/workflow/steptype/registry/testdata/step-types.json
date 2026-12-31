@@ -1,0 +1,314 @@
+[
+  {
+    "type": "condition",
+    "label": "Condition",
+    "description": "Go one of two ways",
+    "defaults": {
+      "op": "eq"
+    },
+    "ways_out": [
+      {
+        "path": "/then",
+        "exit": "then",
+        "label": "If yes",
+        "required": true
+      },
+      {
+        "path": "/else",
+        "exit": "else",
+        "label": "If no",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "record_field",
+        "path": "/field",
+        "label": "Field",
+        "required": true
+      },
+      {
+        "control": "choice",
+        "path": "/op",
+        "label": "Operator",
+        "required": true,
+        "options": [
+          {
+            "value": "eq",
+            "label": "equals"
+          },
+          {
+            "value": "ne",
+            "label": "does not equal"
+          },
+          {
+            "value": "in",
+            "label": "is one of"
+          }
+        ]
+      },
+      {
+        "control": "record_value",
+        "path": "/value",
+        "label": "Value",
+        "field_path": "/field",
+        "many_if": {
+          "path": "/op",
+          "equals": "in"
+        },
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/then",
+        "label": "If yes, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/else",
+        "label": "If no, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": [
+      "/policy"
+    ]
+  },
+  {
+    "type": "branch",
+    "label": "Branch",
+    "description": "Go one of several ways",
+    "defaults": {
+      "cases": [
+        {
+          "op": "eq"
+        }
+      ]
+    },
+    "ways_out": [
+      {
+        "path": "/cases/*/next",
+        "exit": "case",
+        "label": "Case {n}",
+        "required": true
+      },
+      {
+        "path": "/default",
+        "exit": "default",
+        "label": "Otherwise",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "list",
+        "path": "/cases",
+        "label": "Cases",
+        "item_label": "Case {n}",
+        "add_label": "Add case",
+        "min": 1,
+        "max": 50,
+        "items": [
+          {
+            "control": "record_field",
+            "path": "/field",
+            "label": "Field",
+            "required": true
+          },
+          {
+            "control": "choice",
+            "path": "/op",
+            "label": "Operator",
+            "required": true,
+            "options": [
+              {
+                "value": "eq",
+                "label": "equals"
+              },
+              {
+                "value": "ne",
+                "label": "does not equal"
+              },
+              {
+                "value": "in",
+                "label": "is one of"
+              }
+            ]
+          },
+          {
+            "control": "record_value",
+            "path": "/value",
+            "label": "Value",
+            "field_path": "/field",
+            "many_if": {
+              "path": "/op",
+              "equals": "in"
+            },
+            "required": true
+          },
+          {
+            "control": "step",
+            "path": "/next",
+            "label": "Go to",
+            "required": true
+          }
+        ]
+      },
+      {
+        "control": "step",
+        "path": "/default",
+        "label": "Otherwise, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": []
+  },
+  {
+    "type": "timer",
+    "label": "Timer",
+    "description": "Wait for a set time",
+    "defaults": {
+      "duration": "P1D"
+    },
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "When the time is up",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "duration",
+        "path": "/duration",
+        "label": "Wait for",
+        "help": "Between 1 second and 30 days",
+        "required": true,
+        "min_seconds": 1,
+        "max_seconds": 2592000
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "When the time is up, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": []
+  },
+  {
+    "type": "wait_signal",
+    "label": "Wait for an event",
+    "description": "Wait until something happens",
+    "defaults": {
+      "timeout": "P1D"
+    },
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "When the event arrives",
+        "required": true
+      },
+      {
+        "path": "/on_timeout",
+        "exit": "on_timeout",
+        "label": "When the time is up",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "key",
+        "path": "/name",
+        "label": "Event name",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$",
+        "required": true
+      },
+      {
+        "control": "duration",
+        "path": "/timeout",
+        "label": "Time limit",
+        "help": "Between 1 second and 30 days",
+        "required": true,
+        "min_seconds": 1,
+        "max_seconds": 2592000
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "When the event arrives, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_timeout",
+        "label": "When the time is up, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": []
+  },
+  {
+    "type": "update_record",
+    "label": "Update record",
+    "description": "Change fields on the record",
+    "defaults": {},
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "Next",
+        "required": true
+      },
+      {
+        "path": "/on_rejected",
+        "exit": "on_rejected",
+        "label": "If the change is refused"
+      }
+    ],
+    "form": [
+      {
+        "control": "field_values",
+        "path": "/set",
+        "label": "Fields to set",
+        "add_label": "Add field",
+        "min": 1,
+        "max": 100,
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "Next, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_rejected",
+        "label": "If the change is refused, go to",
+        "help": "If this isn't set, a refused change fails the run."
+      }
+    ],
+    "read_only_if": []
+  },
+  {
+    "type": "end",
+    "label": "End",
+    "description": "Finish the workflow",
+    "defaults": {},
+    "ways_out": [],
+    "form": [
+      {
+        "control": "result",
+        "path": "/result",
+        "label": "Result",
+        "pattern": "^[a-z][a-z0-9_]{0,39}$",
+        "help": "Shown on the ticket and the run page to people who can see it."
+      }
+    ],
+    "read_only_if": []
+  }
+]

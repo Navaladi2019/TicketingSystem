@@ -1,0 +1,21 @@
+meta {
+  name: S90K.79 Check 6: so is the workflow
+  type: http
+  seq: 79
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 4 is current', () => expect(N.json().items[0]).to.include({ version: 4, current: true }));
+}

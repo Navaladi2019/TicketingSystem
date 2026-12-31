@@ -139,7 +139,7 @@ func TestTick1263UpDown(t *testing.T) {
 	// Registry rows only: seedEmbedding disables embedding_client's commit
 	// check (TICK-815), which the catalogue gate in migrateAll refuses.
 	registerClientAudited(t, super, "shared", embedding.KindBrowser)
-	registerClientAudited(t, super, "only-b", embedding.KindIntegration)
+	registerClientAudited(t, super, "only-b", embedding.KindBrowser)
 	migrateAll(t, m)
 	if got := queryString(t, super, "SELECT count(*)::text FROM embedding_client_registry WHERE registration_hash IS NULL"); got != "2" {
 		t.Errorf("rows with a NULL hash after Up = %s, want 2", got)

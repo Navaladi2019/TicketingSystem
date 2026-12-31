@@ -1,0 +1,38 @@
+meta {
+  name: S90.7 Save over a newer draft: 412 says who saved it
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d3
+  If-Match: {{s90_old_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+  test('who and when', () => {
+    expect(N.json().updated_by.id).to.be.a('string');
+    expect(N.json().updated_at).to.be.a('string');
+  });
+  test('the current ETag', () => expect(N.header('ETag')).to.eql(bru.getVar('s90_etag')));
+}

@@ -3,7 +3,9 @@
   "trigger": { "on": "record.updated", "entity": "request" },
   "start": "mark",
   "steps": [
-    { "key": "mark", "type": "update_record", "set": { "state": "in_progress", "priority": 2 }, "next": "done" },
-    { "key": "done", "type": "end" }
+    { "key": "mark", "type": "update_record", "set": { "state": "in_progress", "priority": 2 }, "next": "resolve" },
+    { "key": "resolve", "type": "update_record", "set": { "state": "resolved" }, "next": "done", "on_rejected": "refused" },
+    { "key": "done", "type": "end" },
+    { "key": "refused", "type": "end" }
   ]
 }
