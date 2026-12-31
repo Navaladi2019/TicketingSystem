@@ -18,6 +18,8 @@ const (
 	agentType  = "nava.agent"
 	agentQueue = "nava-agent-gadk1.0.0-adk2.8.0"
 	agentA     = "t:tenantA:nava.agent:7"
+	// interpreterA is an interpreter run's id, the one kind that starts agents.
+	interpreterA = "t:tenantA:nava.interpreter:1"
 )
 
 func agentChild(target, queue string) *commandpb.Command {
@@ -40,7 +42,7 @@ func agentContinueAsNew(queue string) *commandpb.Command {
 // agent continues as itself there, the worker polls the queue, and the relay
 // signals it.
 func TestAgentRunsAsInterpreterChild(t *testing.T) {
-	requireCommandAllow(t, respond(taskToken(t, wfA), agentChild(agentA, agentQueue)))
+	requireCommandAllow(t, respond(taskToken(t, interpreterA), agentChild(agentA, agentQueue)))
 	requireCommandAllow(t, respond(taskToken(t, agentA), agentContinueAsNew(agentQueue)))
 	inherited := agentContinueAsNew(agentQueue)
 	inherited.GetContinueAsNewWorkflowExecutionCommandAttributes().TaskQueue = nil
@@ -89,6 +91,9 @@ func TestAgentParentIsTheInterpreter(t *testing.T) {
 	for _, parent := range []string{
 		agentA, "t:tenantA:field_index.coordinator", "t:tenantA:field_index.backfill.run:1",
 		schemaBackfillA, "t:tenantA:audit.seal:1", "t:tenantA:date.sweep:1", runCheckA,
+		// TICK-1977 (SP-0 F9): an id that names no platform type is no interpreter run.
+		"t:tenantA:wf:1", "t:tenantA:nava.agent.x:1", "t:tenantA:",
+		"t:tenantA:nava.interpreter", "t:tenantA:nava.interpreter.x:1",
 	} {
 		t.Run(parent, func(t *testing.T) {
 			target := "t:tenantA:nava.agent:8"
@@ -96,31 +101,62 @@ func TestAgentParentIsTheInterpreter(t *testing.T) {
 				reason: ReasonWorkflowType, command: "StartChildWorkflowExecution", workflowID: parent, target: target, commandIdx: "0"})
 		})
 	}
-	requireCommandDeny(t, denyCase{req: respond(taskToken(t, wfA), agentContinueAsNew(agentQueue)),
-		reason: ReasonWorkflowType, command: "ContinueAsNewWorkflowExecution", workflowID: wfA, commandIdx: "0"})
+	requireCommandDeny(t, denyCase{req: respond(taskToken(t, interpreterA), agentContinueAsNew(agentQueue)),
+		reason: ReasonWorkflowType, command: "ContinueAsNewWorkflowExecution", workflowID: interpreterA, commandIdx: "0"})
+}
+
+// Positive and negative (TICK-1977): the parent rule trusts the parent's id, so
+// an id under t:<tenant>:nava.interpreter: is an interpreter run on every way a
+// run is made: a start, a signal-with-start, a child and a continue-as-new.
+func TestInterpreterIDIsReserved(t *testing.T) {
+	signalStart := func(wt string) *workflowservice.SignalWithStartWorkflowExecutionRequest {
+		return &workflowservice.SignalWithStartWorkflowExecutionRequest{Namespace: Namespace, WorkflowId: interpreterA,
+			SignalName: "event", WorkflowType: &commonpb.WorkflowType{Name: wt}, TaskQueue: interpreterQueue()}
+	}
+	child := func(wt string) *commandpb.Command {
+		cmd := interpreterChild(interpreterA, jsonString("tenantA"))
+		cmd.GetStartChildWorkflowExecutionCommandAttributes().WorkflowType.Name = wt
+		return cmd
+	}
+	const other = "field_index.coordinator"
+
+	requireWorkloadAllow(t, Relay, wf+"StartWorkflowExecution", interpreterStart(interpreterA, interpreterType))
+	requireWorkloadAllow(t, Relay, wf+"SignalWithStartWorkflowExecution", signalStart(interpreterType))
+	requireCommandAllow(t, respond(taskToken(t, wfA), child(interpreterType)))
+	requireCommandAllow(t, respond(taskToken(t, interpreterA), interpreterContinueAsNew(jsonString("tenantA"))))
+
+	requireWorkloadDeny(t, Relay, wf+"StartWorkflowExecution", interpreterStart(interpreterA, other), ReasonWorkflowType)
+	requireWorkloadDeny(t, Relay, wf+"StartWorkflowExecution", interpreterStart(interpreterA, "date.sweep"), ReasonWorkflowType)
+	requireWorkloadDeny(t, Relay, wf+"SignalWithStartWorkflowExecution", signalStart(other), ReasonWorkflowType)
+	requireCommandDeny(t, denyCase{req: respond(taskToken(t, wfA), child(other)), reason: ReasonWorkflowType,
+		command: "StartChildWorkflowExecution", workflowID: wfA, target: interpreterA, commandIdx: "0"})
+	can := interpreterContinueAsNew(jsonString("tenantA"))
+	can.GetContinueAsNewWorkflowExecutionCommandAttributes().WorkflowType.Name = other
+	requireCommandDeny(t, denyCase{req: respond(taskToken(t, interpreterA), can), reason: ReasonWorkflowType,
+		command: "ContinueAsNewWorkflowExecution", workflowID: interpreterA, commandIdx: "0"})
 }
 
 // Negative: an agent of another tenant.
 func TestAgentCrossTenantChildDenied(t *testing.T) {
 	target := "t:tenantB:nava.agent:7"
-	requireCommandDeny(t, denyCase{req: respond(taskToken(t, wfA), agentChild(target, agentQueue)),
-		reason: ReasonCrossTenant, command: "StartChildWorkflowExecution", workflowID: wfA, target: target, commandIdx: "0"})
+	requireCommandDeny(t, denyCase{req: respond(taskToken(t, interpreterA), agentChild(target, agentQueue)),
+		reason: ReasonCrossTenant, command: "StartChildWorkflowExecution", workflowID: interpreterA, target: target, commandIdx: "0"})
 }
 
 // Negative: the type and the queue belong together, and the id form to the
 // type, so a pin's queue is no side door and an unpinned queue is refused.
 func TestAgentQueueAndIDAreBound(t *testing.T) {
-	tok := taskToken(t, wfA)
+	tok := taskToken(t, interpreterA)
 	for _, q := range []string{"nava-tq", "schema-backfill", "nava-agent-", "nava-agent-gadk1.0.0-adk2.9.0"} {
 		requireCommandDeny(t, denyCase{req: respond(tok, agentChild(agentA, q)), reason: ReasonTaskQueue,
-			command: "StartChildWorkflowExecution", workflowID: wfA, target: agentA, commandIdx: "0"})
+			command: "StartChildWorkflowExecution", workflowID: interpreterA, target: agentA, commandIdx: "0"})
 	}
 	other := interpreterChild("t:tenantA:wf:1:child", jsonString("tenantA"))
 	other.GetStartChildWorkflowExecutionCommandAttributes().TaskQueue = tqOf(agentQueue, enumspb.TASK_QUEUE_KIND_NORMAL, "")
 	requireCommandDeny(t, denyCase{req: respond(tok, other), reason: ReasonTaskQueue,
-		command: "StartChildWorkflowExecution", workflowID: wfA, target: "t:tenantA:wf:1:child", commandIdx: "0"})
+		command: "StartChildWorkflowExecution", workflowID: interpreterA, target: "t:tenantA:wf:1:child", commandIdx: "0"})
 	requireCommandDeny(t, denyCase{req: respond(tok, interpreterChild(agentA, jsonString("tenantA"))), reason: ReasonWorkflowType,
-		command: "StartChildWorkflowExecution", workflowID: wfA, target: agentA, commandIdx: "0"})
+		command: "StartChildWorkflowExecution", workflowID: interpreterA, target: agentA, commandIdx: "0"})
 	requireCommandDeny(t, denyCase{req: respond(tok, agentChild("t:tenantA:wf:9", agentQueue)), reason: ReasonWorkflowType,
-		command: "StartChildWorkflowExecution", workflowID: wfA, target: "t:tenantA:wf:9", commandIdx: "0"})
+		command: "StartChildWorkflowExecution", workflowID: interpreterA, target: "t:tenantA:wf:9", commandIdx: "0"})
 }
