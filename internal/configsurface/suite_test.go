@@ -155,6 +155,7 @@ func enumerable(it string) bool {
 // schemaNode is the part of schema.json the surface is read from.
 // A boolean subschema ("key": true) reads as the zero node.
 type schemaNode struct {
+	Ref        string                     `json:"$ref"`
 	Const      string                     `json:"const"`
 	Enum       []string                   `json:"enum"`
 	Properties map[string]json.RawMessage `json:"properties"`
@@ -197,7 +198,14 @@ func workflowSurface(schema []byte) (itemSet, error) {
 		if !ok {
 			return nil, fmt.Errorf("workflow schema: step type %q has no $defs/%s_step", typ, typ)
 		}
-		for f := range node(raw).Properties {
+		shape := node(raw)
+		if name, ok := strings.CutPrefix(shape.Ref, "#/$defs/"); ok { // types that share one shape
+			shape = node(root.Defs[name])
+		}
+		if len(shape.Properties) == 0 {
+			return nil, fmt.Errorf("workflow schema: $defs/%s_step has no properties", typ)
+		}
+		for f := range shape.Properties {
 			s.add("workflow.step_fields", typ+"."+f)
 		}
 	}
