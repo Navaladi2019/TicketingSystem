@@ -23,7 +23,7 @@ import { EditType } from "~/admin/EditType"
 import { NewType } from "~/admin/NewType"
 import { TypesList } from "~/admin/TypesList"
 import { TypeView } from "~/admin/TypeView"
-import { WorkflowBuilderRoute, WorkflowsRoute } from "~/admin/workflows/route"
+import { WorkflowBoardRoute, WorkflowBuilderRoute, WorkflowsRoute } from "~/admin/workflows/route"
 import { RunRoute } from "~/runs/route"
 import { SidebarGroup, SidebarGroupLabel, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@nava/ui"
 import { GitPullRequestIcon, PaletteIcon, ScrollTextIcon, ShapesIcon, ToggleRightIcon, WorkflowIcon } from "lucide-react"
@@ -247,6 +247,8 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   // No AreaGate: an auditor, who is no admin, reads the list too. The API decides.
   const adminWorkflows = createRoute({ getParentRoute: () => root, path: "/admin/workflows", component: WorkflowsRoute })
   const adminWorkflow = createRoute({ getParentRoute: () => root, path: "/admin/workflows/$key", component: () => <AreaGate area="admin"><WorkflowBuilderRoute /></AreaGate> })
+  // Auditors read the board: no AreaGate, and the API decides.
+  const adminBoard = createRoute({ getParentRoute: () => root, path: "/admin/workflows/$key/board", component: WorkflowBoardRoute })
   // No AreaGate either: auditors open a run, and the API's 404 is Not found for everyone else.
   const adminRun = createRoute({ getParentRoute: () => root, path: "/admin/workflow-runs/$id", component: RunRoute })
   const adminRequests = createRoute({ getParentRoute: () => root, path: "/admin/access-change-requests", component: () => <AreaGate area="admin"><ChangeRequests /></AreaGate> })
@@ -261,7 +263,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
   const adminTwoPerson = createRoute({ getParentRoute: () => root, path: "/admin/settings/two-person", component: () => <AreaGate area="admin"><TwoPerson /></AreaGate> })
   const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin" auditors><AuditLog /></AreaGate> })
   const adminTheme = createRoute({ getParentRoute: () => root, path: "/admin/theme", component: () => <AreaGate area="admin"><ThemeSettings /></AreaGate> })
-  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminWorkflows, adminWorkflow, adminRun, adminRequests, adminRequest, adminTwoPerson, adminAudit, adminTheme]
+  const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminWorkflows, adminWorkflow, adminBoard, adminRun, adminRequests, adminRequest, adminTwoPerson, adminAudit, adminTheme]
   if (extras.routes) children.push(...(extras.routes(root) as never[]))
   return createRouter({ routeTree: root.addChildren(children), ...(history ? { history } : {}) })
 }

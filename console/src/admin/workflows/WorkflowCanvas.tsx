@@ -2,13 +2,14 @@
 // @xyflow/react and @dagrejs/dagre (ADR-024 D2). Layout is automatic, so nothing is dragged into place; a line is made
 // by dragging from a way out to a step. React Flow's attribution link stays.
 import * as React from "react"
-import dagre from "@dagrejs/dagre"
-import { Background, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react"
+import dagre, { type graphlib } from "@dagrejs/dagre"
+import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useUpdateNodeInternals, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { CheckIcon, CircleAlertIcon, CircleHelpIcon, CirclePlayIcon, CircleStopIcon, HourglassIcon, PlusIcon, TriangleAlertIcon, ZapIcon } from "lucide-react"
 
 import type { Translate } from "~/i18n/i18n"
 import { lineId, type Mark, type MarkKind } from "~/runs/diagram"
+import { drawWay, handleAt, labelWidth, routes, type Line as Routed, type Way } from "./lines"
 import { allowedTargets, findStep, isLocked, targetOf, waysOut, type Ref, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, StepIcon, stepName, typeName, wayName } from "./parts"
 import { StepProblem, type ViewProps } from "./WorkflowOutline"
@@ -61,11 +62,14 @@ function AddButton({ refTo, text }: { refTo: Ref; text?: string }) {
   )
 }
 
-function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
+function StepNode({ id, data }: NodeProps<Node<{ key: string; ways?: string[] }>>) {
   const { t, body, labels, trigger, selected, onSelect, problems, rules } = useShared()
   const step = data.key === "" ? undefined : findStep(body, data.key)
   const problem = step ? problems[step.key] : undefined
-  const ways = data.key === "" ? ["start"] : step ? waysOut(step).map((w) => w.id) : []
+  const ways = data.ways ?? []
+  // The handles move when the layout puts the lines in another order, and React Flow has to measure them again.
+  const measure = useUpdateNodeInternals()
+  React.useEffect(() => measure(id), [ways.join(), measure, id])
   return (
     <>
       {step ? <Handle type="target" position={Position.Top} className={handle} /> : null}
@@ -87,7 +91,7 @@ function StepNode({ data }: NodeProps<Node<{ key: string }>>) {
       {ways.map((way, i) => {
         // The line still starts here, but a dot would look like something to drag.
         const locked = isLocked(body, { from: data.key || null, way }, rules)
-        return <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={!locked} style={{ left: `${((i + 1) * 100) / (ways.length + 1)}%` }} className={locked ? `${handle} opacity-0` : handle} />
+        return <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={!locked} style={{ left: `${handleAt(i, ways.length) * 100}%` }} className={locked ? `${handle} opacity-0` : handle} />
       })}
     </>
   )
@@ -103,19 +107,21 @@ function OpenNode({ data }: NodeProps<Node<{ ref: Ref }>>) {
   )
 }
 
-function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ ref: Ref; label: string; open: boolean }>>) {
+function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ ref: Ref; label: string; open: boolean; way: Way }>>) {
   const { body, rules } = useShared()
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition: Position.Bottom, targetX, targetY, targetPosition: Position.Top })
   if (!data) return null
+  const { turns, label } = data.way
   return (
     <>
-      <BaseEdge id={id} path={path} {...(markerEnd ? { markerEnd } : {})} />
-      <EdgeLabelRenderer>
-        <div className="absolute flex flex-col items-center gap-1" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
-          {data.label ? <span className="rounded-full border bg-card px-2 text-xs">{data.label}</span> : null}
-          {data.open || isLocked(body, data.ref, rules) ? null : <AddButton refTo={data.ref} />}
-        </div>
-      </EdgeLabelRenderer>
+      <BaseEdge id={id} path={drawWay({ turns, label }, sourceX, sourceY, targetX, targetY)} {...(markerEnd ? { markerEnd } : {})} />
+      {label ? (
+        <EdgeLabelRenderer>
+          <div data-line={id} className="absolute flex flex-col items-center gap-1" style={{ transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)` }}>
+            {data.label ? <span className="rounded-full border bg-card px-2 text-xs whitespace-nowrap">{data.label}</span> : null}
+            {data.open || isLocked(body, data.ref, rules) ? null : <AddButton refTo={data.ref} />}
+          </div>
+        </EdgeLabelRenderer>
+      ) : null}
     </>
   )
 }
@@ -123,11 +129,31 @@ function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: E
 const nodeTypes = { step: StepNode, open: OpenNode }
 const edgeTypes = { line: LineEdge }
 
-function graph({ t, body, problems }: ViewProps): { nodes: Node[]; edges: Edge[] } {
+/** The room a line's label and "+" need: the "+" is 24px with a 44px target, 4px below the label. */
+function labelRoom(label: string, button: boolean) {
+  if (!label && !button) return {}
+  return { width: Math.max(label ? labelWidth(label) : 0, button ? 44 : 0), height: (label ? 18 : 0) + (label && button ? 4 : 0) + (button ? 24 : 0), labelpos: "c" as const }
+}
+
+/** Lays the graph out, gives every line its way and every step its ways out from left to right. */
+function layout(g: graphlib.Graph, nodes: Node[], edges: Edge[]) {
+  dagre.layout(g)
+  for (const n of nodes) {
+    const at = g.node(n.id)
+    n.position = { x: at.x - at.width / 2, y: at.y - at.height / 2 }
+  }
+  const lines: Routed[] = edges.map((e) => ({ id: e.id, source: e.source, target: e.target, way: e.sourceHandle! }))
+  const { ways, order } = routes(g, lines)
+  for (const e of edges) e.data = { ...e.data, way: ways.get(e.id)! }
+  for (const n of nodes) n.data = { ...n.data, ways: order.get(n.id) ?? [] }
+}
+
+function graph({ t, body, problems, rules }: ViewProps): { nodes: Node[]; edges: Edge[] } {
   const nodes: Node[] = []
   const edges: Edge[] = []
   const g = new dagre.graphlib.Graph({ multigraph: true })
-  g.setGraph({ rankdir: "TB", nodesep: 48, ranksep: 80 })
+  // With the room of a "+" (24px) on every line, a plain gap is 80px.
+  g.setGraph({ rankdir: "TB", nodesep: 48, ranksep: 56 })
   g.setDefaultEdgeLabel(() => ({}))
   const add = (id: string, size: typeof STEP, node: Omit<Node, "id" | "position">) => {
     g.setNode(id, { ...size })
@@ -141,30 +167,25 @@ function graph({ t, body, problems }: ViewProps): { nodes: Node[]; edges: Edge[]
     const id = `${source}/${ref.way}`
     const target = open ? `open:${id}` : `step:${to}`
     if (open) add(target, OPEN, { type: "open", data: { ref } })
-    g.setEdge(source, target, {}, id)
     const step = ref.from ? findStep(body, ref.from) : undefined
     const plain = !step || (step.type !== "timer" && waysOut(step).length === 1)
+    const label = plain ? "" : wayName(t, body, ref)
+    g.setEdge(source, target, labelRoom(label, !open && !isLocked(body, ref, rules)), id)
     edges.push({
       id,
       source,
       sourceHandle: ref.way,
       target,
       type: "line",
-      data: { ref, label: plain ? "" : wayName(t, body, ref), open },
+      data: { ref, label, open },
       ...(open ? {} : { markerEnd: { type: MarkerType.ArrowClosed } }),
     })
   }
   line(TRIGGER, { from: null, way: "start" })
   // Dagre places the later line to the left: added last to first, "If yes" sits left, under its own handle.
   for (const s of body.steps) for (const w of [...waysOut(s)].reverse()) line(`step:${s.key}`, { from: s.key, way: w.id })
-  dagre.layout(g)
-  return {
-    nodes: nodes.map((n) => {
-      const at = g.node(n.id)
-      return { ...n, position: { x: at.x - at.width / 2, y: at.y - at.height / 2 } }
-    }),
-    edges,
-  }
+  layout(g, nodes, edges)
+  return { nodes, edges }
 }
 
 /** How far to move a span so that it sits inside the view with the margin; 0 when it already does. */
@@ -178,7 +199,7 @@ function shift(from: number, size: number, view: number, near = MARGIN): number 
 const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
   const flow = useReactFlow()
   React.useImperativeHandle(ref, () => ({ zoomIn: () => void flow.zoomIn(), zoomOut: () => void flow.zoomOut(), fit: () => void flow.fitView(FIT) }), [flow])
-  const { nodes, edges } = React.useMemo(() => graph(props), [props.t, props.body, JSON.stringify(props.problems)])
+  const { nodes, edges } = React.useMemo(() => graph(props), [props.t, props.body, props.rules, JSON.stringify(props.problems)])
   const width = useViewportStore((state) => state.width)
   const height = useViewportStore((state) => state.height)
   // Opens at 100% with the start centred near the top, however large the diagram is.
@@ -275,14 +296,14 @@ const KIND: Record<MarkKind, { box: string; words: string; icon: typeof CheckIco
 type RunShared = RunCanvasProps & { active: string; onFocus(key: string): void; onKeyDown(event: React.KeyboardEvent, key: string): void }
 const RunCtx = React.createContext<RunShared | null>(null)
 
-function RunNode({ data }: NodeProps<Node<{ key: string }>>) {
+function RunNode({ data }: NodeProps<Node<{ key: string; ways?: string[] }>>) {
   const { t, body, labels, trigger, marks, active, onFocus, onKeyDown } = React.useContext(RunCtx)!
   const step = data.key === "" ? undefined : findStep(body, data.key)
   const mark = step ? marks.get(step.key) : undefined
   const look = mark ? KIND[mark.kind] : undefined
   const name = step ? stepName(labels, step.key) : trigger
   const type = step ? typeName(t, step.type) : t("admin.wf.trigger.starts")
-  const ways = data.key === "" ? ["start"] : step ? waysOut(step).map((w) => w.id) : []
+  const ways = data.ways ?? []
   return (
     <>
       {step ? <Handle type="target" position={Position.Top} isConnectable={false} className="opacity-0" /> : null}
@@ -309,20 +330,21 @@ function RunNode({ data }: NodeProps<Node<{ key: string }>>) {
         </span>
       </div>
       {ways.map((way, i) => (
-        <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={false} style={{ left: `${((i + 1) * 100) / (ways.length + 1)}%` }} className="opacity-0" />
+        <Handle key={way} id={way} type="source" position={Position.Bottom} isConnectable={false} style={{ left: `${handleAt(i, ways.length) * 100}%` }} className="opacity-0" />
       ))}
     </>
   )
 }
 
-function RunEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ label: string; taken: boolean }>>) {
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition: Position.Bottom, targetX, targetY, targetPosition: Position.Top })
+function RunEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ label: string; taken: boolean; way: Way }>>) {
+  const { label } = data!.way
+  const path = drawWay(data!.way, sourceX, sourceY, targetX, targetY)
   return (
     <>
       <BaseEdge id={id} path={path} {...(markerEnd ? { markerEnd } : {})} style={data?.taken ? { stroke: "var(--foreground)", strokeWidth: 2 } : { stroke: LINE, strokeDasharray: "6 4" }} />
-      {data?.label ? (
+      {data?.label && label ? (
         <EdgeLabelRenderer>
-          <span className="absolute rounded-full border bg-card px-2 text-xs" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
+          <span data-line={id} className="absolute rounded-full border bg-card px-2 text-xs whitespace-nowrap" style={{ transform: `translate(-50%, -50%) translate(${label.x}px, ${label.y}px)` }}>
             {data.label}
           </span>
         </EdgeLabelRenderer>
@@ -345,7 +367,7 @@ function runGraph({ t, body, taken }: RunCanvasProps): { nodes: Node[]; edges: E
   const edges: Edge[] = []
   const lines: Line[] = []
   const g = new dagre.graphlib.Graph({ multigraph: true })
-  g.setGraph({ rankdir: "TB", nodesep: 48, ranksep: 64 })
+  g.setGraph({ rankdir: "TB", nodesep: 40, ranksep: 64 })
   g.setDefaultEdgeLabel(() => ({}))
   const id = (key: string) => (key === "" ? TRIGGER : `step:${key}`)
   for (const key of ["", ...body.steps.map((s) => s.key)]) {
@@ -357,10 +379,11 @@ function runGraph({ t, body, taken }: RunCanvasProps): { nodes: Node[]; edges: E
     if (!to || !findStep(body, to)) return
     const name = lineId(ref.from, ref.way)
     const was = taken.has(name)
-    g.setEdge(id(from), id(to), {}, name)
     lines.push({ from, to, taken: was })
     const step = ref.from ? findStep(body, ref.from) : undefined
     const plain = !step || (step.type !== "timer" && waysOut(step).length === 1)
+    const label = plain ? "" : wayName(t, body, ref)
+    g.setEdge(id(from), id(to), labelRoom(label, false), name)
     edges.push({
       id: name,
       source: id(from),
@@ -368,17 +391,13 @@ function runGraph({ t, body, taken }: RunCanvasProps): { nodes: Node[]; edges: E
       target: id(to),
       type: "line",
       className: was ? "nava-taken" : "nava-not-taken",
-      data: { label: plain ? "" : wayName(t, body, ref), taken: was },
+      data: { label, taken: was },
       markerEnd: { type: MarkerType.ArrowClosed, color: was ? "var(--foreground)" : LINE },
     })
   }
   line("", { from: null, way: "start" })
   for (const s of body.steps) for (const w of [...waysOut(s)].reverse()) line(s.key, { from: s.key, way: w.id })
-  dagre.layout(g)
-  for (const n of nodes) {
-    const at = g.node(n.id)
-    n.position = { x: at.x - at.width / 2, y: at.y - at.height / 2 }
-  }
+  layout(g, nodes, edges)
   return { nodes, edges, lines }
 }
 
