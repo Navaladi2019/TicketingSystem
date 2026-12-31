@@ -3035,7 +3035,7 @@ type WorkflowRun struct {
 		// Allowed True when the caller could retry the run now with `retryWorkflowRun`.
 		Allowed bool `json:"allowed"`
 
-		// Reason The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+		// Reason The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
 		Reason *WorkflowRunRetryReason `json:"reason"`
 	} `json:"retry"`
 
@@ -3063,7 +3063,7 @@ type WorkflowRun struct {
 	} `json:"workflow"`
 }
 
-// WorkflowRunRetryReason The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+// WorkflowRunRetryReason The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
 type WorkflowRunRetryReason string
 
 // WorkflowRunStartedBy What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.

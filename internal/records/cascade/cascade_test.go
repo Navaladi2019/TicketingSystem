@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/records/cascade"
 )
@@ -139,7 +140,18 @@ type retryTx struct {
 	pgx.Tx
 	tenant  rowFunc
 	answers []rowFunc
+	agents  error // of the read of the run's agents, which finds none
 }
+
+func (x *retryTx) Query(context.Context, string, ...any) (pgx.Rows, error) { return noRows{}, x.agents }
+
+// noRows is a result without rows.
+type noRows struct{ pgx.Rows }
+
+func (noRows) Next() bool                    { return false }
+func (noRows) Close()                        {}
+func (noRows) Err() error                    { return nil }
+func (noRows) CommandTag() pgconn.CommandTag { return pgconn.CommandTag{} }
 
 func (x *retryTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
 	if strings.Contains(sql, "current_setting(") {
@@ -164,21 +176,25 @@ func TestClaimRetryStartErrors(t *testing.T) {
 		*dest[11].(*bool), *dest[14].(*bool) = true, true // failed, the workflow is on
 		return nil
 	})
+	steps := rowFunc(func(...any) error { return nil }) // no copy, no version, no walk
 	for name, tc := range map[string]struct {
 		tenant  rowFunc
 		answers []rowFunc
 		want    error
+		agents  error
 	}{
-		"the tenant":                  {failWith(errBoom), nil, errBoom},
-		"the run's record":            {inTenant, []rowFunc{failWith(errBoom)}, errBoom},
-		"the lock":                    {inTenant, []rowFunc{record, failWith(errBoom)}, errBoom},
-		"the record is gone":          {inTenant, []rowFunc{record, failWith(pgx.ErrNoRows)}, cascade.ErrRecordNotFound},
-		"the run":                     {inTenant, []rowFunc{record, lock, failWith(errBoom)}, errBoom},
-		"the run was purged":          {inTenant, []rowFunc{record, lock, failWith(pgx.ErrNoRows)}, cascade.ErrRecordNotFound},
-		"the start key":               {inTenant, []rowFunc{record, lock, retryable, failWith(errBoom)}, errBoom},
-		"control: nothing goes wrong": {inTenant, []rowFunc{record, lock, retryable, record}, nil},
+		"the tenant":                  {failWith(errBoom), nil, errBoom, nil},
+		"the run's record":            {inTenant, []rowFunc{failWith(errBoom)}, errBoom, nil},
+		"the lock":                    {inTenant, []rowFunc{record, failWith(errBoom)}, errBoom, nil},
+		"the record is gone":          {inTenant, []rowFunc{record, failWith(pgx.ErrNoRows)}, cascade.ErrRecordNotFound, nil},
+		"the run":                     {inTenant, []rowFunc{record, lock, failWith(errBoom)}, errBoom, nil},
+		"the run was purged":          {inTenant, []rowFunc{record, lock, failWith(pgx.ErrNoRows)}, cascade.ErrRecordNotFound, nil},
+		"the run's steps":             {inTenant, []rowFunc{record, lock, retryable, failWith(errBoom)}, errBoom, nil},
+		"the run's agents":            {inTenant, []rowFunc{record, lock, retryable, steps}, errBoom, errBoom},
+		"the start key":               {inTenant, []rowFunc{record, lock, retryable, steps, failWith(errBoom)}, errBoom, nil},
+		"control: nothing goes wrong": {inTenant, []rowFunc{record, lock, retryable, steps, record}, nil, nil},
 	} {
-		tx := &retryTx{tenant: tc.tenant, answers: tc.answers}
+		tx := &retryTx{tenant: tc.tenant, answers: tc.answers, agents: tc.agents}
 		c, err := cascade.ClaimRetryStart(t.Context(), tx, uuid.New())
 		if !errors.Is(err, tc.want) || c.Claimed() != (tc.want == nil) || len(tx.answers) != 0 {
 			t.Errorf("%s: claimed %t, %v, %d statements left; want %v", name, c.Claimed(), err, len(tx.answers), tc.want)
@@ -188,7 +204,7 @@ func TestClaimRetryStartErrors(t *testing.T) {
 		}
 	}
 	// A new origin's key that is held already is an error, and no claim.
-	tx := &retryTx{tenant: inTenant, answers: []rowFunc{record, lock, retryable, failWith(pgx.ErrNoRows)}}
+	tx := &retryTx{tenant: inTenant, answers: []rowFunc{record, lock, retryable, steps, failWith(pgx.ErrNoRows)}}
 	if c, err := cascade.ClaimRetryStart(t.Context(), tx, uuid.New()); err == nil || c.Claimed() {
 		t.Errorf("the key is held: claimed %t, %v", c.Claimed(), err)
 	}

@@ -244,3 +244,18 @@ func TestCloseIsRetriedAfterADatabaseError(t *testing.T) {
 		t.Errorf("row %+v, want failed", got)
 	}
 }
+
+// ADR-024-E1 E1-1: an agent's row closes only together with its agent_run row.
+func TestCloseRefusesAnAgentsRun(t *testing.T) {
+	conn, pool := migrated(t)
+	id, ref := seedRef(t, conn, tenantA, outbox.AgentKind)
+	for name, in := range map[string]*CloseInput{"completed": nil, "failed": {Code: codeOf("other")}, "canceled": {Code: codeOf(codeCanceled)}} {
+		var app *temporal.ApplicationError
+		if err := closeRun(t, pool, id, in); !errors.As(err, &app) || app.Type() != ErrTypeWorkflowRef || !app.NonRetryable() {
+			t.Errorf("%s: %v, want a non-retryable %s", name, err, ErrTypeWorkflowRef)
+		}
+		if got := endingOf(t, conn, tenantA, ref); got != (rowEnd{}) {
+			t.Errorf("%s: the row %+v, want it untouched", name, got)
+		}
+	}
+}

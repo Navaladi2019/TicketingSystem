@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 )
 
-// points is every point of the four metrics by name and outcome.
+// points is every point of the metrics by name and outcome.
 func points(t *testing.T, r *sdkmetric.ManualReader) map[string]int64 {
 	t.Helper()
 	var rm metricdata.ResourceMetrics
@@ -49,7 +49,7 @@ func TestMetrics(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{NeedAttentionMetric: 0, NoAnswerMetric: 0, FailuresMetric: 0,
+	want := map[string]int64{NeedAttentionMetric: 0, NoAnswerMetric: 0, FailuresMetric: 0, AgentFailedMetric: 0,
 		ClosedMetric + " outcome=completed": 0, ClosedMetric + " outcome=failed": 0,
 		ClosedMetric + " outcome=stopped": 0, ClosedMetric + " outcome=not_recorded": 0}
 	compare := func(when string) {
@@ -73,6 +73,8 @@ func TestMetrics(t *testing.T) {
 	m.checked(ctx, b, 0, errors.New("connection lost")) // keeps b's 1
 	m.closed(ctx, stopped)
 	m.noAnswer(ctx)
+	m.agentFailed(ctx)
+	want[AgentFailedMetric] = 1
 	want[NeedAttentionMetric], want[FailuresMetric], want[NoAnswerMetric], want[ClosedMetric+" outcome=stopped"] = 3, 1, 1, 1
 	compare("after two tenants")
 

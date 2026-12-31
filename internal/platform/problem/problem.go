@@ -209,6 +209,7 @@ const (
 	RunClosed Code = "run_closed"
 	// ADR-024 D9 (TICK-1968): retrying a failed workflow run.
 	NotRetryable   Code = "not_retryable"
+	AppliedUnknown Code = "applied_unknown" // ADR-012-A3 P16
 	AlreadyRetried Code = "already_retried"
 	WorkflowOff    Code = "workflow_off"
 )
@@ -239,7 +240,7 @@ func Codes() []Code {
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
 		UnknownAIRole, UnknownRegion, RegionNotAllowed, UnknownInstallationModel, PriceNotAllowed, AIModelURLRefused, AIModelInvalid, AISettingsInvalid, AIRoleTaken,
-		RunClosed, NotRetryable, AlreadyRetried, WorkflowOff,
+		RunClosed, NotRetryable, AppliedUnknown, AlreadyRetried, WorkflowOff,
 	}
 }
 

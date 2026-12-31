@@ -18,8 +18,8 @@ const (
 	retryOfIndex = "workflow_ref_retry_of"
 	// The chain of starters is the failed run's, NULL ("not recorded") included.
 	insertRetryRefSQL = `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, position_tracked, definition_version_id,
-    starter_version_ids, starter_step_ids, retry_of, write_key_run_id, start_step_id)
-VALUES ($1, $2, $3, '` + InterpreterKind + `', $4, true, $5, $6::uuid[], $7::uuid[], $8, $9, $10)`
+    starter_version_ids, starter_step_ids, retry_of, write_key_run_id, start_step_id, ai_applied)
+VALUES ($1, $2, $3, '` + InterpreterKind + `', $4, true, $5, $6::uuid[], $7::uuid[], $8, $9, $10, $11::jsonb)`
 )
 
 // EnqueueRetryStart is the only way to enqueue the start of a run that retries a
@@ -61,8 +61,16 @@ func EnqueueRetryStart(ctx context.Context, tx pgx.Tx, c cascade.RetryClaim) (uu
 
 func insertRetryRef(ctx context.Context, tx pgx.Tx, c cascade.RetryClaim) error {
 	versions, steps := c.Starters()
+	var applied any // NULL: the failed run knows of no AI step
+	if a := c.AIApplied(); len(a) > 0 {
+		raw, err := json.Marshal(a)
+		if err != nil {
+			return fmt.Errorf("outbox: encode ai_applied: %w", err)
+		}
+		applied = string(raw)
+	}
 	_, err := tx.Exec(ctx, insertRetryRefSQL, c.TenantID(), c.OutboxID(), c.RecordID(), c.DefinitionID(), c.VersionID(),
-		uuidArray(versions), uuidArray(steps), c.FailedRun(), c.WriteKeyRun(), c.StartStep())
+		uuidArray(versions), uuidArray(steps), c.FailedRun(), c.WriteKeyRun(), c.StartStep(), applied)
 	return err
 }
 

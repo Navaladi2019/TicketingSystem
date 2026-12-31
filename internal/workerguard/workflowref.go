@@ -15,6 +15,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
@@ -79,7 +80,8 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 // The row is found from the workflow id, which the relay built as
 // t:<tenant>:<kind>:<start outbox id>, never from the input. It runs in
 // InTenantTx with the header tenant. A row that is closed already keeps all it
-// has, and the activity succeeds.
+// has, and the activity succeeds. A nava.agent run is refused: its row never
+// closes without its agent_run row (ADR-024-E1 E1-1).
 func (a *Activities) CloseWorkflowRef(ctx context.Context, in *CloseInput) error {
 	tenant, ok := TenantFromContext(ctx)
 	if !ok {
@@ -88,6 +90,9 @@ func (a *Activities) CloseWorkflowRef(ctx context.Context, in *CloseInput) error
 	kind, outboxID, err := startRef(activity.GetInfo(ctx).WorkflowExecution.ID)
 	if err != nil {
 		return temporal.NewNonRetryableApplicationError("workflow_ref: "+err.Error(), ErrTypeWorkflowRef, nil)
+	}
+	if kind == outbox.AgentKind {
+		return temporal.NewNonRetryableApplicationError("workflow_ref: an agent's run closes with its agent_run row", ErrTypeWorkflowRef, nil)
 	}
 	found := true
 	err = InTenantTx(ctx, a.Pool, func(tx pgx.Tx) error {
