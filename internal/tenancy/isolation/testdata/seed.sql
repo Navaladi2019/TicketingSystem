@@ -670,3 +670,26 @@ INSERT INTO tenant_adapter (tenant_id, adapter_key, id, enabled, adapter_version
 ALTER TABLE tenant_secret ENABLE TRIGGER tenant_secret_audit_commit_check;
 ALTER TABLE tenant_adapter ENABLE TRIGGER tenant_adapter_audit_commit_check;
 COMMIT;
+
+-- TICK-1684 (S20 P25-01): one app with a key and one agent per tenant, all under
+-- the same names and the same key hash. An installation and its account share an
+-- id. Tenant B's third account (...30b3) has no installation, so that no unique
+-- constraint refuses one: only the foreign key can.
+BEGIN;
+ALTER TABLE app_installation DISABLE TRIGGER app_installation_audit_commit_check;
+INSERT INTO principals (tenant_id, id, kind, enabled, display_name, synced_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000030a1', 'app', true, 'Numbers', now()),
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000030a2', 'app', true, 'Triage', now()),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b1', 'app', true, 'Numbers', now()),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b2', 'app', true, 'Triage', now()),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b3', 'app', true, 'Spare', now());
+INSERT INTO app_installation (tenant_id, id, principal_id, kind, app_key, agent_key, display_name, scopes, installed_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000030a1', '0a000000-0000-4000-8000-0000000030a1', 'app', 'numbers', NULL, 'Numbers', '{number_format:read}', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000030a2', '0a000000-0000-4000-8000-0000000030a2', 'agent', NULL, 'triage', 'Triage', '{entity_type:read,records:read}', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b1', '0b000000-0000-4000-8000-0000000030b1', 'app', 'numbers', NULL, 'Numbers', '{number_format:read}', '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b2', '0b000000-0000-4000-8000-0000000030b2', 'agent', NULL, 'triage', 'Triage', '{entity_type:read,records:read}', '0b000000-0000-4000-8000-0000000003b1');
+INSERT INTO scoped_token (tenant_id, id, token_hash, audience, installation_id, principal_id, scopes, issued_by, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000031a1', sha256('api-key'), 'api', '0a000000-0000-4000-8000-0000000030a1', '0a000000-0000-4000-8000-0000000030a1', '{number_format:read}', '0a000000-0000-4000-8000-0000000003a1', now() + interval '30 days'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000031b1', sha256('api-key'), 'api', '0b000000-0000-4000-8000-0000000030b1', '0b000000-0000-4000-8000-0000000030b1', '{number_format:read}', '0b000000-0000-4000-8000-0000000003b1', now() + interval '30 days');
+ALTER TABLE app_installation ENABLE TRIGGER app_installation_audit_commit_check;
+COMMIT;

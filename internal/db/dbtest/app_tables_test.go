@@ -607,6 +607,9 @@ func TestTICK1684GroupSyncAndMemberships(t *testing.T) {
 		"INSERT INTO org_unit_members (tenant_id, org_unit_id, principal_id, is_primary) VALUES ($1, $1, $2, false)",
 	} {
 		for _, role := range manifest(t).RoleNames() {
+			if len(manifest(t).Roles[role].Schemas["public"]) == 0 {
+				continue // it does not even see the table
+			}
 			_, err := asRoleIn(t, super, role, tenantA, sql, tenantA, appA)
 			wantSQLState(t, role+": "+sql, err, "42501")
 		}
@@ -702,6 +705,7 @@ func TestTICK1684AddressLabel(t *testing.T) {
 		_, err := execIn(asRole(t, role), tenantA, "UPDATE tenants SET address_label = 't00000000000000000000' WHERE id = $1", tenantA)
 		wantSQLState(t, role+" changes a label", err, "42501")
 	}
+	// platform-entry: refused (42501)
 	_, err := execIn(asRole(t, "nava_onboard"), tenantA, "INSERT INTO tenants (id, state, address_label) VALUES (gen_random_uuid(), 'provisioning', 't00000000000000000000')")
 	wantSQLState(t, "nava_onboard chooses a label", err, "42501")
 	if got := queryString(t, asRole(t, "nava_app"), "SELECT count(address_label)::text FROM tenants"); got != "0" {

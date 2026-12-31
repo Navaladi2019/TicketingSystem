@@ -64,7 +64,9 @@ roles:
       # TICK-1419 (ADR-012-A1 A1-12): access_two_person is read by the publish gate and
       # written by the setting route and a setting request's approval (tenant_setting entry);
       # TICK-1420's triggers refuse off without a request approved in the transaction, and any change with no entry.
-      tenants: { SELECT: [id, state, time_zone, display_name, access_two_person], UPDATE: [time_zone, display_name, access_two_person] }
+      # TICK-1684 (ADR-011-A1 A1-1): address_label is drawn by the database; no runtime role
+      # holds INSERT or UPDATE on it.
+      tenants: { SELECT: [id, state, time_zone, display_name, access_two_person, address_label], UPDATE: [time_zone, display_name, access_two_person] }
       tenant_identity_binding: { SELECT: [tenant_id, issuer, org_id, idp_aliases] } # binding_lookup
       # P3-09 (TICK-353): UPDATE leaves out tenant_id, id and the columns set
       # once at insert (entity_definition_id, number, created_by, created_at),
@@ -119,7 +121,23 @@ roles:
       # Tenant resolution (A.1 step 3, T17) and the principal's groups.
       # TICK-1534 (ADR-017 D3): UPDATE reaches outside users only
       # (principals_external_update); staff stay group sync's.
-      principals: { SELECT: [], UPDATE: [enabled, email, display_name] }
+      # TICK-1684 (ADR-025 D1): nava_app creates and changes the accounts of apps
+      # and agents too (principals_app_insert, principals_app_update). A column
+      # grant covers the table, so deleted_at reaches outside users' rows as well.
+      principals: { SELECT: [], INSERT: [tenant_id, id, kind, enabled, display_name, synced_at], UPDATE: [enabled, email, display_name, deleted_at] }
+      # TICK-1684 (ADR-025, ADR-007-E4 E4-3): installed apps and agents. INSERT leaves
+      # out state, version, records_ever and the times, so a row starts enabled, at
+      # version 1; UPDATE never reaches kind, the keys, the account or records_ever.
+      app_installation:
+        SELECT: []
+        INSERT: [tenant_id, id, kind, app_key, agent_key, display_name, principal_id, principal_kind, scopes, rate_limit_share, installed_by]
+        UPDATE: [display_name, scopes, state, rate_limit_share, version, updated_at]
+      # An app's API keys. SELECT includes token_hash, for the lookup. INSERT leaves
+      # out created_at, which bounds expires_at. No DELETE: the purge comes with TICK-1686.
+      scoped_token:
+        SELECT: []
+        INSERT: [tenant_id, id, token_hash, audience, installation_id, principal_id, installation_kind, scopes, issued_by, expires_at]
+        UPDATE: [expires_at, revoked_at, last_used_at]
       # TICK-1451 (ADR-013-A1): a person's own time zone. UPDATE leaves out tenant_id,
       # principal_id and principal_kind, so a row cannot move to another principal. No DELETE.
       principal_preferences: { SELECT: [], INSERT: [], UPDATE: [time_zone, updated_at] }
@@ -417,6 +435,9 @@ roles:
       # steps, never when it was saved or where the run came from. No DELETE:
       # the rows go with their run.
       workflow_walk_log: { SELECT: [], INSERT: [], UPDATE: [steps] }
+      # TICK-1684 (ADR-007-E4 E4-3): a run sees when its agent is switched off.
+      # Nothing on scoped_token.
+      app_installation: { SELECT: [tenant_id, id, principal_id, kind, agent_key, scopes, state] }
       tenant_admin_group: { SELECT: [] }
       tenant_auditor_group: { SELECT: [] }
       entity_definitions: { SELECT: [] }

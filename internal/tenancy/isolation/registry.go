@@ -337,6 +337,15 @@ func Paths() []Path {
 	forged := func(name string, c HTTPCall) Path {
 		return Path{Name: name, Case: "CI-2", HTTP: &c}
 	}
+	// TICK-1684: an app $2 whose account has the same id, installed by $3; and a
+	// key $2 of installation $3, issued by $4.
+	const (
+		installationB1     = "0b000000-0000-4000-8000-0000000030b1"
+		insertInstallation = `INSERT INTO app_installation (tenant_id, id, principal_id, kind, app_key, display_name, scopes, installed_by)
+			VALUES ($1, $2, $2, 'app', 'iso_new', 'x', '{number_format:read}', $3)`
+		insertKey = `INSERT INTO scoped_token (tenant_id, id, token_hash, audience, installation_id, principal_id, scopes, issued_by, expires_at)
+			VALUES ($1, $2, sha256('iso-new'), 'api', $3, $3, '{number_format:read}', $4, now() + interval '1 day')`
+	)
 	paths := []Path{
 		// IDOR by id: the id alone must not find tenant B's row.
 		sql("records: read tenant B's record by id", "nava_app", OwnRowsOnly,
@@ -656,6 +665,36 @@ func Paths() []Path {
 			"INSERT INTO tenant_adapter (tenant_id, adapter_key, enabled, adapter_version) VALUES ($1, 'ai.openai_compatible', true, 1)", TenantB),
 		sql("tenant_adapter: the key rotation reads connectors", "nava_rekey", Denied,
 			"SELECT id FROM tenant_adapter WHERE tenant_id = $1", TenantB),
+		// TICK-1684 (ADR-025, ADR-001-A8): app accounts, installations and keys.
+		// Both tenants hold a key of the same hash. Writes are Denied probes,
+		// always rolled back.
+		sql("app_installation: read every tenant's installations", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM app_installation WHERE app_key = 'numbers'"),
+		sql("app_installation: the worker reads every tenant's agents", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM app_installation WHERE agent_key = 'triage'"),
+		sql("app_installation: the worker reads an app's name", "nava_worker", Denied,
+			"SELECT display_name FROM app_installation WHERE tenant_id = $1", TenantA),
+		sql("app_installation: tenant A switches tenant B's app off", "nava_app", Denied,
+			"UPDATE app_installation SET state = 'disabled', version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("app_installation: tenant A installs an app for tenant B", "nava_app", Denied, insertInstallation, TenantB, NewID, PrincipalB1),
+		// CI-10: refused by the composite foreign key (class 23), as are the
+		// last two of scoped_token.
+		sql("app_installation: tenant A installs an app on tenant B's account", "nava_app", Denied,
+			insertInstallation, TenantA, "0b000000-0000-4000-8000-0000000030b3", PrincipalA1),
+		sql("scoped_token: a hash both tenants hold is tenant A's key only", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM scoped_token WHERE token_hash = sha256('api-key')"),
+		sql("scoped_token: the worker reads keys", "nava_worker", Denied,
+			"SELECT id FROM scoped_token WHERE tenant_id = $1", TenantA),
+		sql("scoped_token: tenant A revokes tenant B's key", "nava_app", Denied,
+			"UPDATE scoped_token SET revoked_at = now() WHERE tenant_id = $1", TenantB),
+		sql("scoped_token: tenant A adds a key under tenant B", "nava_app", Denied, insertKey, TenantB, NewID, installationB1, PrincipalB1),
+		sql("scoped_token: tenant A's key names tenant B's installation", "nava_app", Denied, insertKey, TenantA, NewID, installationB1, PrincipalA1),
+		sql("scoped_token: tenant A's key is issued by tenant B's administrator", "nava_app", Denied,
+			insertKey, TenantA, NewID, "0a000000-0000-4000-8000-0000000030a1", PrincipalB1),
+		sql("principals: tenant A creates an app account for tenant B", "nava_app", Denied,
+			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'app', true, now())", TenantB, NewID),
+		sql("principals: tenant A switches tenant B's app account off", "nava_app", Denied,
+			"UPDATE principals SET enabled = false, deleted_at = now() WHERE tenant_id = $1 AND kind = 'app'", TenantB),
 		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
 		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),

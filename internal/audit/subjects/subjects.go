@@ -127,6 +127,11 @@ const (
 	// D11; domain record): subject_id is the run's id, workflow_ref.outbox_id.
 	// The entry names the record, and neither the workflow nor a step.
 	WorkflowRun Type = "workflow_run"
+	// AppInstallation is one installed app or agent and its API keys,
+	// app_installation and scoped_token (S20, TICK-1684, ADR-025 D15; domain
+	// config): subject_id is the installation id, version_before and
+	// version_after are its version.
+	AppInstallation Type = "app_installation"
 )
 
 // All returns every registered subject type, sorted.
@@ -158,6 +163,7 @@ func All() []Type {
 		EntityActions,
 		ActionRun,
 		WorkflowRun,
+		AppInstallation,
 	}
 	slices.Sort(out)
 	return out
