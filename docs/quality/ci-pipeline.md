@@ -102,6 +102,10 @@ built, and `stack` about 3 for its second and third phases.
 - **Which job runs a case:** the `job=` of its header. A slow story kit that
   seeds its own data goes to the shorter job. When one job passes 40 minutes,
   move a case; don't raise the limit.
+- **A case brings its own data:** the cases of the other job never ran on its
+  stack. The first full run of the split failed for this in the cross-role
+  journey of `console_e2e`: it needed another open ticket in the fulfiller's
+  queue, which earlier cases used to leave there. It now creates one.
 - **No case is lost:** `TestEveryCaseRunsOnceInAFullRun` fails when a case would
   run in no job or in two, and when a smoke case would leave the fast runs.
 - **What blocks a merge:** `main` requires the check `stack`. The job
