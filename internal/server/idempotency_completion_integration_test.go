@@ -127,6 +127,14 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			mustPublishID(t, e, "admin-a", "k487_state", wfBody("incident", "short_description"))
 			return e.putState(t, "admin-a", "k487_state", key, `{"enabled": false}`)
 		},
+		"POST /api/v1/workflow-runs/{id}:stop": func(key string) *httptest.ResponseRecorder {
+			version, run := mustPublishID(t, e, "admin-a", "k487_run", wfBody("job", "short_description")), uuid.NewString()
+			if _, err := e.super.Exec(t.Context(), `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id, starter_version_ids, starter_step_ids)
+SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, '{}', '{}' FROM workflow_definition_versions WHERE id = $1`, version, run, rec.ID); err != nil {
+				t.Fatal(err)
+			}
+			return e.do(t, http.MethodPost, "/api/v1/workflow-runs/"+run+":stop", "admin-a", key, "")
+		},
 		"POST /api/v1/records/{entity}": func(key string) *httptest.ResponseRecorder {
 			return e.createRec(t, "user-a", "job", key, `{"short_description": "two"}`)
 		},

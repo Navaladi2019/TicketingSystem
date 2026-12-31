@@ -1,12 +1,12 @@
 import { useState } from "react"
 import { useParams } from "@tanstack/react-router"
 
-import { RunError, type RunClient } from "./client"
+import { RunError, type RunClient } from "~/runs/client"
 import { CARD_SAMPLES, createMockRunClient, sampleRuns } from "./mock"
-import { RunPage } from "./RunPage"
+import { RunPage } from "~/runs/RunPage"
 import { SamplePage, type CardSample } from "./SamplePage"
 
-/** The only place that names the mock. Connecting the draft means returning the real client here. */
+/** The only place that names the mock. Real runs are at /admin/workflow-runs/$id. */
 let client: ReturnType<typeof createMockRunClient> | undefined
 const runs = () => (client ??= createMockRunClient({ delayMs: 150 }))
 const runPath = (runId: string) => `/drafts/runs/${encodeURIComponent(runId)}`
@@ -19,7 +19,6 @@ const failing = (error: Error): RunClient => {
 
 /** One client per card state, so each card stays in its own. */
 const samples = (): CardSample[] => [
-  { id: "loading", client: { ...createMockRunClient(), listRuns: () => new Promise(() => {}) } },
   { id: "error", client: failing(new Error("sample: no answer")) },
   ...Object.entries(CARD_SAMPLES).map(([id, list]) => ({ id, client: createMockRunClient({ list, delayMs: 150 }) })),
   { id: "requester", client: failing(new RunError(403, "forbidden")) },

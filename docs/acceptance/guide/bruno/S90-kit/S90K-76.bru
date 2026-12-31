@@ -1,21 +1,33 @@
 meta {
-  name: S90K.76 Check 6: tenant B's list has none of tenant A's workflows
+  name: S90K.76 Check 6: tenant B's administrator switches the workflow off: 404
   type: http
   seq: 76
 }
 
-get {
-  url: {{core_url}}/api/v1/workflow-definitions?limit=100
-  body: none
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/state
+  body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(200);
-  N.noLeak('_' + N.v('s90k_run'));
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
 }

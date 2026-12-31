@@ -703,6 +703,33 @@ func TestCI6_WorkerTaskWithoutTenantPrefixDenied(t *testing.T) {
 		[]*commandpb.Command{{CommandType: enumspb.COMMAND_TYPE_COMPLETE_WORKFLOW_EXECUTION}})
 }
 
+// The hourly check for dead runs (ADR-024 D7) describes runs with the worker's
+// certificate: an id under a tenant prefix is answered, one that never ran is
+// NotFound and not a refusal, and an id without the prefix is refused.
+func TestCI6_WorkerDescribesTenantPrefixedIDsOnly(t *testing.T) {
+	ctx := ci6Context(t)
+	worker := dial(t, "nava-worker").WorkflowService()
+	describe := func(id string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+		return worker.DescribeWorkflowExecution(ctx, &workflowservice.DescribeWorkflowExecutionRequest{
+			Namespace: namespace, Execution: &commonpb.WorkflowExecution{WorkflowId: id}})
+	}
+	id := uniqueID("A", "described")
+	startOnPlatformQueue(ctx, t, dial(t, "nava-relay"), id, 10*time.Minute, "ci6")
+	if resp, err := describe(id); err != nil || resp.GetWorkflowExecutionInfo().GetStatus() != enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING {
+		t.Errorf("describe %s: %v, %v; want running", id, resp.GetWorkflowExecutionInfo().GetStatus(), err)
+	}
+	var notFound *serviceerror.NotFound
+	if _, err := describe(uniqueID("A", "never-ran")); !errors.As(err, &notFound) {
+		t.Errorf("an id that never ran: %v, want NotFound", err)
+	}
+	bare := fmt.Sprintf("ci6-noprefix-%d", time.Now().UnixNano())
+	startOnPlatformQueue(ctx, t, dial(t, "temporal-system"), bare, 10*time.Minute, "ci6")
+	var denied *serviceerror.PermissionDenied
+	if _, err := describe(bare); !errors.As(err, &denied) {
+		t.Errorf("describe of an id without a tenant prefix: %v, want PermissionDenied", err)
+	}
+}
+
 // --- allowed ------------------------------------------------------------------
 
 // tenantPropagator is the worker's nava-tenant header: the tenant of the

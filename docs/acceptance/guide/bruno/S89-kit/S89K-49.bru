@@ -1,0 +1,20 @@
+meta {
+  name: S89K.49 Check 5: Hanna asks for its runs: refused
+  type: http
+  seq: 49
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_raised}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s89k_hanna_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

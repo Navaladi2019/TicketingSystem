@@ -1,0 +1,47 @@
+meta {
+  name: S89K.20 Setup: publish the workflow highpay
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s89k_highpay_{{s89k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s89k_ticket_{{s89k_run}}",
+      "when": {
+        "field": {
+          "path": "/salary",
+          "op": "eq",
+          "value": "high"
+        }
+      }
+    },
+    "start": "done",
+    "steps": [
+      {
+        "key": "done",
+        "type": "end",
+        "result": "informed"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

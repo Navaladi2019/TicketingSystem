@@ -1,6 +1,6 @@
 // The sample-data RunClient: held in memory, nothing stored in the browser (ADR-013 D3, D5). The runs are those of
 // the Stitch screens (TICK-1655). Replaced by the real client in the second PR of TICK-1947; delete this file then.
-import { RunError, type Run, type RunClient, type RunDetail, type RunStep } from "./client"
+import { RunError, type Run, type RunClient, type RunDetail, type RunStep } from "~/runs/client"
 
 export interface MockRunOptions {
   /** Milliseconds to wait before each answer (default 0). */

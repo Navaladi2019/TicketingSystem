@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
@@ -21,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
 )
 
 // PublishResultAndOnRejected lets a version have an end step's result and an
@@ -37,6 +39,10 @@ const (
 	maxOpenRuns = 1000
 )
 
+// WarnResultHidden is the code of a warning that some people who can open the
+// record won't see the result of an end step (ADR-024 D5).
+const WarnResultHidden = "result_hidden_for_some"
+
 // checked is a body that check has read: its problems, and what a publish
 // needs from the database when there are none.
 type checked struct {
@@ -44,6 +50,8 @@ type checked struct {
 	names    stepNames
 	fields   []FieldError
 	entityID uuid.UUID
+	// fixed is the record type's metadata.Compiled.FixedColumns.
+	fixed map[string]string
 	// defID and current are of the workflow the body is for: uuid.Nil and 0
 	// before the first publish.
 	defID   uuid.UUID
@@ -132,6 +140,7 @@ func (c *checked) checkRecordType(ctx context.Context, tx pgx.Tx, tenantID, work
 	if err != nil {
 		return nil, fmt.Errorf("workflowdefs: read trigger entity: %w", err)
 	}
+	c.fixed = compiled.FixedColumns()
 	// Before the other problems at the same field, such as a blank value.
 	bad := checkSecretFields(c.d, c.names, compiled.SecretProperties())
 	sets, err := checkSets(c.d, c.names, compiled)
@@ -427,6 +436,8 @@ type VersionCount struct{ Version, Count int }
 // DraftCheck is what publishing a draft would say.
 type DraftCheck struct {
 	Problems []Problem
+	// Warnings don't stop a publish. There are none while there are problems.
+	Warnings []Problem
 	// DateTrigger is nil with a problem and for a trigger that is no date.
 	DateTrigger *DateTrigger
 	// Publishing answers *VersionChangedError when the two differ.
@@ -460,6 +471,9 @@ func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ke
 		if out.DateTrigger, err = s.trialDateTrigger(ctx, tx, tenantID, c, masked); err != nil {
 			return nil, err
 		}
+		if out.Warnings, err = s.hiddenResults(ctx, tx, c); err != nil {
+			return nil, err
+		}
 	}
 	if c.defID != uuid.Nil {
 		if out.OpenRuns, out.OpenRunsCapped, err = openRuns(ctx, tx, tenantID, c.defID); err != nil {
@@ -469,9 +483,43 @@ func (s Store) CheckDraft(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ke
 	return out, nil
 }
 
+// hiddenResults warns of each end step whose result a mask of the record type's
+// current access policy hides from somebody. The checked body has no problems.
+func (s Store) hiddenResults(ctx context.Context, tx pgx.Tx, c *checked) ([]Problem, error) {
+	if !slices.ContainsFunc(c.d.Steps, func(st def.Step) bool { return st.Result != "" }) {
+		return nil, nil
+	}
+	pol, err := authz.PolicyStore{}.Current(ctx, tx, c.d.Trigger.Entity)
+	if err != nil {
+		return nil, err
+	}
+	if pol == nil { // no mask, and nobody can read the records
+		return nil, nil
+	}
+	if pol, err = authz.CategoryMasks(ctx, tx, entitytypes.Store{}, pol, c.d.Trigger.Entity); err != nil {
+		return nil, err
+	}
+	types := s.PublishableTypes()
+	seen := visibility.OfDefinition(func(name def.StepType) (steptype.Type, bool) {
+		i := slices.IndexFunc(types, func(t steptype.Type) bool { return t.Name == name })
+		if i < 0 {
+			return steptype.Type{}, false
+		}
+		return types[i], true
+	}, c.d, visibility.MaskOfAnyone(pol, c.fixed))
+	var out []Problem
+	for i := range c.d.Steps {
+		if st := &c.d.Steps[i]; st.Result != "" && seen.StepHidden(st.Key) {
+			out = append(out, Problem{Step: &st.Key, Pointer: c.names.pointer(st.Position()) + "/result", Code: WarnResultHidden})
+		}
+	}
+	return out, nil
+}
+
 // openRuns counts the open runs of a workflow by version, on the index
-// workflow_ref_open and at most maxOpenRuns of them. A run whose version is
-// not saved yet is read but not counted. It counts runs on records the caller
+// workflow_ref_open and at most maxOpenRuns of them. A new run is
+// counted from its start. Only one that started before S89 can still have no
+// version; it is read but not counted. It counts runs on records the caller
 // may not read (docs/security/accepted-risks.md, ADR-024).
 func openRuns(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID) (out []VersionCount, capped bool, err error) {
 	rows, err := tx.Query(ctx, `

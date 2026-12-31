@@ -4,10 +4,10 @@ section: database
 status: delivered
 tables: [idempotency_keys]
 adrs: [ADR-001, ADR-023, ADR-024, ADR-019-A3]
-stories: [S78, S85, S90, S80]
-operations: [publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionDraft, putEntityTypeActions, runRecordAction]
-tests: [TestPassTrialsStoresNoKey, TestIsWorkflowTrial, TestStoredRequestHashesDoNotChange, TestWorkflowDraftDiscardKeyBelongsToItsIfMatch, TestWorkflowDraftPublishRefusalsAndReplay, TestWorkflowDraftReplaySavesOnce, TestActionsTrialRunChangesNoRow, TestActionReplaysItsAnswer, TestActionSentSeveralTimesAtOnceRunsOnce]
-sources: [internal/platform/idempotency/idempotency.go, docs/data/idempotency-lease.md, docs/data/idempotency-response-headers.md, docs/data/purge-indexes.md, internal/platform/idempotency/secret.go, internal/platform/idempotency/hash.go, internal/server/entityactions.go, internal/server/records_actions.go]
+stories: [S78, S85, S90, S80, S89]
+operations: [publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionDraft, putEntityTypeActions, runRecordAction, stopWorkflowRun]
+tests: [TestPassTrialsStoresNoKey, TestIsWorkflowTrial, TestStoredRequestHashesDoNotChange, TestWorkflowDraftDiscardKeyBelongsToItsIfMatch, TestWorkflowDraftPublishRefusalsAndReplay, TestWorkflowDraftReplaySavesOnce, TestActionsTrialRunChangesNoRow, TestActionReplaysItsAnswer, TestActionSentSeveralTimesAtOnceRunsOnce, TestStopWorkflowRun]
+sources: [internal/platform/idempotency/idempotency.go, docs/data/idempotency-lease.md, docs/data/idempotency-response-headers.md, docs/data/purge-indexes.md, internal/platform/idempotency/secret.go, internal/platform/idempotency/hash.go, internal/server/entityactions.go, internal/server/records_actions.go, internal/server/workflowruns.go]
 ---
 
 `idempotency_keys` is the replay cache for the HTTP `Idempotency-Key`
@@ -46,6 +46,15 @@ This table is about requests. A workflow step's own write key is in [`record_wri
 - **Publishing a document and running an action claim their key in their own transaction.** So a refusal stores no key: correct the request and send it again with the same key.
 - **A repeated run answers as the first did** and changes nothing (`TestActionReplaysItsAnswer`). The same request sent several times at once runs once (`TestActionSentSeveralTimesAtOnceRunsOnce`).
 - **A trial publish of actions** (`dry_run=true`) stores no key, like that of a workflow (`TestActionsTrialRunChangesNoRow`).
+
+## Stopping a workflow run (S89)
+
+`stopWorkflowRun` ([S89](../stories/s89.md), PR #1606) needs an `Idempotency-Key`. The key is completed in the same transaction as the stop and its audit entry.
+
+- **The same key again** gives the first answer.
+- **A new key** for a run that has ended is 409 `run_closed`.
+
+So a client that got no answer sends the same key again; the console does (`TestStopWorkflowRun`).
 
 ## Diagram
 

@@ -1,11 +1,11 @@
 meta {
-  name: S90K.51 Check 5: a new ticket after that
+  name: S90K.51 Check 5: switch the workflow on again
   type: http
   seq: 51
 }
 
-post {
-  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/state
   body: json
   auth: none
 }
@@ -18,15 +18,12 @@ headers {
 
 body:json {
   {
-    "data": {
-      "title": "S90 {{s90k_run}} on again",
-      "flow": "wait"
-    }
+    "enabled": true
   }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
-  bru.setVar('s90k_on', N.json().id);
+  N.status(200);
+  test('its state', () => expect(N.json().enabled).to.eql(true));
 }

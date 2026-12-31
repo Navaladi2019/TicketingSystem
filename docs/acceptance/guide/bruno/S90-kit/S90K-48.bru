@@ -1,28 +1,31 @@
 meta {
-  name: S90K.48 Check 5: its open run went on
+  name: S90K.48 Check 5: save the first ticket
   type: http
   seq: 48
 }
 
-get {
+patch {
   url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_open}}
-  body: none
+  body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/merge-patch+json
+  If-Match: W/"1"
 }
 
-script:pre-request {
-  const N = require('./lib/nava')({ bru });
-  const K = require('./lib/s90')(N, bru);
-  await K.until('GET', '/records/s90k_ticket_{{s90k_run}}/{{s90k_open}}', b => b.data.outcome);
+body:json {
+  {
+    "data": {
+      "state": "pending"
+    }
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  test('what the workflow wrote', () => expect(N.json().data.outcome).to.eql('went on'));
-  test('the ticket is pending', () => expect(N.json().state).to.eql('pending'));
 }

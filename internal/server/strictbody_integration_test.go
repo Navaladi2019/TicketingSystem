@@ -64,7 +64,7 @@ func TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing(t *testing.T) {
 	before := withoutIdempotencyKeys(e.rowCounts(t))
 	for _, op := range ops {
 		code, ok := codes[op.id]
-		if !op.write || op.method == http.MethodDelete { // a DELETE has no body to be strict about
+		if !op.write || op.method == http.MethodDelete || op.body == "" { // no body to be strict about
 			continue
 		}
 		if !ok {

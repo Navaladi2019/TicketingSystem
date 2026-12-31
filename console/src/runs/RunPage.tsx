@@ -1,0 +1,373 @@
+// Admin / Workflow run (Stitch: Waiting 888402ef810c47049d6153464bb4e08f, Stop dialog, Stopping
+// b44cfbffcc7f44fc996563cda93cd29b, Stop not confirmed, Stopped,
+// Failed, Failed (mobile), Failed at a hidden step, Further steps hidden, Earlier steps not recorded, Finished with
+// result, Needs attention, Auditor, Loading, Not found, Could not load). Retry and List / Diagram come with S88.
+// Runs on a RunClient; never imports the mock. Mount it with key={runId}.
+import * as React from "react"
+import { Link } from "@tanstack/react-router"
+import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from "@nava/ui"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, HistoryIcon, InfoIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
+
+import { areasFor, useAreas, useCapabilities, useMe } from "~/hooks/useMe"
+import { useT, type Translate } from "~/i18n/i18n"
+import { ForbiddenState } from "~/states/states"
+
+import { RunError, type RunClient, type RunDetail } from "./client"
+import { failureText, resultName, stateName, StatusPill, useShortTime } from "./parts"
+import { Steps } from "./Steps"
+
+type View = RunDetail | "loading" | "notFound" | "forbidden" | "error"
+
+const refusal = (error: unknown): "notFound" | "forbidden" | null =>
+  error instanceof RunError && error.status === 404 ? "notFound" : error instanceof RunError && error.status === 403 ? "forbidden" : null
+
+/** How long the dialog waits for an answer. After that the stop is not confirmed, and a later answer is ignored. */
+const ANSWER_MS = 15_000
+function answered<T>(call: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("no answer")), ANSWER_MS)
+    call.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+const WORKFLOWS = "/admin/workflows"
+const link = "text-primary hover:underline"
+const card = "rounded-xl border bg-card"
+
+function Breadcrumb({ t, run, admin }: { t: Translate; run?: RunDetail; admin: boolean }) {
+  const item = "inline-flex min-h-11 items-center hover:underline"
+  return (
+    <nav aria-label={t("runs.page.breadcrumb")} className="text-sm text-muted-foreground">
+      <ol className="flex flex-wrap items-center gap-2">
+        <li>
+          <Link to={WORKFLOWS as never} className={item}>
+            {run ? <ChevronLeftIcon aria-hidden="true" className="size-4 md:hidden" /> : null}
+            {t("runs.page.workflows")}
+          </Link>
+        </li>
+        {run ? (
+          <>
+            <li className="hidden items-center gap-2 md:flex">
+              <ChevronRightIcon aria-hidden="true" className="size-4" />
+              {admin ? (
+                <Link to={`${WORKFLOWS}/${encodeURIComponent(run.workflow.key)}` as never} className={item}>
+                  {run.workflow.name ?? run.workflow.key}
+                </Link>
+              ) : (
+                <span>{run.workflow.name ?? run.workflow.key}</span>
+              )}
+            </li>
+            <li className="hidden items-center gap-2 md:flex">
+              <ChevronRightIcon aria-hidden="true" className="size-4" />
+              <span aria-current="page" className="font-medium text-foreground">
+                {t("runs.page.run")}
+              </span>
+            </li>
+          </>
+        ) : null}
+      </ol>
+    </nav>
+  )
+}
+
+const NOTICE = {
+  danger: { box: "border-nava-danger/40 bg-nava-danger-subtle", icon: CircleAlertIcon, mark: "text-nava-danger" },
+  warning: { box: "border-nava-warning-border bg-nava-warning-subtle", icon: TriangleAlertIcon, mark: "text-nava-warning" },
+  hold: { box: "border-nava-warning-border bg-nava-warning-subtle", icon: CirclePauseIcon, mark: "text-nava-warning" },
+  info: { box: "bg-muted", icon: InfoIcon, mark: "text-muted-foreground" },
+}
+
+function Notice({ tone, title, text }: { tone: keyof typeof NOTICE; title?: string; text: string }) {
+  const { box, icon: Icon, mark } = NOTICE[tone]
+  return (
+    <div className={`flex gap-3 rounded-xl border p-4 ${box}`}>
+      <Icon aria-hidden="true" className={`mt-0.5 size-5 shrink-0 ${mark}`} />
+      <div className="grid gap-0.5 text-sm">
+        {title ? <p className="font-semibold break-words">{title}</p> : null}
+        <p>{text}</p>
+      </div>
+    </div>
+  )
+}
+
+function Failure({ t, run }: { t: Translate; run: RunDetail }) {
+  const { failure } = run
+  if (!failure) return <Notice tone="danger" title={t("runs.failed.title")} text={t("runs.failed.hidden")} />
+  const step = run.steps.find((s) => s.key === failure.step)?.label ?? failure.step
+  return <Notice tone="danger" title={t(failure.exact ? "runs.failed.at" : "runs.failed.after", { step })} text={failureText(t, "why", failure.code)} />
+}
+
+/** A link to the ticket only for a reader who can open it: the ticket page is in the workspace. */
+function RecordNumber({ run, linked, className }: { run: RunDetail; linked: boolean; className: string }) {
+  if (!linked) return <span>{run.record.number}</span>
+  return (
+    <Link to={`/workspace/tickets/${run.record.entity}/${run.record.id}` as never} className={className}>
+      {run.record.number}
+    </Link>
+  )
+}
+
+function Details({ t, run, type, admin, workspace }: { t: Translate; run: RunDetail; type: string; admin: boolean; workspace: boolean }) {
+  const { time } = useShortTime()
+  const { version, current_version } = run.workflow
+  const result = resultName(run.result)
+  const tone = run.state === "failed" ? "text-nava-danger" : run.state === "needs_attention" ? "text-nava-warning" : ""
+  const rows: Array<[string, React.ReactNode]> = [
+    [t("runs.details.state"), <span className={tone}>{t(`runs.state.${run.state}`)}</span>],
+    ...(run.state === "finished" && result !== null ? [[t("runs.details.result"), result] as [string, React.ReactNode]] : []),
+    [
+      t("runs.details.record"),
+      <RecordNumber run={run} linked={workspace} className={link} />,
+    ],
+    [t("runs.details.started"), time(run.started_at)],
+    ...(run.ended_at ? [[t("runs.details.ended"), time(run.ended_at)] as [string, React.ReactNode]] : []),
+    [t("runs.details.startedBy"), t(`runs.by.${run.started_by}`, { type })],
+    [t("runs.details.version"), version === current_version ? t("runs.details.current", { n: version }) : String(version)],
+  ]
+  return (
+    <section aria-label={t("runs.page.details")} className={`${card} grid gap-4 p-5`}>
+      <h2 className="text-base font-semibold">{t("runs.page.details")}</h2>
+      <dl className="grid gap-3 text-sm">
+        {rows.map(([name, value]) => (
+          <div key={name} className="flex justify-between gap-4">
+            <dt className="shrink-0 text-muted-foreground">{name}</dt>
+            <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {admin ? (
+        <div className="border-t pt-2">
+          {/* The audit page has no filter by run in its address, so this opens the log itself. */}
+          <Link to={"/admin/audit" as never} className={`inline-flex min-h-11 items-center gap-2 text-sm ${link}`}>
+            <HistoryIcon aria-hidden="true" className="size-4" />
+            {t("runs.page.audit")}
+          </Link>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function Loading({ t }: { t: Translate }) {
+  return (
+    <div role="status" aria-label={t("runs.page.loading")} className="grid gap-4">
+      <Skeleton className="motion-reduce:animate-none h-10 w-full max-w-md" />
+      <Skeleton className="motion-reduce:animate-none h-6 w-full max-w-lg" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className={`${card} grid gap-5 p-5`}>
+          <h2 className="text-base font-semibold">{t("runs.page.steps")}</h2>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="motion-reduce:animate-none h-10 w-2/3" />
+          ))}
+        </div>
+        <div className={`${card} grid content-start gap-3 p-5`}>
+          <h2 className="text-base font-semibold">{t("runs.page.details")}</h2>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="motion-reduce:animate-none h-5" />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function RunPage({ client, runId }: { client: RunClient; runId: string }) {
+  const t = useT()
+  const { zone } = useShortTime()
+  const me = useMe()
+  const { types } = useCapabilities(me.data?.tenant_id)
+  // An auditor opens this page too, but not the builder or the audit log. Display only: the server decides.
+  const admin = me.data ? areasFor(me.data, false).includes("admin") : false
+  const areas = useAreas(me.data)
+  // Not knowing the areas yet, or at all, is no link.
+  const workspace = !areas.isPending && !areas.error && areas.areas.includes("workspace")
+  const [view, setView] = React.useState<View>("loading")
+  const [asking, setAsking] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const [unconfirmed, setUnconfirmed] = React.useState(false)
+  const [ended, setEnded] = React.useState(false)
+  const [toast, setToast] = React.useState(false)
+  const keep = React.useRef<HTMLButtonElement>(null)
+  const stopButton = React.useRef<HTMLButtonElement>(null)
+  const heading = React.useRef<HTMLHeadingElement>(null)
+  const page = React.useRef<HTMLDivElement>(null)
+  const sending = React.useRef(false)
+  /** One key until the server gives a clear answer, so trying again can't stop twice (AC 8). */
+  const key = React.useRef<string | null>(null)
+
+  const read = React.useCallback(() => client.getRun(runId).then((run): View => run, (error): View => refusal(error) ?? "error"), [client, runId])
+  React.useEffect(() => {
+    let current = true
+    void read().then((next) => current && setView(next))
+    return () => void (current = false)
+  }, [read])
+  React.useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(false), 8000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  const close = () => {
+    setAsking(false)
+    setUnconfirmed(false)
+  }
+  const stop = async () => {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    setUnconfirmed(false)
+    key.current ??= globalThis.crypto.randomUUID()
+    try {
+      const run = await answered(client.stopRun(runId, key.current))
+      key.current = null
+      setView(run)
+      setToast(true)
+      close()
+    } catch (error) {
+      const refused = refusal(error)
+      if (refused) {
+        setView(refused)
+        close()
+      } else if (error instanceof RunError && error.status === 409 && error.code === "run_closed") {
+        key.current = null
+        // Read it again before the dialog closes, so focus is not returned to a button that is about to go.
+        const next = await answered(read()).catch((): View => "error")
+        setView(next)
+        setEnded(true)
+        close()
+      } else setUnconfirmed(true)
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
+  /** After a 403 or 404 the button and the run's heading are gone: focus goes to the heading that replaced them. */
+  const newHeading = () => {
+    const found = page.current?.querySelector<HTMLElement>("h1, h2")
+    if (found) found.tabIndex = -1
+    return found ?? null
+  }
+
+  const run = typeof view === "string" ? null : view
+  const name = run ? (run.workflow.name ?? run.workflow.key) : ""
+  const open = run !== null && ["running", "waiting", "needs_attention", "unknown"].includes(run.state)
+  const type = run ? (types.find((x) => x.key === run.record.entity)?.name ?? (run.record.entity.charAt(0).toUpperCase() + run.record.entity.slice(1)).replaceAll("_", " ")) : ""
+
+  return (
+    <div ref={page} className="mx-auto grid w-full max-w-5xl content-start gap-4 p-4 md:p-8">
+      <Breadcrumb t={t} admin={admin} {...(run ? { run } : {})} />
+      {view === "loading" ? <Loading t={t} /> : null}
+      {view === "forbidden" ? <ForbiddenState admin /> : null}
+      {view === "notFound" ? (
+        <div className={`${card} grid max-w-2xl justify-items-start gap-3 p-8`}>
+          <h1 className="text-xl font-semibold">{t("runs.notFound.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("runs.notFound.text")}</p>
+          <Button variant="outline" className="h-11" render={<Link to={WORKFLOWS as never} />}>
+            {t("runs.notFound.back")}
+          </Button>
+        </div>
+      ) : null}
+      {view === "error" ? (
+        <div role="alert" className={`${card} grid max-w-2xl justify-items-start gap-3 p-8`}>
+          <h1 className="text-xl font-semibold">{t("runs.error.title")}</h1>
+          <p className="text-sm text-muted-foreground">{t("runs.error.text")}</p>
+          <Button
+            className="h-11"
+            onClick={() => {
+              setView("loading")
+              void read().then(setView)
+            }}
+          >
+            {t("runs.tryAgain")}
+          </Button>
+        </div>
+      ) : null}
+      {/* Always there, so what is put in it is announced. */}
+      <div role="status">{ended ? <Notice tone="info" text={t("runs.stop.ended")} /> : null}</div>
+      {run ? (
+        // In reading and tab order: heading, record link, notices, the main button, steps, details.
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+          <div className="grid gap-2 md:col-start-1 md:row-start-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 ref={heading} tabIndex={-1} className="min-w-0 text-2xl font-semibold break-words">
+                {name}
+              </h1>
+              <StatusPill state={run.state} text={stateName(t, run.state, run.result)} icon />
+            </div>
+            <p className="text-sm">
+              <span className="me-1">{t(open ? "runs.page.runningOn" : "runs.page.ranOn")}</span>
+              <RecordNumber run={run} linked={workspace} className="text-primary underline underline-offset-4" />
+              {run.record.title === null ? null : t("runs.page.title", { title: run.record.title })}
+            </p>
+            <p className="text-xs text-muted-foreground">{t("time.zoneCaption", { zone })}</p>
+          </div>
+          <div className="grid gap-3 empty:hidden md:col-span-2 md:row-start-2">
+            {run.state === "failed" ? <Failure t={t} run={run} /> : null}
+            {run.state === "needs_attention" ? (
+              <Notice tone="warning" title={t("runs.attention.title")} text={run.can_stop ? `${t("runs.attention.text")} ${t("runs.attention.stop")}` : t("runs.attention.text")} />
+            ) : null}
+            {run.on_hold ? <Notice tone="hold" title={t("runs.hold.title")} text={t("runs.hold.text")} /> : null}
+          </div>
+          {run.can_stop ? (
+            <Button ref={stopButton} variant="outline" className="h-11 text-nava-danger md:col-start-2 md:row-start-1" onClick={() => setAsking(true)}>
+              {t("runs.stop.button")}
+            </Button>
+          ) : null}
+          <div className="grid items-start gap-4 md:col-span-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <section aria-label={t("runs.page.steps")} className={`${card} overflow-hidden`}>
+              <h2 className="border-b p-5 text-base font-semibold">{t("runs.page.steps")}</h2>
+              <Steps t={t} run={run} />
+            </section>
+            <Details t={t} run={run} type={type} admin={admin} workspace={workspace} />
+          </div>
+        </div>
+      ) : null}
+      <div role="status">
+        {toast ? (
+          <p className="fixed bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg bg-foreground px-4 py-3 text-sm whitespace-nowrap text-background">
+            <CheckIcon aria-hidden="true" className="size-4" />
+            {t("runs.stop.done")}
+          </p>
+        ) : null}
+      </div>
+      <Dialog open={asking} onOpenChange={(next) => !next && !sending.current && close()}>
+        {asking && run ? (
+          <DialogContent showCloseButton={false} className="sm:max-w-md" initialFocus={() => keep.current} finalFocus={() => stopButton.current ?? heading.current ?? newHeading()}>
+            <DialogHeader>
+              <DialogTitle>{t("runs.stop.title")}</DialogTitle>
+              <DialogDescription>{t("runs.stop.text", { workflow: name, number: run.record.number })}</DialogDescription>
+            </DialogHeader>
+            {unconfirmed ? (
+              <div role="alert">
+                <Notice tone="danger" text={t("runs.stop.unconfirmed")} />
+              </div>
+            ) : null}
+            <DialogFooter>
+              <DialogClose disabled={busy} render={<Button ref={keep} variant="outline" className="h-11" />}>{t("runs.stop.keep")}</DialogClose>
+              {/* aria-disabled, not disabled: keyboard focus stays on the button while it sends. */}
+              <Button
+                variant="destructive-solid"
+                className="h-11 aria-disabled:cursor-not-allowed"
+                aria-disabled={busy}
+                aria-busy={busy}
+                onClick={(event) => {
+                  event.currentTarget.focus() // WebKit does not focus a button on click.
+                  void stop()
+                }}
+              >
+                {busy ? (
+                  <>
+                    <Loader2Icon aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                    {t("runs.stop.sending")}
+                  </>
+                ) : (
+                  t("runs.stop.button")
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        ) : null}
+      </Dialog>
+    </div>
+  )
+}

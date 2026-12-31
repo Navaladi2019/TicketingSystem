@@ -176,7 +176,7 @@ func (s Sink) start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipelin
 			}
 			continue
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.InterpreterStart(c, t.version)); err != nil {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, ev.WorkflowRef, outbox.InterpreterStart(c, t.version)); err != nil {
 			return fmt.Errorf("eventsink: enqueue start: %w", err)
 		}
 	}
@@ -229,7 +229,7 @@ func (s Sink) dueOnSave(ctx context.Context, tx pgx.Tx, ev pipeline.Event, t tri
 	_, err = datesweep.Fire(ctx, tx, datesweep.Trigger{
 		DefinitionID: t.definition, VersionID: t.version,
 		Field: tr.Field, OffsetDays: tr.OffsetDays(), When: tr.When,
-	}, ev.RecordID, value, after, cascade.ClaimStart, func(c cascade.Claim) error {
+	}, ev.RecordID, value, after, ev.WorkflowRef, cascade.ClaimStart, func(c cascade.Claim) error {
 		return pipeline.AuditSuppressed(ctx, tx, c, ev)
 	})
 	if err != nil {

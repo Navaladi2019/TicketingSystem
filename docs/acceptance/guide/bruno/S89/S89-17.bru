@@ -1,0 +1,20 @@
+meta {
+  name: S89.17 Stop without a token: 401
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick1958-s89-{{s89_run}}-s2
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

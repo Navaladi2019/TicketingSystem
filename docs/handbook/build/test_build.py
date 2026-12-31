@@ -111,10 +111,13 @@ const SchemaBackfillKind = "schema.backfill"
 // DateSweepKind is the hourly date sweep (TICK-1577).
 const DateSweepKind = "date.sweep"
 
+// RunCheckKind is the hourly run check (TICK-1946).
+const RunCheckKind = "run.check"
+
 func notOwnEntryPointStart(e Entry) error {
 	for _, k := range [...]struct{ kind, via string }{
 		{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}, {SchemaBackfillKind, "EnqueueSchemaBackfill"},
-		{DateSweepKind, "EnqueueDateSweep"},
+		{DateSweepKind, "EnqueueDateSweep"}, {RunCheckKind, "EnqueueRunCheck"},
 	} {
 		_ = k
 	}
@@ -300,6 +303,36 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 func registerDateSweep(w worker.Registry, acts *datesweep.Activities, workflows bool) {
 	if workflows {
 		datesweep.RegisterWorkflow(w)
+	}
+	acts.Register(w)
+}
+""",
+    # TICK-1946: the hourly run check registers like the sealer.
+    "internal/runcheck/workflow.go": """package runcheck
+
+const WorkflowType = outbox.RunCheckKind
+
+func RegisterWorkflow(r worker.WorkflowRegistry) {
+	r.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowType})
+}
+""",
+    "internal/runcheck/activities.go": """package runcheck
+
+const (
+	BookActivity  = outbox.RunCheckKind + ".Book"
+	CheckActivity = outbox.RunCheckKind + ".Check"
+)
+
+func (a *Activities) Register(r worker.ActivityRegistry) {
+	r.RegisterActivityWithOptions(a.Book, activity.RegisterOptions{Name: BookActivity})
+	r.RegisterActivityWithOptions(a.Check, activity.RegisterOptions{Name: CheckActivity})
+}
+""",
+    "cmd/nava-worker/runcheck.go": """package main
+
+func registerRunCheck(w worker.Registry, acts *runcheck.Activities, workflows bool) {
+	if workflows {
+		runcheck.RegisterWorkflow(w)
 	}
 	acts.Register(w)
 }
@@ -603,12 +636,14 @@ class TestReferences(Base):
         r = build.GoRegistry(self.root)
         r.load()
         self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal",
-                                   "schema.backfill": "EnqueueSchemaBackfill", "date.sweep": "EnqueueDateSweep"})
+                                   "schema.backfill": "EnqueueSchemaBackfill", "date.sweep": "EnqueueDateSweep",
+                                   "run.check": "EnqueueRunCheck"})
         self.assertEqual(r.workflows(), ["audit.seal", "date.sweep", "field_index.backfill.run", "field_index.coordinator",
                                          "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
-                                         "nava.interpreter", "schema.backfill"])
+                                         "nava.interpreter", "run.check", "schema.backfill"])
         self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "date.sweep.Book", "date.sweep.Sweep", "field_index.Barrier", "field_index.Batch",
                                           "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
+                                          "run.check.Book", "run.check.Check",
                                           "schema_backfill.Admit", "schema_backfill.Page"])
 
     def test_go_registry_refuses_an_unlisted_non_kind_workflow(self):

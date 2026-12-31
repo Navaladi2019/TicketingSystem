@@ -1,0 +1,21 @@
+meta {
+  name: S89K.39 Check 3: stop it again: it had already ended
+  type: http
+  seq: 39
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_stopped_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('run_closed', 409);
+}

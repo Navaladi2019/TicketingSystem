@@ -14,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
+	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
@@ -70,28 +71,44 @@ WHERE d.tenant_id = $1 AND d.id = $2`, tenantID, id).Scan(&on, &sum, &zone); err
 	if err := auditSwitch(ctx, tx, id, enabled, [32]byte(sum), by); err != nil {
 		return false, err
 	}
-	if !enabled || on != def.OnDateDue {
+	if !enabled {
 		return true, nil // a chain with nothing left to sweep ends by itself
 	}
+	if on == def.OnDateDue {
+		if err := resumeSweep(ctx, tx, tenantID, id, offAt, now, zone); err != nil {
+			return false, err
+		}
+	}
+	// After the sweep, as in a publish: both take date_sweep_head before the
+	// check's outbox key, so the two cannot deadlock.
+	if err := runcheck.EnsureChain(ctx, tx); err != nil {
+		return false, fmt.Errorf("workflowdefs: %w", err)
+	}
+	return true, nil
+}
+
+// resumeSweep gives a date.due workflow that is switched on again a live sweep
+// chain, and resets its sweep state as SetEnabled says.
+func resumeSweep(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID, offAt *time.Time, now time.Time, zone string) error {
 	today, err := datesweep.Today(now, zone)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if missed, err := offSinceEarlierDay(offAt, today, zone); err != nil {
-		return false, err
+		return err
 	} else if missed {
 		// last_completed_at moves too: a sweep that read the old state finds
 		// it changed and does not finish over the reset, as in dateState.
 		if _, err := tx.Exec(ctx, `
 UPDATE date_sweep_state SET sweep_from = $3::date, swept_through = $3::date, last_completed_at = now()
 WHERE tenant_id = $1 AND definition_id = $2 AND swept_through IS NOT NULL`, tenantID, id, today); err != nil {
-			return false, fmt.Errorf("workflowdefs: reset date sweep state: %w", err)
+			return fmt.Errorf("workflowdefs: reset date sweep state: %w", err)
 		}
 	}
 	if err := datesweep.EnsureChain(ctx, tx, tenantID); err != nil {
-		return false, fmt.Errorf("workflowdefs: ensure date sweep chain: %w", err)
+		return fmt.Errorf("workflowdefs: ensure date sweep chain: %w", err)
 	}
-	return true, nil
+	return nil
 }
 
 // offSinceEarlierDay reports whether the switch-off was on another date than

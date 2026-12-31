@@ -1,0 +1,22 @@
+meta {
+  name: S89.20 The same stop again: 200, the first answer
+  type: http
+  seq: 20
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1958-s89-{{s89_run}}-s4
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the first answer', () => expect(N.json().ended_at).to.eql(bru.getVar('s89_ended')));
+}

@@ -218,6 +218,18 @@ registerScreen(
   },
 )
 
+// S89 (TICK-1947): the run page. It shows the record's number and title, and what a run shows depends on field masks, so
+// the title carries CANARY-V; a body that carried CANARY-M turns it red.
+// Stub only ("runs:" is left out of the real-stack walk): the canary's stack starts no workflow run. README.md says so.
+registerScreen(
+  "runs: workflow run (S89)",
+  () => "/admin/workflow-runs/0c000000-0000-4000-8000-0000000000c1",
+  async (page, c) => {
+    await expect(page.getByRole("heading", { level: 1, name: "Canary escalation" })).toBeVisible({ timeout: 5_000 })
+    await expect(page.getByText(c.visible).first()).toBeVisible({ timeout: 5_000 })
+  },
+)
+
 /** Opens the log's record entries one by one until one's diff shows CANARY-V (the canary's update). The real stack writes audit entries after the commit, so it reloads until one has landed. */
 async function openCanaryEntry(page: Page, c: Canary) {
   const deadline = Date.now() + 30_000

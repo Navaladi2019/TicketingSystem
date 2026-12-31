@@ -1,0 +1,60 @@
+meta {
+  name: S89K.21 Setup: publish the workflow pauses
+  type: http
+  seq: 21
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s89k_pauses_{{s89k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s89k_ticket_{{s89k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "pause"
+        }
+      }
+    },
+    "start": "pause",
+    "steps": [
+      {
+        "key": "pause",
+        "type": "timer",
+        "duration": "PT45S",
+        "next": "write"
+      },
+      {
+        "key": "write",
+        "type": "update_record",
+        "set": {
+          "outcome": "went on"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

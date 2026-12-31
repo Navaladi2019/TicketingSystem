@@ -104,11 +104,13 @@ VALUES ($1, $2, $3, $4, $5)`
 //  4. otherwise the row is written as Started and the start enqueued
 //     through outbox.EnqueueStart with outbox.InterpreterStart.
 //
+// by is the run whose write set the date, or uuid.Nil: outbox.EnqueueStart's.
+//
 // The caller holds the record's row lock, so two firings of one key are
 // serialized and step 1 is exact. The tenant comes from tx, never from the
 // caller. Any error leaves tx to be rolled back.
 func Fire(ctx context.Context, tx pgx.Tx, t Trigger, recordID uuid.UUID, value time.Time,
-	record map[string]any, claim Claimer, suppressed func(cascade.Claim) error) (Outcome, error) {
+	record map[string]any, by uuid.UUID, claim Claimer, suppressed func(cascade.Claim) error) (Outcome, error) {
 	if claim == nil || suppressed == nil {
 		return "", errors.New("datesweep: Fire needs a claimer and a suppressed callback")
 	}
@@ -146,7 +148,7 @@ func Fire(ctx context.Context, tx pgx.Tx, t Trigger, recordID uuid.UUID, value t
 	if err != nil {
 		return "", err
 	}
-	if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.InterpreterStart(c, t.VersionID)); err != nil {
+	if _, err := outbox.EnqueueStart(ctx, tx, c, by, outbox.InterpreterStart(c, t.VersionID)); err != nil {
 		return "", fmt.Errorf("datesweep: enqueue start: %w", err)
 	}
 	return o, nil

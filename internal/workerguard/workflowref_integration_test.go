@@ -103,6 +103,7 @@ func migrated(t *testing.T) (*pgx.Conn, *pgxpool.Pool) {
 	poolCfg.ConnConfig.User = "nava_worker"
 	poolCfg.ConnConfig.Password, _ = testPassword("nava_worker")
 	poolCfg.ConnConfig.Database = m.PlatformDatabase
+	poolCfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec // as the worker's, behind PgBouncer
 	pool, err := platformdb.NewPool(ctx, poolCfg, tel)
 	if err != nil {
 		t.Fatal(err)
