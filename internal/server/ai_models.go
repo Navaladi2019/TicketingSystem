@@ -154,7 +154,7 @@ func (h *handlers) PutAIModel(ctx context.Context, req api.PutAIModelRequestObje
 	match, sent := matchVersion(req.Params.IfMatch)
 	resp, err := h.writeAIModel(ctx, rawBody(req.Body), http.StatusOK,
 		func(tx pgx.Tx, in settings.ModelInput) error {
-			return settings.CheckChange(ctx, tx, id, match, in)
+			return h.ai.CheckChange(ctx, tx, id, match, in)
 		},
 		func(tx pgx.Tx, in settings.ModelInput, by uuid.UUID) (settings.Model, error) {
 			return h.ai.ReplaceModel(ctx, tx, id, match, in, by)

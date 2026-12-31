@@ -21,7 +21,7 @@ An administrator of a customer chooses which model does an AI job, and in which 
 2. Mount it read-only into **both** `nava-core` and `nava-worker`, and set `NAVA_AI_CONFIG_FILE` to its path in both. **They must read the same file:** `nava-core` decides what can be saved, `nava-worker` what can run.
 3. Restart both. The file is read once, at the start.
 
-If the file is missing or has a wrong entry, the service doesn't start. The error names the setting and every wrong entry, for example `installation_models[1].name: "standard" is used twice`. It never shows an address.
+If the file is missing or has a wrong entry, the service doesn't start. The error names the setting and every wrong entry, for example `installation_models[1].name: is used twice`. For a file that isn't valid YAML, or has an unknown field, it names the line. It never shows what you wrote in the file.
 
 ## The entries
 
@@ -31,9 +31,9 @@ If the file is missing or has a wrong entry, the service doesn't start. The erro
 | `regions` | Where models run: 1 to 63 of `a-z`, `0-9` and `-`, each once. Customers see the names as they are |
 | `installation_models[].name` | 1 to 63 of `a-z`, `0-9`, `.`, `_` and `-`, each once |
 | `region` | Optional; one of `regions`. Without it, a customer that limits AI to a region can't use the model |
-| `address` | The OpenAI-compatible API root, `http` or `https`, also in your own network. No credentials, query or fragment. There is no entry for a key yet |
+| `address` | The OpenAI-compatible API root, `http` or `https`, also in your own network. A port, if any, is 1 to 65535. No credentials, query or fragment. There is no entry for a key yet |
 | `model` | The provider's own name for the model |
-| `price_input_micros`, `price_output_micros` | Both or neither: millionths of `currency` per million tokens, 0 to 1000000000. `400000` is 0.40. Left out is unknown, `0` is free |
+| `price_input_micros`, `price_output_micros` | Both or neither: millionths of `currency` per million tokens, a whole number from 0 to 1000000000. `400000` is 0.40; writing `0.40` stops the start. Left out is unknown, `0` is free |
 
 ## Before you choose a name
 

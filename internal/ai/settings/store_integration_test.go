@@ -268,6 +268,10 @@ func TestHostAppIsRefused(t *testing.T) {
 			_, err := in.PutTenant(ctx, tx, anyVersion, settings.Tenant{OptIn: true, Residency: "eu-central"}, tenant)
 			return err
 		},
+		"change the retention": func(tx pgx.Tx) error {
+			_, err := in.PutTenant(ctx, tx, anyVersion, settings.Tenant{Residency: "eu-central", TextRetentionDays: 1}, tenant)
+			return err
+		},
 		"lift the residency": func(tx pgx.Tx) error {
 			_, err := in.PutTenant(ctx, tx, anyVersion, settings.Tenant{}, tenant)
 			return err

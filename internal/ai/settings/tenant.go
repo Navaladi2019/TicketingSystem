@@ -52,8 +52,7 @@ func readTenant(ctx context.Context, tx pgx.Tx, lock string) (Tenant, int64, err
 
 // PutTenant stores the settings with their audit entry and returns their new
 // version. It returns ErrHostApp, a *ConflictError or an *InputError and then
-// writes nothing. A host app may switch AI off, but not on, and not move it to
-// another region. A stored region that the installation dropped may stay while
+// writes nothing. A host app may switch AI off, and change nothing else. A stored region that the installation dropped may stay while
 // AI is off, so that switching off always works.
 func (in *Installation) PutTenant(ctx context.Context, tx pgx.Tx, match func(int64) bool, s Tenant, by uuid.UUID) (int64, error) {
 	if s.TextRetentionDays < 0 {
@@ -69,7 +68,7 @@ func (in *Installation) PutTenant(ctx context.Context, tx pgx.Tx, match func(int
 	if s.Residency != "" && !slices.Contains(in.regions, s.Residency) && (s.OptIn || s.Residency != was.Residency) {
 		return 0, &InputError{ProblemUnknownRegion, "/residency", "enum"}
 	}
-	if s.OptIn && !was.OptIn || s.Residency != was.Residency {
+	if s.OptIn && !was.OptIn || s.Residency != was.Residency || s.TextRetentionDays != was.TextRetentionDays {
 		if err := RefuseHostApp(ctx); err != nil {
 			return 0, err
 		}

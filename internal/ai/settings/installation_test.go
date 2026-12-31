@@ -65,13 +65,25 @@ func TestParseInstallationEmpty(t *testing.T) {
 	}
 }
 
+// A price left empty is unknown, as if it were left out.
+func TestParseInstallationEmptyPrice(t *testing.T) {
+	t.Parallel()
+	in, err := settings.ParseInstallation([]byte("installation_models:\n  - name: a\n    address: https://m.example.com:8443/v1\n    model: x\n    price_input_micros:\n    price_output_micros: null\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref, err := in.Model("a", ""); err != nil || ref.Price != nil {
+		t.Errorf("model = %+v, %v; want no price", ref, err)
+	}
+}
+
 func TestParseInstallationRefuses(t *testing.T) {
 	t.Parallel()
 	const m = "installation_models:\n  - {name: a, address: 'https://m.example.com/v1', model: x"
 	for name, c := range map[string]struct{ yaml, want string }{
-		"name twice":         {"installation_models:\n  - {name: a, address: 'https://m.example.com', model: x}\n  - {name: a, address: 'https://n.example.com', model: y}\n", `installation_models[1].name: "a" is used twice`},
+		"name twice":         {"installation_models:\n  - {name: a, address: 'https://m.example.com', model: x}\n  - {name: a, address: 'https://n.example.com', model: y}\n", "installation_models[1].name: is used twice"},
 		"region not listed":  {"regions: [eu]\n" + m + ", region: us}", "installation_models[0].region: is not in regions"},
-		"region twice":       {"regions: [eu, eu]", `regions[1]: "eu" is used twice`},
+		"region twice":       {"regions: [eu, eu]", "regions[1]: is used twice"},
 		"region format":      {"regions: [EU West]", "regions[0]: "},
 		"name format":        {"installation_models: [{name: 'a b', address: 'https://m.example.com', model: x}]", "installation_models[0].name: "},
 		"no name":            {"installation_models: [{address: 'https://m.example.com', model: x}]", "installation_models[0].name: "},
@@ -81,12 +93,31 @@ func TestParseInstallationRefuses(t *testing.T) {
 		"address with query": {"installation_models: [{name: a, address: 'https://h/v1?key=hidden', model: x}]", "installation_models[0].address: "},
 		"no model":           {"installation_models: [{name: a, address: 'https://m.example.com'}]", "installation_models[0].model: "},
 		"one price":          {"currency: EUR\n" + m + ", price_input_micros: 1}", "installation_models[0]: set both prices or neither"},
-		"negative price":     {"currency: EUR\n" + m + ", price_input_micros: -1, price_output_micros: 1}", "installation_models[0].price_input_micros: must be 0 to 1000000000"},
-		"price too high":     {"currency: EUR\n" + m + ", price_input_micros: 1, price_output_micros: 1000000001}", "installation_models[0].price_output_micros: must be 0 to 1000000000"},
+		"negative price":     {"currency: EUR\n" + m + ", price_input_micros: -1, price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number from 0 to 1000000000"},
+		"price too high":     {"currency: EUR\n" + m + ", price_input_micros: 1, price_output_micros: 1000000001}", "installation_models[0].price_output_micros: must be a whole number from 0 to 1000000000"},
 		"no currency":        {m + ", price_input_micros: 1, price_output_micros: 1}", "installation_models[0]: a price needs a currency"},
 		"currency format":    {"currency: euro", "currency: "},
-		"unknown field":      {"installation_models: [{name: a, key: hidden}]", "field key not found"},
-		"wrong type":         {m + ", price_input_micros: hidden}", "line 2"},
+		"unknown field":      {"installation_models: [{name: a, key: hidden}]", "line 1: unknown field"},
+		"price 0.40":         {"currency: EUR\n" + m + ", price_input_micros: 0.40, price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number"},
+		"price 1.5":          {"currency: EUR\n" + m + ", price_input_micros: 1, price_output_micros: 1.5}", "installation_models[0].price_output_micros: must be a whole number"},
+		"price -0.5":         {"currency: EUR\n" + m + ", price_input_micros: -0.5, price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number"},
+		"price 1.0":          {"currency: EUR\n" + m + ", price_input_micros: 1.0, price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number"},
+		"price is text":      {"currency: EUR\n" + m + ", price_input_micros: hidden, price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number"},
+		"price is a list":    {"currency: EUR\n" + m + ", price_input_micros: [hidden], price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number"},
+		"price is huge":      {"currency: EUR\n" + m + ", price_input_micros: 99999999999999999999, price_output_micros: 1}", "installation_models[0].price_input_micros: must be a whole number"},
+		"empty region":       {"regions: [null, eu]", "regions[0]: is empty"},
+		"blank region":       {"regions:\n  - eu\n  -\n", "regions[1]: is empty"},
+		"empty model":        {"installation_models: [null]", "installation_models[0]: is empty"},
+		"port too high":      {"installation_models: [{name: a, model: x, address: 'http://hidden:99999/v1'}]", "installation_models[0].address: "},
+		"port 0":             {"installation_models: [{name: a, model: x, address: 'http://hidden:0/v1'}]", "installation_models[0].address: "},
+		"wrong type":         {"regions: hidden", "line 1: a value of the wrong type"},
+		"value in backticks": {"regions: 'a`hidden`hidden'", "line 1: a value of the wrong type"},
+		"field set twice":    {"installation_models: [{name: a, hidden: 1, hidden: 2}]", "line 1: "},
+		"unknown alias":      {"installation_models: [{name: a, address: *hidden-host}]", "not valid YAML"},
+		"alias with a line":  {"currency: *hidden-line-7", "not valid YAML"},
+		"misplaced address":  {"installation_models: [{name: a, 'http://hidden/v1': x}]", "line 1: unknown field"},
+		"malformed":          {"regions: [eu\nhidden: {", "not valid YAML"},
+		"two documents":      {"regions: [eu]\n---\nhidden: 1\n", "more than one document"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

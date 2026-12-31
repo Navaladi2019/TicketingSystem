@@ -22,9 +22,9 @@ const (
 //
 // Every error is a *ProviderError. A response returned with an error carries
 // Usage alone: a failed attempt the provider may bill still counts towards the
-// cost cap (RFC-030 D6). Usage is the zero value, with a nil CostMicros, when the
-// request was never sent, the endpoint was refused or the provider answered with
-// an error status: such an attempt cost nothing.
+// cost cap (RFC-030 D6). When the request was never sent, the endpoint was
+// refused or the provider answered with an error status, the attempt cost
+// nothing and Usage is ChatRequest.Unbilled.
 // When ctx ends, Chat stops the call and returns.
 type Provider interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatResponse, error)

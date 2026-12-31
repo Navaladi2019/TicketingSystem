@@ -271,17 +271,21 @@ func (in *Installation) CreateModel(ctx context.Context, tx pgx.Tx, m ModelInput
 // CheckChange returns why ReplaceModel would refuse the change now: ErrNotFound,
 // ErrHostApp or a *ConflictError. match reports whether the caller's If-Match
 // names a version.
-func CheckChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64) bool, m ModelInput) error {
-	_, err := checkChange(ctx, tx, id, match, m)
+func (in *Installation) CheckChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64) bool, m ModelInput) error {
+	_, err := in.checkChange(ctx, tx, id, match, m)
 	return err
 }
 
-func checkChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64) bool, m ModelInput) (Model, error) {
+func (in *Installation) checkChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64) bool, m ModelInput) (Model, error) {
 	before, err := latest(ctx, tx, id)
 	if err != nil {
 		return Model{}, err
 	}
-	if m.BaseURL != value(before.BaseURL) || m.InstallationModel != value(before.InstallationModel) {
+	// Compared is what would be stored: an installation model's region can have
+	// changed although the input is the same. These decide where data goes and
+	// whether max_cost can stop a run.
+	if m.Role != before.Role || m.BaseURL != value(before.BaseURL) || m.InstallationModel != value(before.InstallationModel) ||
+		in.regionOf(m) != value(before.Region) || !samePrice(m.PriceInput, before.PriceInput) || !samePrice(m.PriceOutput, before.PriceOutput) {
 		if err := RefuseHostApp(ctx); err != nil {
 			return Model{}, err
 		}
@@ -290,6 +294,20 @@ func checkChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64)
 		return Model{}, &ConflictError{Current: before.Version}
 	}
 	return before, nil
+}
+
+// regionOf is the region stored for a checked input: an installation model has
+// the configured one.
+func (in *Installation) regionOf(m ModelInput) string {
+	if im, ok := in.find(m.InstallationModel); ok {
+		return im.Region
+	}
+	return m.Region
+}
+
+// samePrice keeps an unknown price apart from 0.
+func samePrice(a, b *int64) bool {
+	return (a == nil) == (b == nil) && (a == nil || *a == *b)
 }
 
 // ReplaceModel stores a checked input as the model's next version, which keeps
@@ -305,7 +323,7 @@ func (in *Installation) ReplaceModel(ctx context.Context, tx pgx.Tx, id uuid.UUI
 	if _, err := tx.Exec(ctx, `SELECT FROM ai_model_config WHERE tenant_id = $1 AND id = $2 AND version = 1 FOR UPDATE`, tenant, id); err != nil {
 		return Model{}, fmt.Errorf("ai settings: lock ai_model_config: %w", err)
 	}
-	before, err := checkChange(ctx, tx, id, match, m)
+	before, err := in.checkChange(ctx, tx, id, match, m)
 	if err != nil {
 		return Model{}, err
 	}
@@ -320,17 +338,14 @@ func (in *Installation) insert(ctx context.Context, tx pgx.Tx, id uuid.UUID, bef
 	if err != nil {
 		return Model{}, err
 	}
-	version, region := int64(1), m.Region
+	version := int64(1)
 	if before != nil {
 		version = before.Version + 1
-	}
-	if im, ok := in.find(m.InstallationModel); ok {
-		region = im.Region
 	}
 	_, err = tx.Exec(ctx, `
 INSERT INTO ai_model_config (tenant_id, id, version, role, adapter, base_url, model, installation_model, region, price_input_micros, price_output_micros, created_by)
 VALUES ($1, $2, $3, $4, 'ai.openai_compatible', NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9, $10, $11)`,
-		tenant, id, version, m.Role, m.BaseURL, m.Model, m.InstallationModel, region, m.PriceInput, m.PriceOutput, by)
+		tenant, id, version, m.Role, m.BaseURL, m.Model, m.InstallationModel, in.regionOf(m), m.PriceInput, m.PriceOutput, by)
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "ai_model_config_active_role" {
 		return Model{}, ErrRoleTaken
 	}

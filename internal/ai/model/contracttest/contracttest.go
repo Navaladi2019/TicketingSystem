@@ -28,6 +28,8 @@ func Run(t *testing.T, newProvider Factory) {
 			{Role: model.RoleUser, Text: "The printer <3rd floor> is on fire"},
 		}}
 	}
+	// free is the usage of a call that was never sent or got an error status.
+	free := model.Usage{CostMicros: new(int64)}
 	wantCode := func(t *testing.T, resp model.ChatResponse, err error, code model.ErrorCode) {
 		t.Helper()
 		pe, ok := errors.AsType[*model.ProviderError](err)
@@ -191,9 +193,24 @@ func Run(t *testing.T, newProvider Factory) {
 			if code == model.CodeSchema && got.Usage.InputTokens == 0 {
 				t.Error("a malformed answer reported no usage")
 			}
+			if code != model.CodeSchema && !reflect.DeepEqual(got.Usage, free) {
+				t.Errorf("usage = %+v, want none, at a cost of 0", got.Usage)
+			}
 			wantCode(t, got, err, code)
 		})
 	}
+
+	t.Run("error without a price", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Error: model.CodeRateLimited}})
+		req := request(ref)
+		req.Model.Price = nil
+		got, err := p.Chat(t.Context(), req)
+		if got.Usage != (model.Usage{}) {
+			t.Errorf("usage = %+v, want none, at an unknown cost", got.Usage)
+		}
+		wantCode(t, got, err, model.CodeRateLimited)
+	})
 
 	// No step is scripted, so a request that is sent fails the test.
 	t.Run("refused before sending", func(t *testing.T) {
@@ -202,6 +219,9 @@ func Run(t *testing.T, newProvider Factory) {
 		req := request(ref)
 		req.MaxOutputTokens = model.MaxOutputTokens + 1
 		got, err := p.Chat(t.Context(), req)
+		if !reflect.DeepEqual(got.Usage, free) {
+			t.Errorf("usage = %+v, want none, at a cost of 0", got.Usage)
+		}
 		wantCode(t, got, err, model.CodeBadRequest)
 		req = request(ref)
 		req.Messages[1].Text = strings.Repeat("word ", model.MaxInputTokens)

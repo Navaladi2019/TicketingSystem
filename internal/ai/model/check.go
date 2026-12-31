@@ -191,6 +191,15 @@ func (r ChatRequest) Usage(input, output int64, outputBytes int) Usage {
 	return u
 }
 
+// Unbilled is the usage of an attempt that was never sent or got an error
+// status. It cost 0, or an unknown amount when the model has no price.
+func (r ChatRequest) Unbilled() Usage {
+	if r.Model.Price == nil {
+		return Usage{}
+	}
+	return Usage{CostMicros: new(int64)}
+}
+
 // PlausibleTokens reports whether a provider's token count can be believed.
 func PlausibleTokens(n int64) bool { return n >= 0 && n <= maxReportedTokens }
 

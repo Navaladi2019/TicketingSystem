@@ -679,8 +679,8 @@ func TestSP1_09_Errors(t *testing.T) {
 				want = model.CodeUpstream
 			}
 			wantCode(t, err, want)
-			if resp.Usage != (model.Usage{}) {
-				t.Errorf("usage = %+v for an error status", resp.Usage)
+			if u := resp.Usage; u.InputTokens != 0 || u.OutputTokens != 0 || u.CostMicros == nil || *u.CostMicros != 0 {
+				t.Errorf("usage = %+v for an error status, want none, at a cost of 0", resp.Usage)
 			}
 			r.noProviderText(err, e.errorText())
 		})

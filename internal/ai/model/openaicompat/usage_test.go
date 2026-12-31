@@ -102,7 +102,7 @@ func TestUsageOfEveryAttempt(t *testing.T) {
 			}
 			want := model.Usage{InputTokens: in, OutputTokens: c.out, CostMicros: new(in + 2*c.out), Estimated: c.estimated}
 			if in == 0 && c.out == 0 {
-				want = model.Usage{} // not billed
+				want = model.Usage{CostMicros: new(int64)} // not billed
 			}
 			if !reflect.DeepEqual(resp.Usage, want) {
 				t.Errorf("usage = %+v, want %+v", resp.Usage, want)
@@ -127,7 +127,12 @@ func TestNoUsageWhenNothingWasSent(t *testing.T) {
 	} {
 		resp, err := a.Chat(c.ctx, c.req)
 		if err == nil || resp.Usage != (model.Usage{}) {
-			t.Errorf("%s: usage = %+v, %v; want an error and none", name, resp.Usage, err)
+			t.Errorf("%s, no price: usage = %+v, %v; want an error and an unknown cost", name, resp.Usage, err)
+		}
+		c.req.Model.Price = &model.Price{Input: 1_000_000, Output: 2_000_000}
+		resp, err = a.Chat(c.ctx, c.req)
+		if err == nil || !reflect.DeepEqual(resp.Usage, model.Usage{CostMicros: new(int64)}) {
+			t.Errorf("%s: usage = %+v, %v; want an error and a cost of 0", name, resp.Usage, err)
 		}
 	}
 }
