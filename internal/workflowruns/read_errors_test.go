@@ -107,6 +107,11 @@ func TestAFailedReadIsNoAnswer(t *testing.T) {
 	list := func(r *Reader) (any, error) { return r.List(t.Context(), uuid.New(), time.Time{}, uuid.Nil, 10) }
 	walks := func(r *Reader) (any, error) { return r.Walks(t.Context(), uuid.New()) }
 
+	links := func(r *Reader) (any, error) {
+		of, by, err := r.Links(t.Context(), &Run{ID: uuid.New(), retryOf: &starter})
+		return []*Link{of, by}, err
+	}
+
 	for _, tc := range []struct {
 		name     string
 		call     func(*Reader) (any, error)
@@ -127,6 +132,8 @@ func TestAFailedReadIsNoAnswer(t *testing.T) {
 		{"the list: mask", list, []answer{run, versions}, "ticket"},
 		{"the step log: query", walks, []answer{{query: errDown}}, ""},
 		{"the step log: row", walks, []answer{{rows: []func([]any) error{badRow}}}, ""},
+		{"the linked runs: query", links, []answer{{query: errDown}}, ""},
+		{"the linked runs: row", links, []answer{{rows: []func([]any) error{badRow}}}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tx := &scriptedTx{t: t, answers: tc.answers}
