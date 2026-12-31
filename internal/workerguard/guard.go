@@ -161,6 +161,7 @@ func inboundHeader(ctx workflow.Context) string {
 }
 
 func (w *workflowInbound) ExecuteWorkflow(ctx workflow.Context, in *interceptor.ExecuteWorkflowInput) (any, error) {
+	defer hidePanic(ctx)
 	outcome := inboundHeader(ctx)
 	w.rec.record(ctx, guardWorkflowStart, outcome)
 	if outcome != outcomeAllow {
@@ -193,6 +194,7 @@ func (w *workflowInbound) ExecuteWorkflow(ctx workflow.Context, in *interceptor.
 // ExecuteUpdate checks what an accepted update ends with, as ExecuteWorkflow
 // checks the run's result and failure (TICK-245).
 func (w *workflowInbound) ExecuteUpdate(ctx workflow.Context, in *interceptor.UpdateInput) (any, error) {
+	defer hidePanic(ctx)
 	result, err := w.Next.ExecuteUpdate(ctx, in)
 	return w.rec.workflowOutcome(ctx, guardUpdateResult, guardUpdateFailure, result, err, slog.String("update", in.Name))
 }
@@ -201,6 +203,7 @@ func (w *workflowInbound) ExecuteUpdate(ctx workflow.Context, in *interceptor.Up
 // agent whose body it may not hold (agentSignalOutcome). Returning nil
 // keeps the workflow running: a wrong-tenant signal never fails its target.
 func (w *workflowInbound) HandleSignal(ctx workflow.Context, in *interceptor.HandleSignalInput) error {
+	defer hidePanic(ctx)
 	outcome := inboundHeader(ctx)
 	if outcome == outcomeAllow && isAgentWorkflow(ctx) {
 		outcome = check(func() string { return w.g.agentSignalOutcome(ctx, in.SignalName, in.Arg) })
@@ -222,6 +225,7 @@ func (w *workflowInbound) HandleSignal(ctx workflow.Context, in *interceptor.Han
 // decoding drops (an unknown field, a payload past the last parameter) is
 // recorded unchecked.
 func (w *workflowInbound) ValidateUpdate(ctx workflow.Context, in *interceptor.UpdateInput) error {
+	defer hidePanic(ctx)
 	outcome := inboundHeader(ctx)
 	if outcome == outcomeAllow {
 		outcome = check(func() string { return argsOK(ctx, in.Args) })
@@ -230,7 +234,14 @@ func (w *workflowInbound) ValidateUpdate(ctx workflow.Context, in *interceptor.U
 	if outcome != outcomeAllow {
 		return guardError(guardUpdate, outcome)
 	}
-	return w.Next.ValidateUpdate(ctx, in)
+	return hideError(ctx, w.Next.ValidateUpdate(ctx, in))
+}
+
+// HandleQuery keeps an agent's error text out of the tracing span and out of
+// the answer to the caller. The SDK has turned a panic into an error here.
+func (w *workflowInbound) HandleQuery(ctx workflow.Context, in *interceptor.HandleQueryInput) (any, error) {
+	result, err := w.Next.HandleQuery(ctx, in)
+	return result, hideError(ctx, err)
 }
 
 // --- workflow outbound ----------------------------------------------------------
@@ -325,6 +336,18 @@ func signalOutcome(ctx workflow.Context, namespace, workflowID string, arg any) 
 		return outcomeAllow
 	}
 	return argsOK(ctx, []any{arg})
+}
+
+// Go hides the value of a panic in an agent's coroutine: ExecuteWorkflow only
+// sees one in the main coroutine.
+func (o *workflowOutbound) Go(ctx workflow.Context, name string, f func(ctx workflow.Context)) workflow.Context {
+	if !isAgentWorkflow(ctx) {
+		return o.Next.Go(ctx, name, f)
+	}
+	return o.Next.Go(ctx, name, func(ctx workflow.Context) {
+		defer hidePanic(ctx)
+		f(ctx)
+	})
 }
 
 func (o *workflowOutbound) SignalExternalWorkflow(ctx workflow.Context, workflowID, runID, signalName string, arg any) workflow.Future {

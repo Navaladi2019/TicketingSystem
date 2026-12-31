@@ -5,7 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"go.opentelemetry.io/otel/codes"
 	failurepb "go.temporal.io/api/failure/v1"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
@@ -161,4 +163,88 @@ func TestErrorsToFailures(t *testing.T) {
 	if of(idOf(run)).ErrorToFailure(nil) != nil {
 		t.Error("nil has a failure")
 	}
+}
+
+// CI-11: the SDK logs an activity's error and a workflow's panic, and the
+// tracing interceptor records errors on its spans. None may show the text.
+func TestErrorTextsStayOutOfLogsAndSpans(t *testing.T) {
+	panics := func(context.Context, string) (string, error) { panic(anError()) }
+	fails := func(context.Context, string) (string, error) { return "", anError() }
+	textAsType := func(context.Context, string) (string, error) {
+		return "", temporal.NewApplicationError("m", secretText, secretText)
+	}
+	for name, c := range map[string]struct {
+		workflow   func(workflow.Context, AgentInput) (*AgentResult, error)
+		activity   func(context.Context, string) (string, error)
+		failsTask  bool
+		log, shape string // the log line, and what it still says
+		span       string // the span with the error
+	}{
+		"activity error": {
+			workflow: oneTurn, activity: fails,
+			log: "Activity error.", shape: "*errors.joinError", span: "RunActivity:turn",
+		},
+		"text as the type of an activity error": {
+			workflow: oneTurn, activity: textAsType,
+			log: "Activity error.", shape: "*internal.ApplicationError[?]", span: "RunActivity:turn",
+		},
+		"activity panic": {
+			workflow: oneTurn, activity: panics,
+			log: "worker tenant guard withheld a failure from the history", shape: "workerguard.activityPanic", span: "RunActivity:turn",
+		},
+		"workflow error": {
+			workflow: func(workflow.Context, AgentInput) (*AgentResult, error) { return nil, anError() }, activity: turn,
+			span: "RunWorkflow:nava.agent",
+		},
+		"workflow panic with an error": {
+			workflow: func(workflow.Context, AgentInput) (*AgentResult, error) { panic(anError()) }, activity: turn,
+			failsTask: true, log: "Workflow panic", shape: "panic: *errors.joinError",
+		},
+		"workflow panic with a text": {
+			workflow: func(workflow.Context, AgentInput) (*AgentResult, error) { panic(secretText) }, activity: turn,
+			failsTask: true, log: "Workflow panic", shape: "panic: string",
+		},
+		"workflow panic in a coroutine": {
+			workflow: func(ctx workflow.Context, in AgentInput) (*AgentResult, error) {
+				workflow.Go(ctx, func(workflow.Context) { panic(secretText) })
+				return &AgentResult{RunID: in.RunID}, workflow.Sleep(ctx, time.Hour)
+			}, activity: turn,
+			failsTask: true, log: "Workflow panic", shape: "panic: string",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, newMemory())
+			f := e.begin(e.newRun(tenantA), c.workflow, c.activity)
+			if c.failsTask {
+				f.awaitTaskFailures(1)
+			} else {
+				f.awaitClose()
+			}
+			e.wantNoText(f)
+			if line := logLine(e.logs.String(), c.log); c.log != "" && !strings.Contains(line, c.shape) {
+				t.Errorf("the log line %q doesn't say %q:\n%s", c.log, c.shape, line)
+			} else if c.failsTask && !strings.Contains(line, "failure_test.go") {
+				t.Errorf("the stack doesn't show where the panic was:\n%s", line)
+			}
+			if c.span == "" {
+				return
+			}
+			for _, s := range e.spans.GetSpans() {
+				if s.Name == c.span && s.Status.Code == codes.Error {
+					return
+				}
+			}
+			t.Errorf("no span %s with an error, so this test shows nothing", c.span)
+		})
+	}
+}
+
+// logLine is the first line of log with the message msg.
+func logLine(log, msg string) string {
+	for line := range strings.Lines(log) {
+		if strings.Contains(line, `"msg":"`+msg+`"`) {
+			return line
+		}
+	}
+	return ""
 }

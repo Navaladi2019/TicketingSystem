@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 
@@ -256,12 +257,21 @@ func (r *recorder) withheld(guard string, err error, attrs ...slog.Attr) {
 	r.log.LogAttrs(context.Background(), slog.LevelError, "worker tenant guard withheld a failure from the history", append(base, attrs...)...)
 }
 
+// failureTypeName is the shape of an ApplicationError type. It has no space, so
+// a sentence isn't one.
+var failureTypeName = regexp.MustCompile(`^[A-Za-z0-9_.:/*\[\]-]{0,200}$`)
+
+// IsFailureTypeName reports whether t can be the name of an error type, which
+// may be shown in plain, rather than a text.
+func IsFailureTypeName(t string) bool { return failureTypeName.MatchString(t) }
+
 // maxShape bounds the chain errorShape walks.
 const maxShape = 8
 
 // errorShape is the Go type of each error in err's chain, with the type of an
 // ApplicationError in brackets: "*fmt.wrapError / *internal.ApplicationError[nava.TenantGuard]".
-// Types are code, not data.
+// Types are code, not data; an ApplicationError's type is any string, so one
+// that could be a sentence is left out.
 func errorShape(err error) string {
 	var b strings.Builder
 	for i := 0; err != nil && i < maxShape; i++ {
@@ -270,7 +280,11 @@ func errorShape(err error) string {
 		}
 		b.WriteString(reflect.TypeOf(err).String())
 		if app, ok := err.(*temporal.ApplicationError); ok { //nolint:errorlint // one link at a time
-			b.WriteString("[" + app.Type() + "]")
+			typ := app.Type()
+			if !IsFailureTypeName(typ) {
+				typ = "?"
+			}
+			b.WriteString("[" + typ + "]")
 		}
 		err = errors.Unwrap(err)
 	}

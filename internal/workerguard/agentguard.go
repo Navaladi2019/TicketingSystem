@@ -196,11 +196,12 @@ func (g *Guard) agentSignalOutcome(ctx workflow.Context, name string, arg *commo
 
 // AgentError carries an error of a nava.agent workflow or activity to the
 // claim-check failure converter, which stores its text in agent_payload. Its
-// own text is fixed, and errors.Unwrap finds nothing, so that no log, span or
-// other failure converter gets the text. errors.Is and errors.As look inside.
+// own text is the error's shape, and errors.Unwrap finds nothing, so that no
+// log, span or other failure converter gets the text. errors.Is and errors.As
+// look inside.
 type AgentError struct{ err error }
 
-func (*AgentError) Error() string { return opaqueMessage }
+func (e *AgentError) Error() string { return opaqueMessage + ": " + errorShape(e.err) }
 
 // Is implements the errors.Is interface.
 func (e *AgentError) Is(target error) bool { return errors.Is(e.err, target) }
@@ -210,6 +211,38 @@ func (e *AgentError) As(target any) bool { return errors.As(e.err, target) }
 
 // Original returns the error with its text.
 func (e *AgentError) Original() error { return e.err }
+
+// agentPanic replaces the value of a panic in nava.agent workflow code: the SDK
+// logs the value ("Workflow panic"), and it may hold the agent's text. The
+// log's stack still shows where the panic was.
+type agentPanic struct{ shape string }
+
+func (p agentPanic) Error() string { return "panic: " + p.shape }
+
+// sdkIllegalState is the SDK's own panic for a workflow that doesn't match its
+// history. The SDK finds the cause of the failed task by this type, so it must
+// pass as it is. Its text names commands and events, not their contents.
+const sdkIllegalState = "internal.stateMachineIllegalStatePanic"
+
+// hidePanic, deferred, panics again with the shape of a nava.agent workflow's
+// panic. The stack is kept, because a deferred call runs on top of it.
+func hidePanic(ctx workflow.Context) {
+	if !isAgentWorkflow(ctx) {
+		return
+	}
+	v := recover()
+	if v == nil {
+		return // no panic, or the SDK ends the coroutine (runtime.Goexit)
+	}
+	t := reflect.TypeOf(v).String()
+	if _, hidden := v.(agentPanic); hidden || t == sdkIllegalState {
+		panic(v)
+	}
+	if err, ok := v.(error); ok {
+		t = errorShape(err)
+	}
+	panic(agentPanic{t})
+}
 
 // Opaque is the error that stands for one whose text may not be recorded.
 func Opaque(nonRetryable bool) error {
@@ -273,6 +306,15 @@ func recordableAgent(err error) (changed bool, out error) {
 		return true, Opaque(app.NonRetryable())
 	}
 	return false, &AgentError{err}
+}
+
+// hideError is recordableAgent for an error that no history records.
+func hideError(ctx workflow.Context, err error) error {
+	if err == nil || !isAgentWorkflow(ctx) {
+		return err
+	}
+	_, out := recordableAgent(err)
+	return out
 }
 
 // Denials counts and alerts refusals made next to the guard, on the guard's own

@@ -3,7 +3,6 @@ package claimcheck
 import (
 	"context"
 	"errors"
-	"regexp"
 
 	commonpb "go.temporal.io/api/common/v1"
 	failurepb "go.temporal.io/api/failure/v1"
@@ -53,7 +52,7 @@ func (f *failureConverter) WithSerializationContext(sc converter.SerializationCo
 // ErrorToFailure converts an error of which the SDK doesn't say whose it is: a
 // failed workflow task (internal/internal_task_pollers.go:1064 in SDK
 // v1.49.0). It may be a panic in an agent with ticket text in it, so no text
-// passes. The worker's log has it.
+// passes. The worker's log has its shape and stack.
 func (f *failureConverter) ErrorToFailure(err error) *failurepb.Failure {
 	if err == nil {
 		return nil
@@ -200,10 +199,6 @@ func (c *collector) ToPayloads(vs ...any) (*commonpb.Payloads, error) {
 	return out, nil
 }
 
-// failureTypePattern is the shape of an error type, which is recorded in plain,
-// because retry policies name it. It has no space, so a sentence isn't one.
-var failureTypePattern = regexp.MustCompile(`^[A-Za-z0-9_.:/*\[\]-]{0,200}$`)
-
 // cover reports whether every text in failure is in c, or was a reference of
 // this run's tenant or fixed text before. The SDK hands on an error that came
 // out of a history as the failure it was there.
@@ -216,7 +211,8 @@ func (c *collector) cover(failure *failurepb.Failure, run workerguard.AgentRun) 
 		} else if !plainFailureOK(f) {
 			return false
 		}
-		if !failureTypePattern.MatchString(f.GetApplicationFailureInfo().GetType()) {
+		// The type is recorded in plain, because retry policies name it.
+		if !workerguard.IsFailureTypeName(f.GetApplicationFailureInfo().GetType()) {
 			return false
 		}
 		for _, details := range []*commonpb.Payloads{

@@ -229,7 +229,7 @@ func TestColdReplayBudget(t *testing.T) {
 		e.wantNoAlerts()
 		return got
 	}
-	small, large := measure(10, 100), measure(160, 2776)
+	small, large := measure(10, 100), measure(170, 2776) // how many tasks the events take varies a little
 	if small != large {
 		t.Errorf("the round trips grow with the turns: %+v, then %+v", small, large)
 	}
