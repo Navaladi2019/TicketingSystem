@@ -12,7 +12,7 @@ owner: Technical Lead
 
 # PLAN-013: ADR-012, AI in durable workflows
 
-> **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md)** ([ADR-007-A3](../adr/ADR-007-A3-operators-create-no-ticket-sign-in.md) A3-10): each AI agent is an installed app without a key, not an integration account. S40 now also waits for S20 (TICK-684) and S91 (TICK-1682). TICK-1360 to TICK-1363 are updated; CI-N9 is in TICK-1361 and TICK-1363.
+> **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md)** ([ADR-007-A3](../adr/ADR-007-A3-operators-create-no-ticket-sign-in.md) A3-10): each AI agent is an installed app without a key, not an integration account. S40 now also waits for the agent part of S20 (TICK-684) and S91 (TICK-1682), in two merges ([changed on 2026-12-31](decisions/2026-12-31-agent-part-before-s40.md)). TICK-1360 to TICK-1363 are updated; CI-N9 is in TICK-1361 and TICK-1363.
 
 > **Updated 2026-12-25 for ADR-012-E2 and ADR-011-A2** (TICK-1653). When we can't tell whether a message reached a customer's agent, we look before we send it again. When an agent calls to say "I'm done", we never store what the call contains. No new story, no new order. See [What ADR-012-E2 and ADR-011-A2 change](#what-adr-012-e2-and-adr-011-a2-change).
 
