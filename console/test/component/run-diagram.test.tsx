@@ -1,0 +1,157 @@
+// TICK-1970 (S88): the run page's List / Diagram (specs 2a), on the sample-data client.
+import * as React from "react"
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { page, userEvent } from "vitest/browser"
+
+import { createMockRunClient, sampleRuns, type MockRunClient } from "~/drafts/runs/mock"
+import { RunPage } from "~/runs/RunPage"
+import { axeViolations, fakeApi, renderState } from "./harness"
+
+function render(ui: React.ReactElement, address = "/") {
+  const history = createMemoryHistory({ initialEntries: [address] })
+  const router = createRouter({ routeTree: createRootRoute({ component: () => ui }), history })
+  return renderState(fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api, <RouterProvider router={router as never} />).then(() => history)
+}
+const open = (id: string, address = "/?view=diagram", client: MockRunClient = createMockRunClient()) => render(<RunPage client={client} runId={id} />, address)
+
+const radio = (name: string) => page.getByRole("radio", { name })
+const diagram = () => page.getByRole("region", { name: "Workflow diagram. The list view shows the same run as text." })
+const node = (key: string) => document.querySelector<HTMLElement>(`[data-step-key="${key}"]`)
+const names = () => [...document.querySelectorAll("[data-step-key]")].map((n) => n.getAttribute("aria-label"))
+const loaded = async () => {
+  await expect.element(diagram()).toBeVisible()
+  await expect.poll(() => node("wait")).not.toBe(null)
+}
+
+afterEach(async () => {
+  await page.viewport(1280, 800)
+})
+
+describe("run page: List or Diagram", () => {
+  it("opens on the list and loads the version only when Diagram is opened, with the run's own version", async () => {
+    const client = createMockRunClient()
+    const getShape = vi.spyOn(client, "getShape")
+    const run = sampleRuns().find((r) => r.id === "waiting")!
+    client.getRun = async () => ({ ...run, workflow: { ...run.workflow, version: 3 } })
+    const history = await open("waiting", "/", client)
+    await expect.element(radio("List")).toBeChecked()
+    expect(getShape).not.toHaveBeenCalled()
+    await page.getByText("Diagram", { exact: true }).click()
+    await loaded()
+    expect(getShape.mock.calls).toEqual([["network_incident_escalation", 3]])
+    expect(history.location.search).toContain("view=diagram")
+    await page.getByText("List", { exact: true }).click()
+    await expect.element(diagram()).not.toBeInTheDocument()
+    expect(history.location.search).not.toContain("view=diagram")
+  })
+
+  it("a link with ?view=diagram opens the diagram, with a status only on the steps of the run", async () => {
+    await open("waiting")
+    await loaded()
+    expect(node("is_network")!.getAttribute("aria-label")).toMatch(/^Is it a network incident\?, Condition, done /)
+    expect(node("wait")!.getAttribute("aria-label")).toMatch(/^Wait two days, Timer, waiting until /)
+    expect(node("escalate")!.getAttribute("aria-label")).toBe("Escalate to the duty manager, Update record")
+    expect(node("")!.textContent).toContain("Incident created")
+    expect(document.querySelectorAll(".react-flow__edge.nava-taken").length).toBe(3)
+    expect(document.body.textContent).not.toMatch(/Not reached|Skipped|Hidden/)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(await axeViolations()).toEqual([])
+  })
+
+  it.each([
+    ["failed", "assign", /, failed /],
+    ["stopped", "wait", /, stopped /],
+    ["running", "priority", /, running$/],
+    ["needs-attention", "priority", /, not finished$/],
+  ] as const)("%s run: the step says so", async (id, key, text) => {
+    await open(id)
+    await expect.poll(() => node(key)?.getAttribute("aria-label")).toMatch(text)
+  })
+
+  it("finished with a result names it on the end step", async () => {
+    await open("finished")
+    await expect.poll(() => node("approved")?.getAttribute("aria-label")).toMatch(/, finished: Approved /i)
+  })
+
+  it("a step the run hasn't reached and a hidden step have the same HTML", async () => {
+    const run = sampleRuns().find((r) => r.id === "further-hidden")!
+    const client = createMockRunClient()
+    client.getRun = async () => run
+    await open("further-hidden", "/?view=diagram", client)
+    await loaded()
+    await expect.element(page.getByText("Further progress hidden. It depends on information you can't see.")).toBeVisible()
+    expect(document.body.textContent).not.toContain("Further steps hidden")
+    const shape = (key: string) => node(key)!.outerHTML.replaceAll(/data-step-key="[^"]*"|aria-label="[^"]*"|tabindex="[^"]*"|>[^<]+</g, "")
+    // Neither is in the answer, hidden or not reached: the page can't tell which, and draws both alike.
+    expect(shape("priority")).toBe(shape("escalate"))
+  })
+
+  it("says when earlier steps were not recorded, and leaves the line from the start dashed", async () => {
+    await open("earlier-missing")
+    await loaded()
+    await expect.element(page.getByText("Earlier steps not recorded.")).toBeVisible()
+    expect(document.querySelectorAll(".react-flow__edge.nava-taken").length).toBe(0)
+  })
+
+  it("is one tab stop, and the arrows move along the lines", async () => {
+    await open("waiting")
+    await loaded()
+    expect([...document.querySelectorAll('[data-step-key][tabindex="0"]')]).toEqual([node("wait")])
+    node("wait")!.focus()
+    await userEvent.keyboard("{ArrowUp}")
+    expect(document.activeElement).toBe(node("assign"))
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}")
+    expect(document.activeElement).toBe(node(""))
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}")
+    expect(document.activeElement).toBe(node("assign"))
+    await userEvent.keyboard("{ArrowUp}")
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}")
+    expect(document.activeElement).toBe(node("escalate"))
+    expect(names().length).toBeGreaterThan(5)
+  })
+
+  it("has zoom out, zoom in and fit of 44px, and nothing to edit", async () => {
+    await open("waiting")
+    await loaded()
+    for (const name of ["Zoom out", "Zoom in", "Fit to view"]) {
+      const box = page.getByRole("button", { name }).element().getBoundingClientRect()
+      expect([box.width, box.height]).toEqual([44, 44])
+    }
+    expect(diagram().element().querySelectorAll("button").length).toBe(0)
+  })
+
+  it("if it can't load, offers Try again and Show the list", async () => {
+    const client = createMockRunClient()
+    client.fail("getShape", new Error("no answer"), 2)
+    await open("waiting", "/?view=diagram", client)
+    await expect.element(page.getByText("We couldn't load the diagram.")).toBeVisible()
+    await expect.element(page.getByRole("button", { name: "Stop run" })).toBeVisible()
+    await page.getByRole("button", { name: "Try again" }).click()
+    await expect.element(page.getByText("We couldn't load the diagram.")).toBeVisible()
+    await page.getByRole("button", { name: "Show the list" }).click()
+    await expect.element(radio("List")).toBeChecked()
+    await expect.element(page.getByText(/Waiting until/)).toBeVisible()
+  })
+
+  it("has no switch below 1024px, and shows the list", async () => {
+    await page.viewport(900, 800)
+    await open("waiting")
+    await expect.element(page.getByText(/Waiting until/)).toBeVisible()
+    expect(document.querySelector('input[type="radio"]')).toBe(null)
+    expect(document.querySelector(".react-flow")).toBe(null)
+  })
+})
+
+describe("run page: the run's version through the API client", () => {
+  it("reads labels and body from the version's text", async () => {
+    const { createRunClient } = await import("~/runs/client")
+    const api = fakeApi().api
+    api.workflows.version = async (key, n) => ({
+      text: JSON.stringify({ key, version: n, labels: { a: "First" }, body: { format: "nava.workflow/v1", trigger: { on: "record.created", entity: "incident" }, start: "a", steps: [{ key: "a", type: "end" }] } }),
+    })
+    const shape = await createRunClient(api).getShape("w", 2)
+    expect(shape.labels).toEqual({ a: "First" })
+    expect(shape.body.steps.map((s) => s.key)).toEqual(["a"])
+  })
+})

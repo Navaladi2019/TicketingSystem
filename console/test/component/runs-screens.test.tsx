@@ -122,17 +122,20 @@ describe("draft: run page", () => {
     await expect.element(stopButton()).toBeVisible()
     // Not in this task.
     await expect.element(page.getByRole("button", { name: "Retry" })).not.toBeInTheDocument()
-    await expect.element(page.getByText("Diagram")).not.toBeInTheDocument()
+    await expect.element(page.getByRole("radio", { name: "List" })).toBeChecked()
     expect(await axe()).toEqual([])
   })
 
-  it("tabs through breadcrumb, record link, Stop run and the audit log link", async () => {
+  it("tabs through breadcrumb, record link, Stop run, the view switch and the audit log link", async () => {
     await open("waiting")
     const names = ["Workflows", "Network incident escalation", "INC-0412", "Stop run"]
     for (const name of names) {
       await userEvent.tab()
       expect(document.activeElement?.textContent).toBe(name)
     }
+    await userEvent.tab()
+    // List / Diagram is one radio group: one tab stop, at the top of the steps.
+    await expect.element(page.getByRole("radio", { name: "List" })).toHaveFocus()
     await userEvent.tab()
     expect(document.activeElement?.textContent).toBe("INC-0412")
     await userEvent.tab()
