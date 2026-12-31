@@ -1,13 +1,13 @@
 # SP-2: the app engine on Linux
 
-**Status, 2026-12-31: measured. Three cases pass and three miss their pass line (section 4).** The Technical Architect and the Security & Multi-Tenancy Reviewer still have to judge the results. This is throwaway code: its own Go module, imported by nothing.
+**Status, 2026-12-31: finished. The Technical Architect and the Security & Multi-Tenancy Reviewer have both approved the results.** The design holds. Three cases missed the pass line they were measured against, and those three lines were changed (section 4). This is throwaway code: its own Go module, imported by nothing.
 
 | Question | Answer |
 |---|---|
 | Can app code import the engine's built-in modules? | **Yes in qjs v0.0.7 as shipped: the check fails.** With our patch: **pass** |
 | Do we need our own patch of qjs? | **Yes, one: `qjs-refuse-imports.patch`** |
 | Do we still need TICK-705's sleep patch? | **No.** The engine never sleeps longer than 1 ms for an app, and stops by itself at the limit |
-| Is a child dead in time? | **Not always within 10 ms:** 21 of 300 kills took longer, the slowest 10.94 ms. All are within the fallback of 20 ms |
+| Is a child dead in time? | **Not always within 10 ms:** 21 of 300 kills took longer, the slowest 10.94 ms. All are within 20 ms, which is now the pass line |
 | Does it fit in 512 MiB? | **Yes.** Highest peak 266 MiB, no kernel kill |
 | Does it leave anything behind? | **No.** Nothing was left in 20 of 20 runs |
 
@@ -109,14 +109,22 @@ Measured on 2026-12-31 with the harness at `31102811`. Raw output: [`out-full.tx
 
 **Machine:** InstaBox virtual machine `nava-bench`, 4 virtual CPUs (AMD EPYC), 8 GB, kernel 6.18.60, cgroup v2, Docker 29.8.2. No other container was running. **4 cores leave none to spare in the load case:** its two containers may use 2 each, so the supervisors, the children, Docker and the kernel share them.
 
-| Case | Pass line | Measured | Result |
+| Case | Pass line before the run | Measured | Result, as judged |
 |---|---|---|---|
-| Child dead after the limit | ≤ 10 ms, 50 of 50 per script | 279 of 300. Slowest 10.94 ms | **Miss.** The fallback of 20 ms with a higher priority passes, 300 of 300, slowest 11.49 ms |
+| Child dead after the limit | ≤ 10 ms, 50 of 50 per script | 279 of 300. Slowest 10.94 ms | Missed. **The fallback of 20 ms applies**, without the higher priority |
 | Memory in 512 MiB | Peak < 450 MiB, no kernel kill | 115, 216 and 266 MiB, no kernel kill | **Pass**, all three scripts |
-| Replacing a child under load | p95 ≤ 75 ms | 76.7 and 77.1 ms | **Miss** by about 2 ms. The fallback is more containers; the harness doesn't measure it |
-| First turn of a 256 KiB app | p95 ≤ 50 ms | 58.4 ms, slowest 75.9 ms | **Miss.** The fallback of 200 ms for the first turn passes |
+| Replacing a child under load | p95 ≤ 75 ms | 76.7 and 77.1 ms, 33 executions a second per container | Missed by about 2 ms. **Pass under the new line:** p95 ≤ 80 ms and at least 15 executions a second per container |
+| First turn of a 256 KiB app | p95 ≤ 50 ms | 58.4 ms, slowest 75.9 ms | Missed. **The fallback of 200 ms applies**, for the first turn only |
 | Start with a spare ready, 50 fields | p95 ≤ 5 ms | 3.54 ms with TLS | **Pass** |
-| Leftovers of an escaped child | None | None in 20 of 20 runs | **Pass** |
+| Leftovers of an escaped child | None | None in 20 of 20 runs | **Pass.** No container restart after every execution is needed |
+
+**Why the three lines could change** (Technical Architect, TICK-1749):
+
+- **Kill:** the slowest kill in any case was 13.6 ms after the limit (`mem-loop` after 500 ms), so 20 ms leaves 6.4 ms.
+- **Replacing a child:** no part of the design depends on 75 ms. With a spare ready, a request doesn't wait for the replacement.
+- **First turn:** at 50 ms, about one execution in eight of a correct 256 KiB app would be killed.
+
+**The clean-up is not shortened to save time** (Security & Multi-Tenancy Reviewer): the next execution starts only when it has finished. The race test wasn't run with the old clean-up order on this machine, so its 0 of 120 supports the fix but doesn't prove it.
 
 The import check and the sleep check passed again on this machine, and `qjs.wasm` has the same SHA-256 as in the first trial.
 
