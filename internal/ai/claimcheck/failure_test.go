@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.opentelemetry.io/otel/codes"
+	enumspb "go.temporal.io/api/enums/v1"
 	failurepb "go.temporal.io/api/failure/v1"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
@@ -248,4 +249,34 @@ func logLine(log, msg string) string {
 		}
 	}
 	return ""
+}
+
+// hidePanic knows the SDK's panic for a history that doesn't match the code by
+// the name of a private type. If an SDK upgrade renames it, the failed task
+// loses this cause.
+func TestHistoryMismatchKeepsItsCause(t *testing.T) {
+	e := newEnv(t, newMemory())
+	run := e.newRun(tenantA)
+	f := aitest.NewFrontend(t)
+	stop := e.startWorker(f, agent(twoTurns, turn))
+	f.Start(idOf(run), workerguard.AgentWorkflowType, tenantA.String(), plainOf(t, AgentInput{RunID: run.ID}))
+	f.AwaitTimer()
+	stop()
+
+	// New code, with side effects that the history doesn't have.
+	e.startWorker(f, agent(func(ctx workflow.Context, in AgentInput) (*AgentResult, error) {
+		for range 5 {
+			workflow.SideEffect(ctx, func(workflow.Context) any { return nil })
+		}
+		return twoTurns(ctx, in)
+	}, turn))
+	f.FireTimers()
+	f.AwaitTaskFailures(1)
+	f.Mu.Lock()
+	cause := f.TaskFails[0].GetCause()
+	f.Mu.Unlock()
+	if want := enumspb.WORKFLOW_TASK_FAILED_CAUSE_NON_DETERMINISTIC_ERROR; cause != want {
+		t.Errorf("the failed task's cause is %s, want %s", cause, want)
+	}
+	e.wantNoText(f)
 }

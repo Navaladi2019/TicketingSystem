@@ -198,3 +198,26 @@ func TestClientReportsOnAnActivity(t *testing.T) {
 		})
 	}
 }
+
+// Both options are part of the command, and no converter sees them.
+func TestActivityOptionsOfAnAgentHoldNoText(t *testing.T) {
+	for name, set := range map[string]func(*workflow.ActivityOptions){
+		"activity id":  func(o *workflow.ActivityOptions) { o.ActivityID = secretText },
+		"fairness key": func(o *workflow.ActivityOptions) { o.Priority.FairnessKey = secretText },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t, newMemory())
+			f := e.begin(e.newRun(tenantA), func(ctx workflow.Context, in AgentInput) (*AgentResult, error) {
+				o := workflow.GetActivityOptions(withOptions(ctx))
+				set(&o)
+				_ = workflow.ExecuteActivity(workflow.WithActivityOptions(ctx, o), "turn", "prompt").Get(ctx, nil)
+				return &AgentResult{RunID: in.RunID}, nil
+			}, turn)
+			f.Await("end or failed task", func() bool { return f.Closed || len(f.TaskFails) > 0 })
+			e.wantNoText(f)
+			if len(e.alerts()) == 0 {
+				t.Error("no alert")
+			}
+		})
+	}
+}

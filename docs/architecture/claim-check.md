@@ -69,6 +69,8 @@ The SDK encodes some values without telling the converter whose they are. `isola
 | Path | What happens |
 |---|---|
 | Summary of an activity, local activity, timer, side effect or child, and a child's details | The guard drops it for `nava.agent`, without an alert. It is only a label in Temporal's UI |
+| An activity's `ActivityID`, and `Priority.FairnessKey` of an activity or child | The guard refuses the command, with the alert |
+| A search attribute other than `NavaTenantId`, upserted or set on a child | The same |
 | An activity finished with `Client.CompleteActivity` and a task token, outside the activity's context | A result is refused with the alert (`outcome=no_workflow`); an error gets the text of `nava.Opaque`. The SDK names no workflow, so this holds for every workflow type on this client. No code of ours does it today |
 
 ## Limits
