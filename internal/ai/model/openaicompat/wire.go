@@ -59,7 +59,9 @@ type wireSchema struct {
 }
 
 type wireResponse struct {
-	Choices []struct {
+	Model             string `json:"model"`
+	SystemFingerprint string `json:"system_fingerprint"`
+	Choices           []struct {
 		Message      wireMessage `json:"message"`
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
@@ -128,6 +130,7 @@ func decode(body []byte, req model.ChatRequest) (resp model.ChatResponse, ok boo
 			resp.Message.ToolCalls = append(resp.Message.ToolCalls, call)
 		}
 		resp.ToolCalls = resp.Message.ToolCalls
+		resp.Model, resp.SystemFingerprint = in.Model, in.SystemFingerprint
 		resp.Finish = finish(choice.FinishReason, len(resp.ToolCalls) > 0)
 	}
 	resp.Usage = req.Usage(in.Usage.PromptTokens, in.outputTokens(), resp.Message.Size())

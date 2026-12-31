@@ -20,6 +20,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -67,35 +68,35 @@ func agent(wf, act any) func(worker.Worker) {
 }
 
 // begin starts wf for run on a new frontend and worker.
-func (e *env) begin(run workerguard.AgentRun, wf, act any) *frontend {
+func (e *env) begin(run workerguard.AgentRun, wf, act any) *aitest.Frontend {
 	e.t.Helper()
-	f := newFrontend(e.t)
+	f := aitest.NewFrontend(e.t)
 	e.startWorker(f, agent(wf, act))
-	f.start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), plainOf(e.t, AgentInput{RunID: run.ID}))
+	f.Start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), plainOf(e.t, AgentInput{RunID: run.ID}))
 	return f
 }
 
 // asleep is an agent that has had its first turn and sleeps. Its next workflow
 // task replays from the start.
-func (e *env) asleep(run workerguard.AgentRun) *frontend {
+func (e *env) asleep(run workerguard.AgentRun) *aitest.Frontend {
 	e.t.Helper()
 	f := e.begin(run, twoTurns, turn)
-	f.awaitTimer()
+	f.AwaitTimer()
 	e.wantNoAlerts()
 	e.store.take()
 	return f
 }
 
 // setFirstResult replaces the first activity's result in the history.
-func (f *frontend) setFirstResult(p *commonpb.Payload) {
-	f.edit(func(events []*historypb.HistoryEvent) {
+func setFirstResult(t *testing.T, f *aitest.Frontend, p *commonpb.Payload) {
+	f.Edit(func(events []*historypb.HistoryEvent) {
 		for _, ev := range events {
 			if a := ev.GetActivityTaskCompletedEventAttributes(); a != nil {
 				a.Result = &commonpb.Payloads{Payloads: []*commonpb.Payload{p}}
 				return
 			}
 		}
-		f.t.Error("no completed activity")
+		t.Error("no completed activity")
 	})
 }
 
@@ -113,9 +114,9 @@ func (e *env) refOf(run workerguard.AgentRun, value string) *commonpb.Payload {
 	return ref
 }
 
-func (e *env) wantNoText(f *frontend) {
+func (e *env) wantNoText(f *aitest.Frontend) {
 	e.t.Helper()
-	for where, s := range map[string]string{"history": f.dump(), "log": e.logs.String(), "spans": fmt.Sprintf("%+v", e.spans.GetSpans())} {
+	for where, s := range map[string]string{"history": f.Dump(), "log": e.logs.String(), "spans": fmt.Sprintf("%+v", e.spans.GetSpans())} {
 		if strings.Contains(s, "Smith") {
 			e.t.Errorf("the %s holds the text:\n%s", where, s)
 		}
@@ -131,16 +132,16 @@ func (e *env) wantNoText(f *frontend) {
 
 // wantFailClosed: the workflow task fails, with an alert for why and no other,
 // no text goes out, and the execution stays open.
-func (e *env) wantFailClosed(f *frontend, why reason) {
+func (e *env) wantFailClosed(f *aitest.Frontend, why reason) {
 	e.t.Helper()
-	failure := f.awaitTaskFailures(2) // the task is retried, not the workflow closed
+	failure := f.AwaitTaskFailures(2) // the task is retried, not the workflow closed
 	if got := failure.GetMessage(); got != opaqueText() {
 		e.t.Errorf("the failed task records %q", got)
 	}
 	e.wantAlert(why)
 	e.wantNoText(f)
-	if f.isClosed() {
-		e.t.Errorf("the workflow closed; history:\n%s", f.dump())
+	if isClosed(f) {
+		e.t.Errorf("the workflow closed; history:\n%s", f.Dump())
 	}
 	if n := e.metric(QuietEndsMetric); len(n) != 0 {
 		e.t.Errorf("quiet ends counted: %v", n)
@@ -151,15 +152,15 @@ func opaqueText() string {
 	return plainFailures().ErrorToFailure(workerguard.Opaque(false)).GetMessage()
 }
 
-func (f *frontend) isClosed() bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.closed
+func isClosed(f *aitest.Frontend) bool {
+	f.Mu.Lock()
+	defer f.Mu.Unlock()
+	return f.Closed
 }
 
-func (e *env) wantQuietEnd(f *frontend) {
+func (e *env) wantQuietEnd(f *aitest.Frontend) {
 	e.t.Helper()
-	last := f.awaitClose()
+	last := f.AwaitClose()
 	if last.GetEventType() != enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED {
 		e.t.Errorf("the workflow ended with %s", last)
 	}
@@ -167,7 +168,7 @@ func (e *env) wantQuietEnd(f *frontend) {
 		e.t.Errorf("a quiet end has the result %v", ps)
 	}
 	e.wantNoAlerts()
-	if n := f.failedTasks(); n != 0 {
+	if n := f.FailedTasks(); n != 0 {
 		e.t.Errorf("%d workflow tasks failed", n)
 	}
 	if got := e.metric(QuietEndsMetric); got["workflow"] != 1 || len(got) != 1 {
@@ -205,12 +206,12 @@ func TestAgentRunKeepsTextsOutOfTheHistory(t *testing.T) {
 	e := newEnv(t, newMemory())
 	run := e.newRun(tenantA)
 	f := e.begin(run, twoTurns, turn)
-	f.awaitTimer()
+	f.AwaitTimer()
 
 	// The first execution stored every text that it references.
-	claims, marks := references(t, f.history())
+	claims, marks := references(t, f.History())
 	if len(claims) != 3 || marks != 0 { // side effect, argument, result
-		t.Fatalf("%d references and %d marks, want 3 and 0:\n%s", len(claims), marks, f.dump())
+		t.Fatalf("%d references and %d marks, want 3 and 0:\n%s", len(claims), marks, f.Dump())
 	}
 	e.mem.mu.Lock()
 	for _, c := range claims {
@@ -226,15 +227,15 @@ func TestAgentRunKeepsTextsOutOfTheHistory(t *testing.T) {
 	// A replay of everything up to here stores nothing again: the next task
 	// stores the one new argument, and the activity its result.
 	e.store.take()
-	before := f.history()
-	f.fireTimers()
-	if last := f.awaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
+	before := f.History()
+	f.FireTimers()
+	if last := f.AwaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
 		t.Fatalf("ended with %s", last)
 	}
 	if got := e.store.take(); got.saves != 2 {
 		t.Errorf("%d saves after the replay, want 2: %+v", got.saves, got)
 	}
-	after := f.history()
+	after := f.History()
 	for i := range before {
 		if before[i].String() != after[i].String() {
 			t.Errorf("event %d changed", i+1)
@@ -261,10 +262,10 @@ func TestReplayStoresNothingAndReadsTheKeyOnce(t *testing.T) {
 	f := e.asleep(e.newRun(tenantA))
 	// A signal nobody waits for gives a task that only replays.
 	e.store.take()
-	f.mu.Lock()
-	f.scheduleTask()
-	f.mu.Unlock()
-	f.await("replayed task", func() bool { return !f.taskDue && f.started == 0 })
+	f.Mu.Lock()
+	f.ScheduleTask()
+	f.Mu.Unlock()
+	f.Await("replayed task", func() bool { return !f.TaskDue && f.Started == 0 })
 	got := e.store.take()
 	if got.saves != 0 {
 		t.Errorf("a replay attempted %d writes", got.saves)
@@ -276,8 +277,8 @@ func TestReplayStoresNothingAndReadsTheKeyOnce(t *testing.T) {
 
 	// An activity reads the key once with its argument, and once to store its
 	// result; the workflow task reads it once, for the replay.
-	f.fireTimers()
-	f.awaitClose()
+	f.FireTimers()
+	f.AwaitClose()
 	if got := e.store.take(); got.keyReads > 5 {
 		t.Errorf("two workflow tasks and an activity read the key %d times: %+v", got.keyReads, got)
 	}
@@ -307,7 +308,7 @@ func TestEndedRunEndsQuietly(t *testing.T) {
 			f := e.asleep(run)
 			e.mem.setState(run, RunHasEnded)
 			purge(e.mem, run)
-			f.fireTimers()
+			f.FireTimers()
 			e.wantQuietEnd(f)
 			e.wantNoText(f)
 		})
@@ -321,8 +322,8 @@ func TestEndedRunWithTextsStillReads(t *testing.T) {
 	run := e.newRun(tenantA)
 	f := e.asleep(run)
 	e.mem.setState(run, RunHasEnded)
-	f.fireTimers()
-	f.awaitClose()
+	f.FireTimers()
+	f.AwaitClose()
 	e.wantNoAlerts()
 }
 
@@ -339,14 +340,14 @@ func withCarry(ctx workflow.Context, in AgentInput, c *carried) (*AgentResult, e
 }
 
 // continued runs withCarry's first run, and returns the second one's input.
-func (e *env) continued(run workerguard.AgentRun) (*frontend, []*commonpb.Payload) {
+func (e *env) continued(run workerguard.AgentRun) (*aitest.Frontend, []*commonpb.Payload) {
 	e.t.Helper()
-	f := newFrontend(e.t)
+	f := aitest.NewFrontend(e.t)
 	e.startWorker(f, agent(withCarry, turn))
-	f.start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), plainOf(e.t, AgentInput{RunID: run.ID}), plainOf(e.t, nil))
-	a := f.awaitClose().GetWorkflowExecutionContinuedAsNewEventAttributes()
+	f.Start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), plainOf(e.t, AgentInput{RunID: run.ID}), plainOf(e.t, nil))
+	a := f.AwaitClose().GetWorkflowExecutionContinuedAsNewEventAttributes()
 	if a == nil {
-		e.t.Fatalf("no continue-as-new:\n%s", f.dump())
+		e.t.Fatalf("no continue-as-new:\n%s", f.Dump())
 	}
 	e.wantNoAlerts()
 	e.wantNoText(f)
@@ -354,15 +355,15 @@ func (e *env) continued(run workerguard.AgentRun) (*frontend, []*commonpb.Payloa
 }
 
 func TestContinueAsNew(t *testing.T) {
-	start := func(e *env, f *frontend, run workerguard.AgentRun, in []*commonpb.Payload) {
-		f.start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), in...)
+	start := func(e *env, f *aitest.Frontend, run workerguard.AgentRun, in []*commonpb.Payload) {
+		f.Start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), in...)
 	}
 	t.Run("the next run reads what it was given", func(t *testing.T) {
 		e := newEnv(t, newMemory())
 		run := e.newRun(tenantA)
 		f, in := e.continued(run)
 		start(e, f, run, in)
-		if last := f.awaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
+		if last := f.AwaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
 			t.Errorf("ended with %s", last)
 		}
 		e.wantNoAlerts()
@@ -376,12 +377,12 @@ func TestContinueAsNew(t *testing.T) {
 		e.mem.setState(run, RunHasEnded)
 		e.mem.purge(run, true)
 		start(e, f, run, in)
-		last := f.awaitClose()
+		last := f.AwaitClose()
 		if got := last.GetWorkflowExecutionFailedEventAttributes().GetFailure(); got.GetApplicationFailureInfo().GetType() != workerguard.ErrTypeRunClosed {
 			t.Errorf("ended with %s", last)
 		}
 		e.wantNoAlerts()
-		if n := f.failedTasks(); n != 0 {
+		if n := f.FailedTasks(); n != 0 {
 			t.Errorf("%d failed tasks", n)
 		}
 		if got := e.metric(QuietEndsMetric); got["input"] != 1 || len(got) != 1 {
@@ -401,7 +402,7 @@ func TestContinueAsNew(t *testing.T) {
 		e := newEnv(t, newMemory())
 		_, in := e.continued(e.newRun(tenantA))
 		b := e.newRun(tenantB)
-		f := newFrontend(t)
+		f := aitest.NewFrontend(t)
 		e.startWorker(f, agent(withCarry, turn))
 		start(e, f, b, []*commonpb.Payload{plainOf(t, AgentInput{RunID: b.ID}), in[1]})
 		e.wantFailClosed(f, reasonRefTenant)
@@ -409,7 +410,7 @@ func TestContinueAsNew(t *testing.T) {
 	t.Run("another run's input", func(t *testing.T) {
 		e := newEnv(t, newMemory())
 		a, other := e.newRun(tenantA), e.newRun(tenantA)
-		f := newFrontend(t)
+		f := aitest.NewFrontend(t)
 		e.startWorker(f, agent(withCarry, turn))
 		start(e, f, a, []*commonpb.Payload{plainOf(t, AgentInput{RunID: other.ID}), plainOf(t, nil)})
 		e.wantFailClosed(f, reasonPlain)
@@ -428,17 +429,17 @@ func TestContinueAsNewBuiltBeforeAWait(t *testing.T) {
 		}
 		return nil, next
 	}, turn)
-	f.awaitTimer()
-	f.fireTimers()
+	f.AwaitTimer()
+	f.FireTimers()
 	// The guard denies it as it does any other command: the workflow fails.
-	if got := f.awaitClose().GetWorkflowExecutionFailedEventAttributes().GetFailure(); got.GetApplicationFailureInfo().GetType() != workerguard.ErrTypeOpaque {
+	if got := f.AwaitClose().GetWorkflowExecutionFailedEventAttributes().GetFailure(); got.GetApplicationFailureInfo().GetType() != workerguard.ErrTypeOpaque {
 		t.Errorf("got %s", got)
 	}
 	if len(e.alerts()) == 0 {
 		t.Error("no alert")
 	}
-	if _, marks := references(t, f.history()); marks != 0 {
-		t.Errorf("a mark in the history:\n%s", f.dump())
+	if _, marks := references(t, f.History()); marks != 0 {
+		t.Errorf("a mark in the history:\n%s", f.Dump())
 	}
 	e.wantNoText(f)
 }
@@ -446,16 +447,16 @@ func TestContinueAsNewBuiltBeforeAWait(t *testing.T) {
 // ADR-024-E1 test 4, and ADR-012-E6 tests 8, 9 and 15: everything here fails
 // closed with an alert.
 func TestReadsFailClosed(t *testing.T) {
-	otherRun := func(e *env, _ workerguard.AgentRun, f *frontend) {
-		f.setFirstResult(e.refOf(e.newRun(tenantA), "of another run: "+secretText))
+	otherRun := func(e *env, _ workerguard.AgentRun, f *aitest.Frontend) {
+		setFirstResult(e.t, f, e.refOf(e.newRun(tenantA), "of another run: "+secretText))
 	}
-	otherTenant := func(e *env, _ workerguard.AgentRun, f *frontend) {
-		f.setFirstResult(e.refOf(e.newRun(tenantB), "of tenant B: "+secretText))
+	otherTenant := func(e *env, _ workerguard.AgentRun, f *aitest.Frontend) {
+		setFirstResult(e.t, f, e.refOf(e.newRun(tenantB), "of tenant B: "+secretText))
 	}
 	// The same as the first thing that the workflow reads.
-	otherTenantFirst := func(e *env, _ workerguard.AgentRun, f *frontend) {
+	otherTenantFirst := func(e *env, _ workerguard.AgentRun, f *aitest.Frontend) {
 		p := e.refOf(e.newRun(tenantB), "of tenant B: "+secretText)
-		f.edit(func(events []*historypb.HistoryEvent) {
+		f.Edit(func(events []*historypb.HistoryEvent) {
 			for _, ev := range events {
 				if m := ev.GetMarkerRecordedEventAttributes(); m != nil {
 					m.Details["data"].Payloads[0] = p
@@ -463,7 +464,7 @@ func TestReadsFailClosed(t *testing.T) {
 			}
 		})
 	}
-	tamper := func(e *env, run workerguard.AgentRun, _ *frontend) {
+	tamper := func(e *env, run workerguard.AgentRun, _ *aitest.Frontend) {
 		e.mem.mu.Lock()
 		defer e.mem.mu.Unlock()
 		for k, v := range e.mem.texts[run] {
@@ -471,36 +472,39 @@ func TestReadsFailClosed(t *testing.T) {
 			e.mem.texts[run][k] = v
 		}
 	}
-	set := func(p func(*env, workerguard.AgentRun) *commonpb.Payload) func(*env, workerguard.AgentRun, *frontend) {
-		return func(e *env, run workerguard.AgentRun, f *frontend) { f.setFirstResult(p(e, run)) }
+	set := func(p func(*env, workerguard.AgentRun) *commonpb.Payload) func(*env, workerguard.AgentRun, *aitest.Frontend) {
+		return func(e *env, run workerguard.AgentRun, f *aitest.Frontend) { setFirstResult(e.t, f, p(e, run)) }
 	}
-	ended := func(change func(*env, workerguard.AgentRun, *frontend)) func(*env, workerguard.AgentRun, *frontend) {
-		return func(e *env, run workerguard.AgentRun, f *frontend) {
+	ended := func(change func(*env, workerguard.AgentRun, *aitest.Frontend)) func(*env, workerguard.AgentRun, *aitest.Frontend) {
+		return func(e *env, run workerguard.AgentRun, f *aitest.Frontend) {
 			change(e, run, f)
 			e.mem.setState(run, RunHasEnded)
 		}
 	}
 	for name, c := range map[string]struct {
-		change func(*env, workerguard.AgentRun, *frontend)
+		change func(*env, workerguard.AgentRun, *aitest.Frontend)
 		why    reason
 	}{
-		"text missing, run open": {func(e *env, r workerguard.AgentRun, _ *frontend) { e.mem.purge(r, false) }, reasonMissing},
-		"text missing, a sibling has ended": {func(e *env, r workerguard.AgentRun, _ *frontend) {
+		"text missing, run open": {func(e *env, r workerguard.AgentRun, _ *aitest.Frontend) { e.mem.purge(r, false) }, reasonMissing},
+		"text missing, a sibling has ended": {func(e *env, r workerguard.AgentRun, _ *aitest.Frontend) {
 			e.mem.setState(e.newRun(tenantA), RunHasEnded)
 			e.mem.purge(r, false)
 		}, reasonMissing},
-		"key missing, run open": {func(e *env, r workerguard.AgentRun, _ *frontend) { e.mem.purge(r, true) }, reasonMissing},
-		"no agent_run row": {func(e *env, r workerguard.AgentRun, _ *frontend) {
+		"key missing, run open": {func(e *env, r workerguard.AgentRun, _ *aitest.Frontend) { e.mem.purge(r, true) }, reasonMissing},
+		"no agent_run row": {func(e *env, r workerguard.AgentRun, _ *aitest.Frontend) {
 			e.mem.purge(r, true)
 			e.mem.setState(r, RunMissing)
 		}, reasonMissing},
-		"database down":                                 {func(e *env, _ workerguard.AgentRun, _ *frontend) { e.store.set(true, 0) }, reasonStore},
-		"text tampered with":                            {tamper, reasonMAC},
-		"text tampered with, run ended":                 {ended(tamper), reasonMAC},
-		"another run of the tenant":                     {otherRun, reasonMissing},
-		"another tenant":                                {otherTenant, reasonRefTenant},
-		"another tenant, run ended":                     {ended(otherTenant), reasonRefTenant},
-		"another tenant, run ended, key and texts gone": {ended(func(e *env, r workerguard.AgentRun, f *frontend) { otherTenantFirst(e, r, f); e.mem.purge(r, true) }), reasonRefTenant},
+		"database down":                 {func(e *env, _ workerguard.AgentRun, _ *aitest.Frontend) { e.store.set(true, 0) }, reasonStore},
+		"text tampered with":            {tamper, reasonMAC},
+		"text tampered with, run ended": {ended(tamper), reasonMAC},
+		"another run of the tenant":     {otherRun, reasonMissing},
+		"another tenant":                {otherTenant, reasonRefTenant},
+		"another tenant, run ended":     {ended(otherTenant), reasonRefTenant},
+		"another tenant, run ended, key and texts gone": {ended(func(e *env, r workerguard.AgentRun, f *aitest.Frontend) {
+			otherTenantFirst(e, r, f)
+			e.mem.purge(r, true)
+		}), reasonRefTenant},
 		"not a reference": {ended(set(func(*env, workerguard.AgentRun) *commonpb.Payload {
 			return &commonpb.Payload{Metadata: map[string][]byte{"encoding": []byte(workerguard.ClaimEncoding)}, Data: []byte(`{"tenant":"x"}`)}
 		})), reasonShape},
@@ -518,7 +522,7 @@ func TestReadsFailClosed(t *testing.T) {
 			run := e.newRun(tenantA)
 			f := e.asleep(run)
 			c.change(e, run, f)
-			f.fireTimers()
+			f.FireTimers()
 			e.wantFailClosed(f, c.why)
 		})
 	}
@@ -529,7 +533,7 @@ func TestReadsFailClosed(t *testing.T) {
 		run := e.newRun(tenantA)
 		f := e.asleep(run)
 		ended(otherRun)(e, run, f)
-		f.fireTimers()
+		f.FireTimers()
 		e.wantQuietEnd(f)
 		e.wantNoText(f)
 	})
@@ -539,7 +543,7 @@ func TestReadsFailClosed(t *testing.T) {
 func TestHistoryOfAnotherTenant(t *testing.T) {
 	e := newEnv(t, newMemory())
 	a, b := e.newRun(tenantA), e.newRun(tenantB)
-	h := e.asleep(a).history()
+	h := e.asleep(a).History()
 	hdr := plainOf(t, tenantB.String())
 	for _, ev := range h {
 		if s := ev.GetWorkflowExecutionStartedEventAttributes(); s != nil {
@@ -548,9 +552,9 @@ func TestHistoryOfAnotherTenant(t *testing.T) {
 			s.Input = &commonpb.Payloads{Payloads: []*commonpb.Payload{plainOf(t, AgentInput{RunID: b.ID})}}
 		}
 	}
-	f := newFrontend(t)
+	f := aitest.NewFrontend(t)
 	e.startWorker(f, agent(twoTurns, turn))
-	f.resume(idOf(b), workerguard.AgentWorkflowType, h)
+	f.Resume(idOf(b), workerguard.AgentWorkflowType, h)
 	e.wantFailClosed(f, reasonRefTenant)
 	if got := e.store.take(); got.loads+got.saves != 0 {
 		t.Errorf("the store was asked: %+v", got)
@@ -563,10 +567,10 @@ func TestHeaderOfAnotherTenant(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, newMemory())
 			run := e.newRun(tenantB)
-			f := newFrontend(t)
+			f := aitest.NewFrontend(t)
 			e.startWorker(f, agent(twoTurns, turn))
-			f.start(idOf(run), workerguard.AgentWorkflowType, header, plainOf(t, AgentInput{RunID: run.ID}))
-			f.awaitTaskFailures(1)
+			f.Start(idOf(run), workerguard.AgentWorkflowType, header, plainOf(t, AgentInput{RunID: run.ID}))
+			f.AwaitTaskFailures(1)
 			if len(e.alerts()) == 0 {
 				t.Error("no alert")
 			}
@@ -592,7 +596,7 @@ func TestWritesWithoutAKey(t *testing.T) {
 		e.mem.setState(run, RunHasEnded)
 		f := e.begin(run, twoTurns, turn)
 		e.wantQuietEnd(f)
-		for _, ev := range f.history() {
+		for _, ev := range f.History() {
 			if ev.GetActivityTaskScheduledEventAttributes() != nil {
 				t.Error("an activity was scheduled")
 			}
@@ -611,7 +615,7 @@ func TestWritesWithoutAKey(t *testing.T) {
 			e := newEnv(t, newMemory())
 			run := e.newRun(tenantA)
 			f := e.begin(run, twoTurns, purging(e, run, RunHasEnded, fail))
-			f.awaitClose()
+			f.AwaitClose()
 			e.wantNoText(f)
 			// The workflow hears nava.RunClosed at once, and ends.
 			e.wantQuietEnd(f)
@@ -623,7 +627,7 @@ func TestWritesWithoutAKey(t *testing.T) {
 			e := newEnv(t, newMemory())
 			run := e.newRun(tenantA)
 			f := e.begin(run, twoTurns, purging(e, run, RunOpen, fail))
-			f.await("failed activity", func() bool { return hasActivityFailure(f.events) })
+			f.Await("failed activity", func() bool { return hasActivityFailure(f.Events) })
 			if got := activityFailure(t, f); got.GetApplicationFailureInfo().GetType() != workerguard.ErrTypeOpaque {
 				t.Errorf("the activity failed with %s", got)
 			}
@@ -638,11 +642,11 @@ func TestSlowStoreIsNoDeadlock(t *testing.T) {
 	e := newEnv(t, newMemory())
 	e.store.set(false, 1200*time.Millisecond)
 	f := e.begin(e.newRun(tenantA), twoTurns, turn)
-	f.awaitTimer()
-	f.fireTimers()
-	f.awaitClose()
-	if n := f.failedTasks(); n != 0 {
-		t.Errorf("%d tasks failed:\n%s", n, f.dump())
+	f.AwaitTimer()
+	f.FireTimers()
+	f.AwaitClose()
+	if n := f.FailedTasks(); n != 0 {
+		t.Errorf("%d tasks failed:\n%s", n, f.Dump())
 	}
 	e.wantNoAlerts()
 }
@@ -670,11 +674,11 @@ func TestTextInAFieldName(t *testing.T) {
 		var out map[string]string
 		return &AgentResult{RunID: in.RunID}, workflow.ExecuteActivity(withOptions(ctx), "turn", args).Get(ctx, &out)
 	}, func(_ context.Context, m map[string]string) (map[string]string, error) { return m, nil })
-	if last := f.awaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
+	if last := f.AwaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
 		t.Fatalf("ended with %s", last)
 	}
-	if strings.Contains(f.dump(), "customer_smith") || !e.mem.holds(run, "customer_smith_is_bankrupt") {
-		t.Errorf("the field name is in the history, or not in the store:\n%s", f.dump())
+	if strings.Contains(f.Dump(), "customer_smith") || !e.mem.holds(run, "customer_smith_is_bankrupt") {
+		t.Errorf("the field name is in the history, or not in the store:\n%s", f.Dump())
 	}
 	e.wantNoAlerts()
 }
@@ -744,20 +748,20 @@ func signalled(ctx workflow.Context, in AgentInput) (*AgentResult, error) {
 }
 
 func TestSignals(t *testing.T) {
-	begin := func(e *env, run workerguard.AgentRun) *frontend {
-		f := newFrontend(t)
+	begin := func(e *env, run workerguard.AgentRun) *aitest.Frontend {
+		f := aitest.NewFrontend(t)
 		wo := WorkerOptions(worker.Options{WorkerStopTimeout: time.Second}, e.guard, &shim{c: e.c})
 		wo.Interceptors = wo.Interceptors[len(wo.Interceptors)-1:]
 		e.startWorkerWith(f, wo, agent(signalled, turn))
-		f.start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), plainOf(t, AgentInput{RunID: run.ID}))
+		f.Start(idOf(run), workerguard.AgentWorkflowType, run.Tenant.String(), plainOf(t, AgentInput{RunID: run.ID}))
 		return f
 	}
 	t.Run("own reference", func(t *testing.T) {
 		e := newEnv(t, newMemory())
 		run := e.newRun(tenantB)
 		f := begin(e, run)
-		f.signal("wake", tenantB.String(), e.refOf(run, secretText))
-		if last := f.awaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
+		f.Signal("wake", tenantB.String(), e.refOf(run, secretText))
+		if last := f.AwaitClose(); last.GetWorkflowExecutionCompletedEventAttributes() == nil {
 			t.Errorf("ended with %s", last)
 		}
 		e.wantNoAlerts()
@@ -765,7 +769,7 @@ func TestSignals(t *testing.T) {
 	t.Run("tenant A's reference", func(t *testing.T) {
 		e := newEnv(t, newMemory())
 		f := begin(e, e.newRun(tenantB))
-		f.signal("wake", tenantB.String(), e.refOf(e.newRun(tenantA), secretText))
+		f.Signal("wake", tenantB.String(), e.refOf(e.newRun(tenantA), secretText))
 		e.wantFailClosed(f, reasonRefTenant)
 	})
 }

@@ -55,9 +55,19 @@ func Run(t *testing.T, newProvider Factory) {
 			Message: model.Message{Role: model.RoleAssistant, Text: "hardware"},
 			Usage:   model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: new(int64(114))},
 			Finish:  model.FinishStop,
+			Model:   "contract",
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("response = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("which model answered", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Text: "hardware", Model: "contract-2026-12", SystemFingerprint: "fp_1"}})
+		got, err := p.Chat(t.Context(), request(ref))
+		if err != nil || got.Model != "contract-2026-12" || got.SystemFingerprint != "fp_1" {
+			t.Errorf("model %q, fingerprint %q, %v", got.Model, got.SystemFingerprint, err)
 		}
 	})
 

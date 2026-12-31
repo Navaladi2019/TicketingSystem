@@ -7,15 +7,20 @@ import (
 	"sync"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 )
 
-// Tools is a Gate and Executor that allows what its fields say and records
+// Tools is a Gate and Executor in memory that allows what its fields say and records
 // what it was asked. Safe for concurrent use; set the fields before.
 type Tools struct {
 	Decision agent.Decision
-	Actions  []string
-	LeftOut  bool
-	Result   agent.ToolResult
+	// Gate is the word in each Verdict.
+	Gate    string
+	Actions []string
+	// Reads are the agent's reading tools.
+	Reads   []string
+	LeftOut bool
+	Result  agent.ToolResult
 
 	mu      sync.Mutex
 	outputs []agent.ModelOutput
@@ -34,17 +39,33 @@ var (
 	_ agent.Executor = (*Tools)(nil)
 )
 
-// Check returns Decision.
-func (t *Tools) Check(_ context.Context, _ agent.RunRef, out agent.ModelOutput) (agent.Decision, error) {
+// Check returns Decision, and accepts every Answer unless Decision refuses.
+func (t *Tools) Check(_ context.Context, _ agent.RunRef, out agent.ModelOutput) (agent.Verdict, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.outputs = append(t.outputs, out)
-	return t.Decision, nil
+	v := agent.Verdict{Decision: t.Decision, Gate: t.Gate}
+	if out.Proposal == nil && v.Decision == agent.DecisionSuggest {
+		v.Decision = agent.DecisionRun
+	}
+	return v, nil
 }
 
 // Offered returns Actions and LeftOut.
 func (t *Tools) Offered(context.Context, agent.RunRef) ([]string, bool, error) {
 	return t.Actions, t.LeftOut, nil
+}
+
+// Tools are Reads, and a proposal for each of Actions.
+func (t *Tools) Tools(context.Context, agent.RunRef) ([]model.ToolSpec, error) {
+	var out []model.ToolSpec
+	for _, name := range t.Reads {
+		out = append(out, model.ToolSpec{Name: name})
+	}
+	for _, name := range t.Actions {
+		out = append(out, model.ToolSpec{Name: agent.ProposePrefix + name})
+	}
+	return out, nil
 }
 
 // Call returns Result, or ToolApplied if it is not set.

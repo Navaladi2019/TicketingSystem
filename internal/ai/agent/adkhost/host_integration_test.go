@@ -1,0 +1,532 @@
+//go:build integration
+
+// The production host with the pinned ADK, a real worker with the real guard,
+// interceptors and claim-check converter, and a real PostgreSQL. Only the
+// Temporal server (aitest.Frontend) and the model are fakes. The frontend hands
+// out the whole history with each workflow task, so every test also replays.
+
+package adkhost
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	enumspb "go.temporal.io/api/enums/v1"
+	historypb "go.temporal.io/api/history/v1"
+	"go.temporal.io/googleadk"
+	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/converter"
+	tlog "go.temporal.io/sdk/log"
+	"go.temporal.io/sdk/worker"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent/agenttest"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/claimcheck"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model/fake"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+)
+
+// secretText is in every text of the model, and may be nowhere but in the rows.
+const secretText = "customer Smith is bankrupt"
+
+// double is agenttest.Tools by a name that doesn't hide its method Tools.
+type double = agenttest.Tools
+
+// tools runs a proposal as the real Executor must: the write itself checks that
+// the action may run.
+type tools struct {
+	*double
+	pool *pgxpool.Pool
+}
+
+const applySQL = `UPDATE agent_action a SET status = 'applied' WHERE a.tenant_id = $1 AND a.run_id = $2 AND a.call_no = $3 AND a.status = 'staged'
+AND (a.policy = 'auto' OR EXISTS (SELECT 1 FROM ai_suggestion s WHERE s.tenant_id = a.tenant_id AND s.run_id = a.run_id AND s.call_no = a.call_no AND s.status = 'accepted'))`
+
+func (t *tools) Call(ctx context.Context, run agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
+	if !strings.HasPrefix(call.Name, agent.ProposePrefix) {
+		return t.double.Call(ctx, run, call)
+	}
+	n := 0
+	if err := workerguard.InTenantTx(ctx, t.pool, func(tx pgx.Tx) error {
+		if err := agent.Hold(ctx, tx, run); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, applySQL, run.Tenant, run.ID, call.No); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, "SELECT count(*) FROM agent_action WHERE tenant_id = $1 AND run_id = $2 AND call_no = $3 AND status = 'applied'", run.Tenant, run.ID, call.No).Scan(&n)
+	}); err != nil {
+		return agent.ToolResult{}, err
+	}
+	if n == 0 {
+		return agent.ToolResult{Status: agent.ToolFailed}, nil
+	}
+	return t.double.Call(ctx, run, call)
+}
+
+// step is what a test's AI step and agent look like. The zero value may propose
+// "triage" once, and has one reading tool.
+type step struct {
+	proposals int    // max_proposals
+	schema    string // output_schema
+	autonomy  def.Autonomy
+	decision  agent.Decision
+	leftOut   bool
+	none      bool // no action is offered
+	budget    string
+	timeout   string // approval_timeout
+	history   int    // Host.maxHistory
+	parallel  bool   // Host.parallelTools
+}
+
+// rig is one agent run on its own worker.
+type rig struct {
+	*aitest.Database
+	f     *aitest.Frontend
+	tools *tools
+	run   agent.RunRef
+	step  uuid.UUID
+	runs  agent.Runs
+	app   *pgxpool.Pool
+	wire  *requests
+	logs  *lockedBuffer
+	opts  worker.WorkflowReplayerOptions
+	host  *Host
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+// requests keeps what the model was sent.
+type requests struct {
+	model.Provider
+	mu   sync.Mutex
+	sent []model.ChatRequest
+}
+
+func (r *requests) Chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
+	r.mu.Lock()
+	r.sent = append(r.sent, req)
+	r.mu.Unlock()
+	if len(req.Tools) > 0 && req.OutputSchema != nil {
+		return model.ChatResponse{}, model.NewError(model.CodeBadRequest, nil)
+	}
+	return r.Provider.Chat(ctx, req)
+}
+
+func (r *requests) count() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.sent)
+}
+
+var agentVersions = 1 //nolint:gochecknoglobals // a published version can't change, so each rig adds one
+
+// newRig creates an agent run as the parent does.
+func newRig(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *rig {
+	t.Helper()
+	db.T = t
+	r := &rig{Database: db, f: aitest.NewFrontend(t), app: db.Pool("nava_app"), logs: &lockedBuffer{}, step: uuid.New()}
+	r.f.Chain = true
+	r.wire = &requests{Provider: fake.New(t, script...)}
+	r.tools = &tools{double: &double{Decision: agent.DecisionSuggest, Actions: []string{"triage"}, LeftOut: s.leftOut, Reads: []string{"get_subject"}}, pool: db.Worker}
+	if s.decision != "" {
+		r.tools.Decision = s.decision
+	}
+	if s.none {
+		r.tools.Actions = nil
+	}
+	r.runs = agent.Runs{Pool: db.Worker, Models: &settings.Installation{}, Pin: Pin}
+
+	spec := map[string]any{"model_role": "triage", "prompt": "Triage. " + secretText, "tools": []string{"get_subject"}}
+	if s.proposals != 0 {
+		spec["max_proposals"] = s.proposals
+	}
+	if s.schema != "" {
+		spec["output_schema"] = json.RawMessage(s.schema)
+	}
+	agentVersions++
+	aiStep := map[string]any{
+		"key": "ai", "type": "agent", "agent": map[string]any{"key": "triage", "version": agentVersions}, "apply": map[string]any{"actions": []string{"triage"}},
+		"next": "end", "on_rejected": "end", "on_timeout": "end", "on_error": "end",
+	}
+	if s.budget != "" {
+		aiStep["budget"] = json.RawMessage(s.budget)
+	}
+	if s.timeout != "" {
+		aiStep["approval_timeout"] = s.timeout
+	}
+	autonomy := def.AutonomySuggest
+	if s.autonomy != "" {
+		autonomy = s.autonomy
+	}
+	entity := uuid.New()
+	body := toJSON(t, map[string]any{"format": "nava.workflow/v1", "trigger": map[string]any{"on": "record.created", "entity": "ticket"}, "start": "ai",
+		"steps": []any{aiStep, map[string]any{"key": "end", "type": "end"}}})
+	if _, err := def.Parse([]byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	definition, parent := uuid.New(), uuid.New()
+	r.Exec("SET session_replication_role = replica")
+	r.Exec("INSERT INTO agent_version (tenant_id, agent_key, version, source, spec) VALUES ($1, 'triage', $2, 'platform', $3)", aitest.TenantA, agentVersions, toJSON(t, spec))
+	r.Exec(`INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id)
+		VALUES ($1, $2, $2, 1, $3::text::json, sha256(convert_to($3::text, 'UTF8')), $4, 'record.created', $5)`, aitest.TenantA, definition, body, toJSON(t, map[string]any{"ai": r.step}), entity)
+	r.Exec("RESET session_replication_role")
+	r.Exec("INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_version_id) VALUES ($1, $2, $1, $3, $4)", aitest.TenantA, parent, outbox.InterpreterKind, definition)
+	run, err := r.runs.Create(r.as(), agent.NewRun{ParentID: workerguard.WorkflowID(aitest.TenantA, outbox.InterpreterKind, parent), Step: r.step,
+		Agent: def.AgentRef{Key: "triage", Version: def.Whole(agentVersions)}, Autonomy: autonomy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.run = run
+	r.work(s)
+	return r
+}
+
+func toJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func (r *rig) as() context.Context {
+	return workerguard.ContextWithTenant(context.Background(), aitest.TenantA)
+}
+
+// work starts the worker, set up as cmd/nava-worker does it.
+func (r *rig) work(s step) {
+	t := r.T
+	t.Helper()
+	log, mp := slog.New(slog.NewJSONHandler(r.logs, nil)), sdkmetric.NewMeterProvider()
+	conv, err := claimcheck.New(r.Worker, log, mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard, err := workerguard.New(log, mp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tel, err := telemetry.New(t.Context(), config.Telemetry{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tel.Shutdown(context.Background()) })
+	tracing, err := tel.NewTemporal(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := client.Options{HostPort: r.f.Address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
+	workerguard.ConfigureClient(&o, tracing)
+	conv.ConfigureClient(&o)
+	c, err := client.Dial(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.host, err = New(agent.Turns{Runs: r.runs, Provider: r.wire, Tools: r.tools}, r.tools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.history != 0 {
+		r.host.maxHistory = s.history
+	}
+	r.host.parallelTools = s.parallel
+	wo := claimcheck.WorkerOptions(worker.Options{WorkerStopTimeout: time.Second}, guard, &Interceptor{Converter: conv, Pool: r.Worker})
+	w := worker.New(c, "tq", wo)
+	if err := r.host.Register(w); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { w.Stop(); c.Close() })
+	r.opts = worker.WorkflowReplayerOptions{DataConverter: o.DataConverter, FailureConverter: o.FailureConverter, ContextPropagators: o.ContextPropagators, Interceptors: wo.Interceptors}
+}
+
+func (r *rig) id() string {
+	return workerguard.WorkflowID(r.run.Tenant, workerguard.AgentWorkflowType, r.run.ID)
+}
+
+func (r *rig) start() *rig {
+	r.T.Helper()
+	p, err := converter.GetDefaultDataConverter().ToPayload(workerguard.AgentInput{RunID: r.run.ID})
+	if err != nil {
+		r.T.Fatal(err)
+	}
+	r.f.Start(r.id(), workerguard.AgentWorkflowType, r.run.Tenant.String(), p)
+	return r
+}
+
+// decide decides on the open suggestion and wakes the run.
+func (r *rig) decide(accept bool) {
+	r.T.Helper()
+	r.f.AwaitTimer()
+	var id uuid.UUID
+	if err := r.Super.QueryRow(context.Background(), "SELECT id FROM ai_suggestion WHERE run_id = $1 AND status = 'pending'", r.run.ID).Scan(&id); err != nil {
+		r.T.Fatalf("no open suggestion: %v", err)
+	}
+	if err := tenancy.InTenantTx(context.Background(), r.app, r.run.Tenant, func(tx pgx.Tx) error {
+		return agent.Decide(context.Background(), tx, r.run, id, accept, r.run.Tenant)
+	}); err != nil {
+		r.T.Fatal(err)
+	}
+	r.wake()
+}
+
+func (r *rig) wake() {
+	r.T.Helper()
+	p, err := converter.GetDefaultDataConverter().ToPayload(outbox.Delivery{OutboxID: uuid.New(), KindVersion: 1, Payload: json.RawMessage(`{}`)})
+	if err != nil {
+		r.T.Fatal(err)
+	}
+	r.f.Signal(workerguard.AgentWakeSignal, r.run.Tenant.String(), p)
+}
+
+// histories are those of all runs of the workflow.
+func (r *rig) histories() []*historypb.History {
+	r.f.Mu.Lock()
+	past := slices.Clone(r.f.Past)
+	r.f.Mu.Unlock()
+	return append(past, &historypb.History{Events: r.f.History()})
+}
+
+// scheduled counts the activities of a name in the histories.
+func (r *rig) scheduled(name string) (n int) {
+	for _, h := range r.histories() {
+		for _, e := range h.GetEvents() {
+			if e.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName() == name {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// ended waits for the end and checks what holds for every run: it left by want,
+// with applied actions, no task failed, nothing alerted, no text got out, and
+// each history replays without a model call.
+func (r *rig) ended(want workerguard.Exit, applied int) {
+	r.T.Helper()
+	last := r.f.AwaitClose()
+	if last.GetEventType() != enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED {
+		r.T.Fatalf("ended with %s\nlog:\n%s", last, r.logs)
+	}
+	var exit *string
+	var n *int
+	if err := r.Super.QueryRow(context.Background(), "SELECT exit, applied_count FROM agent_run WHERE id = $1", r.run.ID).Scan(&exit, &n); err != nil {
+		r.T.Fatal(err)
+	}
+	if exit == nil || *exit != string(want) || n == nil || *n != applied {
+		r.T.Errorf("left by %s with %s applied, want %s with %d\nlog:\n%s", show(exit), show(n), want, applied, r.logs)
+	}
+	if f := r.f.FailedTasks(); f != 0 {
+		r.T.Errorf("%d workflow tasks failed:\n%s", f, r.logs)
+	}
+	log := r.logs.String()
+	if strings.Contains(log, `"alert":true`) {
+		r.T.Errorf("an alert:\n%s", log)
+	}
+	hs := r.histories()
+	for where, s := range map[string]string{"log": log, "history": fmt.Sprint(hs)} {
+		if strings.Contains(s, "Smith") {
+			r.T.Errorf("the %s holds the text", where)
+		}
+	}
+	asked := r.wire.count()
+	for i, h := range hs {
+		if err := r.replay(h); err != nil {
+			r.T.Errorf("history %d of %d doesn't replay: %v", i+1, len(hs), err)
+		}
+	}
+	if r.wire.count() != asked {
+		r.T.Error("a replay asked the model")
+	}
+}
+
+func show[T any](p *T) string {
+	if p == nil {
+		return "NULL"
+	}
+	return fmt.Sprint(*p)
+}
+
+// replay runs h through worker.NewWorkflowReplayer.
+func (r *rig) replay(h *historypb.History) error {
+	rp, err := worker.NewWorkflowReplayerWithOptions(r.opts)
+	if err != nil {
+		return err
+	}
+	if err := r.host.Register(replayRegistry{rp}); err != nil {
+		return err
+	}
+	return rp.ReplayWorkflowHistoryWithOptions(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)), h,
+		worker.ReplayWorkflowHistoryOptions{OriginalExecution: r.execution(h)})
+}
+
+// --- the script ----------------------------------------------------------------
+
+func call(id, name string) fake.ToolCall {
+	return fake.ToolCall{ID: id, Name: name, Arguments: json.RawMessage(`{"note":"` + secretText + " " + id + `"}`)}
+}
+
+func calls(cs ...fake.ToolCall) fake.Step { return fake.Step{Reply: fake.Reply{ToolCalls: cs}} }
+
+func propose(id string) fake.Step { return calls(call(id, "propose_triage")) }
+
+func says(text string) fake.Step { return fake.Step{Reply: fake.Reply{Text: text + " " + secretText}} }
+
+func after(contains string, s fake.Step) fake.Step {
+	s.Expect = fake.Expect{LastRole: model.RoleTool, LastContains: contains}
+	return s
+}
+
+// --- ADR-012-A3 CI-3 and CI-4 -----------------------------------------------------
+
+// ADR-012-A3 CI-3: after the last allowed proposal the model gets no further
+// request, and before that a rejection goes back to it. It runs again at every
+// upgrade of ADK (docs/pins.md).
+func TestA3CI3(t *testing.T) {
+	db := aitest.Migrated(t)
+	db.Seed()
+	const modelCall = googleadk.InvokeModelActivityName
+	for name, c := range map[string]struct {
+		step
+		script  []fake.Step
+		accept  []bool // the person's decisions
+		turns   int
+		want    workerguard.Exit
+		applied int
+		runs    int // least number of runs of the workflow: more than 1 continues as new
+	}{
+		"1, rejected": {step{proposals: 1}, []fake.Step{propose("a")}, []bool{false}, 1, workerguard.ExitOnRejected, 0, 1},
+		"1, accepted": {step{proposals: 1}, []fake.Step{propose("a")}, []bool{true}, 1, workerguard.ExitNext, 1, 1},
+		"2, rejected, then an answer": {step{proposals: 2}, []fake.Step{propose("a"), after(`"rejected"`, says("Nothing."))},
+			[]bool{false}, 2, workerguard.ExitOnRejected, 0, 1},
+		"2, rejected twice": {step{proposals: 2}, []fake.Step{propose("a"), after(`"rejected"`, propose("b"))},
+			[]bool{false, false}, 2, workerguard.ExitOnRejected, 0, 1},
+		"2, rejected, then accepted": {step{proposals: 2}, []fake.Step{propose("a"), after(`"rejected"`, propose("b"))},
+			[]bool{false, true}, 2, workerguard.ExitNext, 1, 1},
+		"1, rejected, continued as new": {step{proposals: 1, history: 12}, []fake.Step{propose("a")},
+			[]bool{false}, 1, workerguard.ExitOnRejected, 0, 2},
+		"1, accepted, continued as new": {step{proposals: 1, history: 12}, []fake.Step{propose("a")},
+			[]bool{true}, 1, workerguard.ExitNext, 1, 2},
+		"2, rejected, continued as new, then accepted": {step{proposals: 2, history: 12}, []fake.Step{propose("a"), after(`"rejected"`, propose("b"))},
+			[]bool{false, true}, 2, workerguard.ExitNext, 1, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, db, c.step, c.script...).start()
+			for _, accept := range c.accept {
+				r.decide(accept)
+			}
+			r.ended(c.want, c.applied)
+			if n := r.scheduled(modelCall); n != c.turns {
+				t.Errorf("%d model activities in the history, want %d", n, c.turns)
+			}
+			if n := len(r.histories()); n < c.runs || c.runs == 1 && n != 1 {
+				t.Errorf("%d runs of the workflow, want at least %d", n, c.runs)
+			}
+		})
+	}
+}
+
+// ADR-012-A3 CI-4: the calls of one reply run one after the other, in the
+// reply's order. Only the first proposal is stored. The others are answered
+// one_at_a_time and don't count.
+func TestA3CI4(t *testing.T) {
+	db := aitest.Migrated(t)
+	db.Seed()
+	for name, c := range map[string]struct {
+		step
+		script  []fake.Step
+		accept  bool
+		tools   []string // the scheduled tool activities, in order
+		actions int
+		want    workerguard.Exit
+		applied int
+	}{
+		"two reads": {step{}, []fake.Step{calls(call("a", "get_subject"), call("b", "get_subject")), propose("c")}, true,
+			[]string{ReadActivity, ReadActivity, ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"a read, then a proposal": {step{}, []fake.Step{calls(call("a", "get_subject"), call("b", "propose_triage"))}, true,
+			[]string{ReadActivity, ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"a proposal, then a read": {step{}, []fake.Step{calls(call("a", "propose_triage"), call("b", "get_subject"))}, true,
+			[]string{ProposeActivity, ReadActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"two proposals, the last allowed": {step{proposals: 1}, []fake.Step{calls(call("a", "propose_triage"), call("b", "propose_triage"))}, true,
+			[]string{ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"two proposals don't use up two": {step{proposals: 2}, []fake.Step{calls(call("a", "propose_triage"), call("b", "propose_triage")),
+			after(`"one_at_a_time"`, propose("c"))}, false,
+			[]string{ProposeActivity, ProposeActivity}, 2, workerguard.ExitOnRejected, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, db, c.step, c.script...).start()
+			r.decide(c.accept)
+			if c.actions == 2 {
+				r.decide(false)
+			}
+			r.ended(c.want, c.applied)
+			if got := r.toolsInTurn(); !slices.Equal(got, c.tools) {
+				t.Errorf("tools ran as %v, want %v", got, c.tools)
+			}
+			if n := r.Count("SELECT count(*) FROM agent_action WHERE run_id = $1", r.run.ID); n != c.actions {
+				t.Errorf("%d actions stored, want %d", n, c.actions)
+			}
+		})
+	}
+}
+
+// toolsInTurn lists the scheduled tool activities, and fails if one was
+// scheduled before the one before it had completed.
+func (r *rig) toolsInTurn() (names []string) {
+	r.T.Helper()
+	tool := []string{ReadActivity, ProposeActivity, ApplyActivity}
+	for _, h := range r.histories() {
+		var open int64
+		for _, e := range h.GetEvents() {
+			if name := e.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName(); slices.Contains(tool, name) {
+				if open != 0 {
+					r.T.Errorf("%s was scheduled before the call before it was done", name)
+				}
+				open, names = e.GetEventId(), append(names, name)
+			}
+			if e.GetActivityTaskCompletedEventAttributes().GetScheduledEventId() == open {
+				open = 0
+			}
+		}
+	}
+	return names
+}

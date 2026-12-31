@@ -28,6 +28,10 @@ import (
 // run that has ended gets workerguard.RunClosed.
 type Runs struct {
 	Pool *pgxpool.Pool
+	// Models are the installation's. Create and Turns need them.
+	Models *settings.Installation
+	// Pin names the host's versions, for agent_run.loop_pin.
+	Pin string
 }
 
 // ErrUnfinished is the refusal to end a run that still has an open suggestion,
@@ -52,8 +56,6 @@ type NewRun struct {
 	Step     uuid.UUID
 	Agent    def.AgentRef
 	Autonomy def.Autonomy
-	// Model is the model version that the run keeps to its end.
-	Model settings.Version
 }
 
 const (
@@ -62,10 +64,12 @@ const (
 	lockParentSQL = `SELECT closed_at IS NOT NULL FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2 FOR SHARE`
 
 	insertRunSQL = `INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version,
-    model_config_id, model_config_version, autonomy, definition_version_id, starter_version_ids, starter_step_ids)
-SELECT p.tenant_id, $3, $4, $5, $6, p.record_id, $7, $8, $9, $10, $11, p.definition_version_id, p.starter_version_ids, p.starter_step_ids
+    model_config_id, model_config_version, autonomy, definition_version_id, starter_version_ids, starter_step_ids, loop_pin)
+SELECT p.tenant_id, $3, $4, $5, $6, p.record_id, $7, $8, $9, $10, $11, p.definition_version_id, p.starter_version_ids, p.starter_step_ids, $12
 FROM workflow_ref p WHERE p.tenant_id = $1 AND p.outbox_id = $2
 ON CONFLICT (tenant_id, run_key) DO NOTHING`
+
+	specSQL = `SELECT spec FROM agent_version WHERE tenant_id = $1 AND agent_key = $2 AND version = $3`
 
 	runByKeySQL = `SELECT id, closed_at IS NOT NULL FROM agent_run WHERE tenant_id = $1 AND run_key = $2`
 
@@ -79,6 +83,9 @@ ON CONFLICT (tenant_id, outbox_id) DO NOTHING`
 // Create makes the rows of the agent that the AI step n.Step of the run
 // n.ParentID starts, or finds them, and returns the agent's run (E4-3, E6-1). A
 // repeat returns the same run and changes nothing.
+//
+// The run keeps the model that does the agent's job now (D-13-21). It returns a
+// *CantStart if there is none, or the agent's version can't be used.
 //
 // It returns RunClosed if the parent isn't open or the agent has ended. The
 // parent then asks Outcome which of the two it is.
@@ -98,13 +105,22 @@ func (r Runs) Create(ctx context.Context, n NewRun) (RunRef, error) {
 			return err
 		}
 		runKey := workerguard.AgentRunKey(n.ParentID, n.Step)
-		if _, err := tx.Exec(ctx, insertRunSQL, tenant, parent, uuid.New(), runKey, n.ParentID, n.Step,
-			n.Agent.Key, int64(n.Agent.Version), n.Model.ID, n.Model.Number, string(n.Autonomy)); err != nil {
-			return fmt.Errorf("agent: insert the run: %w", err)
+		// First: a repeat must find the run whatever became of its model.
+		found, ended, err := runByKey(ctx, tx, &run, runKey)
+		if err != nil {
+			return err
 		}
-		var ended bool
-		if err := tx.QueryRow(ctx, runByKeySQL, tenant, runKey).Scan(&run.ID, &ended); err != nil {
-			return fmt.Errorf("agent: read the run: %w", err)
+		if !found {
+			if err := r.insert(ctx, tx, n, parent, run.Tenant, runKey); err != nil {
+				return err
+			}
+			// Another attempt may have inserted it.
+			if found, ended, err = runByKey(ctx, tx, &run, runKey); err != nil {
+				return err
+			}
+			if !found {
+				return errors.New("agent: the run was not stored")
+			}
 		}
 		// Before the key: an ended run must not get a new one (E6-4).
 		if ended {
@@ -122,6 +138,40 @@ func (r Runs) Create(ctx context.Context, n NewRun) (RunRef, error) {
 		return RunRef{}, err
 	}
 	return run, nil
+}
+
+func runByKey(ctx context.Context, tx pgx.Tx, run *RunRef, key string) (found, ended bool, err error) {
+	switch err := tx.QueryRow(ctx, runByKeySQL, run.Tenant, key).Scan(&run.ID, &ended); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, false, nil
+	case err != nil:
+		return false, false, fmt.Errorf("agent: read the run: %w", err)
+	}
+	return true, ended, nil
+}
+
+// insert adds the run's row unless another attempt has.
+func (r Runs) insert(ctx context.Context, tx pgx.Tx, n NewRun, parent, tenant uuid.UUID, key string) error {
+	var raw []byte
+	switch err := tx.QueryRow(ctx, specSQL, tenant, n.Agent.Key, int64(n.Agent.Version)).Scan(&raw); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return &CantStart{FailBadDefinition}
+	case err != nil:
+		return fmt.Errorf("agent: read the agent's version: %w", err)
+	}
+	spec, err := ParseSpec(raw)
+	if err != nil {
+		return &CantStart{FailBadDefinition}
+	}
+	_, version, err := r.Models.Resolve(ctx, tx, spec.ModelRole)
+	if err != nil {
+		return cantStart(err)
+	}
+	if _, err := tx.Exec(ctx, insertRunSQL, tenant, parent, uuid.New(), key, n.ParentID, n.Step,
+		n.Agent.Key, int64(n.Agent.Version), version.ID, version.Number, string(n.Autonomy), r.Pin); err != nil {
+		return fmt.Errorf("agent: insert the run: %w", err)
+	}
+	return nil
 }
 
 const beginSQL = `UPDATE agent_run SET status = 'running' WHERE tenant_id = $1 AND id = $2 AND status = 'starting'`
@@ -414,11 +464,11 @@ func (r Runs) Expire(ctx context.Context, run RunRef) (out []Suggestion, err err
 }
 
 const (
-	// An accepted action that hasn't run is one whose action is still staged.
+	// An action that may run and hasn't is still staged.
 	outcomeSQL = `SELECT count(*) FILTER (WHERE a.status = 'applied'),
        coalesce(bool_or(s.status = 'rejected'), false),
        coalesce(bool_or(s.status = 'timed_out'), false),
-       coalesce(bool_or(s.status = 'pending' OR (s.status = 'accepted' AND a.status = 'staged')), false)
+       coalesce(bool_or(s.status = 'pending' OR (a.status = 'staged' AND (s.status = 'accepted' OR a.policy = 'auto'))), false)
 FROM agent_action a
 LEFT JOIN ai_suggestion s ON s.tenant_id = a.tenant_id AND s.run_id = a.run_id AND s.call_no = a.call_no
 WHERE a.tenant_id = $1 AND a.run_id = $2`

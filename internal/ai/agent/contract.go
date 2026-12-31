@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -15,6 +16,11 @@ type RunRef = workerguard.AgentRun
 // host never applies anything itself: each output of the model goes through
 // Gate, and each tool call through Executor. Every method runs in an activity.
 //
+// A call is a proposal exactly if its name starts with ProposePrefix. It goes
+// through Gate.Check first. On DecisionSuggest the host stores it, asks a person
+// (Runs.Stage) and waits; Executor.Call runs it only after it was accepted. Any
+// other call only reads and goes to Executor.Call at once.
+//
 // An error is a fault of ours, such as a database that can't be reached. It is
 // retried, except nava.RunClosed. What the model did wrong is never an error,
 // because workflow code sees only an error's type.
@@ -24,7 +30,9 @@ type (
 		// Check decides on one output. The same output always gets the same
 		// answer. A refused output ends the step with on_error, and the model
 		// isn't asked again (RFC-030 D18).
-		Check(ctx context.Context, run RunRef, out ModelOutput) (Decision, error)
+		//
+		// For an Answer, DecisionRun accepts it, and anything else refuses it.
+		Check(ctx context.Context, run RunRef, out ModelOutput) (Verdict, error)
 	}
 
 	// Executor offers and runs the step's tools.
@@ -34,6 +42,9 @@ type (
 		// missing here; the step then only suggests (ADR-012-A3). The host asks
 		// once per run and stores the answer.
 		Offered(ctx context.Context, run RunRef) (actions []string, leftOut bool, err error)
+		// Tools is what the model may call now: the agent's reading tools and
+		// propose_<action> for each offered action.
+		Tools(ctx context.Context, run RunRef) ([]model.ToolSpec, error)
 		// Call runs one tool call. A repeat with the same No does nothing again
 		// and returns the first result. An action that needs a person runs only
 		// if its stored suggestion is accepted, which the write itself checks,
@@ -55,7 +66,8 @@ type ModelOutput struct {
 type ToolCall struct {
 	// No is agent_action.call_no: the host's count of the run's tool calls.
 	// Every write is keyed on it, never on the id that the model gave the call.
-	No   int
+	No int
+	// Name is the tool's full name, with ProposePrefix if it proposes.
 	Name string
 	// Arguments is a JSON object. It is the model's text: never log it.
 	Arguments json.RawMessage
@@ -71,6 +83,13 @@ const (
 	DecisionSuggest Decision = "suggest" // store it and ask a person
 	DecisionRun     Decision = "run"     // go on without a person
 )
+
+// Verdict is a Gate's answer.
+type Verdict struct {
+	Decision Decision
+	// Gate is a fixed word for agent_action.gate, such as "suggest_only".
+	Gate string
+}
 
 // ToolStatus is how a tool call ended.
 type ToolStatus string
@@ -105,12 +124,15 @@ var (
 )
 
 // Check refuses.
-func (RefuseAll) Check(context.Context, RunRef, ModelOutput) (Decision, error) {
-	return DecisionRefuse, nil
+func (RefuseAll) Check(context.Context, RunRef, ModelOutput) (Verdict, error) {
+	return Verdict{Decision: DecisionRefuse, Gate: "refuse_all"}, nil
 }
 
 // Offered offers nothing.
 func (RefuseAll) Offered(context.Context, RunRef) ([]string, bool, error) { return nil, true, nil }
+
+// Tools has none.
+func (RefuseAll) Tools(context.Context, RunRef) ([]model.ToolSpec, error) { return nil, nil }
 
 // Call runs nothing.
 func (RefuseAll) Call(context.Context, RunRef, ToolCall) (ToolResult, error) {

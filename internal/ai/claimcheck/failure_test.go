@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -35,14 +36,14 @@ type wrapped struct{ err error }
 func (w *wrapped) Error() string { return "failed to call model: " + w.err.Error() }
 func (w *wrapped) Unwrap() error { return w.err }
 
-func activityFailure(t *testing.T, f *frontend) *failurepb.Failure {
+func activityFailure(t *testing.T, f *aitest.Frontend) *failurepb.Failure {
 	t.Helper()
-	for _, ev := range f.history() {
+	for _, ev := range f.History() {
 		if a := ev.GetActivityTaskFailedEventAttributes(); a != nil {
 			return a.GetFailure()
 		}
 	}
-	t.Fatalf("no failed activity:\n%s", f.dump())
+	t.Fatalf("no failed activity:\n%s", f.Dump())
 	return nil
 }
 
@@ -57,9 +58,9 @@ func TestProviderErrorIsClaimChecked(t *testing.T) {
 	e := newEnv(t, newMemory())
 	run := e.newRun(tenantA)
 	f := e.begin(run, oneTurn, func(context.Context, string) (string, error) { return "", anError() })
-	last := f.awaitClose().GetWorkflowExecutionFailedEventAttributes().GetFailure()
+	last := f.AwaitClose().GetWorkflowExecutionFailedEventAttributes().GetFailure()
 	if last == nil {
-		t.Fatalf("the workflow didn't fail:\n%s", f.dump())
+		t.Fatalf("the workflow didn't fail:\n%s", f.Dump())
 	}
 	for name, failure := range map[string]*failurepb.Failure{"activity": activityFailure(t, f), "workflow": last} {
 		if _, err := workerguard.ParseClaim(failure.GetEncodedAttributes()); err != nil || failure.GetMessage() != "Encoded failure" || failure.GetStackTrace() != "" {
@@ -80,7 +81,7 @@ func TestErrorTextThatCannotBeStored(t *testing.T) {
 		e.store.set(true, 0)
 		return "", anError()
 	})
-	f.await("failed activity", func() bool { return hasActivityFailure(f.events) })
+	f.Await("failed activity", func() bool { return hasActivityFailure(f.Events) })
 	if got := activityFailure(t, f); got.GetApplicationFailureInfo().GetType() != workerguard.ErrTypeOpaque {
 		t.Errorf("the activity failed with %s", got)
 	}
@@ -91,11 +92,11 @@ func TestErrorTextThatCannotBeStored(t *testing.T) {
 func TestPanicTextOfAWorkflowIsNotRecorded(t *testing.T) {
 	e := newEnv(t, newMemory())
 	f := e.begin(e.newRun(tenantA), func(workflow.Context, AgentInput) (*AgentResult, error) { panic(secretText) }, turn)
-	if got := f.awaitTaskFailures(1); got.GetMessage() != opaqueText() || got.GetStackTrace() != "" || got.GetCause() != nil {
+	if got := f.AwaitTaskFailures(1); got.GetMessage() != opaqueText() || got.GetStackTrace() != "" || got.GetCause() != nil {
 		t.Errorf("the failed task records %s", got)
 	}
-	if strings.Contains(f.dump(), "Smith") {
-		t.Errorf("text in the history:\n%s", f.dump())
+	if strings.Contains(f.Dump(), "Smith") {
+		t.Errorf("text in the history:\n%s", f.Dump())
 	}
 }
 
@@ -216,9 +217,9 @@ func TestErrorTextsStayOutOfLogsAndSpans(t *testing.T) {
 			e := newEnv(t, newMemory())
 			f := e.begin(e.newRun(tenantA), c.workflow, c.activity)
 			if c.failsTask {
-				f.awaitTaskFailures(1)
+				f.AwaitTaskFailures(1)
 			} else {
-				f.awaitClose()
+				f.AwaitClose()
 			}
 			e.wantNoText(f)
 			if line := logLine(e.logs.String(), c.log); c.log != "" && !strings.Contains(line, c.shape) {

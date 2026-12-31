@@ -24,6 +24,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/secret"
@@ -471,15 +472,15 @@ func (o *shimOutbound) NewContinueAsNewError(ctx workflow.Context, wfn any, args
 
 // startWorker runs a real worker, set up as production does, against f. The
 // result stops it, which the end of the test does too.
-func (e *env) startWorker(f *frontend, register func(worker.Worker)) (stop func()) {
+func (e *env) startWorker(f *aitest.Frontend, register func(worker.Worker)) (stop func()) {
 	e.t.Helper()
 	return e.startWorkerWith(f, WorkerOptions(worker.Options{WorkerStopTimeout: time.Second}, e.guard, &shim{c: e.c}), register)
 }
 
-func (e *env) startWorkerWith(f *frontend, wo worker.Options, register func(worker.Worker)) (stop func()) {
+func (e *env) startWorkerWith(f *aitest.Frontend, wo worker.Options, register func(worker.Worker)) (stop func()) {
 	e.t.Helper()
 	log := slog.New(slog.NewJSONHandler(e.logs, nil))
-	o := client.Options{HostPort: f.address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
+	o := client.Options{HostPort: f.Address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
 	tt, err := e.tel.NewTemporal(log)
 	if err != nil {
 		e.t.Fatal(err)

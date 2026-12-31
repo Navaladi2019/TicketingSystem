@@ -19,6 +19,10 @@ import (
 // its own.
 const AgentWorkflowType = "nava.agent"
 
+// AgentWakeSignal tells a waiting agent to read its rows again. Its body is an
+// outbox.Delivery with the payload {}.
+const AgentWakeSignal = "nava.agent.wake"
+
 // The encodings of the two payloads only the claim-check converter writes.
 const (
 	// ClaimEncoding marks a reference to a text in agent_payload.
