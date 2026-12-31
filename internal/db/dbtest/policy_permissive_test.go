@@ -4,6 +4,7 @@ package dbtest
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestTICK759PolicyGateCatchesPermissiveFlip(t *testing.T) {
 	for _, c := range []struct {
 		name        string
 		ddl         []string
-		restrictive map[string]bool // the policies expected RESTRICTIVE
+		restrictive map[string]bool // expected RESTRICTIVE besides RestrictivePolicies
 		want        string
 	}{
 		{
@@ -60,7 +61,9 @@ func TestTICK759PolicyGateCatchesPermissiveFlip(t *testing.T) {
 					t.Fatalf("%s: %v", s, err)
 				}
 			}
-			problems, _, err := catalog.PolicyProblemsExpecting(ctx, tx, c.restrictive)
+			restrictive := catalog.RestrictivePolicies()
+			maps.Copy(restrictive, c.restrictive)
+			problems, _, err := catalog.PolicyProblemsExpecting(ctx, tx, restrictive)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -75,8 +78,7 @@ func TestTICK759PolicyGateCatchesPermissiveFlip(t *testing.T) {
 			}
 		})
 	}
-	// The migrated catalogue expects no RESTRICTIVE policy, so PolicyProblems
-	// and PolicyProblemsExpecting with RestrictivePolicies agree on it.
+	// The migrated catalogue has no drift.
 	problems, _, err := catalog.PolicyProblems(ctx, super)
 	if err != nil {
 		t.Fatal(err)

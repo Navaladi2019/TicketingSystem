@@ -4,7 +4,7 @@ This document covers the [ADR-004](../adr/ADR-004-audit-log.md) data layer, with
 - Migration: `db/migrations/20261102233600_audit_log.sql`; `diff_nul_escaped` in `db/migrations/20261126150000_audit_log_diff_nul_escaped.sql` (TICK-1170). `envelope_version`, `via_client_id` in `db/migrations/20261204100000_audit_log_envelope_v2.sql` (TICK-817).
 - Grants: `db/grants.yaml`.
 - Tests: `internal/db/dbtest/audit_log_test.go`.
-- Subject-type registry: `internal/audit/subjects/subjects.go`; actions: `audit.Actions()` in `internal/audit/entry.go`. `20261230010000` (TICK-1644) added the subject types `entity_actions` and `action_run` and the action `run`, see [entity-actions.md](entity-actions.md#audit). `20261230030000` (TICK-1958) added the subject type `workflow_run` and the action `stop`: a person stopped a workflow run (ADR-024 D11). `subject_id` is the run's id, and the diff names only the record.
+- Subject-type registry: `internal/audit/subjects/subjects.go`; actions: `audit.Actions()` in `internal/audit/entry.go`. `20261230010000` (TICK-1644) added the subject types `entity_actions` and `action_run` and the action `run`, see [entity-actions.md](entity-actions.md#audit). `20261230030000` (TICK-1958) added the subject type `workflow_run` and the action `stop`: a person stopped a workflow run (ADR-024 D11). `subject_id` is the run's id, and the diff names only the record. `20261231010000` (TICK-1348) added the subject types `tenant_ai_settings` (`subject_id` is the tenant's id), `ai_model_config` and `agent_version`, and no action.
 
 ```mermaid
 erDiagram
