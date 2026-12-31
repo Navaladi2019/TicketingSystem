@@ -13,7 +13,8 @@
 --     day is 23 or 25 hours long at a change of the clocks.
 --   * app_installation_guard, for every role: 'uninstalled' is final; records_ever
 --     is set with the first records:* scope and never goes back. nava_app has no
---     right on the column. scoped_token_guard: revoked_at is final.
+--     right on the column. scoped_token_guard: revoked_at is final, and
+--     expires_at never moves later; rotation only shortens it (RFC-048 section 6).
 --   * nava_worker reads seven columns of its own tenant's installations.
 --     nava_purge gets nothing here: TICK-1686 adds the purge of expired keys, for
 --     which scoped_token_expires_at is.
@@ -167,13 +168,21 @@ CREATE POLICY scoped_token_update ON scoped_token FOR UPDATE TO nava_app
 CREATE FUNCTION scoped_token_guard() RETURNS trigger
     LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
 BEGIN
-    RAISE EXCEPTION 'scoped_token.revoked_at: a revoked key stays revoked'
-        USING ERRCODE = 'insufficient_privilege', HINT = 'Create a new key.';
+    IF OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at THEN
+        RAISE EXCEPTION 'scoped_token.revoked_at: a revoked key stays revoked'
+            USING ERRCODE = 'insufficient_privilege', HINT = 'Create a new key.';
+    END IF;
+    IF NEW.expires_at > OLD.expires_at THEN
+        RAISE EXCEPTION 'scoped_token.expires_at: a key''s expiry never moves later'
+            USING ERRCODE = 'insufficient_privilege', HINT = 'Create a new key.';
+    END IF;
+    RETURN NEW;
 END
 $$;
 -- +goose StatementEnd
 CREATE TRIGGER scoped_token_guard BEFORE UPDATE ON scoped_token
-    FOR EACH ROW WHEN (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at)
+    FOR EACH ROW WHEN (NEW.expires_at > OLD.expires_at
+        OR (OLD.revoked_at IS NOT NULL AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at))
     EXECUTE FUNCTION scoped_token_guard();
 
 -- +goose Down

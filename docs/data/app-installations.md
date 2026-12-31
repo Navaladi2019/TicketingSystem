@@ -76,6 +76,7 @@ rows too, through `principals_external_update`. Staff rows stay out of reach.
 | One live installation per key and tenant | Two partial unique indexes, `WHERE state <> 'uninstalled'` | 23505 |
 | An app has only an `app_key`, an agent only an `agent_key` | `app_installation_key_check` | 23514 |
 | Uninstalled and revoked are final | `app_installation_guard`, `scoped_token_guard`, for every role | 42501 |
+| A key's `expires_at` never moves later; rotation shortens it | `scoped_token_guard`, for every role | 42501 |
 | `records_ever` never goes back to false | `app_installation_guard`, for every role; a CHECK requires it while a `records:*` scope is present | 42501, 23514 |
 | Every write of an installation has an audit entry | `audit_commit_check` at COMMIT, subject `app_installation` | 23514 |
 | An app or agent is in no group and no org unit | The INSERT policies of both membership tables | 42501 |
