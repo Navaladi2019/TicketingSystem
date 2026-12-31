@@ -10,7 +10,7 @@ import { NavaProblem, type NavaClient, type RecordRun, type WorkflowRun, type Wo
 export type RunState = WorkflowRunState
 export type RunStep = WorkflowRunStep
 
-// TODO-TICK-1970-01: the retry fields and `:retry` follow "Contract" in TICK-1968 until the SDK is generated from it;
+// TODO(TODO-TICK-1970-01): the retry fields and `:retry` follow "Contract" in TICK-1968 until the SDK is generated from it;
 // then these types are the SDK's own. A server without them sends none, so no Retry is ever offered against it.
 export type Run = RecordRun & { retry_of?: string | null; started_at?: string | null }
 export interface RunPage {
