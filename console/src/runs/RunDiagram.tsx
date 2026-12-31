@@ -15,7 +15,15 @@ import { useShortTime } from "./parts"
 
 const row = "flex items-center gap-3 border-b px-5 py-3 text-sm text-muted-foreground"
 
-export function RunDiagram({ t, client, run, type, onShowList }: { t: Translate; client: RunClient; run: RunDetail; type: string; onShowList(): void }) {
+export function RunDiagram({ t, client, run, type, onShowList, onTryAgain }: {
+  t: Translate
+  client: RunClient
+  run: RunDetail
+  type: string
+  /** Both buttons go when pressed, so the page moves the focus. */
+  onShowList(): void
+  onTryAgain(): void
+}) {
   const { time } = useShortTime()
   const { key, version } = run.workflow
   const [shape, setShape] = React.useState<RunShape | "loading" | "error">("loading")
@@ -47,7 +55,7 @@ export function RunDiagram({ t, client, run, type, onShowList }: { t: Translate;
         <p className="font-semibold">{t("runs.diagram.error")}</p>
         <p className="text-sm text-muted-foreground">{t("runs.diagram.errorText")}</p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <Button variant="outline" className="h-11" onClick={() => setAttempt((n) => n + 1)}>
+          <Button variant="outline" className="h-11" onClick={() => (onTryAgain(), setAttempt((n) => n + 1))}>
             {t("runs.tryAgain")}
           </Button>
           <Button variant="link" className="h-11" onClick={onShowList}>

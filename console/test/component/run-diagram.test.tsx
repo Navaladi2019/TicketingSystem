@@ -203,3 +203,66 @@ describe("run page: the run's version through the API client", () => {
     expect(shape.body.steps.map((s) => s.key)).toEqual(["a"])
   })
 })
+
+/** One choice and a branch of two cases, stopped at the branch or past it. */
+describe("run page: the diagram of a branch", () => {
+  const BODY = {
+    format: "nava.workflow/v1",
+    trigger: { on: "record.created", entity: "incident" },
+    start: "gate",
+    steps: [
+      { key: "gate", type: "condition", then: "pick", else: "z" },
+      { key: "pick", type: "branch", cases: [{ next: "x" }, { next: "y" }], default: "z" },
+      { key: "x", type: "update_record", next: "z" },
+      { key: "y", type: "update_record", next: "z" },
+      { key: "z", type: "end" },
+    ],
+  }
+  const step = (key: string, type: string, over: Partial<RunDetail["steps"][number]> = {}): RunDetail["steps"][number] => ({ key, label: key, type, status: "done", at: "2026-12-08T09:14:00Z", exit: null, exit_label: null, waiting_until: null, ...over })
+  const GATE = step("gate", "condition", { exit: "then", exit_label: "If yes" })
+  async function branch(over: Partial<RunDetail>) {
+    const client = createMockRunClient()
+    const base = sampleRuns().find((r) => r.id === "running")!
+    client.getRun = async () => ({ ...base, ...over })
+    client.getShape = async () => ({ body: BODY, labels: {} })
+    const unmount = await mount(<RunPage client={client} runId="running" />, "/?view=diagram")
+    await expect.poll(() => lines().length).toBe(8)
+    await new Promise((r) => setTimeout(r, 400))
+    return unmount
+  }
+  const later = () => ({
+    boxes: ["x", "y", "z"].map((k) => node(k)!.closest(".react-flow__node")!.outerHTML),
+    lines: [...document.querySelectorAll(".react-flow__edge")].map((e) => e.outerHTML),
+  })
+
+  it("draws later steps and every line the same, whether they are hidden or not reached", async () => {
+    const steps = [GATE, step("pick", "branch", { status: "current" })]
+    const unmount = await branch({ steps })
+    const notReached = later()
+    expect(taken()).toEqual(["/start", "gate/then"])
+    await unmount()
+    await branch({ steps, further_steps_hidden: true })
+    expect(later()).toEqual(notReached)
+  })
+
+  it.each([
+    ["Case 2", ["/start", "gate/then", "pick/cases/1"]],
+    ["The second one", ["/start", "gate/then"]],
+  ])("a branch that went by %s", async (exit_label, expected) => {
+    await branch({ steps: [GATE, step("pick", "branch", { exit: "case", exit_label }), step("y", "update_record", { status: "current" })] })
+    expect(taken()).toEqual(expected)
+  })
+})
+
+describe("run page: focus when the diagram can't load", () => {
+  it.each([
+    ["Show the list", "List"],
+    ["Try again", "Diagram"],
+  ])("%s removes itself, so focus goes to the %s choice", async (button, choice) => {
+    const client = createMockRunClient()
+    client.fail("getShape", new Error("no answer"), 9)
+    await open("waiting", "/?view=diagram", client)
+    await page.getByRole("button", { name: button }).click()
+    await expect.element(radio(choice)).toHaveFocus()
+  })
+})

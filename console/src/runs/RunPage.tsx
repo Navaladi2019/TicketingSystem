@@ -158,6 +158,7 @@ function StepsCard({ t, client, run, type }: { t: Translate; client: RunClient; 
   const search = useSearch({ strict: false }) as { view?: unknown }
   const navigate = useNavigate()
   const diagram = !narrow && search.view === "diagram"
+  const choices = { list: React.useRef<HTMLInputElement>(null), diagram: React.useRef<HTMLInputElement>(null) }
   const show = (view: "list" | "diagram") => void navigate({ to: ".", search: (view === "diagram" ? { view } : {}) as never, replace: true })
   return (
     <section aria-label={t("runs.page.steps")} className={`${card} overflow-hidden`}>
@@ -168,14 +169,14 @@ function StepsCard({ t, client, run, type }: { t: Translate; client: RunClient; 
             <legend className="sr-only">{t("admin.wf.builder.view")}</legend>
             {(["list", "diagram"] as const).map((v) => (
               <label key={v} className={tab}>
-                <input type="radio" name="run-view" className="sr-only" checked={diagram === (v === "diagram")} onChange={() => show(v)} />
+                <input ref={choices[v]} type="radio" name="run-view" className="sr-only" checked={diagram === (v === "diagram")} onChange={() => show(v)} />
                 {t(`runs.view.${v}`)}
               </label>
             ))}
           </fieldset>
         )}
       </div>
-      {diagram ? <RunDiagram t={t} client={client} run={run} type={type} onShowList={() => show("list")} /> : <Steps t={t} run={run} />}
+      {diagram ? <RunDiagram t={t} client={client} run={run} type={type} onShowList={() => (choices.list.current?.focus(), show("list"))} onTryAgain={() => choices.diagram.current?.focus()} /> : <Steps t={t} run={run} />}
     </section>
   )
 }
