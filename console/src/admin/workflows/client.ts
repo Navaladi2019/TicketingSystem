@@ -132,14 +132,20 @@ export interface WorkflowDraft {
   base_version: number
 }
 
+/** `signal` stops further requests of a read when the page is left. */
+export interface Stop {
+  signal?: AbortSignal
+}
+
 export interface WorkflowClient {
-  whoami(): Promise<{ admin: boolean; time_zone: string }>
-  list(): Promise<WorkflowSummary[]>
-  recordTypes(): Promise<RecordType[]>
+  whoami(opts?: Stop): Promise<{ admin: boolean; time_zone: string }>
+  list(opts?: Stop): Promise<WorkflowSummary[]>
+  /** `signal` stops further requests when the page is left; `recent` takes what another page has just read. */
+  recordTypes(opts?: Stop & { recent?: boolean }): Promise<RecordType[]>
   /** `GET /workflow-step-types`: what the "Add a step" menu lists and what the step forms are drawn from. */
-  stepTypes(): Promise<StepType[]>
+  stepTypes(opts?: Stop): Promise<StepType[]>
   /** The draft and its ETag. Without a saved draft: the live version as the start of one, with `etag` null. */
-  draft(key: string): Promise<{ draft: WorkflowDraft; etag: string | null }>
+  draft(key: string, opts?: Stop): Promise<{ draft: WorkflowDraft; etag: string | null }>
   /** `PUT` with `If-Match`, or with `If-None-Match: *` for a null `etag`; 412 when someone else changed the draft. */
   saveDraft(key: string, draft: WorkflowDraft, etag: string | null): Promise<{ etag: string; saved_at: string }>
   createDraft(req: { name: string; entity: string; on: string; field?: string }): Promise<{ key: string }>

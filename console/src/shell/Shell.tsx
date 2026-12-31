@@ -23,7 +23,7 @@ import { BriefcaseIcon, InboxIcon, SettingsIcon } from "lucide-react"
 import { signOut, switchTenant } from "~/auth/session"
 import { safeLabel } from "~/hooks/names"
 import { nameOrFallback } from "~/hooks/usePrincipalNames"
-import { useAreas, useMe, type Area } from "~/hooks/useMe"
+import { isAuditor, useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT, type MessageId } from "~/i18n/i18n"
 import { PortalTheme } from "~/portal/PortalTheme"
 import { TimeZoneDialog } from "~/profile/TimeZoneDialog"
@@ -57,9 +57,9 @@ export function initials(label: string): string {
   return letters.join("").toUpperCase()
 }
 
-/** The role shown next to the tenant: from the areas the caller can open (display only). */
-function roleLabel(areas: Area[]): MessageId {
-  return areas.includes("admin") ? "role.admin" : areas.includes("workspace") ? "role.fulfiller" : "role.requester"
+/** The role shown next to the tenant: from what the caller can open (display only). */
+function roleLabel(areas: Area[], auditor: boolean): MessageId {
+  return areas.includes("admin") ? "role.admin" : auditor ? "role.auditor" : areas.includes("workspace") ? "role.fulfiller" : "role.requester"
 }
 
 /** The first area the caller can open other than `current`: the way out of a 403. */
@@ -74,6 +74,11 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
   const current = (Object.keys(AREAS) as Area[]).find((a) => path.startsWith(AREAS[a].to))
   const name = userLabel(t, me)
   const [zoneOpen, setZoneOpen] = React.useState(false)
+  // An auditor's "Admin" opens the audit log: `/admin` itself is closed to them.
+  const links: { to: (typeof AREAS)[Area]["to"] | "/admin/audit"; label: MessageId }[] = [
+    ...areas.map((area) => AREAS[area]),
+    ...(isAuditor(me) ? [{ to: "/admin/audit" as const, label: AREAS.admin.label }] : []),
+  ]
   return (
     <header className="flex h-14 items-center gap-3 border-b bg-card px-4">
       <SidebarTrigger />
@@ -94,12 +99,12 @@ function Header({ me, areas }: { me: Me; areas: Area[] }) {
           <DropdownMenuGroup>
             <DropdownMenuLabel data-testid="user-name">{name}</DropdownMenuLabel>
           </DropdownMenuGroup>
-          {areas.length > 1 ? (
+          {links.length > 1 ? (
             <DropdownMenuGroup>
               <DropdownMenuLabel>{t("nav.areas")}</DropdownMenuLabel>
-              {areas.map((area) => (
-                <DropdownMenuItem key={area} render={<Link to={AREAS[area].to} />}>
-                  {t(AREAS[area].label)}
+              {links.map((link) => (
+                <DropdownMenuItem key={link.to} render={<Link to={link.to} />}>
+                  {t(link.label)}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>
@@ -142,11 +147,11 @@ function Nav({ areas, me, sections }: { areas: Area[]; me: Me; sections: React.R
       <SidebarFooter>
         {tenant ? (
           <p data-testid="tenant-name" className="truncate text-[0.8125rem] text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {t("nav.tenantRole", { tenant, role: t(roleLabel(areas)) })}
+            {t("nav.tenantRole", { tenant, role: t(roleLabel(areas, isAuditor(me))) })}
           </p>
         ) : (
           <p data-testid="role-name" className="truncate text-[0.8125rem] text-muted-foreground group-data-[collapsible=icon]:hidden">
-            {t(roleLabel(areas))}
+            {t(roleLabel(areas, isAuditor(me)))}
           </p>
         )}
       </SidebarFooter>

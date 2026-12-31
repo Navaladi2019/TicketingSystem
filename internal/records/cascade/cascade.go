@@ -162,6 +162,13 @@ func lockRecordCause(ctx context.Context, tx pgx.Tx, k Key) (c Claim, origin *uu
 	if k.RecordID == uuid.Nil || k.DefinitionID == uuid.Nil {
 		return Claim{}, nil, nil, fmt.Errorf("%w: no record or no definition", ErrInvalidKey)
 	}
+	c, origin, depth, err = lockRow(ctx, tx, k.RecordID)
+	c.definitionID = k.DefinitionID
+	return c, origin, depth, err
+}
+
+// lockRow locks the record; the Claim it returns names no definition yet.
+func lockRow(ctx context.Context, tx pgx.Tx, record uuid.UUID) (c Claim, origin *uuid.UUID, depth *int16, err error) {
 	// The lock names the transaction's tenant; with none there is no record.
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if errors.Is(err, tenancy.ErrNoTenant) {
@@ -171,8 +178,8 @@ func lockRecordCause(ctx context.Context, tx pgx.Tx, k Key) (c Claim, origin *uu
 		return Claim{}, nil, nil, fmt.Errorf("cascade: lock record: %w", err)
 	}
 	var defID *uuid.UUID
-	c = Claim{recordID: k.RecordID, definitionID: k.DefinitionID}
-	switch err := tx.QueryRow(ctx, lockRecordSQL, k.RecordID, tenant).Scan(&c.tenantID, &origin, &depth, &c.version, &defID); {
+	c = Claim{recordID: record}
+	switch err := tx.QueryRow(ctx, lockRecordSQL, record, tenant).Scan(&c.tenantID, &origin, &depth, &c.version, &defID); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Claim{}, nil, nil, ErrRecordNotFound
 	case err != nil:

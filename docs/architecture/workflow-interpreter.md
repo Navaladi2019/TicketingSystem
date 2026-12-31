@@ -97,7 +97,7 @@ sequenceDiagram
 
 ## The start of a retried run (ADR-024 D9, TICK-1884)
 
-A retry of a failed run is a new run on the same record and version. It begins at the failed step, and that step's write uses the write key of the first run that tried it. So a change that run did save is not saved twice. Nothing creates such a start yet: S88 adds `ClaimRetryStart` and the route.
+A retry of a failed run is a new run on the same record and version. It begins at the failed step, and that step's write uses the write key of the first run that tried it. So a change that run did save is not saved twice. `POST /workflow-runs/{id}:retry` books it, see [EnqueueRetryStart](outbox-producer.md#enqueueretrystart-tick-1968).
 
 | Where | Value |
 |---|---|

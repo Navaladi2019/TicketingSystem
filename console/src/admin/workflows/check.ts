@@ -2,7 +2,7 @@
 import type { MessageId, Translate } from "~/i18n/i18n"
 import { isKept, type Control, type Problem, type StepType } from "./client"
 import { getAt } from "./form"
-import { findStep, notNumber, plainText, targetOf, type WorkflowBody } from "./model"
+import { findStep, notNumber, plainText, targetOf, type Step, type WorkflowBody } from "./model"
 import { stepName, typeName, wayName } from "./parts"
 import type { RecordField } from "./client"
 
@@ -33,6 +33,21 @@ function removeText(t: Translate, fields: RecordField[], key: string | undefined
 /** No value, a blank text, or a list or an object with nothing in it. */
 const isEmpty = (value: unknown) => (typeof value === "object" && value !== null ? Object.keys(value).length === 0 : plainText(value).trim() === "")
 
+/** For a condition that compares with `null`, which a form shows as an empty box (Stitch 8f11687f90144797a7271db1da2efa06). */
+function nullText(t: Translate, body: WorkflowBody, step: Step | undefined, pointer: string, fields: RecordField[]): string {
+  const start = pointer.startsWith("/trigger/")
+  // The condition holds `value`, or a list there, and beside it the name of the field.
+  const [, at, item] = /^(.*)\/value(\/\d+)?$/.exec(start ? pointer.slice("/trigger".length) : below(pointer)) ?? []
+  const path = at === undefined ? "" : plainText(getAt(start ? body.trigger : step, `${at}/${start ? "path" : "field"}`))
+  const key = unescaped(path.split("/")[1] ?? "")
+  if (!key) return t("admin.wf.problem.invalid")
+  const field = fields.find((f) => f.key === key)?.label ?? key
+  if (start) return t(item ? "admin.wf.problem.null_start_list" : "admin.wf.problem.null_start", { field })
+  const n = /^\/cases\/(\d+)$/.exec(at!)?.[1]
+  if (n === undefined) return t(item ? "admin.wf.problem.null_condition_list" : "admin.wf.problem.null_condition", { field })
+  return t(item ? "admin.wf.problem.null_case_list" : "admin.wf.problem.null_case", { field, n: Number(n) + 1 })
+}
+
 export function problemText(t: Translate, body: WorkflowBody, labels: Record<string, string>, stepTypes: StepType[], problem: Problem, fields: RecordField[] = []): string {
   const step = problem.step === null ? undefined : findStep(body, problem.step)
   const path = below(problem.pointer)
@@ -45,6 +60,7 @@ export function problemText(t: Translate, body: WorkflowBody, labels: Record<str
     // A start condition may name a member inside the field.
     return t(start ? "admin.wf.problem.secret_start" : "admin.wf.problem.secret_field", { field: fields.find((f) => f.key === key.split("/")[0])?.label ?? key })
   }
+  if (problem.code === "null_comparison") return nullText(t, body, step, problem.pointer, fields)
   const remove = removeText(t, fields, /^\/set\/([^/]+)/.exec(path)?.[1])
   if (remove) return remove
   // The API says `invalid` for some settings that are only empty, such as a `set` with no field.

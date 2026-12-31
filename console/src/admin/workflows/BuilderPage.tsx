@@ -61,34 +61,48 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const saver = useDraftSaving(client, workflowKey, draft, timing, () => (unanswered.current = null))
   const { reset } = saver
 
+  // Aborted when the page is left, so the record types are not read on.
+  const left = React.useRef<AbortController>(null)
   const load = React.useCallback(() => {
     setLoaded(null)
-    client.whoami().then(
+    const { signal } = left.current!
+    client.whoami({ signal }).then(
       (me) => {
+        // What a stopped load answers is nobody's: the page has gone on.
+        if (signal.aborted) return
         if (!me.admin) return setLoaded("denied")
         // A body that does not read fails the load, as a lost connection does.
         // A 404 here means neither a draft nor a version: the address names no workflow of this organisation.
         let missing = false
-        const read = client.draft(workflowKey).then(
+        const read = client.draft(workflowKey, { signal }).then(
           ({ draft: d, etag }) => ({ draft: { ...d, body: readBody(d.body) } as Draft, etag }),
           (error: unknown) => {
             missing = error instanceof WorkflowError && error.status === 404
             throw error
           },
         )
-        Promise.all([read, client.stepTypes(), client.recordTypes()]).then(
+        Promise.all([read, client.stepTypes({ signal }), client.recordTypes({ signal, recent: true })]).then(
           ([{ draft, etag }, stepTypes, records]) => {
+            if (signal.aborted) return
             reset(draft, etag)
             setHistory(newHistory(draft))
             setLoaded({ stepTypes, records, zone: me.time_zone })
           },
-          () => setLoaded(missing ? "missing" : "error"),
+          () => {
+            if (!signal.aborted) setLoaded(missing ? "missing" : "error")
+          },
         )
       },
-      () => setLoaded("error"),
+      () => {
+        if (!signal.aborted) setLoaded("error")
+      },
     )
   }, [client, workflowKey, reset])
-  React.useEffect(load, [load])
+  React.useEffect(() => {
+    const page = (left.current = new AbortController())
+    load()
+    return () => page.abort()
+  }, [load])
   const missingHeading = React.useRef<HTMLHeadingElement>(null)
   React.useEffect(() => missingHeading.current?.focus(), [loaded])
 

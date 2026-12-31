@@ -3928,7 +3928,7 @@ paths:
         Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. A second step with a key is named by its position. So does a body whose numbers, written out digit by digit, take more than 1,048,576 characters: `invalid` at the empty pointer, the whole body. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. The new version keeps the `name` and `layout` of the previous one, and the labels of the steps and results it still has. `Idempotency-Key` is required.
 
 
-        `errors[].rule` says what is wrong, the same words as `problems[].code` of `draft:check`: `loop` at the edge that closes a loop, `unreachable` at the step, `missing_target` at the edge or `/start`, `duration_out_of_range` (a wait under 1 second or over 30 days), `duplicate_key` at the second step's `/key`, `required` at the missing property, or at `/steps/{step}/set/{field}` for a blank value the field can't hold (a text field that accepts an empty text may be blank), `unknown_entity`, `unknown_field`, `secret_field` at the place that names a field the record type marks as a secret (`/steps/{step}/set/{field}`, `/steps/{step}/field`, `/steps/{step}/cases/{n}/field` or `/trigger/when/...`), `entity_change`, `entity_type_mismatch`, `date_field_required`, `not_available`, `key`, and `invalid` for the rest. Every check that can run runs, so one answer holds the problems of all of them.
+        `errors[].rule` says what is wrong, the same words as `problems[].code` of `draft:check`: `loop` at the edge that closes a loop, `unreachable` at the step, `missing_target` at the edge or `/start`, `duration_out_of_range` (a wait under 1 second or over 30 days), `duplicate_key` at the second step's `/key`, `required` at the missing property, or at `/steps/{step}/set/{field}` for a blank value the field can't hold (a text field that accepts an empty text may be blank), `unknown_entity`, `unknown_field`, `secret_field` at the place that names a field the record type marks as a secret (`/steps/{step}/set/{field}`, `/steps/{step}/field`, `/steps/{step}/cases/{n}/field` or `/trigger/when/...`), `null_comparison` at a `null` that a condition compares with, as its `value` or as an element of an `in` list (`/steps/{step}/value`, `/steps/{step}/cases/{n}/value` or `/trigger/when/.../value`, for a list with `/{i}` after it), `entity_change`, `entity_type_mismatch`, `date_field_required`, `not_available`, `key`, and `invalid` for the rest. Every check that can run runs, so one answer holds the problems of all of them.
 
 
         A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `not_available` at `/trigger/when/...` (`linked`, which can't be used yet), `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
@@ -4365,6 +4365,76 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/workflow-definitions/{key}/board:
+    get:
+      operationId: getWorkflowBoard
+      summary: Where a workflow's runs are, counted by step (tenant admin or auditor)
+      description: >
+        Without `runs`, the answer is a WorkflowBoard: the failed runs, then the open runs of each step. With `runs`, it is a WorkflowBoardCardList: the runs behind one of those counts, oldest first.
+
+
+        Only runs that `getWorkflowRun` would show the caller are counted and listed. Steps the caller may not see are not named; their open runs are counted together under `hidden`. So are the open runs at a choice that depends on a field hidden from the caller, also after they left it, and open runs that retry a failed one if any choice in their version is hidden. A failed run counts under `failed` only.
+
+
+        Staff who are neither tenant admin nor auditor get 403. An unknown key, a key with only a draft, another tenant's key and a version the workflow doesn't have give the same 404.
+
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: version
+          in: query
+          required: false
+          description: Only the runs of this version.
+          schema:
+            type: integer
+            format: int64
+        - name: runs
+          in: query
+          required: false
+          description: >
+            `failed`, `hidden` or the id of a step: list the runs of that entry. A step id that isn't an entry of the caller's board, for whatever reason, gives an empty list, and so does `hidden` when it is null there. Any other word is a 400.
+
+          schema:
+            type: string
+            maxLength: 64
+        - name: limit
+          in: query
+          required: false
+          description: Only with `runs`; ignored without it.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          description: Only with `runs`; ignored without it.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The counts, or with `runs` one page of runs.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/WorkflowBoard"
+                  - $ref: "#/components/schemas/WorkflowBoardCardList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/workflow-runs/{id}:
     get:
       operationId: getWorkflowRun
@@ -4415,6 +4485,45 @@ paths:
       responses:
         "200":
           description: The run, now stopped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
+  /api/v1/workflow-runs/{id}:retry:
+    post:
+      operationId: retryWorkflowRun
+      summary: Retry a failed workflow run (tenant admin, a person)
+      description: >
+        Starts a new run at the step where this one failed, on the same version of the workflow, and answers with the new run. A change that the failed run had already saved isn't made again. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run can be retried once. The 409 codes, in the order they are checked: `not_retryable` (the run didn't fail, or can't be retried), `already_retried`, `workflow_off` (the workflow is switched off). A 409 doesn't say more than its code, and nothing changes. The retry writes one audit entry, `retry` on `workflow_run`, with the person, both runs and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and starts nothing more.
+
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The new run. Its `state` is `unknown` until it has started.
           content:
             application/json:
               schema:
@@ -7786,7 +7895,7 @@ components:
           description: Opaque; absent on the last page.
     RecordRun:
       type: object
-      required: [id, workflow, state, result, can_open]
+      required: [id, workflow, state, result, can_open, retry_of, started_at]
       properties:
         id:
           type: string
@@ -7807,6 +7916,14 @@ components:
         can_open:
           type: boolean
           description: Whether the caller may open the run with `getWorkflowRun`.
+        retry_of:
+          type: [string, "null"]
+          format: uuid
+          description: The id of the failed run that this one retries, or null.
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the run started, for a tenant admin or an auditor; null for other staff.
     CreateRecordRequest:
       type: object
       description: >
@@ -8522,7 +8639,7 @@ components:
           type: string
     WorkflowDefinitionSummary:
       type: object
-      required: [key, name, entity, enabled, current_version, published_at, trigger, draft]
+      required: [key, name, entity, enabled, current_version, published_at, trigger, draft, failed_runs]
       properties:
         key:
           type: string
@@ -8566,6 +8683,140 @@ components:
             updated_at:
               type: string
               format: date-time
+        failed_runs:
+          $ref: "#/components/schemas/WorkflowRunCountOrNull"
+    WorkflowRunCount:
+      type: object
+      required: [count, not_all_counted]
+      properties:
+        count:
+          type: [integer, "null"]
+          description: Null when not every run was counted.
+        not_all_counted:
+          type: boolean
+          description: True when there are more runs than the server reads for a count.
+    WorkflowRunCountOrNull:
+      type: [object, "null"]
+      description: >
+        A count of runs. In `failed_runs`, the `failed` of the workflow's board, null for a key that has only a draft. In `hidden`, the runs at steps the caller may not see, null when there is nothing hidden.
+
+      required: [count, not_all_counted]
+      properties:
+        count:
+          type: [integer, "null"]
+          description: Null when not every run was counted.
+        not_all_counted:
+          type: boolean
+    WorkflowBoard:
+      type: object
+      required: [workflow, failed, steps, hidden]
+      properties:
+        workflow:
+          type: object
+          required: [key, name, current_version]
+          properties:
+            key:
+              type: string
+            name:
+              type: [string, "null"]
+              description: Null when the current version has no name; show the key.
+            current_version:
+              type: integer
+        failed:
+          $ref: "#/components/schemas/WorkflowRunCount"
+        steps:
+          type: array
+          description: >
+            The steps of the current version, or of the one in `version`, in the order of the definition, also those without a run. Then steps that only other versions have, if runs are at them, newest version first.
+
+          items:
+            $ref: "#/components/schemas/WorkflowBoardStep"
+        hidden:
+          $ref: "#/components/schemas/WorkflowRunCountOrNull"
+    WorkflowBoardStep:
+      type: object
+      required: [id, key, label, in_current_version, version, runs]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The value for the parameter `runs`.
+        key:
+          type: string
+        label:
+          type: [string, "null"]
+        in_current_version:
+          type: boolean
+          description: Whether the current version has the step.
+        version:
+          type: integer
+          description: The version that `key` and `label` are from.
+        runs:
+          $ref: "#/components/schemas/WorkflowRunCount"
+    WorkflowBoardCardList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoardCard"
+        next_cursor:
+          type: string
+          description: Absent on the last page.
+    WorkflowBoardCard:
+      type: object
+      required: [id, record, state, needs_attention, since, ended_at, failure]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The run.
+        record:
+          type: object
+          required: [entity, id, number, title]
+          properties:
+            entity:
+              type: string
+              description: The entity type key.
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
+            title:
+              type: [string, "null"]
+              description: Null when the caller may not read it.
+        state:
+          type: string
+          enum: [running, waiting, failed]
+          x-enum-varnames: [CardRunning, CardWaiting, CardFailed]
+        needs_attention:
+          type: boolean
+          description: True when the workflow engine keeps failing to continue the run.
+        since:
+          type: [string, "null"]
+          format: date-time
+          description: When an open run reached the step; null under `hidden`, for a failed run and when it isn't known.
+        ended_at:
+          type: [string, "null"]
+          format: date-time
+          description: When a failed run ended; null for an open run, and when it is hidden from the caller.
+        failure:
+          type: [object, "null"]
+          description: The `failure` of `getWorkflowRun`, with the label of the step.
+          required: [code, step, label, exact]
+          properties:
+            code:
+              type: string
+            step:
+              type: string
+              description: The key of the step.
+            label:
+              type: [string, "null"]
+            exact:
+              type: boolean
+              description: False when the run failed at this step or after it.
     WorkflowDefinitionPerson:
       type: object
       required: [id, display_name]
@@ -8790,7 +9041,7 @@ components:
           type: boolean
     WorkflowRun:
       type: object
-      required: [id, workflow, record, state, result, started_at, ended_at, started_by, on_hold, can_stop, steps, earlier_steps_missing, further_steps_hidden, failure]
+      required: [id, workflow, record, state, result, started_at, ended_at, started_by, on_hold, can_stop, steps, earlier_steps_missing, further_steps_hidden, failure, retry, retry_of, retried_by]
       properties:
         id:
           type: string
@@ -8837,9 +9088,9 @@ components:
           description: Null while the run is open, and when it is hidden from the caller.
         started_by:
           type: string
-          enum: [record.created, record.updated, date.due, workflow]
-          x-enum-varnames: [StartedByRecordCreated, StartedByRecordUpdated, StartedByDateDue, StartedByWorkflow]
-          description: What started the run; `workflow` for another workflow's step.
+          enum: [record.created, record.updated, date.due, workflow, retry]
+          x-enum-varnames: [StartedByRecordCreated, StartedByRecordUpdated, StartedByDateDue, StartedByWorkflow, StartedByRetry]
+          description: What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
         on_hold:
           type: boolean
           description: True while the organization is suspended.
@@ -8873,6 +9124,39 @@ components:
             exact:
               type: boolean
               description: False when the run failed at this step or after it.
+        retry:
+          type: [object, "null"]
+          description: Whether the run can be retried. Null for a run that didn't fail.
+          required: [allowed, reason]
+          properties:
+            allowed:
+              type: boolean
+              description: True when the caller could retry the run now with `retryWorkflowRun`.
+            reason:
+              type: [string, "null"]
+              enum: [loop_limit, ai_step, applied_unknown, other, already_retried, workflow_off, null]
+              x-enum-varnames: [RetryLoopLimit, RetryAiStep, RetryAppliedUnknown, RetryOther, RetryAlreadyRetried, RetryWorkflowOff, RetryReasonNone]
+              description: >
+                The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+
+        retry_of:
+          $ref: "#/components/schemas/WorkflowRunLink"
+        retried_by:
+          $ref: "#/components/schemas/WorkflowRunLink"
+    WorkflowRunLink:
+      type: [object, "null"]
+      description: >
+        In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none.
+
+      required: [id, started_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null once the run was deleted, 30 days after it ended.
     WorkflowRunStep:
       type: object
       required: [key, label, type, status, at, exit, exit_label, waiting_until]

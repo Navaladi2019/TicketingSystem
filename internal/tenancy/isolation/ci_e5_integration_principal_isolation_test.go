@@ -49,7 +49,7 @@ const (
 )
 
 // ci5PersonOnly reports a route that is for a person only (ADR-023 D16; AI models and settings, TICK-1350; the
-// stop of a workflow run, ADR-024 D11): the
+// stop and the retry of a workflow run, ADR-024 D9, D11): the
 // sweep's person is an admin and passes the caller check, and an app in the
 // same group must get 403 forbidden. Any other route that tells the two apart
 // fails the sweep until someone has looked at it and named it here.
@@ -57,7 +57,8 @@ func ci5PersonOnly(method, path string) bool {
 	switch method + " " + path {
 	case "GET /api/v1/adapters", "PUT /api/v1/adapters/" + TenantB, "POST /api/v1/workflow-runs/" + TenantB + ":stop",
 		"GET /api/v1/ai/models", "POST /api/v1/ai/models", "GET /api/v1/ai/models/" + TenantB, "PUT /api/v1/ai/models/" + TenantB,
-		"GET /api/v1/ai/model-options", "GET /api/v1/ai/settings", "PUT /api/v1/ai/settings":
+		"GET /api/v1/ai/model-options", "GET /api/v1/ai/settings", "PUT /api/v1/ai/settings",
+		"POST /api/v1/workflow-runs/" + TenantB + ":retry":
 		return true
 	}
 	return false

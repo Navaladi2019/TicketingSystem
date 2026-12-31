@@ -45,8 +45,9 @@ export default defineConfig({
       timeout: 300_000,
       use: { ...device },
     })),
-    // The theme journey changes tenant A's one stored theme, so only one engine runs it (engines run side by side).
-    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: name === "chromium" ? /(session|portal-stack|workspace-stack|category-stack|category-admin-stack|theme-stack).spec.ts/ : /(session|portal-stack|workspace-stack|category-stack|category-admin-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
+    // The theme journey changes tenant A's one stored theme, so only one engine runs it (engines run side by side);
+    // Retry against the real route (workflow-retry-stack.spec.ts, TICK-1970) is the same call in every engine.
+    ...ENGINES.map(([name, device]) => ({ name: `stack-${name}`, testMatch: name === "chromium" ? /(session|portal-stack|workspace-stack|category-stack|category-admin-stack|theme-stack|workflow-retry-stack).spec.ts/ : /(session|portal-stack|workspace-stack|category-stack|category-admin-stack).spec.ts/, timeout: 60_000, use: { ...device } })),
     // The S46 acceptance kit (scripts/acceptance/s46.sh runs it on a fresh stack; screenshots are evidence).
     { name: "s46-kit", testMatch: "s46-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S47 acceptance kit (scripts/acceptance/s47.sh): the requester portal on a fresh stack.

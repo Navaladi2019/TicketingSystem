@@ -335,6 +335,7 @@ Long numbers stay exactly as they were written, because the page reads and sends
 | No problems, and the warning `result_hidden_for_some` (S89) | That some people can't see how the workflow ended, and at which step. Publishing is still possible |
 | Records already due, for a start on a date | How many, and the choice to start for them too. Only if no version is live, or the live one has another start, date field or number of days: otherwise the server ignores the choice |
 | A step or the start uses a secret field (`secret_field`) | The field's name, and to remove it or choose another. For the start: save the draft through the API without it, or create a new workflow |
+| A condition compares with `null` (`null_comparison`), which only a draft saved through the API can do | The field's name, and to set a value or choose another field; for a branch step also the number of the case. For the start: save the draft through the API without it, or create a new workflow. The step's form shows such a value as an empty box, as "Choose…", or as "Empty value" |
 | The start's date field can't be used (`date_field_required`) | Create a new workflow with another date field, because the start can't be changed here |
 | The check or the list of workflows can't be read | "We couldn't check the draft", and **Check again** |
 | Someone published meanwhile (409 `version_changed`) | Who and which version. Nothing was published and the draft stays |
