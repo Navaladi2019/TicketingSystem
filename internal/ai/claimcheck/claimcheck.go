@@ -81,6 +81,7 @@ const (
 	reasonMark      reason = "mark"
 	reasonCodec     reason = "codec" // the default converter failed
 	reasonFailure   reason = "failure"
+	reasonNoOwner   reason = "no_workflow" // a client finishes an activity, and the SDK doesn't say whose
 )
 
 // Denial is a refusal. Its alert has been raised, and its text is fixed.

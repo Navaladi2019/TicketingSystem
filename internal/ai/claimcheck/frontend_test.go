@@ -326,6 +326,7 @@ func (f *frontend) RespondWorkflowTaskCompleted(_ context.Context, r *workflowse
 	})
 	for _, c := range r.GetCommands() {
 		f.command(c, done)
+		f.events[len(f.events)-1].UserMetadata = c.GetUserMetadata()
 	}
 	if r.GetForceCreateNewWorkflowTask() {
 		f.taskDue = true

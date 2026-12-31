@@ -62,6 +62,15 @@ The first read of a replay loads the key and all texts of the run in one query. 
 
 `TestColdReplayBudget`, with 1 s added to every store call: about 3,000 events and 1,021 texts take 1 read and 1 write, 2.2 s in all.
 
+## Ways around the converter
+
+The SDK encodes some values without telling the converter whose they are. `isolation_test.go` has a case for each.
+
+| Path | What happens |
+|---|---|
+| Summary of an activity, local activity, timer, side effect or child, and a child's details | The guard drops it for `nava.agent`, without an alert. It is only a label in Temporal's UI |
+| An activity finished with `Client.CompleteActivity` and a task token, outside the activity's context | A result is refused with the alert (`outcome=no_workflow`); an error gets the text of `nava.Opaque`. The SDK names no workflow, so this holds for every workflow type on this client. No code of ours does it today |
+
 ## Limits
 
 - **Error texts can't be read in the workflow.** Agent code sees an error's type and flags, and "Encoded failure" as its text. The SDK gives the failure converter no workflow context there, so each error in a replay would be a query of its own.
