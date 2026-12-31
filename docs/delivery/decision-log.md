@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-31: Up to five stories may be open at once, and paused work resumes](decisions/2026-12-31-five-open-stories.md)
 - [2026-12-31: AI triage only suggests at first, and AI that acts by itself comes before the freer kind](decisions/2026-12-31-ai-triage-only-suggests-first.md)
 - [2026-12-31: AI triage waits for a small part of S20 and S91, not for both stories](decisions/2026-12-31-agent-part-before-s40.md)
 - [2026-12-30: S89 accepts two small risks, and "needs attention" means five failed tries](decisions/2026-12-30-s89-accepted-risks.md)
