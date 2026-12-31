@@ -24,7 +24,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2026-12-31</span> <span class="src">ADR-007-E4 · issue TICK-1333 · corrects ADR-007-A3 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-31</span> <span class="src">ADR-007-E4 · issue TICK-1333 · corrects ADR-007-A3 · if this page and the erratum disagree, the erratum wins</span>
 <h1>AI agents before app keys</h1>
 <blockquote><strong>The decision.</strong> Our AI agent, a program that reads a ticket and suggests what to do with it, no longer waits until other companies’ programs can sign in with a key. In return, nobody can change which AI service receives the ticket text without a new approval by a second administrator. This holds wherever the customer requires two administrators for wider access, which is the default.</blockquote>
 
@@ -93,6 +93,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Does the database let a rule name agents only, and refuse ordinary apps?</td><td>Yes. Tried on PostgreSQL 17.11</td></tr>
 <tr><td>Does the database refuse a key for an agent?</td><td>Yes. Our database specialist built the tables on PostgreSQL 17.11 and tried it</td></tr>
 <tr><td>Can one administrator change the AI service today?</td><td>Yes, by reading the code of the AI settings, which aren’t released yet. Only access through another company’s page is refused</td></tr>
+<tr><td>Can the database insist on a name for whoever enters a key?</td><td>Yes. Our database specialist tried it on PostgreSQL 17.11: a key without a name, or with a person of another customer, is refused</td></tr>
 <tr><td><span class="warn">Not tested</span></td><td>The attack itself and the new lock. None of it is built yet</td></tr>
 </table>
 

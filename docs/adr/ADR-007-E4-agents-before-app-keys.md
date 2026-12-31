@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-007-E4
 title: "Erratum E4 to ADR-007 (corrects amendment A3): AI agents can be installed before apps get keys, and a second administrator also approves where their ticket text goes"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-31
+accepted: 2026-12-31 (Solution Architect verdict, TICK-1333, PR #1652)
 issue: TICK-1333
 rfc: "none (corrects ADR-007-A3; the proposal is in docs/adr/ADR-007/E4/proposal/)"
 supersedes: none
 amends: "[[ADR-007-A3-operators-create-no-ticket-sign-in]] \"Order of work\" and CTO decision 1; [[ADR-012-A2-app-keys-need-second-admin]] A2-8, A2-9; [[ADR-025-app-principal-and-scoped-tokens]] D2, D3, with RFC-048 §6 (tables); docs/delivery/plan-adr-007-a3.md, D-7A3-2; docs/delivery/plan-adr-025.md, D-25-2"
 source: "CTO ruling, Security review and Postgres review on TICK-1333, 2026-12-31"
-evidence: "docs/adr/ADR-007/E4/critique/: two tests by the Postgres specialist on PostgreSQL 17.11; code read on `main` 88dade1e0f and on S37's branch, not run"
+evidence: "docs/adr/ADR-007/E4/critique/: three tests by the Postgres specialist on PostgreSQL 17.11; code read on `main` 88dade1e0f and on S37's branch, not run"
 ---
 
 # ADR-007 erratum E4: AI agents before app keys
 
-**Status: PROPOSED, 2026-12-31, revision 3.** The CTO agreed to the new order (E4-1, E4-2). The Technical Architect found nothing that blocks and asked for five text changes. The Postgres & Data Modeling Specialist tested the tables, the foreign key of E4-7 and the changed `acl2_tenant_ids()`. Security asked for three changes to E4-2, E4-5 and E4-7. All of these are in. In E4-7 we took another way than the one Security asked for; Security confirmed it, and added the rule for creating a run. **Before the verdict, the Postgres specialist still confirms two additions to "Tables".**
+**Status: ACCEPTED, 2026-12-31** (Solution Architect verdict, TICK-1333)**.** The CTO agreed to the new order (E4-1, E4-2). The Technical Architect found nothing that blocks and asked for five text changes. The Postgres & Data Modeling Specialist tested the tables, the foreign key of E4-7 and the changed `acl2_tenant_ids()`. Security asked for three changes to E4-2, E4-5 and E4-7. All of these are in. In E4-7 we took another way than the one Security asked for; Security confirmed it, and added the rule for creating a run. The Postgres specialist then tested and confirmed the last two additions to "Tables".
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9; see "Invariants".
 
@@ -77,7 +78,7 @@ evidence: "docs/adr/ADR-007/E4/critique/: two tests by the Postgres specialist o
 | `nava_worker` | SELECT on `tenant_id, id, principal_id, kind, agent_key, scopes, state` of `app_installation`, under the usual tenant policy. Nothing on `scoped_token` |
 | `app_installation`, second unique key | `UNIQUE (tenant_id, id, agent_key)`, for the next row. Ships with the lock |
 | `agent_run.installation_id` | `uuid`, with the foreign key `(tenant_id, installation_id, agent_key)` to that unique key, so a run can't point to another agent's installation or to an ordinary app's. Set on INSERT, never changed. Nullable, because S38, which comes earlier, creates runs only on a test system with a scripted model and without an installed agent; S40's code refuses a run without one. TICK-1361 adds the column with the foreign key as `NOT VALID`, and validates it in a second file |
-| `tenant_secret.entered_by` | Who entered the current model key: `uuid`, foreign key with `tenant_id` to `principals`. The server sets it from the caller on every new key and every `Replace`. Nullable, because the table already holds other kinds of secrets; required for a model key. Part of S86 (TICK-1670), **not reviewed by the Postgres specialist yet** |
+| `tenant_secret.entered_by` | Who entered the current model key: `uuid`, foreign key with `tenant_id` to `principals`. The server sets it from the caller on every new key and every `Replace`. Nullable, because the table already holds other kinds of secrets; required for a model key. It is one of the audited columns, so it can't change without an audit entry. `nava_app` may read it; `nava_worker` and `nava_rekey` may not. Part of S86 (TICK-1670) |
 
 - `agent_version` has one row per version, so no foreign key can check `agent_key`. The install route checks it.
 - **When a tenant is removed,** its `agent_run` rows are deleted before its `app_installation` rows; otherwise the new foreign key stops the removal.
@@ -189,7 +190,7 @@ Security agreed to the ratings on 2026-12-31. For E4-R2 the condition is that th
 | Take "who entered the key" from the audit log | The approval screen would depend on searching the log. A column is one read |
 | Mark an agent by a pattern in `app_key` | Nothing enforces it |
 
-**Dissent:** none so far.
+**Dissent:** none.
 
 ## Competitive Gate (ADR-008)
 

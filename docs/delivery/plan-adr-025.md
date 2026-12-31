@@ -13,7 +13,7 @@ owner: Technical Lead
 
 > **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md):** S20 starts after S85 and S81, S91 after S20 and S88, and both come before S40 (replaces D-25-5). S20 also returns whether a key's issuer is still an administrator, and S92 shows it.
 
-> **To be changed by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md)** (PROPOSED, 2026-12-31): the agent part of S20 and S91 comes first, in two releases. The Technical Lead updates this plan once E4 is accepted.
+> **Changed by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md)** (ACCEPTED, 2026-12-31): the agent part of S20 and S91 comes first, in two releases. The Technical Lead updates this plan in PR #1653.
 
 ## Summary
 

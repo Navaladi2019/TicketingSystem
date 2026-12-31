@@ -23,7 +23,7 @@ deciders: "Security & Multi-Tenancy Reviewer (wrote D16; confirmed D14); CTO (pu
 
 > **Amended by [ADR-026](ADR-026-apps-platform.md)** (ACCEPTED, 2026-12-26). A2-3 and A2-4: a fourth action, `version`, for new code or changed settings of an app that has, or ever had, a `records:*` scope. A `version` or `connection` request can be filed for such an app even if it has no `records:*` scope now. A2-7 and A2-8: an `add_scope` approval, and one for a rule that names the app, also covers and shows the version and settings.
 
-> **To be amended by [ADR-007-E4](ADR-007-E4-agents-before-app-keys.md)** (PROPOSED, 2026-12-31). A2-8: for a rule that names an AI agent, the approver also sees the AI model. A2-9: while an agent is installed, one admin can't change where the ticket text goes.
+> **Amended by [ADR-007-E4](ADR-007-E4-agents-before-app-keys.md)** (ACCEPTED, 2026-12-31). A2-8: for a rule that names an AI agent, the approver also sees the AI model. A2-9: while an agent is installed, one admin can't change where the ticket text goes.
 
 **What changes:** today a second admin must approve a change that gives people more access. The same now holds for an access rule that names an installed app, and for a new key with which an app can read or write tickets, except the first key, made when the app is installed. No rule names the app yet, so that key reads nothing.
 **Why:** otherwise an admin who may not see HR cases could make a key for the HR app and read them alone.
