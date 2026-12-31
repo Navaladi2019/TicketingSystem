@@ -42,7 +42,13 @@
 #                    (db-roles/migrate idempotency, roles, hba) and the
 #                    internal overlay; they run even when an earlier phase
 #                    failed (TICK-563; they were the stack-db and
-#                    stack-internal jobs)
+#                    stack-internal jobs). Its check is named stack-platform
+#   stack-stories    full runs only (TICK-1979): the slowest story cases
+#                    (job=stack-stories) on a stack of their own, beside the
+#                    stack job, with the same image build
+#   stack-verdict    reports the required check "stack": red unless stack and
+#                    stack-stories both did what the changes job decided
+#                    (TICK-1979)
 #   coverage         merges the unit and integration coverage profiles and
 #                    fails below 95% (make check-coverage, TICK-518). Runs whenever
 #                    unit does; a change that needs unit also runs integration
@@ -111,9 +117,11 @@
 # others; without one it builds that service from source as before.
 # Budget: see "Job time budgets" in docs/quality/ci-pipeline.md. stack builds
 # the images first (4 to 13 minutes, by how much of the image cache survives),
-# then runs about 10 to 12 minutes of stack cases and 2 to 3 of database and
-# overlay cases on a full run (about 2 to 3 of smoke cases and no other phase
-# on a fast run, TICK-652), so its timeout-minutes is 60 (TICK-400, TICK-563, TICK-1472, TICK-1538: the cases take 32 to 40 min, by runner);
+# then runs its cases: on a full run 18 to 25 minutes, by runner, and 2 to 3 of
+# database and overlay cases (about 2 to 3 of smoke cases and no other phase
+# on a fast run, TICK-652). stack-stories does the same with 17 to 26 minutes of
+# cases (both ranges from the logs of 2026-12-31, TICK-1979). In one job the cases took
+# 35 to 51 minutes and ran into the limit. timeout-minutes is 60 for each (TICK-400, TICK-563, TICK-1472, TICK-1538);
 # integration is at 20 (TICK-1199), integration-solo at 28 (TICK-1472), lint at 30 (TICK-1890), isolation at 15 (TICK-1003), unit at 20 (TICK-1527: go test -race took 7 to 9 min of the 10, hosted), the others at 10
 # or 5. Each job keeps its
 # own Go build cache (key per job, go.sum, go.mod and UTC day, saved by the day's first
@@ -256,6 +264,10 @@ jobs:
       stack: ${{ steps.stages.outputs.stack }}
       # The stack-case areas make stack-tests runs: all, none or a list (TICK-563).
       areas: ${{ steps.stages.outputs.areas }}
+      # Whether the stack-stories job runs: on a full run that needs the stack
+      # (TICK-1979). Not the full output below, which is also true on a fast
+      # story-branch run. An output can read env, a job's if: cannot.
+      stack_stories: ${{ steps.stages.outputs.stack == 'true' && env.CI_FULL == 'true' }}
       # How stack builds its images: real or thin (TICK-628).
       images: ${{ steps.stages.outputs.images }}
       # Whether the temporal-server job runs (TICK-641).
@@ -922,11 +934,16 @@ jobs:
     # of cases. Each phase starts from a fresh stack, as those jobs did, and
     # runs even when an earlier phase failed, so one red run still reports all
     # three.
-    # 60 on both kinds of runner, was 50 on GitHub-hosted (TICK-1538): the
-    # stack cases take 32 min on most GitHub runners and 40 on a slow one, and
-    # a real image build 5 to 8 more, so runs 51622681079 (first attempt) and
-    # 51658424136 were cancelled at 50 with no test failed. The limit stops a
-    # hung job; it doesn't measure speed. Over 60, cut time from the job.
+    # 60 on both kinds of runner. The limit stops a hung job; it doesn't
+    # measure speed. With every case in this job, a slow runner took more than
+    # 60 min with no test failed (runs 52942553223 and 52987168200, first
+    # attempt), so the slowest story cases moved to stack-stories (TICK-1979).
+    # Over 40, move more cases to the shorter of the two jobs: the job= of the
+    # case header decides. Don't raise the limit.
+    # The check is named stack-platform because stack, the name main requires,
+    # is the verdict over both jobs (stack-verdict). The steps marked with an
+    # anchor (&) are the ones stack-stories repeats (*).
+    name: stack-platform
     needs: [runner, changes]
     if: needs.changes.outputs.stack == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
@@ -957,7 +974,8 @@ jobs:
       # workflow's CI_FULL expression (keep the two equal).
       STACK_TIER: ${{ (github.event.schedule == '41 2 * * *' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:full'))) && 'all' || 'smoke' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - &stack-checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Self-hosted (TICK-641): this run's compose project, image tag and
       # host ports, and the nava.ci.owner label of its clusters, which the
       # self-hosted-cleanup job removes.
@@ -966,7 +984,8 @@ jobs:
         env:
           ID: ci-${{ github.run_id }}
         run: make ci-self-hosted-env
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+      - &stack-go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
           cache: false
@@ -991,13 +1010,16 @@ jobs:
       # type=gha. Self-hosted: neither (setup-buildx-action's builder is
       # throwaway, its cache gone after the job); the persistent nava-ci
       # builder instead, selected through BUILDX_BUILDER (TICK-641).
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - &stack-buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: needs.runner.outputs.self_hosted != 'true'
         with:
           driver-opts: image=${{ env.BUILDKIT_IMAGE }}
-      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
+      - &stack-runtime
+        uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
         if: needs.runner.outputs.self_hosted != 'true'
-      - name: Persistent buildx builder nava-ci (self-hosted)
+      - &stack-builder
+        name: Persistent buildx builder nava-ci (self-hosted)
         if: needs.runner.outputs.self_hosted == 'true'
         run: make ci-builder
       # One go build of the seven service binaries for the thin images
@@ -1018,7 +1040,8 @@ jobs:
       # nava/<service>; image-ci then leaves the hits out of the bake
       # (PREBUILT_SERVICES). A miss (the change edits a key input, or the
       # pull fails) is not an error: image-ci builds that one, as before.
-      - name: Published CI images (temporal-server, keycloak)
+      - &stack-prebuilt
+        name: Published CI images (temporal-server, keycloak)
         run: make prebuilt-pull
       # TICK-1128: a full run's OpenObserve image, by compose.yaml's digest,
       # from ECR Public or else Docker Hub; every later step uses that image
@@ -1026,7 +1049,8 @@ jobs:
       - name: OpenObserve image by digest (ECR Public, then Docker Hub)
         run: make openobserve-pull
       # Once per run: every phase below uses these images.
-      - name: Build images (layer cache in gha, or nava-ci on self-hosted)
+      - &stack-images
+        name: Build images (layer cache in gha, or nava-ci on self-hosted)
         id: images
         run: make image-ci
 
@@ -1034,7 +1058,8 @@ jobs:
       # node --test --experimental-strip-types, so the Node of sdk/ts/.nvmrc
       # (22), not the runner's default; same setup as the sdk job. The npm
       # cache key covers the Bruno CLI's lockfile too (TICK-1003).
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - &stack-node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: sdk/ts/.nvmrc
           cache: ${{ needs.runner.outputs.self_hosted != 'true' && 'npm' || '' }}
@@ -1046,11 +1071,13 @@ jobs:
       # No case resolves the CLI's dependency tree from the registry, which
       # failed s8_entity_types on a tarball published 32 s earlier (run
       # 44604840061).
-      - name: Bruno CLI from its lockfile
+      - &stack-bruno
+        name: Bruno CLI from its lockfile
         run: make bruno-cli
 
       # Phase 1: the platform and Temporal cases.
-      - name: Start the stack
+      - &stack-start
+        name: Start the stack
         id: up
         run: make stack-up
       # Every case with job=stack in deploy/compose/test/cases/*.sh, in registry order, each in
@@ -1065,7 +1092,8 @@ jobs:
         run: make stack-tests JOB=stack
       # TICK-696: host and per-container memory after the cases, so a fast run
       # (no operator profile) and a full run compare. Never fails.
-      - name: Stack memory (stack)
+      - &stack-memory
+        name: Stack memory
         if: always() && steps.up.outcome == 'success'
         run: make stack-mem
       # sdk and identity_attacks write these; both are full-tier (TICK-652).
@@ -1145,10 +1173,12 @@ jobs:
             widget/test-results
           if-no-files-found: warn
           retention-days: 14
-      - name: Logs on failure (stack)
+      - &stack-logs
+        name: Logs on failure
         if: always() && (steps.up.outcome == 'failure' || steps.cases-stack.outcome == 'failure')
         run: make stack-logs
-      - name: Tear down (stack)
+      - &stack-teardown
+        name: Tear down
         if: always()
         run: make stack-down
 
@@ -1203,6 +1233,121 @@ jobs:
             ~/go/pkg/mod
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
+  stack-stories:
+    # TICK-1979: the slowest story cases (job=stack-stories in the case
+    # header), in parallel with stack, on a runner and a fresh stack of their
+    # own. Full runs only: none of them is tier=smoke. In one job, all cases
+    # took 35 to 51 min and a slow runner hit the 60-minute limit. The cost is a
+    # second image build and stack start per full run. Each case seeds what it
+    # needs, because no case of the stack job has run here. For the limit and
+    # what to do over 40 min, see stack.
+    needs: [runner, changes]
+    if: needs.changes.outputs.stack_stories == 'true'
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
+    timeout-minutes: 60
+    env:
+      # As in stack, which explains each one.
+      IMAGE_CACHE: ${{ needs.runner.outputs.self_hosted == 'true' && 'local' || 'gha' }}
+      NAVA_CATEGORIES_ENABLED: "true"
+      IMAGE_THIN: ${{ needs.changes.outputs.images == 'thin' && '1' || '' }}
+      NAVA_INTERPTEST_PREBUILT: "1"
+      AREAS: ${{ needs.changes.outputs.areas }}
+      STACK_TIER: all
+      # On main the stack job writes the image cache; two writers would race.
+      CACHE_WRITE: "false"
+      # make/stack.mk picks the compose profiles from these cases, not from the
+      # default list of jobs.
+      JOB: stack-stories
+    steps:
+      - *stack-checkout
+      # A project, image tag and host ports beside those of the stack job,
+      # which can run on the same host.
+      - name: Per-run Docker names (self-hosted)
+        if: needs.runner.outputs.self_hosted == 'true'
+        env:
+          ID: ci-${{ github.run_id }}-stories
+        run: make ci-self-hosted-env
+      - *stack-go
+      # The stack job's cache, which holds the build of ci-binaries. Only that
+      # job saves it.
+      - name: Restore the stack job's Go build cache
+        if: needs.runner.outputs.self_hosted != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-stack-${{ hashFiles('**/go.sum', '**/go.mod') }}-${{ needs.runner.outputs.cache_day }}
+          restore-keys: |
+            go-stack-${{ hashFiles('**/go.sum', '**/go.mod') }}-
+            go-stack-
+      - name: BuildKit image by digest
+        run: make buildkit-pull
+      - *stack-buildx
+      - *stack-runtime
+      - *stack-builder
+      # Unlike stack, only for thin images: this job saves no Go cache.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.IMAGE_THIN == '1'
+        with:
+          node-version-file: widget/.nvmrc
+      - name: Build the Go service binaries
+        if: env.IMAGE_THIN == '1'
+        run: make ci-binaries
+      - *stack-prebuilt
+      - name: OpenObserve image by digest (ECR Public, then Docker Hub)
+        run: make openobserve-pull
+      - *stack-images
+      - *stack-node
+      - *stack-bruno
+      - *stack-start
+      - name: Stack cases (stack-stories)
+        id: cases-stack
+        env:
+          PARALLEL: "1"
+        run: make stack-tests JOB=stack-stories
+      - *stack-memory
+      # As in stack: traces, screenshots and the HTML report of a failed browser case.
+      - name: Playwright traces on failure (stack-stories)
+        if: always() && steps.cases-stack.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: stack-stories-playwright-report
+          path: |
+            console/playwright-report
+            console/test-results
+            operator-console/playwright-report
+            operator-console/test-results
+            widget/playwright-report
+            widget/test-results
+          if-no-files-found: warn
+          retention-days: 14
+      - *stack-logs
+      - *stack-teardown
+
+  stack-verdict:
+    # TICK-1979: the check main requires is named stack. This job reports it
+    # for stack and stack-stories: a failed, cancelled or wrongly skipped one
+    # makes it red (scripts/ci/stack-verdict.sh). always(): when a needed job
+    # fails, a job without it is skipped, which GitHub shows as passed. The
+    # rest is the condition of changes, so a run started by any other label
+    # skips it with the rest.
+    name: stack
+    needs: [changes, stack, stack-stories]
+    if: always() && (github.event_name != 'schedule' || github.event.schedule == '41 2 * * *') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Both stack jobs did what this run needs
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          NEED_STACK: ${{ needs.changes.outputs.stack }}
+          NEED_STORIES: ${{ needs.changes.outputs.stack_stories }}
+          STACK: ${{ needs.stack.result }}
+          STORIES: ${{ needs.stack-stories.result }}
+        run: make check-stack-verdict
+
   self-hosted-cleanup:
     # TICK-641: on the self-hosted runner, after every job that uses Docker,
     # whether it passed, failed, was skipped or cancelled, removes this run's
@@ -1214,7 +1359,7 @@ jobs:
     # CI_BUILDX_KEEP_GB (repository variable, default 20). Workspace leftovers
     # (.ci-bin, coverage files, certificates) go with the next job's checkout,
     # which cleans the workspace.
-    needs: [runner, integration, integration-solo, isolation, stack]
+    needs: [runner, integration, integration-solo, isolation, stack, stack-stories]
     if: always() && needs.runner.outputs.self_hosted == 'true'
     runs-on: [self-hosted, wsl]
     timeout-minutes: 10
@@ -1223,6 +1368,11 @@ jobs:
       - name: Remove this run's containers, volumes, networks and image tags
         env:
           ID: ci-${{ github.run_id }}
+        run: make ci-self-hosted-cleanup
+      - name: The same for the stack-stories job
+        if: always()
+        env:
+          ID: ci-${{ github.run_id }}-stories
         run: make ci-self-hosted-cleanup
       - name: Trim the nava-ci build cache
         if: always()
@@ -1502,7 +1652,8 @@ jobs:
     # and the SDK did not change (SDK=false), and a skipped widget when widget/ and sdk/ts/ did not (WIDGET=false). TICK-1003: likewise a skipped
     # isolation when the changes job's full output is false; on a story-branch
     # pull request it is always true (TICK-1031), so isolation must succeed.
-    needs: [changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, coverage, sdk, widget, console]
+    # TICK-1979: likewise a skipped stack-stories when this is not a full run (STACK_STORIES=false).
+    needs: [changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, stack-stories, coverage, sdk, widget, console]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(github.base_ref, 'TICK-') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1514,7 +1665,8 @@ jobs:
           SDK: ${{ needs.changes.outputs.sdk }}
           WIDGET: ${{ needs.changes.outputs.widget }}
           FULL: ${{ needs.changes.outputs.full }}
-          RESULTS: changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} unit=${{ needs.unit.result }} temporal-server=${{ needs.temporal-server.result }} integration=${{ needs.integration.result }} integration-solo=${{ needs.integration-solo.result }} isolation=${{ needs.isolation.result }} commit-check-budget=${{ needs.commit-check-budget.result }} stack=${{ needs.stack.result }} coverage=${{ needs.coverage.result }} sdk=${{ needs.sdk.result }} widget=${{ needs.widget.result }} console=${{ needs.console.result }}
+          STACK_STORIES: ${{ needs.changes.outputs.stack_stories }}
+          RESULTS: changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} unit=${{ needs.unit.result }} temporal-server=${{ needs.temporal-server.result }} integration=${{ needs.integration.result }} integration-solo=${{ needs.integration-solo.result }} isolation=${{ needs.isolation.result }} commit-check-budget=${{ needs.commit-check-budget.result }} stack=${{ needs.stack.result }} stack-stories=${{ needs.stack-stories.result }} coverage=${{ needs.coverage.result }} sdk=${{ needs.sdk.result }} widget=${{ needs.widget.result }} console=${{ needs.console.result }}
         run: make check-full-suite
 
   story-branches:
@@ -1586,7 +1738,7 @@ jobs:
     # names the event (EVENT). A skipped job is not a failure; a cancelled run
     # does not fire this. The govulncheck workflow has its own, named
     # vulncheck-main-red (TICK-641, TICK-1145).
-    needs: [runner, changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, coverage, sdk, widget, console]
+    needs: [runner, changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, stack-stories, coverage, sdk, widget, console]
     if: failure() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.schedule == '41 2 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 5
