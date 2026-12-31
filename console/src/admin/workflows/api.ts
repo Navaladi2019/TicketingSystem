@@ -1,7 +1,8 @@
 // The WorkflowClient over the public API, through @nava/sdk. A workflow's `body` is read from and written to the
 // response text: JSON.parse rounds the long numbers that the engine compares exactly.
-import { NavaProblem, RateLimited, type NavaClient, type WorkflowDefinitionSummary } from "@nava/sdk"
+import { NavaProblem, type NavaClient, type WorkflowDefinitionSummary } from "@nava/sdk"
 
+import { atMost, patient, TYPES_AT_ONCE } from "~/api/patient"
 import { WorkflowError, type CheckResult, type Problem, type RecordField, type RecordType, type StepType, type WorkflowClient, type WorkflowDraft, type WorkflowSummary } from "./client"
 import { FORMAT, readBody, writeBody } from "./model"
 
@@ -131,64 +132,11 @@ function keyFrom(name: string): string {
   return slug.length < 2 ? "workflow" : slug
 }
 
-/**
- * The API allows a tenant 50 requests a second with a burst of 100 (TICK-1970, Build 9), and the record types are one
- * request each: they are read a few at a time, and a refused request is repeated alone.
- */
-const TYPES_AT_ONCE = 5
-const REPEATS = 3
 /** How long the types the list has read are still good enough for the builder that opens from it. */
 const JUST_READ_MS = 30_000
 
 /** The types last read over one API client, for one builder to take. The list and the builder each make their own client. */
 const justRead = new WeakMap<NavaClient, { at: number; words: string; types: RecordType[] }>()
-
-function pause(seconds: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const stop = () => {
-      clearTimeout(timer)
-      reject(signal!.reason as Error)
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", stop)
-      resolve()
-    }, seconds * 1000)
-    signal?.addEventListener("abort", stop, { once: true })
-  })
-}
-
-/** One request, repeated after `Retry-After` while the answer is 429. Nothing is sent once `signal` is aborted. */
-async function patient<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-  for (let repeats = 0; ; repeats++) {
-    signal?.throwIfAborted()
-    try {
-      return await send()
-    } catch (error) {
-      if (!(error instanceof RateLimited) || repeats >= REPEATS) throw error
-      await pause(error.retryAfter ?? 1, signal)
-    }
-  }
-}
-
-/** `work` over every item, in order, at most `limit` at a time. After one fails, no other is started. */
-async function atMost<T, R>(limit: number, items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = []
-  let next = 0
-  let failed = false
-  const worker = async () => {
-    while (!failed && next < items.length) {
-      const i = next++
-      try {
-        out[i] = await work(items[i]!)
-      } catch (error) {
-        failed = true
-        throw error
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
-  return out
-}
 
 async function pages<T>(read: (cursor?: string) => Promise<{ items: T[]; next_cursor?: string | null }>): Promise<T[]> {
   const out: T[] = []
