@@ -85,6 +85,7 @@ All created in `backlog` on 2026-12-08. Feature, stories and spikes are assigned
 | TICK-1331 | S38: The workflow engine can run an AI agent step durably (loop host, release N) |
 | TICK-1353 | P13-15 Claim-check converter for nava.agent (D37) with CI-11 |
 | TICK-1354 | P13-16 Agent loop host and AI step kinds in the interpreter (release N) |
+| TICK-1977 | P13-16a Stop, the hourly check and Retry know agent runs; only the engine may start an agent |
 | TICK-1355 | P13-17 Crash and replay CI (CI-2, CI-3), pin replay gate and S38 kit |
 | TICK-1356 | P13-18 Handbook update (S38) |
 | TICK-1332 | S39: AI run view API: what each AI step read, said, did and cost |
@@ -136,6 +137,7 @@ flowchart LR
   subgraph S38[S38 loop host, release N]
     T15[P13-15 claim-check converter<br/>core-dev]
     T16[P13-16 loop host, AI step kinds<br/>core-dev]
+    T16a[P13-16a stop, hourly check, Retry<br/>backend-dev]
     T17[P13-17 crash/replay CI, kit<br/>qa]
     T18[P13-18 handbook<br/>TL]
   end
@@ -170,6 +172,7 @@ flowchart LR
   SP3 --> T16
   T15 --> T16
   T10 --> T15
+  T10 --> T16a --> T17
   SP1 --> T16
   T09 --> T16
   T16 --> T17 --> T18
@@ -290,7 +293,7 @@ Settled by SP-1 (Technical Lead, TICK-1342, 2026-12-26):
 
 SP-1 may change field names or add a field; it may not remove the error rule. A change is made on SP-1's branch and merged into `main`, never as a new issue.
 
-**C3 · loop host → gates and tools** (P13-16 → P13-22, P13-23). The host never applies anything itself. Each model output goes through `gate.Check(ctx, run RunRef, out ModelOutput) (Decision, error)` (D8 / RFC D18); each tool call through `tools.Executor.Call(ctx, run RunRef, call ToolCall) (ToolResult, error)` (RFC D15, D21). P13-16 ships both interfaces with a stub that refuses everything; P13-22 and P13-23 implement them. The exact signatures are pinned in P13-16's PR description and copied into P13-22/23 by the Technical Lead before those tasks are released.
+**C3 · loop host → gates and tools** (P13-16 → P13-22, P13-23). The host never applies anything itself. Each model output goes through `gate.Check(ctx, run RunRef, out ModelOutput) (Decision, error)` (D8 / RFC D18); each tool call through `tools.Executor.Call(ctx, run RunRef, call ToolCall) (ToolResult, error)` (RFC D15, D21). P13-16 ships both interfaces with a stub that refuses everything; P13-22 and P13-23 implement them. The exact signatures are pinned in P13-16's PR description and copied into P13-22/23 by the Technical Lead before those tasks are released. **Added 2026-12-31:** `tools.Executor.Offered(ctx, run RunRef) (actions []string, leftOut bool, err error)`; a `Decision` is `refuse`, `suggest` or `run`; the fields of an AI step in a definition and their limits are in TICK-1354, "Fixed before you start", and TICK-1362 publishes that format.
 
 **C4 · run view API** (P13-19 → P13-26, TICK-1872). `GET /api/v1/ai/runs/{id}` and `GET /api/v1/ai/runs?workflow_id=`, by the reader's level (ADR-012-A3 P11, which replaces RFC D29's comparison of read sets):
 
@@ -463,6 +466,8 @@ Normative text: [ADR-012-A4](../adr/ADR-012-A4-ai-accuracy-check.md), above all 
 | **D-13-23** | **S40 only suggests; `apply` is part 1 of S45** (ADR-012-A4; the owner agreed on 2026-12-31). **S45 has two parts, each with its own PR to `main`.** Otherwise S42 and S45 would wait for each other: S42's `act` needs `apply`, and shadow runs need S42. **Part 1 starts** when S40 is accepted, one customer has 200 decided suggestions or asks for automatic triage, and the owner has agreed to the new test costs. The Technical Lead watches this. **Part 2** follows S42. **S42** starts after S40 with agent versions and their tests; only its `act` tasks wait for part 1. **Dissent** (Solution Architect, RFC-063 §3.7): this withholds `apply` from a model that has shown it is good enough. The Technical Lead's reason: that proof would come from made-up tickets only. |
 | **D-13-24** | **The accuracy test is one task, TICK-1976, and the prompt is tuned there, not in TICK-1362.** Tuning already calls a real model, and nobody may do that before the owner gives the key. TICK-1362 therefore builds everything against the fake model, with a first prompt. **Order in TICK-1976:** ask the owner, tune, freeze the hash, write the tickets, score. The author of the prompt tunes and freezes; other agents write, label and score. **The scored runs also wait for TICK-1363:** the ADR doesn't ask for this, but a fix to the tools there can change what the model reads without changing the hash. **One question to the owner** covers the key, the limits ($15 per command, $60 in total), Gemini on the paid tier, made-up tickets only, machine time and the 50 labels. **If no model passes,** the next batch stays in the same task. |
 | **D-13-25** | **Our own agent rows aren't inserted by `nava_app`.** Since S37, only that role may insert into `agent_version` (checked on the S37 branch, 2026-12-31), and S42 will forbid it to write `source = 'platform'`. If TICK-1362 seeded `triage` as `nava_app`, S42's policy would break it. TICK-1362 names the role, and the Postgres & Data Modeling Specialist reviews it. S42 checks it again before it adds the policy. |
+| **D-13-26** | **S38 starts before S37 and S88 are in `main`** (Technical Lead, 2026-12-31). The owner wants the AI integration by 2027-01-01, and S38 is on the critical path. Its branch starts from S37's, with S88's and `main` merged in. This departs from `branching-strategy.md`, "Story independence": a dependent story waits, and stories aren't merged into each other. Cost: later fixes in S37 or S88 must be merged into S38 too, and S38 can't reach `main` before both. S81 waits for S38. It is an exception for S38, not a new rule. |
+| **D-13-27** | **P13-16 is split: Stop, the hourly check and Retry go to P13-16a (TICK-1977)** (Technical Lead, 2026-12-31), for the Senior Software Engineer, in parallel with P13-15 and P13-16. P13-16 was too big for one agent, and this part needs only S37's tables. Contract: `workflow_ref.ai_applied` is step id → count. SP-0's stricter parent rule (F9) is its first PR, straight into `main`. |
 
 ## The cut, said out loud
 
