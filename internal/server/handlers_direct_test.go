@@ -157,6 +157,9 @@ func tenantCalls() []call {
 		{"ListRecordRuns", func(ctx context.Context, h *handlers) (any, error) {
 			return h.ListRecordRuns(ctx, api.ListRecordRunsRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
+		{"GetWorkflowBoard", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowBoard(ctx, api.GetWorkflowBoardRequestObject{Key: "triage"})
+		}},
 		{"GetWorkflowRun", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetWorkflowRun(ctx, api.GetWorkflowRunRequestObject{Id: uuid.NewString()})
 		}},

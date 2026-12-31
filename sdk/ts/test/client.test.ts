@@ -525,3 +525,18 @@ test("workflow runs: retry posts to :retry with the caller's key, and no body", 
   await assert.rejects(h.client.workflowRuns.retry("r1"), (e) => e instanceof NavaProblem && e.code === "already_retried");
   assert.ok(h.calls[1]!.headers.get("Idempotency-Key"));
 });
+
+test("workflows: board asks for the numbers and boardRuns for the cards of one entry", async () => {
+  const count = { count: 2, not_all_counted: false };
+  const h = harness([
+    () => json(200, { workflow: { key: "triage", name: null, current_version: 1 }, failed: count, steps: [], hidden: null }),
+    () => json(200, { items: [], next_cursor: "c2" }),
+    () => json(400, problem(400, "validation_failed")),
+  ]);
+  assert.deepEqual((await h.client.workflows.board("triage")).failed, count);
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/workflow-definitions/triage/board");
+  assert.equal(new URL(h.calls[0]!.url).search, "");
+  assert.equal((await h.client.workflows.boardRuns("triage", "failed", { version: 2, cursor: "c1", limit: 20 })).next_cursor, "c2");
+  assert.deepEqual(Object.fromEntries(new URL(h.calls[1]!.url).searchParams), { runs: "failed", version: "2", cursor: "c1", limit: "20" });
+  await assert.rejects(h.client.workflows.boardRuns("triage", "waiting"), (e) => e instanceof NavaProblem && e.code === "validation_failed");
+});

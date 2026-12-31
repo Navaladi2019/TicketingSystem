@@ -24,6 +24,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflowdefs"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflowruns"
 )
 
 // The builder's workflow endpoints (TICK-1883, ADR-024 D1, D5): the list, old
@@ -197,6 +198,8 @@ type workflowSummary struct {
 	PublishedAt    *time.Time            `json:"published_at"`
 	Trigger        *workflowTrigger      `json:"trigger"`
 	Draft          *workflowDraftSummary `json:"draft"`
+	// FailedRuns is null for a key that has only a draft.
+	FailedRuns *api.WorkflowRunCountOrNull `json:"failed_runs"`
 }
 
 type workflowVersionSummary struct {
@@ -218,7 +221,7 @@ func (h *handlers) ListWorkflowDefinitions(ctx context.Context, req api.ListWork
 	if !ok {
 		return nil, errNoPrincipal
 	}
-	if h.pool == nil || h.cursors == nil {
+	if h.pool == nil || h.cursors == nil || h.acl == nil {
 		return nil, notImplemented()
 	}
 	limit := defaultListLimit
@@ -237,15 +240,25 @@ func (h *handlers) ListWorkflowDefinitions(ctx context.Context, req api.ListWork
 		}
 		after = string(pos)
 	}
-	var rows []workflowdefs.Summary
+	var (
+		rows   []workflowdefs.Summary
+		failed map[string]workflowruns.Count
+	)
 	if err := tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		admin, err := readWorkflows(ctx, tx, p)
 		if err != nil {
 			return err
 		}
-		rows, err = h.workflows.List(ctx, tx, p.TenantID, after, limit+1, admin)
+		if rows, err = h.workflows.List(ctx, tx, p.TenantID, after, limit+1, admin); err != nil {
+			return err
+		}
+		keys := make([]string, 0, limit)
+		for _, r := range rows[:min(len(rows), limit)] {
+			keys = append(keys, r.Key)
+		}
+		failed, err = h.runReader(tx, p).FailedRuns(ctx, keys)
 		return err
-	}); err != nil {
+	}, tenancy.ReadOnlySnapshot()); err != nil {
 		return nil, workflowError(err)
 	}
 	out := workflowPage[workflowSummary]{Items: make([]workflowSummary, 0, min(len(rows), limit))}
@@ -260,6 +273,9 @@ func (h *handlers) ListWorkflowDefinitions(ctx context.Context, req api.ListWork
 		}
 		if r.Draft != nil {
 			s.Draft = &workflowDraftSummary{r.Draft.BaseVersion, r.Draft.UpdatedAt.UTC()}
+		}
+		if n, ok := failed[r.Key]; ok {
+			s.FailedRuns = runCountOrNull(&n)
 		}
 		out.Items = append(out.Items, s)
 	}

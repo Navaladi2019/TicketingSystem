@@ -56,10 +56,11 @@ type scriptedRows struct {
 	n int
 }
 
-func (r *scriptedRows) Next() bool             { r.n++; return r.n <= len(r.rows) }
-func (r *scriptedRows) Scan(dest ...any) error { return r.rows[r.n-1](dest) }
-func (r *scriptedRows) Err() error             { return r.end }
-func (*scriptedRows) Close()                   {}
+func (r *scriptedRows) Next() bool                  { r.n++; return r.n <= len(r.rows) }
+func (r *scriptedRows) Scan(dest ...any) error      { return r.rows[r.n-1](dest) }
+func (r *scriptedRows) Err() error                  { return r.end }
+func (*scriptedRows) Close()                        {}
+func (*scriptedRows) CommandTag() pgconn.CommandTag { return pgconn.CommandTag{} }
 
 func badRow([]any) error { return errDown }
 
