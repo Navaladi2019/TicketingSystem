@@ -174,6 +174,7 @@ To include old records after all, publish again with another `offset` and `inclu
 |---|---|---|
 | 422 `workflow_definition_invalid` | `date_field_required` at `/trigger/field` | the field is missing, is not filterable, or is not `format: date` |
 | same | `unknown_field` inside `/trigger/when` | a condition names a property the record type lacks |
+| same | `null_comparison` at a `value`, or an element of its list, inside `/trigger/when` | a condition compares with `null`. An empty field equals nothing, not even `null` |
 | same | `invalid` at `/trigger/on` | `include_already_due=true` with another trigger |
 | same | `invalid` at `/trigger/offset` or inside `/trigger/when` | a malformed offset, one beyond ±3650 days, or a malformed condition |
 | same | `not_available` at `linked` inside `/trigger/when` | conditions on linked records are planned but not built (S80) |
