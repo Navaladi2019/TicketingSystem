@@ -626,6 +626,14 @@ INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_
 INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '0a000000-0000-4000-8000-0000000022a1', 'email', 'pat@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', 'outside.example.test', 'active'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '0b000000-0000-4000-8000-0000000022b1', 'email', 'pat@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', 'outside.example.test', 'active');
+-- A person who signs in at the connected company (TICK-1726): the only kind of
+-- row nava_portal may update, so the probes of its two update policies can fail.
+INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000022a2', 'external', 'sam@outside.example.test', true, now()),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000022b2', 'external', 'sam@outside.example.test', true, now());
+INSERT INTO external_identity (tenant_id, id, principal_id, method, connection_id, subject, customer_id, email_domain, state) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a2', '0a000000-0000-4000-8000-0000000022a2', 'oidc', '0a000000-0000-4000-8000-0000000027a1', 'sam', '0a000000-0000-4000-8000-0000000023a1', 'outside.example.test', 'active'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b2', '0b000000-0000-4000-8000-0000000022b2', 'oidc', '0b000000-0000-4000-8000-0000000027b1', 'sam', '0b000000-0000-4000-8000-0000000023b1', 'outside.example.test', 'active');
 INSERT INTO external_invitation (tenant_id, id, email, customer_id, expires_at) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000025a1', 'new@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', now() + interval '7 days'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000025b1', 'new@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', now() + interval '7 days');

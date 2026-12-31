@@ -253,7 +253,7 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.SecretStoreNotAvailable: true, problem.ChangeTooLarge: true, problem.TooManyDrafts: true, problem.VersionChanged: true,
 		problem.AdapterVersionUnsupported: true, problem.AdapterDisabled: true,
 		problem.RunClosed:         true,
-		problem.GuestTicketExists: true,
+		problem.GuestTicketExists: true, problem.NotAGuestTicket: true, problem.GuestTicketClosed: true, problem.CodeAlreadyIssued: true,
 	}
 	reg := loadTestRegistry(t)
 	h := &handlers{reg: reg, log: slog.New(slog.DiscardHandler)}

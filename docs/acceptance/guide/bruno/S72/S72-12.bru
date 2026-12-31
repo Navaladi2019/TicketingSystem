@@ -1,0 +1,26 @@
+meta {
+  name: S72.12 claimGuestTicket 403: staff cannot claim
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/guest-tickets:claim
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"code":"0123456789AB"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

@@ -519,8 +519,7 @@ paths:
         order: tenant admin (403), `If-Match` (428), the document
         (422), the version (412), then the ticket types, fields and
         group it names (422). 422 `invalid_external_access` names each
-        problem with a pointer and a rule; `method_not_available` is a
-        sign-in method this release does not serve;
+        problem with a pointer and a rule;
         `external_unique_field` and `external_requester_missing` are
         the refusals of a publish of an exposed type, and apply while
         access is off too. Newly blocking a domain ends the sessions

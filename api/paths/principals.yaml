@@ -72,3 +72,9 @@ components:
             For a user, the name from the identity provider, or null; never an
             email or a username. For a group, its path relative to the tenant
             root.
+        guest:
+          type: boolean
+          description: >
+            `true` for an outside user who raised one ticket without an
+            account (ADR-017 D12), also after the ticket was moved into an
+            account. Absent for everyone else.

@@ -1,5 +1,5 @@
 meta {
-  name: S70.13 putExternalAccessSettings 422: a method not available yet
+  name: S70.13 putExternalAccessSettings 422: an unknown sign-in method
   type: http
   seq: 13
 }
@@ -18,10 +18,10 @@ headers {
 }
 
 body:json {
-  {"methods":{"guest":true}}
+  {"methods":{"sms":true}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('method_not_available', 422);
+  N.problem('invalid_external_access', 422);
 }

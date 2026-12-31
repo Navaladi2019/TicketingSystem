@@ -7,6 +7,8 @@
 package server_test
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -26,6 +28,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/keycloak/keycloaktest"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity/pgstore"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
@@ -89,7 +92,11 @@ func portalConfig(t *testing.T) portalsession.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return portalsession.Config{Key: key, Rules: portalhost.Rules{
+	codes, err := guestcode.ParseKey(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("g"), 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return portalsession.Config{Key: key, CodeKey: codes, Rules: portalhost.Rules{
 		Domain: "portal.test", TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.9.0.0/16")},
 	}}
 }
@@ -141,7 +148,8 @@ type portalReq struct {
 	method, path, host, peer, cookie, bearer, idemKey, ifMatch, body string
 	origin                                                           string // "" is the host's own on a write, "-" none
 	forwardedHost                                                    string
-	still                                                            bool // leave the clock alone
+	ip                                                               string // the caller's; "" is one fixed address
+	still                                                            bool   // leave the clock alone
 }
 
 func (e *sessionEnv) send(t *testing.T, q portalReq) *httptest.ResponseRecorder {
@@ -160,7 +168,7 @@ func (e *sessionEnv) send(t *testing.T, q portalReq) *httptest.ResponseRecorder 
 	}
 	r := httptest.NewRequestWithContext(t.Context(), q.method, q.path, strings.NewReader(q.body))
 	r.Host, r.RemoteAddr = q.host, q.peer
-	r.Header.Set("X-Real-IP", "203.0.113.7")
+	r.Header.Set("X-Real-IP", cmp.Or(q.ip, "203.0.113.7"))
 	if q.origin == "" && q.method != http.MethodGet {
 		q.origin = "https://" + q.host
 	}

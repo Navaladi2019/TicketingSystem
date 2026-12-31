@@ -1,0 +1,92 @@
+# Path group /api/v1/guest-tickets (ADR-017 D12, E1-5, E4-4; TICK-1726).
+# Shared schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/guest-tickets:claim:
+    post:
+      operationId: claimGuestTicket
+      x-nava-external: true
+      summary: Move a guest's ticket into the caller's account
+      description: >
+        For an outside user who signed in with an emailed code or through
+        their company, and who holds the code of a ticket raised without an
+        account. The caller becomes the ticket's requester; the code and its
+        sessions stop working. A guest gets 403 `external_not_allowed`, staff
+        403 `forbidden`. Every code that moves nothing is the same 404
+        `not_found`, whatever is wrong with it. At most 10 claims an hour from
+        one network and 1,000 at one tenant, right or wrong; then 429
+        `rate_limited`. A body that is not strict JSON (a repeated member, or
+        invalid UTF-8) is 422 `record_invalid`. `Idempotency-Key` is required:
+        a retry with the same key returns the stored answer and is not
+        counted. A refusal writes nothing and stores nothing against the key.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClaimGuestTicketRequest"
+      responses:
+        "200":
+          description: The ticket, now the caller's.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClaimedTicket"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "503":
+          description: retry_later. The ticket kept changing at the same moment, or the session could not be checked. Nothing was written; send the request again.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+components:
+  schemas:
+    ClaimGuestTicketRequest:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          description: The guest's code. Case, spaces and dashes do not matter.
+    ClaimedTicket:
+      type: object
+      required: [entity_type, id, number]
+      properties:
+        entity_type:
+          type: string
+          description: The key of the ticket's type.
+        id:
+          type: string
+          format: uuid
+        number:
+          type: string

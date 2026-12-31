@@ -19,6 +19,16 @@ const defaultSupportName = "Support"
 // customers keeps the earlier requester's comments, which are not support's.
 const otherOutsideLabel = "Another person"
 
+// guestLabel labels a guest to another outside person, such as the customer
+// who moved the guest's ticket into their account. It is also the kind
+// personLabels.kinds gives a guest.
+const guestLabel = "Guest"
+
+const personKindsSQL = `
+SELECT p.id, CASE WHEN EXISTS (SELECT 1 FROM external_identity i
+    WHERE i.tenant_id = $1 AND i.principal_id = p.id AND i.method = 'guest') THEN 'Guest' ELSE p.kind END
+FROM principals p WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])`
+
 // personLabels decides how a comment's author or a change's actor is shown
 // to the caller (ADR-017-E1 E1-7). Staff see every id and no label. An
 // outside user sees their own id and no label, no id and no label for a
@@ -27,7 +37,7 @@ const otherOutsideLabel = "Another person"
 type personLabels struct {
 	caller  identity.Principal
 	support string
-	kinds   map[uuid.UUID]string // principal kind of each other person named
+	kinds   map[uuid.UUID]string // principal kind of each other person named, guestLabel for a guest
 }
 
 // personLabelsFor reads, in tx, what the caller's labels need: nothing for
@@ -63,7 +73,7 @@ func personLabelsFor(ctx context.Context, tx pgx.Tx, p identity.Principal, ids [
 	if s.Support.Name != "" {
 		l.support = s.Support.Name
 	}
-	rows, err := tx.Query(ctx, `SELECT id, kind FROM principals WHERE tenant_id = $1 AND id = ANY($2::uuid[])`, p.TenantID, others)
+	rows, err := tx.Query(ctx, personKindsSQL, p.TenantID, others)
 	if err != nil {
 		return nil, fmt.Errorf("server: read author kinds: %w", err)
 	}
@@ -97,11 +107,13 @@ func (l *personLabels) show(person *uuid.UUID) (*uuid.UUID, *string) {
 // labelFor is the label of another person, by their principal kind. No person
 // is ever named: another outside person reads as someone else, never as
 // support, and everyone else, an unknown or missing kind included, as the
-// tenant's support name. A guest reads as another person too, until S72 gives
-// guests their own label (ADR-017-E1 E1-7).
+// tenant's support name. A guest reads as a guest (ADR-017-E1 E1-7).
 func (l *personLabels) labelFor(kind string) string {
-	if kind == identity.PrincipalKindExternal {
+	switch kind {
+	case identity.PrincipalKindExternal:
 		return otherOutsideLabel
+	case guestLabel:
+		return guestLabel
 	}
 	return l.support
 }

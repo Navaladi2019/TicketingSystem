@@ -163,7 +163,8 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments":    recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":       recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/transitions": recordInvalid,
-		runActionPattern: actionInputsInvalid,
+		runActionPattern:  actionInputsInvalid,
+		claimGuestPattern: recordInvalid,
 	}
 }
 
@@ -333,6 +334,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
 		m.ClaimInTx(putActionsPattern)
+		m.ClaimInTx(claimGuestPattern)
 		m.PassTrials(putActionsPattern, isWorkflowTrial)
 		m.SecretRoutes(secretRoutes()...)
 		if opts.pepper != nil {
@@ -778,9 +780,6 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidExternalAccess:
 					h.reg.Write(w, r, problem.InvalidExternalAccess, pe.fields...)
 					return
-				case problem.MethodNotAvailable:
-					h.reg.Write(w, r, problem.MethodNotAvailable, pe.fields...)
-					return
 				case problem.PublicDomain:
 					h.reg.Write(w, r, problem.PublicDomain, pe.fields...)
 					return
@@ -852,7 +851,7 @@ func (h *handlers) secretRefused(ctx context.Context, secret *secrets.ErrSecretI
 // (TICK-688), and for the cancel of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
 // middleware advises the same on 409 idempotency_in_flight.
 func retryAfter(r *http.Request) time.Duration {
-	if r.Pattern == createRecordPattern || r.Pattern == runActionPattern || r.Pattern == abandonPattern {
+	if r.Pattern == createRecordPattern || r.Pattern == runActionPattern || r.Pattern == claimGuestPattern || r.Pattern == abandonPattern {
 		return idempotency.ClaimRetryAfter
 	}
 	return idempotency.Lease

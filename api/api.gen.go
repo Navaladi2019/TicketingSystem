@@ -1356,6 +1356,20 @@ type ChainReseed struct {
 	SealOutboxId openapi_types.UUID `json:"seal_outbox_id"`
 }
 
+// ClaimGuestTicketRequest defines model for ClaimGuestTicketRequest.
+type ClaimGuestTicketRequest struct {
+	// Code The guest's code. Case, spaces and dashes do not matter.
+	Code string `json:"code"`
+}
+
+// ClaimedTicket defines model for ClaimedTicket.
+type ClaimedTicket struct {
+	// EntityType The key of the ticket's type.
+	EntityType string             `json:"entity_type"`
+	Id         openapi_types.UUID `json:"id"`
+	Number     string             `json:"number"`
+}
+
 // Comment defines model for Comment.
 type Comment struct {
 	// AuthorId Who wrote the comment. For an outside user (ADR-017-E1 E1-7) it is null on every comment but their own: no staff id is shown.
@@ -1852,6 +1866,12 @@ type GroupPath struct {
 	Path string             `json:"path"`
 }
 
+// GuestCode defines model for GuestCode.
+type GuestCode struct {
+	// Code 12 characters, without dashes.
+	Code string `json:"code"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	// DisplayName The caller's name from the identity provider, or null; never an email.
@@ -2006,8 +2026,11 @@ type PortalAddressList struct {
 // PrincipalName defines model for PrincipalName.
 type PrincipalName struct {
 	// DisplayName For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root.
-	DisplayName *string            `json:"display_name"`
-	Id          openapi_types.UUID `json:"id"`
+	DisplayName *string `json:"display_name"`
+
+	// Guest `true` for an outside user who raised one ticket without an account (ADR-017 D12), also after the ticket was moved into an account. Absent for everyone else.
+	Guest *bool              `json:"guest,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
 
 	// Kind `external` is an outside user (ADR-017): a customer, partner or guest, never a member of staff.
 	Kind PrincipalNameKind `json:"kind"`
@@ -3133,6 +3156,11 @@ type ListGroupsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ClaimGuestTicketParams defines parameters for ClaimGuestTicket.
+type ClaimGuestTicketParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // PutMyTimeZoneParams defines parameters for PutMyTimeZone.
 type PutMyTimeZoneParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -3286,6 +3314,16 @@ type AddRecordCommentParams struct {
 type ListRecordDecisionsParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ReissueGuestCodeParams defines parameters for ReissueGuestCode.
+type ReissueGuestCodeParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// RevokeGuestCodeParams defines parameters for RevokeGuestCode.
+type RevokeGuestCodeParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
 }
 
 // GetRecordHistoryParams defines parameters for GetRecordHistory.
@@ -3454,6 +3492,9 @@ type PutExternalCustomerJSONRequestBody = ExternalCustomerRequest
 
 // CreateExternalInvitationJSONRequestBody defines body for CreateExternalInvitation for application/json ContentType.
 type CreateExternalInvitationJSONRequestBody = ExternalInvitationRequest
+
+// ClaimGuestTicketJSONRequestBody defines body for ClaimGuestTicket for application/json ContentType.
+type ClaimGuestTicketJSONRequestBody = ClaimGuestTicketRequest
 
 // PutMyTimeZoneJSONRequestBody defines body for PutMyTimeZone for application/json ContentType.
 type PutMyTimeZoneJSONRequestBody = PutMyTimeZoneRequest
@@ -3670,6 +3711,9 @@ type ServerInterface interface {
 	// ListGroups List the tenant's live groups (tenant admin)
 	// (GET /api/v1/groups)
 	ListGroups(w http.ResponseWriter, r *http.Request, params ListGroupsParams)
+	// ClaimGuestTicket Move a guest's ticket into the caller's account
+	// (POST /api/v1/guest-tickets:claim)
+	ClaimGuestTicket(w http.ResponseWriter, r *http.Request, params ClaimGuestTicketParams)
 	// GetMe The calling user and tenant
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -3772,6 +3816,12 @@ type ServerInterface interface {
 	// ListRecordDecisions The actions that ran on a record, and their inputs
 	// (GET /api/v1/records/{entity}/{id}/decisions)
 	ListRecordDecisions(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ListRecordDecisionsParams)
+	// ReissueGuestCode Give a guest's ticket a new code (staff)
+	// (POST /api/v1/records/{entity}/{id}/guest-code)
+	ReissueGuestCode(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ReissueGuestCodeParams)
+	// RevokeGuestCode Cancel the code of a guest's ticket (staff)
+	// (POST /api/v1/records/{entity}/{id}/guest-code/revoke)
+	RevokeGuestCode(w http.ResponseWriter, r *http.Request, entity Entity, id string, params RevokeGuestCodeParams)
 	// GetRecordHistory A record's change history
 	// (GET /api/v1/records/{entity}/{id}/history)
 	GetRecordHistory(w http.ResponseWriter, r *http.Request, entity Entity, id string, params GetRecordHistoryParams)
@@ -5978,6 +6028,51 @@ func (siw *ServerInterfaceWrapper) ListGroups(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ClaimGuestTicket operation middleware
+func (siw *ServerInterfaceWrapper) ClaimGuestTicket(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ClaimGuestTicketParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ClaimGuestTicket(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -7606,6 +7701,132 @@ func (siw *ServerInterfaceWrapper) ListRecordDecisions(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRecordDecisions(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReissueGuestCode operation middleware
+func (siw *ServerInterfaceWrapper) ReissueGuestCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReissueGuestCodeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReissueGuestCode(w, r, entity, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeGuestCode operation middleware
+func (siw *ServerInterfaceWrapper) RevokeGuestCode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entity" -------------
+	var entity Entity
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entity", r.PathValue("entity"), &entity, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entity", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RevokeGuestCodeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeGuestCode(w, r, entity, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9314,6 +9535,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}", wrapper.GetRecord)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/v1/records/{entity}/{id}", wrapper.PatchRecord)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/history", wrapper.GetRecordHistory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/guest-code", wrapper.ReissueGuestCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/guest-code/revoke", wrapper.RevokeGuestCode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/guest-tickets:claim", wrapper.ClaimGuestTicket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.ListRecordComments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/comments", wrapper.AddRecordComment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/records/{entity}/{id}/decisions", wrapper.ListRecordDecisions)
@@ -14938,6 +15162,183 @@ func (response ListGroups501ApplicationProblemPlusJSONResponse) VisitListGroupsR
 	return err
 }
 
+type ClaimGuestTicketRequestObject struct {
+	Params ClaimGuestTicketParams
+	Body   *ClaimGuestTicketJSONRequestBody
+}
+
+type ClaimGuestTicketResponseObject interface {
+	VisitClaimGuestTicketResponse(w http.ResponseWriter) error
+}
+
+type ClaimGuestTicket200JSONResponse ClaimedTicket
+
+func (response ClaimGuestTicket200JSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ClaimGuestTicket400ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket401ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket401ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket403ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket403ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ClaimGuestTicket404ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket409ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket409ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket422ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket422ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket429ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket429ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket500ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket500ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket501ApplicationProblemPlusJSONResponse Problem
+
+func (response ClaimGuestTicket501ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ClaimGuestTicket503ResponseHeaders struct {
+	RetryAfter *int
+}
+
+type ClaimGuestTicket503ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers ClaimGuestTicket503ResponseHeaders
+}
+
+func (response ClaimGuestTicket503ApplicationProblemPlusJSONResponse) VisitClaimGuestTicketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RetryAfter != nil {
+		w.Header().Set("Retry-After", fmt.Sprint(*response.Headers.RetryAfter))
+	}
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -19997,6 +20398,280 @@ func (response ListRecordDecisions501ApplicationProblemPlusJSONResponse) VisitLi
 	return err
 }
 
+type ReissueGuestCodeRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params ReissueGuestCodeParams
+}
+
+type ReissueGuestCodeResponseObject interface {
+	VisitReissueGuestCodeResponse(w http.ResponseWriter) error
+}
+
+type ReissueGuestCode201JSONResponse GuestCode
+
+func (response ReissueGuestCode201JSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReissueGuestCode400ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode401ApplicationProblemPlusJSONResponse Problem
+
+func (response ReissueGuestCode401ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode403ApplicationProblemPlusJSONResponse Problem
+
+func (response ReissueGuestCode403ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response ReissueGuestCode404ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReissueGuestCode409ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode429ApplicationProblemPlusJSONResponse Problem
+
+func (response ReissueGuestCode429ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode500ApplicationProblemPlusJSONResponse Problem
+
+func (response ReissueGuestCode500ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReissueGuestCode501ApplicationProblemPlusJSONResponse Problem
+
+func (response ReissueGuestCode501ApplicationProblemPlusJSONResponse) VisitReissueGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCodeRequestObject struct {
+	Entity Entity `json:"entity"`
+	Id     string `json:"id"`
+	Params RevokeGuestCodeParams
+}
+
+type RevokeGuestCodeResponseObject interface {
+	VisitRevokeGuestCodeResponse(w http.ResponseWriter) error
+}
+
+type RevokeGuestCode204Response struct {
+}
+
+func (response RevokeGuestCode204Response) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeGuestCode400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeGuestCode400ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode401ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeGuestCode401ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode403ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeGuestCode403ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeGuestCode404ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode409ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeGuestCode409ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode429ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeGuestCode429ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode500ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeGuestCode500ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeGuestCode501ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeGuestCode501ApplicationProblemPlusJSONResponse) VisitRevokeGuestCodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRecordHistoryRequestObject struct {
 	Entity Entity `json:"entity"`
 	Id     string `json:"id"`
@@ -24432,6 +25107,9 @@ type StrictServerInterface interface {
 	// ListGroups List the tenant's live groups (tenant admin)
 	// (GET /api/v1/groups)
 	ListGroups(ctx context.Context, request ListGroupsRequestObject) (ListGroupsResponseObject, error)
+	// ClaimGuestTicket Move a guest's ticket into the caller's account
+	// (POST /api/v1/guest-tickets:claim)
+	ClaimGuestTicket(ctx context.Context, request ClaimGuestTicketRequestObject) (ClaimGuestTicketResponseObject, error)
 	// GetMe The calling user and tenant
 	// (GET /api/v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -24534,6 +25212,12 @@ type StrictServerInterface interface {
 	// ListRecordDecisions The actions that ran on a record, and their inputs
 	// (GET /api/v1/records/{entity}/{id}/decisions)
 	ListRecordDecisions(ctx context.Context, request ListRecordDecisionsRequestObject) (ListRecordDecisionsResponseObject, error)
+	// ReissueGuestCode Give a guest's ticket a new code (staff)
+	// (POST /api/v1/records/{entity}/{id}/guest-code)
+	ReissueGuestCode(ctx context.Context, request ReissueGuestCodeRequestObject) (ReissueGuestCodeResponseObject, error)
+	// RevokeGuestCode Cancel the code of a guest's ticket (staff)
+	// (POST /api/v1/records/{entity}/{id}/guest-code/revoke)
+	RevokeGuestCode(ctx context.Context, request RevokeGuestCodeRequestObject) (RevokeGuestCodeResponseObject, error)
 	// GetRecordHistory A record's change history
 	// (GET /api/v1/records/{entity}/{id}/history)
 	GetRecordHistory(ctx context.Context, request GetRecordHistoryRequestObject) (GetRecordHistoryResponseObject, error)
@@ -25832,6 +26516,39 @@ func (sh *strictHandler) ListGroups(w http.ResponseWriter, r *http.Request, para
 	}
 }
 
+// ClaimGuestTicket operation middleware
+func (sh *strictHandler) ClaimGuestTicket(w http.ResponseWriter, r *http.Request, params ClaimGuestTicketParams) {
+	var request ClaimGuestTicketRequestObject
+
+	request.Params = params
+
+	var body ClaimGuestTicketJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ClaimGuestTicket(ctx, request.(ClaimGuestTicketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ClaimGuestTicket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ClaimGuestTicketResponseObject); ok {
+		if err := validResponse.VisitClaimGuestTicketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -26866,6 +27583,62 @@ func (sh *strictHandler) ListRecordDecisions(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRecordDecisionsResponseObject); ok {
 		if err := validResponse.VisitListRecordDecisionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReissueGuestCode operation middleware
+func (sh *strictHandler) ReissueGuestCode(w http.ResponseWriter, r *http.Request, entity Entity, id string, params ReissueGuestCodeParams) {
+	var request ReissueGuestCodeRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReissueGuestCode(ctx, request.(ReissueGuestCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReissueGuestCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReissueGuestCodeResponseObject); ok {
+		if err := validResponse.VisitReissueGuestCodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeGuestCode operation middleware
+func (sh *strictHandler) RevokeGuestCode(w http.ResponseWriter, r *http.Request, entity Entity, id string, params RevokeGuestCodeParams) {
+	var request RevokeGuestCodeRequestObject
+
+	request.Entity = entity
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeGuestCode(ctx, request.(RevokeGuestCodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeGuestCode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeGuestCodeResponseObject); ok {
+		if err := validResponse.VisitRevokeGuestCodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

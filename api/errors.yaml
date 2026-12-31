@@ -44,6 +44,18 @@ codes:
     status: 409
     title: Ticket already raised
     detail: A guest can raise one ticket, and this guest already has.
+  - code: not_a_guest_ticket
+    status: 409
+    title: Not a guest's ticket
+    detail: No guest raised this ticket and still holds it, so it has no code to change. Nothing was written.
+  - code: guest_ticket_closed
+    status: 409
+    title: Guest's ticket is closed
+    detail: The ticket is closed or its type is not open to outside users, so no code would open it. Nothing was written.
+  - code: code_already_issued
+    status: 409
+    title: Code already given
+    detail: This request already made a new code, which is shown only once. Use a new Idempotency-Key to make another.
   - code: consent_required
     status: 422
     title: Consent required
@@ -416,10 +428,6 @@ codes:
     status: 422
     title: Outside-access request invalid
     detail: The body has a value that is not accepted. See errors for each pointer and rule. Nothing was written.
-  - code: method_not_available
-    status: 422
-    title: Sign-in method not available
-    detail: This release does not serve this sign-in method yet. See errors for the pointer. Nothing was written.
   - code: public_domain
     status: 422
     title: Public mail domain

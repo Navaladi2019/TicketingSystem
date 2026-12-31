@@ -66,9 +66,9 @@ func NewHandler(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Id
 			console.ServeHTTP(w, r)
 		})
 	}
-	// Outermost, so a portal address never reaches the console, the widget
-	// bundle or bearer-token authentication (ADR-017 D6).
-	return httpobs.Middleware(log, tel, noStoreAPI(front(h))), nil
+	// front is outside h, so a portal address never reaches the console, the
+	// widget bundle or bearer-token authentication (ADR-017 D6).
+	return httpobs.Middleware(log, tel, noStoreAPI(newGuestCodes(o).handler(front(h)))), nil
 }
 
 // noStoreAPI sends Cache-Control: no-store on every response under /api/,

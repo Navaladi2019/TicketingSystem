@@ -97,6 +97,19 @@ Files are read at each sign-in, so a new one needs no restart. If the directory 
 
 A guest's code can be tried 10 times an hour from one network and 1,000 times an hour at one tenant, right or wrong; after that the answer is 429. People behind one office address share the 10.
 
+A customer who signed in can move a guest's ticket into their account with its code. `nava-core` counts those tries with the same two limits.
+
+### When a guest's code has leaked
+
+The code opens the ticket for anyone who has it. A member of staff who may edit the ticket can stop it; both calls end every open session of the guest at once.
+
+- **Cancel it:** `POST /api/v1/records/<type>/<ticket id>/guest-code/revoke` with an `Idempotency-Key`. The answer is 204, and nobody can open the ticket with a code.
+- **Give the guest a new one:** `POST /api/v1/records/<type>/<ticket id>/guest-code` with an `Idempotency-Key`. The answer shows the new code once. Send it to the guest over a channel you trust. If you lose the answer, ask again with a new key.
+
+A ticket that is final and has not changed for 30 days gets no new code, but its code can still be cancelled. Both work while guests are switched off. The audit log says who did it, never the code.
+
+To stop every guest code at every tenant, change `NAVA_PORTAL_CODE_KEY` in both services.
+
 The limit of 20 requests a second, the limits on guest codes and the mail alert are counted in each process. With two copies of `nava-portal`, each has its own.
 
 ## What to watch

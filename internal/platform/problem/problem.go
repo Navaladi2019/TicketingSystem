@@ -164,10 +164,13 @@ const (
 	InvalidEmail    Code = "invalid_email"
 	// ADR-017-E1 E1-3 (TICK-1725): createRecord by a guest who has a ticket.
 	GuestTicketExists Code = "guest_ticket_exists"
+	// ADR-017-E1 E1-5, ADR-017-E4 E4-5 (TICK-1726): changing a guest's code.
+	NotAGuestTicket   Code = "not_a_guest_ticket"
+	GuestTicketClosed Code = "guest_ticket_closed"
+	CodeAlreadyIssued Code = "code_already_issued"
 	// ADR-017 D7, D13, D14 (TICK-1537): the administrator's outside-access
 	// routes and the operator's support address routes.
 	InvalidExternalAccess Code = "invalid_external_access"
-	MethodNotAvailable    Code = "method_not_available"
 	PublicDomain          Code = "public_domain"
 	DomainTaken           Code = "domain_taken"
 	AlreadyInvited        Code = "already_invited"
@@ -219,8 +222,8 @@ func Codes() []Code {
 		LinkTargetNotFound, LinkExists, ClientNotEnabled, OriginNotAllowed, EmbeddingClientNotRegistered, UnknownField, EmbeddingClientInvalid, EmbeddingClientExists, InvalidEmbeddingClient,
 		SecondApprovalRequired, NotWidening, ApproverIsRequester, ApproverNotSeparate, RequesterNotUser, RequestExpired, RequestStale, RequestDecided,
 		ExternalUniqueField, ExternalRequesterMissing,
-		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail, GuestTicketExists,
-		InvalidExternalAccess, MethodNotAvailable, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
+		BotProofRefused, CodeRefused, ConsentRequired, InvalidEmail, GuestTicketExists, NotAGuestTicket, GuestTicketClosed, CodeAlreadyIssued,
+		InvalidExternalAccess, PublicDomain, DomainTaken, AlreadyInvited, NotPending,
 		InvalidPortalAddress, HostTaken, TenantHasAddress,
 		InvalidExternalConnection, SharedIssuer, ConnectionExists, ConnectionAlreadyEnabled, ConnectionInUse,
 		SecretStoreNotAvailable, ChangeTooLarge,

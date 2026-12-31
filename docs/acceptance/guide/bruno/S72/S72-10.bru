@@ -1,0 +1,21 @@
+meta {
+  name: S72.10 revokeGuestCode 409: the ticket is not a guest's
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/{{s72_ticket}}/guest-code/revoke
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_a_guest_ticket', 409);
+}

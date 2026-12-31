@@ -978,7 +978,7 @@ export interface paths {
         get: operations["getExternalAccessSettings"];
         /**
          * Replace the tenant's outside-access settings (tenant admin)
-         * @description Tenant admins only. The body is the whole settings document: a missing key takes its default and an unknown key is 422. Check order: tenant admin (403), `If-Match` (428), the document (422), the version (412), then the ticket types, fields and group it names (422). 422 `invalid_external_access` names each problem with a pointer and a rule; `method_not_available` is a sign-in method this release does not serve; `external_unique_field` and `external_requester_missing` are the refusals of a publish of an exposed type, and apply while access is off too. Newly blocking a domain ends the sessions of everyone at it. The change and its audit entry are one transaction; the entry says that a free text changed, never what it says. Unchanged settings write nothing. `Idempotency-Key` is required.
+         * @description Tenant admins only. The body is the whole settings document: a missing key takes its default and an unknown key is 422. Check order: tenant admin (403), `If-Match` (428), the document (422), the version (412), then the ticket types, fields and group it names (422). 422 `invalid_external_access` names each problem with a pointer and a rule; `external_unique_field` and `external_requester_missing` are the refusals of a publish of an exposed type, and apply while access is off too. Newly blocking a domain ends the sessions of everyone at it. The change and its audit entry are one transaction; the entry says that a free text changed, never what it says. Unchanged settings write nothing. `Idempotency-Key` is required.
          */
         put: operations["putExternalAccessSettings"];
         post?: never;
@@ -1594,6 +1594,66 @@ export interface paths {
         get: operations["getRecordHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{entity}/{id}/guest-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a guest's ticket a new code (staff)
+         * @description For staff who may write the ticket (ADR-017 D12). The old code and every session it opened stop working at once. The new code is in this answer only: it is never stored or logged, so a retry with the same `Idempotency-Key` is 409 `code_already_issued` and changes nothing. Checks, in this order: 404 for a ticket the caller cannot see (the one 404 of getRecord), 403 `forbidden` for one they cannot write, 409 `not_a_guest_ticket` unless a guest raised the ticket, is still its requester and has not had it moved into an account, 409 `guest_ticket_closed` when a code would not open it: its type is not open to outside users, or it is in a final state and last changed more than 30 days ago. It works while guests are switched off; the code then works once they are on. No body. A refusal writes nothing.
+         */
+        post: operations["reissueGuestCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{entity}/{id}/guest-code/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the code of a guest's ticket (staff)
+         * @description For a code that leaked. The code and every session it opened stop working at once. The callers and checks of reissueGuestCode, without `guest_ticket_closed`. Staff can give the ticket a new code later with reissueGuestCode. No body. `Idempotency-Key` is required.
+         */
+        post: operations["revokeGuestCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/guest-tickets:claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a guest's ticket into the caller's account
+         * @description For an outside user who signed in with an emailed code or through their company, and who holds the code of a ticket raised without an account. The caller becomes the ticket's requester; the code and its sessions stop working. A guest gets 403 `external_not_allowed`, staff 403 `forbidden`. Every code that moves nothing is the same 404 `not_found`, whatever is wrong with it. At most 10 claims an hour from one network and 1,000 at one tenant, right or wrong; then 429 `rate_limited`. A body that is not strict JSON (a repeated member, or invalid UTF-8) is 422 `record_invalid`. `Idempotency-Key` is required: a retry with the same key returns the stored answer and is not counted. A refusal writes nothing and stores nothing against the key.
+         */
+        post: operations["claimGuestTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2418,6 +2478,17 @@ export interface components {
             /** @description The group's path relative to the tenant root, with a leading `/`. */
             path: string;
         };
+        ClaimGuestTicketRequest: {
+            /** @description The guest's code. Case, spaces and dashes do not matter. */
+            code: string;
+        };
+        ClaimedTicket: {
+            /** @description The key of the ticket's type. */
+            entity_type: string;
+            /** Format: uuid */
+            id: string;
+            number: string;
+        };
         MyTimeZone: {
             /** @description The caller's own IANA time zone; `null` when none is set. */
             time_zone: string | null;
@@ -2777,6 +2848,8 @@ export interface components {
             kind: "user" | "group" | "external";
             /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
             display_name: string | null;
+            /** @description `true` for an outside user who raised one ticket without an account (ADR-017 D12), also after the ticket was moved into an account. Absent for everyone else. */
+            guest?: boolean;
         };
         RecordRunList: {
             items: components["schemas"]["RecordRun"][];
@@ -2861,6 +2934,10 @@ export interface components {
             to?: unknown;
             /** @description An optional public comment, 1 to 65,536 characters. */
             comment?: unknown;
+        };
+        GuestCode: {
+            /** @description 12 characters, without dashes. */
+            code: string;
         };
         /** @description Deliberately unconstrained here: the server answers 400 `unknown_field` for a member other than `inputs`, and checks the inputs against the action's own schema once the record, `If-Match` and the caller's rights are settled (422 `action_inputs_invalid`). */
         RunRecordActionRequest: {
@@ -7135,6 +7212,120 @@ export interface operations {
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    reissueGuestCode: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new code. Show it once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestCode"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    revokeGuestCode: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code no longer works. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    claimGuestTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimGuestTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description The ticket, now the caller's. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimedTicket"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The ticket kept changing at the same moment, or the session could not be checked. Nothing was written; send the request again. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listRecordComments: {

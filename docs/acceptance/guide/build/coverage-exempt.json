@@ -582,5 +582,28 @@
     "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
     "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys."
+  },
+  "reissueGuestCode": {
+    "201": "Needs a guest, and the kit has no outside user. TestStaffReplaceAndCancelAGuestCode (internal/server) asserts it against PostgreSQL.",
+    "403": "Needs a member of staff who may read a ticket but not write it; the seeded policy has none. TestStaffGuestCodeRefusals (internal/server) asserts it.",
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. TestAGuestCodeChangesOnlyWithItsEntry (internal/server) asserts it against PostgreSQL.",
+    "501": "The operation is implemented; 501 is nava-core without portal addresses. TestGuestCodesNeedAPortal (internal/server) asserts it."
+  },
+  "revokeGuestCode": {
+    "204": "Needs a guest, and the kit has no outside user. TestStaffReplaceAndCancelAGuestCode (internal/server) asserts it against PostgreSQL.",
+    "403": "Needs a member of staff who may read a ticket but not write it; the seeded policy has none. TestStaffGuestCodeRefusals (internal/server) asserts it.",
+    "429": "Not asserted here: the limiter is route-agnostic and asserted on getMe in S6.12; internal/server/write_chain_test.go (P2) drives it on every tenant write route.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. TestAGuestCodeChangesOnlyWithItsEntry (internal/server) asserts it against PostgreSQL.",
+    "501": "The operation is implemented; 501 is nava-core without portal addresses. TestGuestCodesNeedAPortal (internal/server) asserts it."
+  },
+  "claimGuestTicket": {
+    "200": "Needs a guest, and the kit has no outside user. TestClaimMovesTheGuestsTicket (internal/server) asserts it against PostgreSQL.",
+    "404": "Needs a guest, and the kit has no outside user. TestAClaimThatMovesNothingSaysNothing (internal/server) asserts it against PostgreSQL.",
+    "409": "Needs a guest, and the kit has no outside user. TestAClaimUnderWay (internal/server) asserts it against PostgreSQL.",
+    "429": "Needs a guest, and the kit has no outside user. TestClaimLimits (internal/server) asserts it against PostgreSQL.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused from outside a healthy stack. TestAGuestCodeChangesOnlyWithItsEntry (internal/server) asserts it against PostgreSQL.",
+    "501": "The operation is implemented; 501 is nava-core without portal addresses. TestGuestCodesNeedAPortal (internal/server) asserts it.",
+    "503": "Needs a guest, and the kit has no outside user. TestAClaimThatCannotSettleIsRetried (internal/server) asserts it against PostgreSQL."
   }
 }
