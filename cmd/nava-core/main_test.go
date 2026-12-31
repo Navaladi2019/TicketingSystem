@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -44,23 +46,23 @@ func (b *syncBuffer) String() string {
 // freeAddr returns a loopback address with a port that was free a moment ago.
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return addr
+	a, _ := freeAddrs(t)
+	return a
 }
 
 // freeAddrs holds both ports before it frees either, so they differ.
+//
+// The host is a random 127.x.y.z, not 127.0.0.1. The ports are free until run
+// listens, seconds later under -race, and on 127.0.0.1 a test server of another
+// package could take one and answer in nava-core's place (TICK-1973).
 func freeAddrs(t *testing.T) (a, b string) {
 	t.Helper()
+	var r [3]byte
+	_, _ = rand.Read(r[:]) // never fails
+	host := net.IPv4(127, 1+r[0]%254, r[1], 1+r[2]%254).String()
 	var addrs [2]string
 	for i := range addrs {
-		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort(host, "0"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -70,8 +72,31 @@ func freeAddrs(t *testing.T) (a, b string) {
 	return addrs[0], addrs[1]
 }
 
+// TICK-1973: a server on 127.0.0.1 with the same port, as another package's
+// test may open before run listens, does not answer for nava-core.
+func TestFreeAddrsAreOutOfReachOfOtherTestServers(t *testing.T) {
+	_, admin := freeAddrs(t)
+	_, port, err := net.SplitHostPort(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort("127.0.0.1", port))
+	if err != nil {
+		t.Skipf("the port is in use on 127.0.0.1: %v", err)
+	}
+	defer func() { _ = other.Close() }()
+	assertClosed(t, "admin", admin)
+}
+
 // get returns the status of GET url, retrying while the listener comes up.
 func get(t *testing.T, url string) int {
+	t.Helper()
+	code, _ := getBody(t, url)
+	return code
+}
+
+// getBody is get, with the response body.
+func getBody(t *testing.T, url string) (code int, body string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -81,8 +106,12 @@ func get(t *testing.T, url string) int {
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
+			b, err := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			return resp.StatusCode
+			if err != nil {
+				t.Fatalf("GET %s: read body: %v", url, err)
+			}
+			return resp.StatusCode, string(b)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("GET %s: %v", url, err)
