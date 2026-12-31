@@ -216,7 +216,7 @@ func (r *rig) lastExchange() exchange {
 
 func (r *rig) request(prompt string, maxTokens int) model.ChatRequest {
 	return model.ChatRequest{
-		Model:           model.ModelRef{Origin: model.OriginInstallation, BaseURL: r.proxy, Name: r.name, Price: model.Price{Input: 1_000_000, Output: 1_000_000}},
+		Model:           model.ModelRef{Origin: model.OriginInstallation, BaseURL: r.proxy, Name: r.name, Price: &model.Price{Input: 1_000_000, Output: 1_000_000}},
 		Messages:        []model.Message{{Role: model.RoleUser, Text: prompt}},
 		MaxOutputTokens: maxTokens,
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -87,7 +88,7 @@ func TestUsageOfEveryAttempt(t *testing.T) {
 			url := serve(t, func(w http.ResponseWriter, r *http.Request) { c.handler(w, r, stop) })
 			a, _ := adapter(t)
 			req := request(model.OriginInstallation, url)
-			req.Model.Price = model.Price{Input: 1_000_000, Output: 2_000_000}
+			req.Model.Price = &model.Price{Input: 1_000_000, Output: 2_000_000}
 			resp, err := a.Chat(ctx, req)
 			if c.code == "" && err != nil {
 				t.Fatal(err)
@@ -99,8 +100,11 @@ func TestUsageOfEveryAttempt(t *testing.T) {
 			if in == estimate {
 				in = int64(req.EstimateInputTokens())
 			}
-			want := model.Usage{InputTokens: in, OutputTokens: c.out, CostMicros: in + 2*c.out, Estimated: c.estimated}
-			if resp.Usage != want {
+			want := model.Usage{InputTokens: in, OutputTokens: c.out, CostMicros: new(in + 2*c.out), Estimated: c.estimated}
+			if in == 0 && c.out == 0 {
+				want = model.Usage{} // not billed
+			}
+			if !reflect.DeepEqual(resp.Usage, want) {
 				t.Errorf("usage = %+v, want %+v", resp.Usage, want)
 			}
 		})

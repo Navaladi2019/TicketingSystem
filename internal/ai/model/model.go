@@ -22,8 +22,9 @@ const (
 //
 // Every error is a *ProviderError. A response returned with an error carries
 // Usage alone: a failed attempt the provider may bill still counts towards the
-// cost cap (RFC-030 D6). Usage is zero when the request was never sent, the
-// endpoint was refused or the provider answered with an error status.
+// cost cap (RFC-030 D6). Usage is the zero value, with a nil CostMicros, when the
+// request was never sent, the endpoint was refused or the provider answered with
+// an error status: such an attempt cost nothing.
 // When ctx ends, Chat stops the call and returns.
 type Provider interface {
 	Chat(ctx context.Context, req ChatRequest) (ChatResponse, error)
@@ -47,8 +48,9 @@ type ModelRef struct { //nolint:revive // name fixed by PLAN-013's interface con
 	// BaseURL is the API root, such as https://models.example.com/v1.
 	BaseURL string
 	// Name is the provider's name for the model.
-	Name  string
-	Price Price
+	Name string
+	// Price is nil when nobody stated one; a zero Price is free.
+	Price *Price
 }
 
 // Origin says who entered a model's URL, and so where it may point. The zero
@@ -124,8 +126,9 @@ type Usage struct {
 	InputTokens int64
 	// OutputTokens includes thinking tokens, which providers bill as output.
 	OutputTokens int64
-	// CostMicros is in micro-units of the billing currency, rounded up.
-	CostMicros int64
+	// CostMicros is in micro-units of the billing currency, rounded up, and nil
+	// when the model has no price.
+	CostMicros *int64
 	// Estimated is set when a token count is the platform's own estimate,
 	// because the provider reported none or an implausible one.
 	Estimated bool

@@ -22,7 +22,7 @@ type Factory func(t *testing.T, steps ...fake.Step) (model.Provider, model.Model
 func Run(t *testing.T, newProvider Factory) {
 	t.Helper()
 	request := func(ref model.ModelRef) model.ChatRequest {
-		ref.Price = model.Price{Input: 1_000_000, Output: 2_000_000}
+		ref.Price = &model.Price{Input: 1_000_000, Output: 2_000_000}
 		return model.ChatRequest{Model: ref, Messages: []model.Message{
 			{Role: model.RoleSystem, Text: "Triage the ticket."},
 			{Role: model.RoleUser, Text: "The printer <3rd floor> is on fire"},
@@ -51,11 +51,30 @@ func Run(t *testing.T, newProvider Factory) {
 		}
 		want := model.ChatResponse{
 			Message: model.Message{Role: model.RoleAssistant, Text: "hardware"},
-			Usage:   model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: 114},
+			Usage:   model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: new(int64(114))},
 			Finish:  model.FinishStop,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("response = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("cost is unknown without a price and 0 when free", func(t *testing.T) {
+		t.Parallel()
+		for _, c := range []struct {
+			price *model.Price
+			cost  *int64
+		}{{nil, nil}, {&model.Price{}, new(int64(0))}} {
+			p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Text: "hardware", InputTokens: 100, OutputTokens: 7}})
+			req := request(ref)
+			req.Model.Price = c.price
+			got, err := p.Chat(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: c.cost}); !reflect.DeepEqual(got.Usage, want) {
+				t.Errorf("price %v: usage = %+v, want %+v", c.price, got.Usage, want)
+			}
 		}
 	})
 
@@ -66,7 +85,7 @@ func Run(t *testing.T, newProvider Factory) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if u := got.Usage; !u.Estimated || u.InputTokens == 0 || u.OutputTokens == 0 || u.CostMicros == 0 {
+		if u := got.Usage; !u.Estimated || u.InputTokens == 0 || u.OutputTokens == 0 || u.CostMicros == nil || *u.CostMicros == 0 {
 			t.Errorf("usage = %+v, want non-zero estimates", u)
 		}
 	})
@@ -78,7 +97,7 @@ func Run(t *testing.T, newProvider Factory) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := (model.Usage{InputTokens: 100, OutputTokens: 2, CostMicros: 104, Estimated: true}); got.Usage != want {
+		if want := (model.Usage{InputTokens: 100, OutputTokens: 2, CostMicros: new(int64(104)), Estimated: true}); !reflect.DeepEqual(got.Usage, want) {
 			t.Errorf("usage = %+v, want %+v", got.Usage, want)
 		}
 	})
