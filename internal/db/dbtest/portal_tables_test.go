@@ -478,9 +478,15 @@ func TestTICK1534AppUpdatesOutsideUsersOnly(t *testing.T) {
 	if got := queryString(t, super, "SELECT string_agg(tenant_id::text, ',') FROM principals WHERE kind = 'external' AND enabled"); got != tenantB {
 		t.Errorf("enabled outside users are in %s, want tenant B's only", got)
 	}
-	for _, q := range []string{"UPDATE principals SET kind = 'user'", "UPDATE principals SET deleted_at = now()"} {
-		_, err := execIn(app, tenantA, q)
-		wantSQLState(t, "nava_app: "+q, err, "42501")
+	_, err := execIn(app, tenantA, "UPDATE principals SET kind = 'user'")
+	wantSQLState(t, "nava_app changes a kind", err, "42501")
+	// TICK-1684 gave nava_app deleted_at for the accounts of apps; the right
+	// covers the table, so it reaches the outside user too, and still no staff.
+	if n, err := execIn(app, tenantA, "UPDATE principals SET deleted_at = now()"); err != nil || n != 1 {
+		t.Errorf("nava_app marks every principal it can deleted: %d rows, %v; want A's one outside user", n, err)
+	}
+	if got := queryString(t, super, "SELECT string_agg(p::text, E'\\n' ORDER BY id) FROM principals p WHERE kind <> 'external'"); got != before {
+		t.Errorf("staff changed by deleted_at:\n before %s\n after  %s", before, got)
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
-	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 )
@@ -202,7 +201,8 @@ func TestTICK1512UpgradeAndDown(t *testing.T) {
 				WHERE conrelid = 'audit_log'::regclass AND conname = 'audit_log_subject_type_check')::text`)
 	}
 	before, old := rows(), schema()
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// Up to TICK-1684, which changes the same checks and has its own test.
+	if _, err := migrateFS(t, m, migrationsBefore(t, addressLabelMigration)); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if got := rows(); got != before {
@@ -247,7 +247,7 @@ func TestTICK1512UpgradeAndDown(t *testing.T) {
 	if got := rows(); got != before {
 		t.Errorf("principals changed by down:\n before %s\n after  %s", before, got)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	if _, err := p.UpTo(t.Context(), appTablesBefore); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(); got != upgraded {
