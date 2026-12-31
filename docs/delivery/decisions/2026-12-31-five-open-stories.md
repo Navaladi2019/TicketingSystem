@@ -1,0 +1,12 @@
+## 2026-12-31: Up to five stories may be open at once, and paused work resumes
+- **Decided by:** the owner (vknavaladi, chat with the Technical Lead) asked to resume paused work and to run more at once. The Technical Lead set the number five and the order.
+- **Decision:** the limit goes from three open stories to five. Everything else in `docs/delivery/branching-strategy.md`, "Story independence", stays: two open stories never change the same hand-written code. This replaces the limits in the decisions of 2026-12-26 and 2026-12-27.
+- **Order:** AI goes first where one person or one file is needed twice.
+  - S72 (TICK-1507) resumes now, beside S37, S38 and S88.
+  - S104 (TICK-1802) starts when S37 is in `main`: both change `compose.yaml`.
+  - S81 (TICK-1570) starts when S38 is in `main`: both change the workflow engine.
+  - S34 (TICK-1313) waits for S20 and S91.
+- **Also resumed, outside the stories:** the measurements for apps (TICK-1748, TICK-1749), the design for restoring an administrator (TICK-1790) and two screen designs (TICK-1901, TICK-1978).
+- **Cost accepted:** more merge conflicts, and more full CI runs waiting for a turn.
+- **Still on hold until the owner resumes them:** customer emails (S73), the notification product (ADR-030), backups (TICK-1732) and the limit of 20 customers per pod (TICK-1856).
+- **Dissent:** none.

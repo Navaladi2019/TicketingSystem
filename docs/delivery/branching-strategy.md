@@ -43,7 +43,7 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
 
 ## Story independence
 
-- **Up to three stories may be open at once** (owner, 2026-12-26). They may share only the files in this table, and only as it says:
+- **Up to five stories may be open at once** (Technical Lead, 2026-12-31, after the owner asked for more parallel work; three before). They may share only the files in this table, and only as it says:
 
   | Kind | Files | What a story may do there |
   |---|---|---|
