@@ -411,12 +411,12 @@ func TestARefusedRetryHidesItsReason(t *testing.T) {
 		}
 	}
 	// What doesn't depend on the step is still said, and the run can be retried.
-	off, retried := runRow{version: e.hidden, outcome: "failed", failed: "a", code: "other"}, uuid.Nil
-	plain := e.run(t, off)
+	row := runRow{version: e.hidden, outcome: "failed", failed: "a", code: "other"}
+	plain := e.run(t, row)
 	if got := e.get(t, "admin-a", plain).retry(); got != "yes" {
 		t.Errorf("a run that failed at a hidden step: retry %q, want yes", got)
 	}
-	retried = e.run(t, off)
+	retried := e.run(t, row)
 	e.retried(t, retried)
 	e.switchOff(t, e.hidden, true)
 	if a, b := e.get(t, "admin-a", retried).retry(), e.get(t, "admin-a", plain).retry(); a != "no already_retried" || b != "no workflow_off" {

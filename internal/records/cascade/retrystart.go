@@ -218,10 +218,12 @@ func ClaimRetryStart(ctx context.Context, tx pgx.Tx, run uuid.UUID) (RetryClaim,
 		return RetryClaim{}, fmt.Errorf("cascade: new origin: %w", err)
 	}
 	c.definitionID = *f.definition
-	// The origin is new, so no other claim can hold this key.
-	c, _, err = claim(ctx, tx, c)
+	c, claimed, err := claim(ctx, tx, c)
 	if err != nil {
 		return RetryClaim{}, err
+	}
+	if !claimed {
+		return RetryClaim{}, errors.New("cascade: claim retry: the new origin's key is already held")
 	}
 	step, keyRun := f.start(run)
 	return RetryClaim{

@@ -40,7 +40,7 @@ func (cl cluster) RetryClaimOwnTenantOnly(ctx context.Context) error {
 		return c, err
 	}
 	if c, err := claim(TenantA); !errors.Is(err, cascade.ErrRecordNotFound) || c.Claimed() {
-		return fmt.Errorf("tenant A's claim of tenant B's run: claimed %v, %v; want %w", c.Claimed(), err, cascade.ErrRecordNotFound)
+		return fmt.Errorf("tenant A's claim of tenant B's run: claimed %v, %w; want ErrRecordNotFound", c.Claimed(), err)
 	}
 	c, err := claim(TenantB)
 	if err != nil {

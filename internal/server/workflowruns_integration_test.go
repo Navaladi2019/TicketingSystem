@@ -746,6 +746,7 @@ func TestWorkflowRunAtAHiddenChoice(t *testing.T) {
 		"after it":                {step: "late", outcome: "failed", failed: "late", code: "timeout", log: after},
 		"hourly check, before it": {step: "a", outcome: "failed", log: before},
 		"hourly check, after it":  {step: "late", outcome: "failed", log: after},
+		"loop stop, after it":     {step: "late", outcome: "failed", failed: "late", code: "loop_limit", log: after},
 	}
 	if page(fails["deciding it"]) == page(fails["after it"]) {
 		t.Error("control: with nothing hidden the two failed pages must differ")
@@ -755,8 +756,10 @@ func TestWorkflowRunAtAHiddenChoice(t *testing.T) {
 	for name, r := range fails {
 		pages[name] = page(r)
 	}
-	// Only a run closed by the hourly check can't be retried, whichever side of
-	// the choice it was on, and the page gives no reason (ADR-024 D9).
+	// Two of them can't be retried: a run closed by the hourly check, whichever
+	// side of the choice it was on, and a loop stop. The page doesn't say which it
+	// was, so both get one page. That a retry is refused stays a hint: if only one
+	// way out can end in a loop stop, it may tell the way (ADR-024 R5, E4-8).
 	want := pages["deciding it"]
 	refused := strings.Replace(want, `"retry":{"allowed":true,"reason":null}`, `"retry":{"allowed":false,"reason":null}`, 1)
 	if refused == want {
@@ -764,7 +767,7 @@ func TestWorkflowRunAtAHiddenChoice(t *testing.T) {
 	}
 	for name, got := range pages {
 		w := want
-		if strings.HasPrefix(name, "hourly check") {
+		if strings.HasPrefix(name, "hourly check") || strings.HasPrefix(name, "loop stop") {
 			w = refused
 		}
 		if got != w {

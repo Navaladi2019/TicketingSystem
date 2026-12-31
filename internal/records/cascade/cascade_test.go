@@ -183,9 +183,14 @@ func TestClaimRetryStartErrors(t *testing.T) {
 		if !errors.Is(err, tc.want) || c.Claimed() != (tc.want == nil) || len(tx.answers) != 0 {
 			t.Errorf("%s: claimed %t, %v, %d statements left; want %v", name, c.Claimed(), err, len(tx.answers), tc.want)
 		}
-		if errors.Is(err, cascade.ErrNotRetryable) {
+		if errors.Is(err, cascade.ErrNotRetryable) || errors.Is(err, cascade.ErrAlreadyRetried) {
 			t.Errorf("%s reads as a refusal: %v", name, err)
 		}
+	}
+	// A new origin's key that is held already is an error, and no claim.
+	tx := &retryTx{tenant: inTenant, answers: []rowFunc{record, lock, retryable, failWith(pgx.ErrNoRows)}}
+	if c, err := cascade.ClaimRetryStart(t.Context(), tx, uuid.New()); err == nil || c.Claimed() {
+		t.Errorf("the key is held: claimed %t, %v", c.Claimed(), err)
 	}
 	for name, tx := range map[string]*retryTx{
 		"the tenant": {tenant: failWith(errBoom)},
