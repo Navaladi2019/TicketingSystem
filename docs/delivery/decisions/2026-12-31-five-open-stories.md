@@ -1,6 +1,12 @@
 ## 2026-12-31: Up to five stories may be open at once, and paused work resumes
-- **Decided by:** the owner (vknavaladi, chat with the Technical Lead) asked to resume paused work and to run more at once. The Technical Lead set the number five and the order.
-- **Decision:** the limit goes from three open stories to five. Everything else in `docs/delivery/branching-strategy.md`, "Story independence", stays: two open stories never change the same hand-written code. This replaces the limits in the decisions of 2026-12-26 and 2026-12-27.
+- **Decided by:** the owner (vknavaladi, chat with the Technical Lead) asked to resume paused work and to run more at once. The Technical Lead set the number five and the order. The CTO approved the limit and ruled on the shared files (TICK-1507).
+- **Decision:** the limit goes from three open stories to five. Two open stories still never change the same hand-written code (`docs/delivery/branching-strategy.md`, "Story independence"). This replaces the limits in the decisions of 2026-12-26 and 2026-12-27.
+- **Shared files, CTO ruling:** open stories may now share the two coverage exemption lists and the lists in four server tests, as the table in `branching-strategy.md` says. S37 and S88 already do.
+- **Exception, for S38 only (D-13-26):** S38 (TICK-1331) is open before S37 and S88 are in `main`, and its branch contains their code. The rule forbids both. The CTO accepts it for S38 alone. **Cost:** later fixes in S37 or S88 must be merged into S38 too, and S38 can't reach `main` before both.
+- **The five places:** S37, S38, S72, S88 and TICK-1684, the first merge of the agent part of S20 and S91. TICK-1684 counts as an open story because it adds migrations and changes `policy.go`.
+- **CTO rulings for these stories:**
+  - S37 and S88 go into `main` as merge commits, not squashed. S38 already contains their commits, and a squash would bring the same changes back as conflicts. Whichever merges second keeps both sides' entries in the shared lists.
+  - S37 and S72 may make the changes they have in `internal/server/api.go` beyond route registration. Any further one by TICK-1726 goes to the CTO first.
 - **Order:** AI goes first where one person or one file is needed twice.
   - S72 (TICK-1507) resumes now, beside S37, S38 and S88.
   - S104 (TICK-1802) starts when S37 is in `main`: both change `compose.yaml`.
