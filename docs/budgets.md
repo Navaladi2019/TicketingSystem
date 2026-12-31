@@ -161,8 +161,8 @@ Not built yet. The limits come from [RFC-052 §5](adr/ADR-026/rfc/RFC-052-apps-p
 | Ticket create with 1 matching handler, `gaps` type, 8 clients | SP-1 | p95 ≤ 50 ms | **Unverified.** 47.2 ms today without apps, on a small tenant | ADR-026 D6 | Postgres & Data Modeling Specialist |
 | Ticket create with 0 matching handlers | SP-1, alternating runs | Within 1 ms of today | **Unverified** | ADR-026 D6 | Postgres & Data Modeling Specialist |
 | One turn of app code; all code of one execution; one execution | SP-2, CI-A7 | 50 ms; 500 ms; 120 s | 50 ms from TICK-705. The other two are **unverified** | ADR-026 D21 | Technical Architect |
-| Engine start with a spare ready, and a handler with 50 fields | SP-2 | p95 ≤ 5 ms | 3.75 ms on Linux (TICK-705), before each execution got a new process | ADR-026 D18, D23 | Technical Architect |
-| Child dead after a turn's limit | SP-2, unpatched engine, 50 runs per script | ≤ 10 ms (PLAN-026 C7) | **Unverified** | ADR-026 D22 | Technical Architect |
-| Replacing a child process under load | SP-2 | p95 ≤ 75 ms | 63 to 71 ms in TICK-705. **Unverified** under load | ADR-026 D23 | Technical Architect |
-| Peak memory of an engine container, with spare and kill | SP-2, 20 `mem-loop` runs | < 450 of 512 MiB | **Unverified** | ADR-026 D18 | Technical Architect |
+| Engine start with a spare ready, and a handler with 50 fields | SP-2 | p95 ≤ 5 ms | 3.54 ms with TLS and both certificates, 1,000 runs, 4-core VM ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D18, D23 | Technical Architect |
+| Child dead after a turn's limit | SP-2, unpatched engine, 50 runs per script | ≤ 10 ms (PLAN-026 C7) | **Over:** 279 of 300 kills in time, slowest 10.94 ms. The fallback of 20 ms holds, 300 of 300 ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D22 | Technical Architect |
+| Replacing a child process under load | SP-2 | p95 ≤ 75 ms | **Over:** 77 ms, two containers on a 4-core VM ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D23 | Technical Architect |
+| Peak memory of an engine container, with spare and kill | SP-2, 20 runs each of `mem-loop` and `mem-hold` | < 450 of 512 MiB | 266 MiB, no kernel kill ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D18 | Technical Architect |
 | `request` handlers running at once, per tenant | CI-W11 | 5 | **Unverified**, a proposal | ADR-024-A1 A1-2 | Technical Architect |

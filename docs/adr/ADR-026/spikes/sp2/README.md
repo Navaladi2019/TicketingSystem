@@ -1,13 +1,15 @@
 # SP-2: the app engine on Linux
 
-**Status, 2026-12-27: import check done, harness ready, nothing measured yet.** The measurement waits for a CPU slot of the owner (TICK-1749, step 3). This is throwaway code: its own Go module, imported by nothing.
+**Status, 2026-12-31: measured. Three cases pass and three miss their pass line (section 4).** The Technical Architect and the Security & Multi-Tenancy Reviewer still have to judge the results. This is throwaway code: its own Go module, imported by nothing.
 
 | Question | Answer |
 |---|---|
 | Can app code import the engine's built-in modules? | **Yes in qjs v0.0.7 as shipped: the check fails.** With our patch: **pass** |
 | Do we need our own patch of qjs? | **Yes, one: `qjs-refuse-imports.patch`** |
 | Do we still need TICK-705's sleep patch? | **No.** The engine never sleeps longer than 1 ms for an app, and stops by itself at the limit |
-| Is a child dead in time, does it fit, does it leave anything? | Not measured |
+| Is a child dead in time? | **Not always within 10 ms:** 21 of 300 kills took longer, the slowest 10.94 ms. All are within the fallback of 20 ms |
+| Does it fit in 512 MiB? | **Yes.** Highest peak 266 MiB, no kernel kill |
+| Does it leave anything behind? | **No.** Nothing was left in 20 of 20 runs |
 
 ## 1. Import check
 
@@ -89,8 +91,9 @@ sh run.sh full  > out-full.txt  2>&1   # the measurement, only inside a CPU slot
 ```
 
 - **Cores:** 4. Two containers with 2 CPUs each run in the load case; every other case uses at most 3.
-- **Duration:** about 30 minutes, or 40 if every fallback runs. Estimated from the trial, first build included.
+- **Duration:** `full` took 10 minutes on the machine of section 4, with the fallbacks for the kill and the app size. The trial before it took just over 1 minute, first build included.
 - **Needs:** Docker, about 1.5 GiB of memory, and internet access for the first build (Go modules, quickjs-ng, wasi-sdk, two Debian packages).
+- **On a machine that never ran it, fill the module cache first.** `build-engine.sh` calls `go list -m`, which doesn't download anything, so the first run stops with `cp: cannot stat ''`. In this folder, after `cp go.mod.txt go.mod; cp go.sum.txt go.sum`, run `go mod download` in the pinned image with the volume `sp2-gomod` mounted at `/go/pkg/mod`.
 - Other running containers are recorded as a `FLAG` line. They don't stop the run.
 
 [`out-trial.txt`](out-trial.txt) shows that every case and fallback runs. **Its times are not results:** one run each, on a laptop that was busy with other work.
@@ -102,4 +105,81 @@ sh run.sh full  > out-full.txt  2>&1   # the measurement, only inside a CPU slot
 
 ## 4. Results
 
-Not measured yet. One line per case follows here after the slot, with the machine and the raw output.
+Measured on 2026-12-31 with the harness at `31102811`. Raw output: [`out-full.txt`](out-full.txt), and the trial just before it, [`out-trial-slot.txt`](out-trial-slot.txt).
+
+**Machine:** InstaBox virtual machine `nava-bench`, 4 virtual CPUs (AMD EPYC), 8 GB, kernel 6.18.60, cgroup v2, Docker 29.8.2. No other container was running. **4 cores leave none to spare in the load case:** its two containers may use 2 each, so the supervisors, the children, Docker and the kernel share them.
+
+| Case | Pass line | Measured | Result |
+|---|---|---|---|
+| Child dead after the limit | ≤ 10 ms, 50 of 50 per script | 279 of 300. Slowest 10.94 ms | **Miss.** The fallback of 20 ms with a higher priority passes, 300 of 300, slowest 11.49 ms |
+| Memory in 512 MiB | Peak < 450 MiB, no kernel kill | 115, 216 and 266 MiB, no kernel kill | **Pass**, all three scripts |
+| Replacing a child under load | p95 ≤ 75 ms | 76.7 and 77.1 ms | **Miss** by about 2 ms. The fallback is more containers; the harness doesn't measure it |
+| First turn of a 256 KiB app | p95 ≤ 50 ms | 58.4 ms, slowest 75.9 ms | **Miss.** The fallback of 200 ms for the first turn passes |
+| Start with a spare ready, 50 fields | p95 ≤ 5 ms | 3.54 ms with TLS | **Pass** |
+| Leftovers of an escaped child | None | None in 20 of 20 runs | **Pass** |
+
+The import check and the sleep check passed again on this machine, and `qjs.wasm` has the same SHA-256 as in the first trial.
+
+### Kill after the limit
+
+50 runs per script. The next execution was right in all 600, fallback included.
+
+| Script | Dead within 10 ms | Limit to dead, p95 | Slowest | With the fallback: slowest |
+|---|---|---|---|---|
+| `repeat` | 49 | 7.18 ms | 10.49 ms | 9.31 ms |
+| `fill` | 49 | 7.96 ms | 10.61 ms | 8.95 ms |
+| `sort` | **41** | 10.52 ms | 10.94 ms | 11.49 ms |
+| `JSON.stringify` | 50 | 7.96 ms | 8.30 ms | 9.54 ms |
+| Allocation of strings | 50 | 9.16 ms | 9.46 ms | 9.51 ms |
+| Allocation of arrays | **40** | 10.33 ms | 10.85 ms | 10.00 ms |
+
+- **Where the time goes:** the design waits 5 ms before the signal. The signal went out 5.1 to 6.1 ms after the limit, apart from one run at 9.19 ms (`repeat`). `sort` and arrays then took up to 5.3 ms to die, so the two parts together pass 10 ms.
+- **The CPU limit doesn't explain the misses:** of the 21 slow kills, it had paused the container in one (`fill`).
+- **The higher priority made no visible difference:** 20 of 300 kills took longer than 10 ms with it, 21 of 300 without. Every kill without it was also within 20 ms.
+
+### Memory
+
+20 runs each. The file cache was 0 MiB in every case.
+
+| Script | Peak of the container | Heap just before a kill |
+|---|---|---|
+| `mem-loop`, killed after 50 ms | 115 MiB | 113 MiB |
+| `mem-loop`, killed after 500 ms | 216 MiB | 214 MiB |
+| `mem-hold`, at the engine's cap for 3 s (20 of 20 reached it) | 266 MiB | 178 MiB |
+
+### Replacing a child under load
+
+| | Replacements in 5 minutes | p50 | p95 | p99 | Slowest |
+|---|---|---|---|---|---|
+| Container 1 | 9,972 | 58.10 ms | 76.72 ms | 84.88 ms | 217.67 ms |
+| Container 2 | 9,943 | 58.37 ms | 77.05 ms | 85.41 ms | 220.09 ms |
+
+Each container ran about 33 executions a second with no wrong answer. The CPU limit paused them for 5 and 12 ms in total, so it doesn't explain the miss. Whether a machine with spare cores would pass was not measured.
+
+### First turn, by size of the app
+
+200 runs each.
+
+| Size | p50 | p95 | Slowest |
+|---|---|---|---|
+| 256 KiB | 38.70 ms | **58.42 ms** | 75.89 ms |
+| 128 KiB | 16.96 ms | 20.73 ms | 24.82 ms |
+| 64 KiB | 8.98 ms | 18.15 ms | 28.48 ms |
+
+- 26 of the 200 runs with 256 KiB took longer than 50 ms.
+- **The time wasn't steady:** in groups of 40 runs, the p95 went from about 43 ms in the first two groups to 66 ms in the third. The cause isn't known; another user of the shared host is possible.
+
+### Start with a spare ready
+
+1,000 runs each, from opening the channel to the answer.
+
+| Channel | p50 | p95 | p99 | Slowest |
+|---|---|---|---|---|
+| TLS with both certificates | 2.32 ms | **3.54 ms** | 9.27 ms | 24.86 ms |
+| Plain TCP, as in TICK-705 | 1.18 ms | 1.48 ms | 1.79 ms | 3.01 ms |
+
+### Leftovers
+
+- Nothing was left in 20 of 20 runs, and no write to the compile cache succeeded.
+- **Clean-up race:** 0 of 120 runs left a file, and no clean-up failed.
+- **Control:** without the clean-up, the check found leftovers in its one run.
