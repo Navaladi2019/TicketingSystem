@@ -6,8 +6,9 @@ a person decided. Decisions: ADR-012 (D2, D7, D10), ADR-012-A3, E2, E4, E5, E6,
 ADR-024-E1, and D-13-18 to D-13-22 in `docs/delivery/plan-adr-012.md`.
 
 Migrations: `20261231010000` to `20261231010700`. **Not measured:** nothing here
-has been timed at volume. The tests check that each purge statement uses its
-index on 2,000 runs, one in ten of which still has its texts.
+has been timed at volume. A test on 2,000 runs, one in ten of which still has its
+texts, checks that each purge statement *can* use its index. It switches full
+reads off, so it doesn't show which plan PostgreSQL picks.
 
 ```mermaid
 erDiagram
@@ -159,15 +160,25 @@ that still need work.
 | --- | --- |
 | `agent_run_open (tenant_id, workflow_id) WHERE closed_at IS NULL` | Stopping a workflow's open agents |
 | `ai_suggestion_one_open (tenant_id, run_id) WHERE status = 'pending'` | The rule above |
-| `agent_turn_purge_content (tenant_id, run_id) WHERE content IS NOT NULL` | The purge, which would otherwise read a table that only grows, in every pass |
+| `agent_turn_purge_content (tenant_id, run_id) WHERE content IS NOT NULL` | The purge finds the turns that still have a text. Without it, each batch would have to read all of `agent_turn`, which only grows |
 | `agent_action_purge_target (tenant_id, run_id) WHERE target IS NOT NULL` | The same |
 | `ai_suggestion_purge_payload (tenant_id, run_id) WHERE payload IS NOT NULL` | The same |
 
 Cost: each turn, action and suggestion writes one more index entry, and its
-purge removes it. **Known limit:** the entries of open runs, and of runs whose
-retention isn't over, are read and skipped in each pass. With long retention
-times that is most of the index. Trigger to change it: the purge metric or its
-log shows a pass that takes minutes.
+purge removes it.
+
+**Known limits of the purge:**
+
+- **It can read all of `agent_run`,** which is never purged, for each batch. The
+  partial indexes don't prevent that: they find the texts, and PostgreSQL chooses
+  how to find each text's run. In the review of PR #1634 (PostgreSQL 16.10, plans
+  only, not a benchmark), a batch of texts read the whole table once and a batch
+  of turns twice at 120,200 runs. At 1,020,200 runs, both used the primary key.
+  Keys used it at both sizes.
+- **It reads and skips the entries of open runs,** and of runs whose retention
+  isn't over, in each pass. With long retention times that is most of the index.
+
+Trigger to change either: the purge's log shows a pass that takes minutes.
 
 There is no index on `agent_run.subject_record_id`: records are never deleted by
 a runtime role, and no query looks up runs by record yet.

@@ -22,8 +22,9 @@
 -- The purge policies: agent_run_purge_select shows nava_purge only runs that
 -- have ended and whose retention is over, and every other *_purge policy asks
 -- for such a run. So a DELETE or UPDATE without WHERE can't touch an open run.
--- The three partial indexes find what is left to empty; without them each pass
--- would read tables that only grow.
+-- The three partial indexes find what is left to empty, so that a batch needn't
+-- read all of the turns, actions and suggestions. It may still read all of
+-- agent_run (docs/data/ai-tables.md, Known limits).
 --
 -- Locks: SHARE ROW EXCLUSIVE on records for the foreign key: writes of records
 -- wait, reads go on. Down takes ACCESS EXCLUSIVE on it.

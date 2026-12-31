@@ -468,7 +468,9 @@ func TestTICK1348AppOnlyStopsOpenRuns(t *testing.T) {
 		_, err := execIn(app, tenantA, "UPDATE agent_run SET "+set+" WHERE id = $1", agentA1)
 		// agent_run_ends_now refuses another time before the policy sees it.
 		if strings.Contains(set, "status = 'cancelled', closed_at") {
-			wantSQLState(t, set, err, "42501")
+			if sqlState(err) != "42501" || !strings.Contains(err.Error(), "a run ends at now()") {
+				t.Errorf("%s: %v, want 42501 from agent_run_ends_now", set, err)
+			}
 			continue
 		}
 		wantPolicyRefusal(t, set, err)
