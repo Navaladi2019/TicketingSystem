@@ -496,3 +496,7 @@ codes:
     status: 422
     title: Connector is off
     detail: The connector is switched off for your organization. An administrator can switch it on. Nothing was written.
+  - code: run_closed
+    status: 409
+    title: Run already ended
+    detail: This workflow run had already ended. Nothing was changed.

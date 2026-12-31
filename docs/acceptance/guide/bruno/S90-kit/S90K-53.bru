@@ -1,11 +1,11 @@
 meta {
-  name: S90K.53 Check 5: the ticket made while it was off is untouched
+  name: S90K.53 Check 5: starts it
   type: http
   seq: 53
 }
 
-get {
-  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_off}}
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check
   body: none
   auth: none
 }
@@ -14,8 +14,14 @@ headers {
   Authorization: Bearer {{admin_a_token}}
 }
 
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('POST', '/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check', b => b.open_runs.reduce((s, r) => s + r.count, 0) === 1);
+}
+
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  test('no workflow wrote to it', () => { expect(N.json().version).to.eql(1); expect(N.json().data).to.not.have.property('outcome'); });
+  test('open runs', () => expect(N.json().open_runs).to.eql([{ version: 1, count: 1 }]));
 }

@@ -515,7 +515,7 @@ func (s *Sweeper) fireOne(ctx context.Context, tenant uuid.UUID, t *target, r ro
 		if !ok || !value.Equal(r.date) || !IsDue(value, t.trigger.OffsetDays, today) {
 			return nil // the date changed: its new value is in the index
 		}
-		out, err = Fire(ctx, tx, t.trigger, r.id, value, values, cascade.ClaimRootStart, func(c cascade.Claim) error {
+		out, err = Fire(ctx, tx, t.trigger, r.id, value, values, uuid.Nil, cascade.ClaimRootStart, func(c cascade.Claim) error {
 			return s.Records.AuditSuppressed(ctx, tx, c)
 		})
 		if err != nil {

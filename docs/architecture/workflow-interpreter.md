@@ -150,7 +150,7 @@ Every run closes its `workflow_ref` row, and the row says how the run ended. Cod
 - **The first close wins**, for all four columns. A later close changes nothing and succeeds.
 - **The run fails with its own error**, also when the close fails. That row then stays open.
 - **The end step's own close** is not repeated when it fails: every step succeeded, so the run is not marked `failed`.
-- **The close of a cancelled run** runs on a disconnected context.
+- **The close of a cancelled run** runs on a disconnected context. So does the end step's own close: a run cancelled while it closes has done all its steps, and still completes.
 - **Continue-as-new** closes nothing.
 - **Replay.** The close is behind `workflow.GetVersion("interp-close-on-failure")`, asked only when a run fails. `failed-apply.json` and `failed-next.json` are runs that failed before it; `failed-closed.json` is one that failed with it.
 
@@ -190,7 +190,8 @@ Every `NextStep` call saves where its run is on the run's `workflow_ref` row, be
 
 | Column | What it holds |
 |---|---|
-| `step_id`, `cause`, `definition_version_id` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`, the version |
+| `step_id`, `cause` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`. Only `step_id` tells whether a position was saved |
+| `definition_version_id` | the version the run follows. The start writes it from its own payload (TICK-1946), and each save writes the same one. Null for a run that an older producer started and that has not saved yet |
 | `wait_until` | the database's clock plus the wait, set when the step changes. A retry, or the first call after a continue-as-new, keeps it. Null for `update_record`, `apply` and `end` |
 | `record_changed_signal_id` | the `record_changed` signal the run waits on, or null (D-3-29) |
 | `signal_taken_seq` | the number of the last signal the run took; it never goes down |
@@ -339,7 +340,25 @@ sequenceDiagram
 - **Timers and signals keep arriving** while a run is held. A signal waits on the channel and each is acted on once, after reactivation. A timeout that passed while the tenant was suspended counts as passed.
 - **The guard must know the type.** `workerguard.ErrTypeTenantSuspended` is in `failureTypeAllowed`. Withheld as `nava.Opaque`, the interpreter could not recognise it and the run would fail for good.
 - **No `workflow.GetVersion`.** No history recorded before the hold can contain the failure that leads to the new branch, so every older history replays unchanged. `held.json` is a held run recorded on a real server.
-- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, audit sealing, and the field-index and schema-backfill jobs.
+- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, the hourly run check, audit sealing, and the field-index and schema-backfill jobs.
+
+## The step log and the starters of a run (TICK-1946)
+
+**Step log (ADR-024 D6).** Every `NextStep` walk adds one row to `workflow_walk_log`, in the transaction that saves the position: a refused save logs nothing. Code: `logWalk` in `internal/workerguard/position.go`.
+
+- `steps` is every step the walk passed, in order; the last one is where the run stands. `from_step_id` and `from_exit` are the step it left and the way out it took. Both are NULL on a run's first walk.
+- The key is the run and the step the walk began at. A repeat of a walk corrects `steps` and keeps its time.
+- A run that continues as new repeats the walk to the step it stands on. That walk is logged already, so nothing is added.
+
+**Starters (ADR-024 D11, E1).** A start writes the chain of runs above it, topmost first, to `starter_version_ids` and `starter_step_ids` on its `workflow_ref` row. Code: `insertRefSQL` in `internal/outbox/outbox.go`.
+
+| The start comes from | The chain |
+|---|---|
+| a save that a run made, also through a date that is already due | that run's chain, then its own version and saved step, read from its row in the same transaction |
+| a save by a person or a system at depth 0, or the date sweep | empty |
+| anything else, or a run whose own chain, version or step is NULL | NULL: not known, so the API hides the run |
+
+**Dead runs** are found by the hourly check: see `docs/operator/run-check.md`.
 
 ## Re-walks inside one attempt (TICK-784)
 
@@ -347,6 +366,8 @@ Two races used to fail a step, or use up `ActivityMaxAttempts`, when a retry wit
 
 - **Stale cause.** A newer `workflow_cause` row reached the run while `ApplyStep` ran under the older `StepRef.Cause`. `recordports.Writer` still refuses it (`interp.ErrStaleCause`, an `ErrForbidden`), unless the key already committed (a replay, TICK-712). `ApplyStep` then asks `Causes` (`workerguard.CauseTracker`) for the run's newest row and writes again with that id, up to `MaxStaleCauseRetries` times. The id is a reference only: the writer resolves it again with `ResolveCause`, so the write takes the newest row's origin and depth + 1. The lookup reads only the calling run's rows (the ref comes from the workflow id) of the guard's tenant, under RLS. With no row of its own, or no row newer than the one refused, the refusal stands, and the depth never falls back to 0. The workflow's own `ref.Cause` is unchanged, so later steps repeat the lookup.
 - **Record moved.** `WaitTracker` refuses a wait when the record left the version the walk read (`workerguard.ErrRecordMoved`). `NextStep` walks again against the new version up to `MaxRecordMovedRewalks` times, and only then fails the attempt, retryably.
+
+**What this means for a `record_changed` wait:** only a save made after the run began to wait wakes it. An earlier save is in the record that the run reads when it starts to wait, because `ErrRecordMoved` makes it read again. A workflow that waits for a value must therefore check that value first, then wait. Without the check it waits for the next save or its timeout.
 
 ```mermaid
 sequenceDiagram

@@ -1,12 +1,12 @@
 meta {
-  name: S90K.63 Check 6: Alice discards the draft: 403
+  name: S90K.63 Check 6: Alice replaces the draft: 403
   type: http
   seq: 63
 }
 
-delete {
+put {
   url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft
-  body: none
+  body: json
   auth: none
 }
 
@@ -14,6 +14,42 @@ headers {
   Authorization: Bearer {{alice_token}}
   Idempotency-Key: {{$guid}}
   If-Match: {{s90k_shared_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "s90k_ticket_{{s90k_run}}",
+        "when": {
+          "field": {
+            "path": "/flow",
+            "op": "eq",
+            "value": "none"
+          }
+        }
+      },
+      "start": "write",
+      "steps": [
+        {
+          "key": "write",
+          "type": "update_record",
+          "set": {
+            "outcome": "version of somebody else"
+          },
+          "next": "done"
+        },
+        {
+          "key": "done",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 4
+  }
 }
 
 tests {

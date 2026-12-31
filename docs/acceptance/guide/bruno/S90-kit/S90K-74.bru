@@ -1,24 +1,17 @@
 meta {
-  name: S90K.74 Check 6: tenant B's administrator publishes the draft: 404
+  name: S90K.74 Check 6: tenant B's administrator checks the draft: 404
   type: http
   seq: 74
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:publish
-  body: json
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:check
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_b_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: {{s90k_shared_etag}}
-  Content-Type: application/json
-}
-
-body:json {
-  {}
 }
 
 tests {

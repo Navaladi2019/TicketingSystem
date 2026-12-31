@@ -91,6 +91,12 @@ linters:
         - pattern: ^workflow\.WithDataConverter$
           pkg: ^go\.temporal\.io/sdk/workflow$
           msg: workflow code uses the client's converter (workerguard.DataConverter), never its own
+        # An activity's Temporal client can describe any tenant's run (ADR-024
+        # D7): only runcheck/temporalstatus asks, with an id built from a row
+        # it read as the verified tenant.
+        - pattern: ^activity\.GetClient$
+          pkg: ^go\.temporal\.io/sdk/activity$
+          msg: activities reach Temporal only through runcheck.Runs (ADR-024 D7), never with a client of their own
         # Determinism, second layer behind workflowcheck (D-3-23): scoped to
         # internal/workflow/interp by the exclusion rule below.
         - pattern: ^time\.Now$

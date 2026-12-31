@@ -229,7 +229,7 @@ func enqueueStart(ctx context.Context, tx pgx.Tx, definition uuid.UUID, e outbox
 		return uuid.Nil, fmt.Errorf("claim start: %w", err)
 	}
 	if claimed {
-		return outbox.EnqueueStart(ctx, tx, c, e)
+		return outbox.EnqueueStart(ctx, tx, c, uuid.Nil, e)
 	}
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, claimedSQL, e.RecordID, definition).Scan(&id); err != nil {

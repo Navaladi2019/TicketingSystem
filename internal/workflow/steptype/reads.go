@@ -7,9 +7,12 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
-// Reads is what a step's way out depends on: a list of fields, every field of
-// the record type, or a named access policy. The zero value is nothing: the
-// way out does not depend on the record.
+// Reads is what a step's way out depends on, and what decides whether its
+// action runs at all: a list of fields, every field of the record type, or a
+// named access policy. A type whose action runs only under a condition lists
+// what the condition reads even if the step has one way out, because the
+// action's effect tells how it was decided (ADR-012-A3). The zero value is
+// nothing: neither depends on the record.
 type Reads struct {
 	// Fields are JSON pointers into the record.
 	Fields []string

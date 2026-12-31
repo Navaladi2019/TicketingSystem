@@ -13,6 +13,7 @@ package outbox_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -688,7 +689,10 @@ func TestEnqueueAtVersion(t *testing.T) {
 			return err
 		}
 		var err error
-		id, err = outbox.EnqueueAtVersion(ctx, tx, start(record, "at-1"), 1)
+		s := start(record, "at-1")
+		// Only an interpreter run names a version, whatever a payload says.
+		s.Payload = json.RawMessage(`{"definition_version_id":"` + uuid.NewString() + `"}`)
+		id, err = outbox.EnqueueAtVersion(ctx, tx, s, 1)
 		return err
 	})
 	if err != nil {
@@ -700,8 +704,8 @@ func TestEnqueueAtVersion(t *testing.T) {
 	if r := outboxRow(t, e.super, tenant, id); r.targetSeq != 0 || r.targetKey != approval+":"+id.String() {
 		t.Fatalf("row %+v, want target_seq 0 and its own target_key", r)
 	}
-	if n := count(t, e.super, "SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2", tenant, id); n != 1 {
-		t.Fatalf("%d workflow_ref rows, want 1", n)
+	if n := count(t, e.super, "SELECT count(*) FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2 AND definition_version_id IS NULL", tenant, id); n != 1 {
+		t.Fatalf("%d workflow_ref rows without a version, want 1", n)
 	}
 
 	err = tenancy.InTenantTx(ctx, e.app, tenant, func(tx pgx.Tx) error {

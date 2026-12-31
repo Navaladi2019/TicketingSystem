@@ -1,17 +1,19 @@
 meta {
-  name: S90K.64 Check 6: Alice checks the draft: 403
+  name: S90K.64 Check 6: Alice discards the draft: 403
   type: http
   seq: 64
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:check
+delete {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft
   body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_shared_etag}}
 }
 
 tests {

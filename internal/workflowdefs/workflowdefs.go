@@ -34,6 +34,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
+	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
 )
@@ -324,6 +325,10 @@ UPDATE workflow_definitions SET current_version = $1, updated_at = now() WHERE i
 	dt, err := s.dateState(ctx, tx, tenantID, defID, entityID, d, prev.body, in.IncludeAlreadyDue, in.FieldMasked)
 	if err != nil {
 		return nil, err
+	}
+	// After the sweep's head, which dateState locks: SetEnabled has the same order.
+	if err := runcheck.EnsureChain(ctx, tx); err != nil {
+		return nil, fmt.Errorf("workflowdefs: %w", err)
 	}
 	out, err := scanVersion(tx.QueryRow(ctx, versionSelect+` WHERE d.tenant_id = $1 AND d.key = $2 AND v.version = $3`, tenantID, in.Key, number))
 	if err != nil {

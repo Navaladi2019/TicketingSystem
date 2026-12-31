@@ -1,20 +1,32 @@
 meta {
-  name: S90K.55 Check 6: Alice lists the workflows: 403
+  name: S90K.55 Check 6: a ticket of tenant B, of its type with the same key
   type: http
   seq: 55
 }
 
-get {
-  url: {{core_url}}/api/v1/workflow-definitions
-  body: none
+post {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}
+  body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{alice_token}}
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S90 {{s90k_run}} tenant B",
+      "flow": "approve"
+    }
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('forbidden', 403);
+  N.status(201);
+  bru.setVar('s90k_b', N.json().id);
 }

@@ -1,0 +1,25 @@
+meta {
+  name: S89K.50 Check 5: Hanna opens the run: not found
+  type: http
+  seq: 50
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_raised_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s89k_hanna_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+}

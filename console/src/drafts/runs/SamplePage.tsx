@@ -1,12 +1,12 @@
 // A sample page for the Workflows card: every state of Stitch `Card states` (798b7642743b4d8f964f7b41402cea5d), and a
-// link to a sample run for each run-page screen. The card goes into the ticket page in the second PR of TICK-1947.
+// link to a sample run for each run-page screen.
 import * as React from "react"
 import { Link } from "@tanstack/react-router"
 
 import { DraftTag } from "../DraftTag"
 import { useDraftT, type DraftMessageId } from "../i18n"
-import type { RunClient } from "./client"
-import { RunsCard } from "./RunsCard"
+import type { RunClient } from "~/runs/client"
+import { RunsCard } from "~/runs/RunsCard"
 
 export interface CardSample {
   /** The catalog id of the state's name: drafts.runs.sample.{id}. */

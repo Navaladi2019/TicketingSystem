@@ -86,6 +86,11 @@ export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
 /** The tenant's brand theme (ADR-007-A2 § Theme); `dark` is absent when the tenant set none. */
 export type TenantTheme = components["schemas"]["TenantTheme"];
+export type RecordRun = components["schemas"]["RecordRun"];
+export type RecordRunList = components["schemas"]["RecordRunList"];
+export type WorkflowRun = components["schemas"]["WorkflowRun"];
+export type WorkflowRunStep = components["schemas"]["WorkflowRunStep"];
+export type WorkflowRunState = components["schemas"]["WorkflowRunState"];
 /** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
 export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
 
@@ -184,6 +189,8 @@ export interface NavaClient {
     update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number; state?: string }): Promise<NavaRecord>;
     /** One page of a record's change history, newest first, shaped by the caller's field masks. */
     history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
+    /** One page of the workflow runs of a record, newest first; runs hidden from the caller are left out. 403 for the person who raised it. */
+    runs(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordRunList>;
     /** A record's comments, oldest first. A caller without the ACL op `internal` gets public comments only. */
     comments: {
       list(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<CommentList>;
@@ -196,6 +203,12 @@ export interface NavaClient {
       /** Moves the record to `to`. `version` is the one last read; one `Idempotency-Key` per submission (pass the same on a retry). The answer is `{record_id, state, version}` only. */
       take(type: string, id: string, to: string, opts: { version: number; comment?: string; idempotencyKey?: string }): Promise<RecordTransitioned>;
     };
+  };
+  workflowRuns: {
+    /** One run and the steps the caller may see (tenant admin or auditor). */
+    get(id: string): Promise<WorkflowRun>;
+    /** Stops an open run (tenant admin, a person). One `Idempotency-Key` per submission: pass the same one on a retry. */
+    stop(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
   };
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
@@ -438,6 +451,13 @@ export function createClient(opts: ClientOptions): NavaClient {
         return check(r).data;
       },
 
+      async runs(type, id, o = {}) {
+        const r = await api.GET("/api/v1/records/{entity}/{id}/runs", {
+          params: { path: { entity: type, id }, query: { cursor: o.cursor, limit: o.limit } },
+        });
+        return check(r).data;
+      },
+
       comments: {
         async list(type, id, o = {}) {
           const r = await api.GET("/api/v1/records/{entity}/{id}/comments", {
@@ -467,6 +487,17 @@ export function createClient(opts: ClientOptions): NavaClient {
           });
           return check(r).data;
         },
+      },
+    },
+    workflowRuns: {
+      async get(id) {
+        return check(await api.GET("/api/v1/workflow-runs/{id}", { params: { path: { id } } })).data;
+      },
+      async stop(id, o = {}) {
+        const r = await api.POST("/api/v1/workflow-runs/{id}:stop", {
+          params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+        });
+        return check(r).data;
       },
     },
     audit: {

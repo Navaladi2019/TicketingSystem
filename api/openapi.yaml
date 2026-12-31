@@ -156,6 +156,10 @@ paths:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:publish"
   /api/v1/workflow-definitions/{key}/state:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1state"
+  /api/v1/workflow-runs/{id}:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}"
+  /api/v1/workflow-runs/{id}:stop:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:stop"
   /api/v1/workflow-step-types:
     $ref: "paths/workflow-step-types.yaml#/paths/~1api~1v1~1workflow-step-types"
   /api/v1/workflows/date-sweep:restart:
@@ -184,6 +188,8 @@ paths:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1transitions"
   /api/v1/records/{entity}/{id}/links:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1links"
+  /api/v1/records/{entity}/{id}/runs:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1runs"
 components:
   schemas:
     Problem:
@@ -229,6 +235,29 @@ components:
           type: string
         detail:
           type: string
+    WorkflowRunState:
+      type: string
+      enum: [running, waiting, finished, failed, stopped, unknown, needs_attention, ended]
+      x-enum-varnames: [RunRunning, RunWaiting, RunFinished, RunFailed, RunStopped, RunUnknown, RunNeedsAttention, RunEnded]
+      description: >
+        `ended`: the run is over and how it ended was not recorded.
+        `needs_attention`, for tenant admins and auditors only: the engine
+        keeps failing to continue the run. `unknown`: open, and where it is
+        can't be told. A run is `running` instead of `waiting` when waiting
+        would tell the caller something they may not see.
+    WorkflowRunResult:
+      type: [object, "null"]
+      description: >
+        The business result of the step the run ended at. Null when there is
+        none, and also when it is hidden from the caller: the two look the
+        same.
+      required: [key, label]
+      properties:
+        key:
+          type: string
+        label:
+          type: [string, "null"]
+          description: Null when the version gives it none; show the key.
     SecondApprovalProblem:
       type: object
       description: >

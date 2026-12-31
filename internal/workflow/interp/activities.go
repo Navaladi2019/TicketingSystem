@@ -164,14 +164,14 @@ func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Dir
 		return workerguard.Directive{}, err
 	}
 	for walk := 0; ; walk++ {
-		d, version, err := a.nextStep(ctx, tenant, l, ref)
+		d, version, passed, err := a.nextStep(ctx, tenant, l, ref)
 		if err != nil {
 			return workerguard.Directive{}, err
 		}
 		if a.Waits == nil {
 			return d, nil
 		}
-		p, err := l.position(ctx, ref, d, version)
+		p, err := l.position(ctx, ref, d, version, passed)
 		if err != nil {
 			return workerguard.Directive{}, err
 		}
@@ -204,15 +204,16 @@ func (a *Activities) policyHolds(ctx context.Context, tenant, recordID uuid.UUID
 	return ok, nil
 }
 
-// position is what this NextStep call saves when it returns d.
-func (l *loaded) position(ctx context.Context, ref StepRef, d workerguard.Directive, version int64) (workerguard.Position, error) {
-	key, ok := l.stepKey(ref.Step)
-	if !ok {
-		return workerguard.Position{}, workerguard.Rejected(workerguard.RejectNotFound)
-	}
-	began, err := l.id(key)
-	if err != nil {
-		return workerguard.Position{}, err
+// position is what this NextStep call saves when it returns d. passed is the
+// keys of the steps it walked, from the one it began at to d's.
+func (l *loaded) position(ctx context.Context, ref StepRef, d workerguard.Directive, version int64, passed []string) (workerguard.Position, error) {
+	steps := make([]uuid.UUID, 0, len(passed))
+	for _, key := range passed {
+		id, err := l.id(key)
+		if err != nil {
+			return workerguard.Position{}, err
+		}
+		steps = append(steps, *id)
 	}
 	info := activity.GetInfo(ctx)
 	return workerguard.Position{
@@ -223,7 +224,9 @@ func (l *loaded) position(ctx context.Context, ref StepRef, d workerguard.Direct
 		Version:       ref.DefinitionVersionID,
 		Taken:         ref.Taken,
 		From:          ref.From,
-		Walk:          workerguard.Walk{Step: *began, ScheduledAt: info.ScheduledTime, Attempt: info.Attempt},
+		FromExit:      ref.FromExit,
+		Steps:         steps,
+		Walk:          workerguard.Walk{Step: steps[0], ScheduledAt: info.ScheduledTime, Attempt: info.Attempt},
 	}, nil
 }
 
@@ -240,46 +243,48 @@ func (l *loaded) recordChangedWait(d workerguard.Directive) *uuid.UUID {
 	return &id
 }
 
-// nextStep is NextStep's walk.
-func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, ref StepRef) (workerguard.Directive, int64, error) {
+// nextStep is NextStep's walk. passed is the keys of the steps it walked: with
+// no error, at least the one it began at.
+func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, ref StepRef) (_ workerguard.Directive, version int64, passed []string, _ error) {
 	if ref.Signal != nil {
 		if k, ok := l.keyOf[*ref.Signal]; !ok || len(k) <= len(def.SignalKeyPrefix) || k[:len(def.SignalKeyPrefix)] != def.SignalKeyPrefix {
-			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
+			return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectNotFound)
 		}
 	}
 	// The record is read on every call, so a record the tenant does not have
 	// fails at once, not at the first condition.
 	record, version, err := a.Records.Read(ctx, tenant, ref.RecordID)
 	if err != nil {
-		return workerguard.Directive{}, 0, rejection(err)
+		return workerguard.Directive{}, 0, nil, rejection(err)
 	}
 	key, ok := l.stepKey(ref.Step)
 	if !ok {
-		return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
+		return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectNotFound)
 	}
 	for range def.MaxSteps + 1 {
+		passed = append(passed, key)
 		s, ok := l.Definition.Step(key)
 		if !ok {
-			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
+			return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectNotFound)
 		}
 		t, ok := registry.ByName(s.Type)
 		if !ok {
-			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
+			return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectStep)
 		}
 		if t.Decision == nil {
 			d, err := t.Directive(s, l.id)
-			return d, version, err
+			return d, version, passed, err
 		}
 		holds := false
 		if t.Reads(s).Policy != nil {
 			if holds, err = a.policyHolds(ctx, tenant, ref.RecordID, s); err != nil {
-				return workerguard.Directive{}, 0, err
+				return workerguard.Directive{}, 0, nil, err
 			}
 		}
 		key = t.Decide(s, record, holds)
 	}
 	// Unreachable for a definition Parse accepted.
-	return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
+	return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectStep)
 }
 
 // ApplyStep performs the update_record step ref.Step: it loads the step's set

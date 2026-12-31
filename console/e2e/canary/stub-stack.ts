@@ -169,6 +169,26 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     ...(forgotten ? { note: c!.masked } : {}),
   })
 
+  // S89 (TICK-1947): one workflow run on the canary record. Its title is what the masked role may read of the record;
+  // "mask removed" puts the masked value in it, as a server that forgot the mask would.
+  const RUN_ID = "0c000000-0000-4000-8000-0000000000c1"
+  const run = () => ({
+    id: RUN_ID,
+    workflow: { key: "canary_escalation", name: "Canary escalation", version: 1, current_version: 1 },
+    state: "waiting",
+    result: null,
+    record: { entity: c!.type, id: c!.recordId, number: "CAN0001", title: forgotten ? `${c!.visible} ${c!.masked}` : c!.visible },
+    started_at: at,
+    ended_at: null,
+    started_by: "record.created",
+    on_hold: false,
+    can_stop: true,
+    steps: [{ key: "wait", label: "Wait two days", type: "timer", status: "current", at, exit: null, exit_label: null, waiting_until: "2099-12-01T10:00:00Z" }],
+    earlier_steps_missing: false,
+    further_steps_hidden: false,
+    failure: null,
+  })
+
   return {
     async seed(canary) {
       c = canary
@@ -179,6 +199,7 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
       if (path === "/api/v1/entity-types") {
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
+      if (path === `/api/v1/workflow-runs/${RUN_ID}`) return fixture === "record not loaded" ? { status: 404, body: notFound } : { status: 200, body: run() }
       if (path === "/api/v1/access-change-requests") return { status: 200, body: { items: [changeRequest()] } }
       if (path === `/api/v1/access-change-requests/${REQUEST_ID}`) return { status: 200, body: changeRequest() }
       if (path === `/api/v1/entity-types/${c.type}/access`) return { status: 200, body: { version: 3, rules: rules(), masks: [], published_at: at }, headers: { etag: 'W/"3"' } as Record<string, string> }

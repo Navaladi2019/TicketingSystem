@@ -58,7 +58,9 @@ func startWorkflows(ctx context.Context, tx pgx.Tx, req Request, t *target, rec 
 			refused = append(refused, s.Workflow)
 			continue
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, claim, outbox.InterpreterStart(claim, version)); err != nil {
+		// uuid.Nil: only people run actions (Request.Source), so no run started
+		// this workflow. A caller that is a workflow step must pass its run.
+		if _, err := outbox.EnqueueStart(ctx, tx, claim, uuid.Nil, outbox.InterpreterStart(claim, version)); err != nil {
 			return nil, nil, fmt.Errorf("actionrun: start the workflow: %w", err)
 		}
 		started = append(started, s.Workflow)

@@ -214,8 +214,9 @@ func TestTICK1345RepeatedNumberIsRefused(t *testing.T) {
 	}
 }
 
-// nava_app may update signal_seq of its own tenant's runs and no other column
-// of workflow_ref; both producer roles are held to their tenant.
+// nava_app may update signal_seq of its own tenant's runs and, since TICK-1957,
+// closed_at and outcome to stop one (TestTICK1957AppStopsOnlyOpenRuns), and no
+// other column of workflow_ref; both producer roles are held to their tenant.
 func TestTICK1345SignalSeqGrants(t *testing.T) {
 	migratedPlatform(t)
 	super := superNava(t)
@@ -242,15 +243,17 @@ func TestTICK1345SignalSeqGrants(t *testing.T) {
 		t.Fatalf("workflow_ref columns = %v", columns)
 	}
 	for _, col := range columns {
-		if col == "signal_seq" {
+		if col == "signal_seq" || col == "closed_at" || col == "outcome" {
 			continue
 		}
 		_, err := execIn(app, tenantA, "UPDATE workflow_ref SET "+pgx.Identifier{col}.Sanitize()+" = DEFAULT")
 		wantSQLState(t, "nava_app updates workflow_ref."+col, err, "42501")
 	}
-	want := "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+	tenant := "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+	want := "nava_app (" + tenant + " AND (closed_at IS NULL)) (" + tenant +
+		" AND (((closed_at IS NULL) AND (outcome IS NULL)) OR ((closed_at = now()) AND (outcome = 'stopped'::text))))"
 	if got := queryString(t, super, `SELECT string_agg(concat_ws(' ', array_to_string(roles, ','), qual, with_check), E'\n') FROM pg_policies
-		WHERE tablename = 'workflow_ref' AND cmd = 'UPDATE' AND 'nava_app' = ANY (roles)`); got != "nava_app "+want+" "+want {
+		WHERE tablename = 'workflow_ref' AND cmd = 'UPDATE' AND 'nava_app' = ANY (roles)`); got != want {
 		t.Errorf("nava_app's UPDATE policy = %s", got)
 	}
 }

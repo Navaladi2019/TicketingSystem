@@ -229,7 +229,13 @@ func interpret(ctx workflow.Context, in workerguard.RunInput, at *position) erro
 			}
 		case workerguard.KindEnd:
 			at.closing = true
-			return workerguard.CloseWorkflowRef(ctx)
+			// Every step is done, so a cancel that arrives now does not end the
+			// run before its row is closed (TICK-1946). No GetVersion: before,
+			// a cancel here ended the run in the same workflow task, so no open
+			// run has one behind it in its history.
+			dctx, cancel := workflow.NewDisconnectedContext(ctx)
+			defer cancel()
+			return workerguard.CloseWorkflowRef(dctx)
 		default:
 			// The guard refuses any other Kind in a recorded result, so this
 			// is a backstop: a fixed failure, never a panic (AR-042).

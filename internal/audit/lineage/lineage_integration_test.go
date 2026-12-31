@@ -355,10 +355,10 @@ func TestPolicyIsThePredicate(t *testing.T) {
 func TestAlertRules(t *testing.T) {
 	root, tag := repoPin(t, "prom/prometheus")
 	dir := filepath.Join(root, "deploy", "compose", "prometheus")
-	assertRuleFilesLoaded(t, root, dir, "records.yml", "datesweep.yml", "operator.yml", "relay.yml")
+	assertRuleFilesLoaded(t, root, dir, "records.yml", "datesweep.yml", "operator.yml", "relay.yml", "runcheck.yml")
 	cmd := exec.CommandContext(context.Background(), "docker", "run", "--rm", "--network", "none",
 		"--entrypoint", "promtool", "-v", dir+":/p:ro", "-w", "/p/tests",
-		"prom/prometheus:"+tag, "test", "rules", "audit_test.yml", "numbering_test.yml", "authz_test.yml", "records_test.yml", "groupsync_test.yml", "datesweep_test.yml", "operator_test.yml", "relay_test.yml")
+		"prom/prometheus:"+tag, "test", "rules", "audit_test.yml", "numbering_test.yml", "authz_test.yml", "records_test.yml", "groupsync_test.yml", "datesweep_test.yml", "operator_test.yml", "relay_test.yml", "runcheck_test.yml")
 	cmd.Env = append(os.Environ(), "MSYS_NO_PATHCONV=1")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
