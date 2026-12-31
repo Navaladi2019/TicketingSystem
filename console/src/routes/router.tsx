@@ -3,10 +3,10 @@ import type * as React from "react"
 import type { QueryClient } from "@tanstack/react-query"
 
 import { signIn } from "~/auth/session"
-import { useAreas, useMe, type Area } from "~/hooks/useMe"
+import { isAuditor, useAreas, useMe, type Area } from "~/hooks/useMe"
 import { useT } from "~/i18n/i18n"
 import { exitFrom, Shell, tenantLabel, type NavSections } from "~/shell/Shell"
-import { ApiErrorState, ForbiddenState, NotFoundState } from "~/states/states"
+import { ApiErrorState, AuditorForbiddenState, ForbiddenState, NotFoundState } from "~/states/states"
 import { MyRequests } from "~/portal/MyRequests"
 import { RaiseForm, RaisePicker } from "~/portal/Raise"
 import { RequestView } from "~/portal/RequestView"
@@ -30,12 +30,14 @@ import { GitPullRequestIcon, PaletteIcon, ScrollTextIcon, ShapesIcon, ToggleRigh
 import { openCount, usePendingRequests } from "~/admin/requests"
 
 /** The nav hides areas the caller lacks; opening one anyway is a 403 state. */
-function AreaGate({ area, children }: { area: Area; children: React.ReactNode }) {
+function AreaGate({ area, auditors = false, children }: { area: Area; auditors?: boolean; children: React.ReactNode }) {
   const me = useMe()
   const { areas, isPending, error } = useAreas(me.data)
   if (!me.data || isPending) return null
   // Not knowing the role is not a 403.
   if (error) return <ApiErrorState error={error} onRetry={() => window.location.reload()} onSignIn={() => void signIn("/")} />
+  const auditor = isAuditor(me.data)
+  if (area === "admin" && auditor) return auditors ? <>{children}</> : <AuditorForbiddenState />
   if (!areas.includes(area)) return <ForbiddenState admin={area === "admin"} tenant={tenantLabel(me.data)} {...(exitFrom(areas, area) ? { exit: exitFrom(areas, area)! } : {})} />
   return <>{children}</>
 }
@@ -46,9 +48,31 @@ function AdminNav() {
   const me = useMe()
   const { areas } = useAreas(me.data)
   const isAdmin = areas.includes("admin")
+  const auditor = me.data ? isAuditor(me.data) : false
   // The requests waiting for a second admin, across every page of the list (it holds 50 a page).
   const pending = usePendingRequests(isAdmin)
   const n = pending.data ? openCount(pending.data.items) : 0
+  // An auditor's two pages, and nothing that asks the API for more (specs-auditor.md, section 2).
+  if (auditor)
+    return (
+      <SidebarGroup>
+        <SidebarGroupLabel>{t("admin.nav.label")}</SidebarGroupLabel>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton className="h-11" render={<Link to="/admin/workflows" />}>
+              <WorkflowIcon />
+              <span>{t("admin.nav.workflows")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton className="h-11" render={<Link to="/admin/audit" />}>
+              <ScrollTextIcon />
+              <span>{t("admin.nav.audit")}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarGroup>
+    )
   if (!isAdmin) return null
   return (
     <>
@@ -235,7 +259,7 @@ export function createAppRouter(_queryClient: QueryClient, history?: RouterHisto
     },
   })
   const adminTwoPerson = createRoute({ getParentRoute: () => root, path: "/admin/settings/two-person", component: () => <AreaGate area="admin"><TwoPerson /></AreaGate> })
-  const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin"><AuditLog /></AreaGate> })
+  const adminAudit = createRoute({ getParentRoute: () => root, path: "/admin/audit", component: () => <AreaGate area="admin" auditors><AuditLog /></AreaGate> })
   const adminTheme = createRoute({ getParentRoute: () => root, path: "/admin/theme", component: () => <AreaGate area="admin"><ThemeSettings /></AreaGate> })
   const children = [index, portal, raise, raiseType, requestView, workspace, workspaceNew, workspaceTicket, admin, adminNew, adminType, adminEdit, adminAccess, adminWorkflows, adminWorkflow, adminRun, adminRequests, adminRequest, adminTwoPerson, adminAudit, adminTheme]
   if (extras.routes) children.push(...(extras.routes(root) as never[]))
