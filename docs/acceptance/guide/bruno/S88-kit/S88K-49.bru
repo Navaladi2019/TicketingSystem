@@ -1,0 +1,29 @@
+meta {
+  name: S88K.49 Check 6: the limit ended the last one
+  type: http
+  seq: 49
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_chain}}/runs?limit=50
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_chain}}/runs?limit=50', ({ items }) => items.length === 9 && items.every(i => ['finished', 'failed'].includes(i.state)));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  test('9 runs, only the newest failed', () => expect(items.map(i => i.state)).to.eql(['failed', ...Array(8).fill('finished')]));
+  bru.setVar('s88k_loop', items[0].id);
+}

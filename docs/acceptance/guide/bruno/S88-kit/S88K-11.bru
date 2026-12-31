@@ -1,0 +1,61 @@
+meta {
+  name: S88K.11 Setup: publish the workflow orders
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_orders_{{s88k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s88k_ticket_{{s88k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "order"
+        }
+      }
+    },
+    "start": "pause",
+    "steps": [
+      {
+        "key": "pause",
+        "type": "timer",
+        "duration": "PT1S",
+        "next": "place_order"
+      },
+      {
+        "key": "place_order",
+        "type": "update_record",
+        "set": {
+          "ordered": "yes"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end",
+        "result": "ordered"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

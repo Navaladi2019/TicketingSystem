@@ -62,6 +62,8 @@ export default defineConfig({
     { name: "s87-kit", testMatch: "s87-kit.spec.ts", timeout: 240_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, actionTimeout: 15_000 } },
     // The S89 acceptance kit (scripts/acceptance/s89.sh): the Workflows card and the run page on the real API.
     { name: "s89-kit", testMatch: "s89-kit.spec.ts", timeout: 180_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, actionTimeout: 15_000 } },
+    // The S88 acceptance kit (scripts/acceptance/s88.sh): Retry and the run diagram on the real API.
+    { name: "s88-kit", testMatch: "s88-kit.spec.ts", timeout: 180_000, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, actionTimeout: 15_000 } },
     // The S52 acceptance kit (scripts/acceptance/s52.sh): the branded portal and its Reopen and Cancel actions.
     { name: "s52-kit", testMatch: "s52-kit.spec.ts", timeout: 120_000, use: { ...devices["Desktop Chrome"] } },
     // The S58 acceptance kit (scripts/acceptance/s58.sh), the same way.

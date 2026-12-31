@@ -1,0 +1,22 @@
+meta {
+  name: S88K.43 Check 3: the ticket shows both runs, newest first
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('both runs', () => expect(N.json().items.map(i => [i.id, i.state, i.retry_of])).to.eql([
+    [N.v('s88k_retried'), 'finished', N.v('s88k_failed')], [N.v('s88k_failed'), 'failed', null]]));
+}
