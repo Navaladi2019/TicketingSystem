@@ -1330,11 +1330,16 @@ jobs:
     # for stack and stack-stories: a failed, cancelled or wrongly skipped one
     # makes it red (scripts/ci/stack-verdict.sh). always(): when a needed job
     # fails, a job without it is skipped, which GitHub shows as passed. The
-    # rest is the condition of changes, so a run started by any other label
-    # skips it with the rest.
-    name: stack
+    # next part is the condition of changes, so a run started by any other
+    # label skips it with the rest. The last part skips it on a pull request
+    # into main without ci:run or ci:full: that run is lint-only, and its green
+    # "stack" would open the merge while a labelled run on the same commit is
+    # going, or hide that run's red one. A docs-only diff needs no stack, so it
+    # reports without a label. The computed name is as in isolation
+    # (TICK-1146): a skipped run reports no "stack".
+    name: ${{ github.event_name && 'stack' || 'stack' }}
     needs: [changes, stack, stack-stories]
-    if: always() && (github.event_name != 'schedule' || github.event.schedule == '41 2 * * *') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full')
+    if: always() && (github.event_name != 'schedule' || github.event.schedule == '41 2 * * *') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full') && (github.event_name != 'pull_request' || startsWith(github.base_ref, 'TICK-') || contains(github.event.pull_request.labels.*.name, 'ci:run') || contains(github.event.pull_request.labels.*.name, 'ci:full') || needs.changes.outputs.docs_only == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
