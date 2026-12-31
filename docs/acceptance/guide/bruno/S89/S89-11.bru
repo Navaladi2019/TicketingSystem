@@ -1,0 +1,29 @@
+meta {
+  name: S89.11 Open the run: 200, it waits at its first step
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the run, its ticket and its step', () => {
+    expect(b.record.id).to.eql(bru.getVar('s89_ticket'));
+    expect(b.workflow.version).to.eql(1);
+    expect(b.started_by).to.eql('record.created');
+    expect(b.ended_at).to.eql(null);
+    expect(b.can_stop).to.eql(true);
+    expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'current']]);
+  });
+}

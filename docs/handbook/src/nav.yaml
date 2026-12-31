@@ -128,6 +128,8 @@
       label: "Schema backfill"
     - page: workflows/date-sweep.md
       label: "Date sweep"
+    - page: workflows/run-check.md
+      label: "Hourly run check"
     - page: workflows/named-actions.md
       label: "Named actions"
     - page: security/index.md
@@ -655,6 +657,8 @@
             label: "Stored secrets and connectors (in progress)"
           - page: stories/s87.md
             label: "Build a workflow on the screen"
+          - page: stories/s89.md
+            label: "See a ticket's workflows, and stop one"
           - page: stories/s90.md
             label: "Draft, check and switch off a workflow"
           - page: stories/s103.md

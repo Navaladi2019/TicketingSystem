@@ -1,11 +1,11 @@
 meta {
-  name: S90K.75 Check 6: tenant B's administrator switches the workflow off: 404
+  name: S90K.75 Check 6: tenant B's administrator publishes the draft: 404
   type: http
   seq: 75
 }
 
-put {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/state
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:publish
   body: json
   auth: none
 }
@@ -13,13 +13,12 @@ put {
 headers {
   Authorization: Bearer {{admin_b_token}}
   Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_shared_etag}}
   Content-Type: application/json
 }
 
 body:json {
-  {
-    "enabled": false
-  }
+  {}
 }
 
 tests {

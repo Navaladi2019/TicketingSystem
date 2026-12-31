@@ -8,12 +8,15 @@
 package server_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
@@ -104,6 +107,105 @@ func TestWorkflowSwitchedOffAndOn(t *testing.T) {
 	want("published while off", off, false)
 	e.mustState(t, "triage", true)
 	want("on", off+"; "+on, true)
+}
+
+// ADR-024 D7: publishing a workflow books the tenant's first check for dead
+// runs, a second publish finds it, and switching one on, here one without a
+// date trigger, starts a chain that broke again. Switching off books nothing, and another tenant's rows are not touched.
+// covers: publishWorkflowDefinitionVersion 201
+// covers: putWorkflowDefinitionState 200
+func TestWorkflowPublishAndSwitchOnBookTheRunCheck(t *testing.T) {
+	e := newWFEnv(t)
+	want := func(when string, n int) {
+		t.Helper()
+		var got, others int
+		if err := e.super.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE tenant_id = $1), count(*) FILTER (WHERE tenant_id <> $1)
+			FROM outbox WHERE kind = 'run.check' AND available_at <= now()`, e.a.id).Scan(&got, &others); err != nil {
+			t.Fatal(err)
+		}
+		// Two of them only if an hour ended in between.
+		if got < n || got > 2*n || others != 0 {
+			t.Errorf("%s: %d checks, %d of other tenants; want %d and 0", when, got, others, n)
+		}
+	}
+	want("before", 0)
+	mustPublishID(t, e, "admin-a", "triage", wfBody("incident", "short_description"))
+	want("published", 1)
+	mustPublishID(t, e, "admin-a", "second", wfBody("incident", "short_description"))
+	want("published another", 1)
+	if _, err := e.super.Exec(t.Context(), "DELETE FROM outbox WHERE kind = 'run.check'"); err != nil {
+		t.Fatal(err)
+	}
+	e.mustState(t, "triage", false)
+	want("switched off", 0)
+	e.mustState(t, "triage", true)
+	want("switched on", 1)
+}
+
+// A publish and a switch-on of two date workflows at the same time, in an hour
+// without a run.check row, both succeed: each takes the sweep's head before the
+// check's outbox key. Both wait for the head here, the publish first, so with
+// the other order in either of them PostgreSQL ends one as a deadlock.
+// covers: publishWorkflowDefinitionVersion 201
+// covers: putWorkflowDefinitionState 200
+func TestWorkflowPublishAndSwitchOnAtOnce(t *testing.T) {
+	e := newDateEnv(t)
+	mustPublishID(t, e, "admin-a", "first", dueBody("due", "P0D", ""))
+	e.mustState(t, "first", false)
+	if _, err := e.super.Exec(t.Context(), "DELETE FROM outbox WHERE kind = 'run.check'"); err != nil {
+		t.Fatal(err)
+	}
+	holder, err := pgx.ConnectConfig(t.Context(), e.super.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close(context.Background()) }()
+	head, err := holder.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := head.Exec(t.Context(), "SELECT 1 FROM date_sweep_head WHERE tenant_id = $1 FOR UPDATE", e.a.id); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("lock the head: %v, %v", tag, err)
+	}
+	waiting := func(want int) {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			var n int
+			if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%date_sweep_head%'`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == want {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%d requests wait for the head, want %d", n, want)
+			}
+		}
+	}
+	published, switched := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		published <- e.do(t, http.MethodPost, wfPath+"/second/versions", "admin-a", "at-once-1", dueBody("due", "P1D", ""))
+	}()
+	waiting(1)
+	go func() { switched <- e.putState(t, "admin-a", "first", "at-once-2", `{"enabled": true}`) }()
+	waiting(2)
+	if err := head.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := <-published; rec.Code != http.StatusCreated {
+		t.Errorf("publish = %d: %s", rec.Code, rec.Body)
+	}
+	if rec := <-switched; rec.Code != http.StatusOK {
+		t.Errorf("switch on = %d: %s", rec.Code, rec.Body)
+	}
+	var checks int
+	if err := e.super.QueryRow(t.Context(), "SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind = 'run.check'", e.a.id).Scan(&checks); err != nil {
+		t.Fatal(err)
+	}
+	if checks < 1 || checks > 2 { // two only if an hour ended in between
+		t.Errorf("%d checks, want 1", checks)
+	}
 }
 
 // covers: putWorkflowDefinitionState 400 404 422

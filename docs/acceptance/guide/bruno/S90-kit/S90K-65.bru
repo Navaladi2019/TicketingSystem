@@ -1,24 +1,17 @@
 meta {
-  name: S90K.65 Check 6: Alice publishes the draft: 403
+  name: S90K.65 Check 6: Alice checks the draft: 403
   type: http
   seq: 65
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:publish
-  body: json
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:check
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{alice_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: {{s90k_shared_etag}}
-  Content-Type: application/json
-}
-
-body:json {
-  {}
 }
 
 tests {

@@ -465,6 +465,8 @@ func TestActionLosingARaceIsStale(t *testing.T) {
 // save all the same.
 //
 // covers: runRecordAction 200 500
+// covers: listRecordRuns 200
+// covers: getWorkflowRun 200
 func TestActionStartsAWorkflow(t *testing.T) {
 	e := newAREnv(t)
 	never := `, "when": {"field": {"path": "/note", "op": "eq", "value": "never"}}`
@@ -486,6 +488,24 @@ func TestActionStartsAWorkflow(t *testing.T) {
 	saves, runs := e.entries(t, "record", r.ID), e.entries(t, "action_run", r.ID)
 	if len(saves) != 2 || saves[1].Before != 1 || saves[1].After != 2 || len(runs) != 1 || !strings.Contains(runs[0].Diff, `"started":["escalate"],"refused":[]`) {
 		t.Errorf("record entries = %+v\naction_run = %+v", saves, runs)
+	}
+
+	// Only people run actions, so no run started this one: its chain of starters
+	// is recorded and empty. A chain that isn't recorded hides the run.
+	var id uuid.UUID
+	var versions, steps string
+	if err := e.super.QueryRow(t.Context(), `SELECT outbox_id, coalesce(starter_version_ids::text, 'NULL'), coalesce(starter_step_ids::text, 'NULL') FROM workflow_ref
+		WHERE tenant_id = $1 AND record_id = $2`, e.a.id, r.ID).Scan(&id, &versions, &steps); err != nil {
+		t.Fatal(err)
+	}
+	if versions != "{}" || steps != "{}" {
+		t.Errorf("chain of starters = %v and %v, want {} and {}", versions, steps)
+	}
+	if rec := e.do(t, http.MethodGet, "/api/v1/records/job/"+r.ID+"/runs", "user-a", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), id.String()) {
+		t.Errorf("the record's runs = %d %s, want run %s", rec.Code, rec.Body, id)
+	}
+	if rec := e.do(t, http.MethodGet, "/api/v1/workflow-runs/"+id.String(), "admin-a", "", ""); rec.Code != http.StatusOK {
+		t.Errorf("the run's page = %d %s, want 200", rec.Code, rec.Body)
 	}
 
 	// Publish checks that the workflow exists, so a missing one is a defect.

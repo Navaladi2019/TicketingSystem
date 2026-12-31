@@ -1,31 +1,32 @@
 meta {
-  name: S90K.46 Check 5: still only the one open run
+  name: S90K.46 Check 5: a new ticket while it is off
   type: http
   seq: 46
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check
-  body: none
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}
+  body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
 }
 
-script:pre-request {
-  const N = require('./lib/nava')({ bru });
-  const K = require('./lib/s90')(N, bru);
-  await K.until('POST', '/workflow-definitions/s90k_waits_{{s90k_run}}/draft:check', b => b.open_runs.reduce((s, r) => s + r.count, 0) === 1);
+body:json {
+  {
+    "data": {
+      "title": "S90 {{s90k_run}} while off",
+      "flow": "wait"
+    }
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(200);
-  test('open runs', () => expect(N.json().open_runs).to.eql([{ version: 1, count: 1 }]));
-}
-
-docs {
-  That the new ticket booked no start at all, `scripts/acceptance/s90.sh` reads from the database.
+  N.status(201);
+  bru.setVar('s90k_off', N.json().id);
 }

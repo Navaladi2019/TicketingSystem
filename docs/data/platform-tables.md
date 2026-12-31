@@ -12,6 +12,7 @@ erDiagram
     tenants ||--o| tenant_admin_group : "admins group (P3-04)"
     records ||--o{ workflow_ref : "(tenant_id, record_id)"
     outbox ||--o| workflow_ref : "outbox_id (start row)"
+    workflow_ref ||--o{ workflow_walk_log : "(tenant_id, run_id), cascade"
 
     tenants {
         uuid id PK
@@ -64,6 +65,18 @@ erDiagram
         integer walk_attempt
         bigint signal_taken_seq "number of the last signal taken"
         boolean position_tracked "set at the start, never updated"
+        timestamptz needs_attention_at "Temporal can't continue the run (TICK-1957)"
+        uuid[] starter_version_ids "chain of starters, topmost first"
+        uuid[] starter_step_ids "same position = same starter"
+    }
+    workflow_walk_log {
+        uuid tenant_id PK,FK
+        uuid run_id PK,FK
+        uuid walk_step_id PK "the step the walk began at"
+        timestamptz at "first saved"
+        uuid from_step_id "both or neither"
+        uuid from_exit
+        uuid[] steps "passed, and the one reached"
     }
     idempotency_keys {
         uuid tenant_id PK
@@ -94,7 +107,8 @@ With no tenant set, or an empty one, they match no row.
 | `tenant_identity_binding` | `binding_onboard_select` (SELECT, `tenant_id` only), `binding_release` (DELETE, `abandoned` tenant only) (onboard, TICK-1522) | `binding_lookup` (SELECT TO nava_app, nava_groupsync, nava_worker; the worker holds `SELECT (tenant_id)` only, TICK-1070), `binding_onboard` (INSERT TO nava_onboard, provisioning tenants visible to it) |
 | `records` | `records_select`, `records_insert`, `records_update` (app, worker) | none |
 | `outbox` | `outbox_select`, `outbox_insert` (app, worker) | `outbox_relay_select`, `outbox_relay_update` (pending rows only), `outbox_purge_select`, `outbox_purge` |
-| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker), `workflow_ref_update_app` (app, `signal_seq` only, TICK-1345) | `workflow_ref_purge_select`, `workflow_ref_purge` |
+| `workflow_ref` | `workflow_ref_select`, `workflow_ref_insert` (app, worker), `workflow_ref_update` (worker), `workflow_ref_update_app` (app, open runs only: `signal_seq`, or a stop, TICK-1957) | `workflow_ref_purge_select`, `workflow_ref_purge` |
+| `workflow_walk_log` | `workflow_walk_log_select` (app, worker), `workflow_walk_log_insert`, `workflow_walk_log_update` (worker, `steps` only) | none |
 | `tenant_admin_group` | `tenant_admin_group_select` (app, worker, nava_groupsync) | `tenant_admin_group_insert` (onboard, provisioning tenant only); `tenant_admin_group_select_onboard` (onboard, own provisioning tenant, `tenant_id` column only: `Activate` refuses a tenant without the row, TICK-373); onboarding also inserts the admins `groups` row under `groups_insert_onboard` and reads it back under `groups_select_onboard` |
 | `idempotency_keys` | `idempotency_select`, `idempotency_insert`, `idempotency_update` (app) | `idempotency_purge_select`, `idempotency_purge` |
 
@@ -116,7 +130,7 @@ any of these:
 
 The tenant predicate is `(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)`,
 with `id` on `tenants`. `tenants_onboard_insert` and `tenants_activate` add
-a state test, so they are pinned exactly.
+a state test, so they are pinned exactly. So is `workflow_ref_update_app`.
 
 The guard compares text exactly. `current_setting('app.tenant_id', true) IS NOT NULL`
 and `WITH CHECK (true)` both fail, though both mention or sit next to the
@@ -359,6 +373,42 @@ columns is in
   its run took it or is closed. A signal whose run is not found, or whose
   `target_key` does not end in a uuid, is kept. The plans are in
   [purge-indexes.md](purge-indexes.md#signals-and-their-runs-tick-1589).
+
+## The step log, the chain of starters, and stopping a run
+
+TICK-1957: ADR-024 D6, D7, D8 and D11, ADR-024-E1 E1-5. Tests:
+`internal/db/dbtest/walk_log_test.go`.
+
+| Migration | What it does | Locks |
+| --- | --- | --- |
+| `20261230020000_workflow_ref_stop_starters.sql` | Adds `needs_attention_at`, `starter_version_ids` and `starter_step_ids` with a CHECK `NOT VALID`, and narrows `workflow_ref_update_app` | `ACCESS EXCLUSIVE` on `workflow_ref` for catalogue changes, no scan; `lock_timeout` 5 s |
+| `20261230020100_workflow_walk_log.sql` | Creates `workflow_walk_log` | `SHARE ROW EXCLUSIVE` on `workflow_ref` for the foreign key: writes wait, reads go on; `lock_timeout` 5 s |
+| `20261230020200_workflow_ref_starters_validate.sql` | Validates the CHECK | `SHARE UPDATE EXCLUSIVE` for the scan: runs start and close meanwhile |
+
+- **`workflow_walk_log`** has one row per walk (one `NextStep` call): ids and
+  times, never a field value. `nava_worker` inserts, and may update only `steps`;
+  `nava_app` reads. No role may delete. The purge deletes the run, and the
+  foreign key takes the log with it.
+- **The primary key is the only index.** It starts with `(tenant_id, run_id)`,
+  which serves the cascade and the read of one run's log. SP-3 measured the log
+  ([tick1563-sp3.md](../spikes/tick1563-sp3.md)).
+- **`needs_attention_at`:** only `nava_worker` may update it. The hourly check is
+  the only code that should.
+- **Chain of starters:** NULL means not recorded, as for every run from before
+  the migration, and the API hides such a run. `{}` means no workflow started it.
+  The columns have no default, and no role may update them.
+- **Stopping a run.** `nava_app` may update `signal_seq`, `closed_at` and
+  `outcome`, and only on an open run of its own tenant. The run stays open
+  without an outcome, or closes as `stopped` at the transaction's `now()`.
+  Anything else is `42501`. The time must be SQL `now()`, not one from Go.
+- **`nava_app` can't lock a closed run.** PostgreSQL applies the update policy to
+  `FOR UPDATE` and `FOR SHARE` too, so such a query returns no row.
+- **Never add a second update policy for `nava_app` on `workflow_ref`.**
+  PostgreSQL joins policies with OR, so the wider one wins. The catalogue gate
+  accepts any policy with the plain tenant test;
+  `TestTICK1957OneAppUpdatePolicy` is what fails.
+- **Down** drops all of it without asking. It takes `closed_at` and `outcome`
+  back from `nava_app` before it restores the older policy.
 
 ## Entity types and versions (P3-02)
 

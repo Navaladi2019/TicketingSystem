@@ -1,11 +1,11 @@
 meta {
-  name: S90K.59 Check 6: Alice lists the versions: 403
+  name: S90K.59 Check 6: Alice reads the workflow: 403
   type: http
   seq: 59
 }
 
 get {
-  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}
   body: none
   auth: none
 }

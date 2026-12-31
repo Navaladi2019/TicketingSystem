@@ -5,7 +5,7 @@ status: delivered
 sources: [compose.yaml, cmd/nava-worker/main.go, internal/estimates/estimates.go, deploy/compose/prometheus/rules/authz.yml, docs/data/entity-record-estimates.md, cmd/nava-worker/interp_ports.go, db/grants.yaml, docs/budgets.md, deploy/compose/pgbouncer/pgbouncer.ini]
 adrs: [ADR-001, ADR-024]
 packages: [cmd/nava-worker, internal/workerguard, internal/estimates]
-stories: [S31, S90]
+stories: [S31, S90, S89]
 tables: [entity_record_estimates]
 invariants: [I6]
 tests: [TestEveryTenantGetsItsOwnTransaction, TestFailingTenantIsSkippedAndAgesTheGauge, TestRunDisabledReturnsAtOnce, TestIntervalFromEnv, TestWorkerPoolsFitPgBouncer, TestProductionBuildWiresTheDatabasePorts, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestComposeWorkerPublishesNothing, TestWorkerServiceReadyAndAdminListener, TestRetryCannotBorrowAnotherTenantsKey]
@@ -13,7 +13,7 @@ tests: [TestEveryTenantGetsItsOwnTransaction, TestFailingTenantIsSkippedAndAgesT
 
 The Temporal worker: namespace `nava`, task queue `nava-tq`. Its client and worker come only from `internal/workerguard`, and activity code gets no Temporal client.
 
-It runs two workflows: [`audit.seal`](../workflows/audit-seal.md), and since S11b the [workflow interpreter](../workflows/nava-interpreter.md) on its database ports. The interpreter's record writes go through the records pipeline as `source=workflow`. The pipeline has its own pool, because it opens a second connection while the write's transaction is still open. Both pool widths are fixed in code: main pool 10, pipeline pool 4, plus 1 for the readiness probe. That makes 15, which equals the `nava_worker` PgBouncer pool (`TestWorkerPoolsFitPgBouncer`, see [benchmarks](../benchmarks/index.md)).
+It runs the platform's [workflow kinds](../workflows/index.md), among them [`audit.seal`](../workflows/audit-seal.md), since S11b the [workflow interpreter](../workflows/nava-interpreter.md) on its database ports, and since S89 the [hourly run check](../workflows/run-check.md) (`NAVA_RUN_CHECK_INTERVAL`, `1m` to `1h`, default `1h`). The interpreter's record writes go through the records pipeline as `source=workflow`. The pipeline has its own pool, because it opens a second connection while the write's transaction is still open. Both pool widths are fixed in code: main pool 10, pipeline pool 4, plus 1 for the readiness probe. That makes 15, which equals the `nava_worker` PgBouncer pool (`TestWorkerPoolsFitPgBouncer`, see [benchmarks](../benchmarks/index.md)).
 
 | | |
 |---|---|

@@ -1,0 +1,32 @@
+meta {
+  name: S89K.24 Check 1: a save starts the workflow that fails
+  type: http
+  seq: 24
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_three}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/merge-patch+json
+  If-Match: W/"1"
+}
+
+body:json {
+  {
+    "data": {
+      "flow": "refuse"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2', () => expect(N.json().version).to.eql(2));
+}

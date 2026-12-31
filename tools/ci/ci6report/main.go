@@ -58,6 +58,7 @@ func contract() []contractCase {
 		{"Unlisted command type (Nexus, future type) denied (E1)", "TestCI6_WorkerUnlistedCommandTypeDenied"},
 		{"Undecodable task token denied (E1)", "TestCI6_WorkerUndecodableTaskTokenDenied"},
 		{"Task of a workflow id without a tenant prefix denied (E1)", "TestCI6_WorkerTaskWithoutTenantPrefixDenied"},
+		{"Worker describes only ids with a tenant prefix (ADR-024 D7)", "TestCI6_WorkerDescribesTenantPrefixedIDsOnly"},
 		{"Allowed: same-tenant child completes", "TestCI6_Allowed_SameTenantChildCompletes"},
 		{"Allowed: every SDK client dials and its worker starts", "TestCI6_Allowed_EverySDKClientDialsAndItsWorkerStarts"},
 		{"No or mismatched nava-tenant header on a start fails the workflow", "TestCI6_WorkerStartWithMissingOrMismatchedHeaderFailsWorkflow"},

@@ -46,9 +46,10 @@ type Type struct {
 	// them, the client shows the step read-only and keeps it as it is.
 	ReadOnlyIf []string
 
-	// Reads is what a step's way out depends on. A reader who may not see all
-	// of it may not see which way a run went; a type without Reads counts as
-	// hidden.
+	// Reads is what a step's way out depends on, and what decides whether its
+	// action runs at all. A reader who may not see all of it may not see which
+	// way a run went, nor what the step started; a type without Reads counts
+	// as hidden (internal/workflow/visibility).
 	Reads func(s *def.Step) Reads
 	// Decision (condition, branch) picks the key of the next step. It is a
 	// pure function of the step, the record and the policy's answer. Call it

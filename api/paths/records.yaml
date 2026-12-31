@@ -1132,6 +1132,61 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/records/{entity}/{id}/runs:
+    get:
+      operationId: listRecordRuns
+      summary: The workflow runs of a record
+      description: >
+        For staff who may read the record; anyone else gets getRecord's 404.
+        The person who raised the record gets 403 `forbidden`, unless they are
+        a tenant admin or an auditor. Newest first, cursor-paged; the cursor
+        is bound to the tenant, the principal and the route. A run hidden from
+        the caller by a field mask is left out without a trace: a page is full
+        while there are more visible runs, and `next_cursor` is present only
+        when another visible run follows.
+      parameters:
+        - $ref: "#/components/parameters/Entity"
+        - name: id
+          in: path
+          required: true
+          description: The record id. Its shape is not checked here, an id that cannot exist is a 404.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: One page of runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecordRunList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   parameters:
     Entity:
@@ -1142,6 +1197,40 @@ components:
       schema:
         type: string
   schemas:
+    RecordRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecordRun"
+        next_cursor:
+          type: string
+          description: Opaque; absent on the last page.
+    RecordRun:
+      type: object
+      required: [id, workflow, state, result, can_open]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow:
+          type: object
+          required: [key, name]
+          properties:
+            key:
+              type: string
+            name:
+              type: [string, "null"]
+              description: Null when the version has no name; show the key.
+        state:
+          $ref: "../openapi.yaml#/components/schemas/WorkflowRunState"
+        result:
+          $ref: "../openapi.yaml#/components/schemas/WorkflowRunResult"
+        can_open:
+          type: boolean
+          description: Whether the caller may open the run with `getWorkflowRun`.
     CreateRecordRequest:
       type: object
       description: >

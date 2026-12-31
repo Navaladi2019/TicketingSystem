@@ -392,7 +392,8 @@ func waitPosition(signal *uuid.UUID, version int64) workerguard.Position {
 	return workerguard.Position{
 		Directive:     workerguard.Directive{Kind: workerguard.KindWaitSignal, Step: step, WaitSeconds: 60},
 		RecordChanged: signal, RecordVersion: version, Cause: step, Version: step,
-		Walk: workerguard.Walk{Step: step, ScheduledAt: time.Unix(1_800_000_000, 0), Attempt: 1},
+		Walk:  workerguard.Walk{Step: step, ScheduledAt: time.Unix(1_800_000_000, 0), Attempt: 1},
+		Steps: []uuid.UUID{step},
 	}
 }
 

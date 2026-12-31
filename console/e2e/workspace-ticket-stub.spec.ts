@@ -112,6 +112,37 @@ test("S48 resolve by keyboard alone", async ({ guard }) => {
   expect(w.ctl.records[0]!.state).toBe("resolved")
 })
 
+test("S89 Workflows card (stub): under Dates, View run opens the run page, and no card on a 403", async ({ guard }) => {
+  test.slow()
+  const { s, w } = await begin(guard)
+  const { page } = guard
+  await open(guard, s)
+  const card = page.getByRole("region", { name: "Workflows" })
+  await expect(card.getByRole("listitem")).toHaveText("Network incident escalationRunningView run")
+  const dates = (await page.getByTestId("ticket-dates").boundingBox())!
+  expect((await card.boundingBox())!.y).toBeGreaterThan(dates.y + dates.height)
+  await ticketA11y(guard, page, "ticket: workflows card")
+
+  // The run page of the release build, for a reader who is no admin: no link to the builder or the audit log.
+  const ticketUrl = page.url()
+  await card.getByRole("link", { name: "View run: Network incident escalation" }).click()
+  await expect(page).toHaveURL(/\/admin\/workflow-runs\/99999999-/)
+  await expect(page.getByRole("heading", { level: 1, name: "Network incident escalation" })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole("listitem").filter({ hasText: "Wait two days" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Open the audit log" })).toHaveCount(0)
+  await guard.a11y(page, "run page")
+  await page.goBack()
+  await expect(page).toHaveURL(ticketUrl)
+  await expect(card.getByRole("listitem")).toBeVisible({ timeout: 15_000 })
+
+  w.ctl.runsRefused = true
+  const refused = page.waitForResponse((r) => r.url().endsWith("/runs") && r.status() === 403)
+  await page.reload()
+  await refused
+  await expect(page.getByTestId("ticket-view")).toBeVisible({ timeout: 15_000 })
+  await expect(card).toHaveCount(0)
+})
+
 test("S48 view only (stub): without `write` the fields are read-only and there is no Resolve or Assign", async ({ guard }) => {
   test.slow()
   const { s, w } = await begin(guard)

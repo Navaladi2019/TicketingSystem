@@ -42,6 +42,9 @@ func TestAll(t *testing.T) {
 			t.Errorf("%q is not registered (TICK-1644, ADR-019-A3, ADR-019 D12)", s)
 		}
 	}
+	if !Type("workflow_run").Valid() {
+		t.Error("workflow_run is not registered (TICK-1958, ADR-024 D11)")
+	}
 	for _, s := range []Type{"tenant_secret", "tenant_adapter"} {
 		if !s.Valid() {
 			t.Errorf("%q is not registered (TICK-1664, ADR-023 D8)", s)

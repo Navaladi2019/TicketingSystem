@@ -4,9 +4,9 @@ section: database
 status: delivered
 tables: [audit_log, audit_log_default, audit_chain_head, platform_audit_log]
 adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E9, ADR-004-E10, ADR-001-A6, ADR-006-A3, ADR-015, ADR-012-A1, ADR-019, ADR-004-A3, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024, ADR-019-A3]
-stories: [S18, S21d, S12, S23, S33, S59, S53, S77, S78, S67, S69, S75, S70, S71, S85, S90, S80]
-sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/authz/twoperson.go, internal/audit/platform/detail.go, docs/data/access-change-request.md, internal/audit/platform/tenantentries.go, internal/server/operator_tenant_state.go, internal/onboard/abandonstore.go, internal/externalaccess/putsettings.go, internal/externalaccess/customers.go, internal/externalaccess/invitations.go, internal/externalaccess/people.go, internal/portaladdress/portaladdress.go, db/migrations/20261225100000_external_connection.sql, db/migrations/20261228150000_secret_store_audit_check.sql, internal/adapter/catalog/store.go, internal/secret/store.go, internal/workflowdefs/state.go, internal/workflowdefs/workflowdefs.go, docs/data/entity-actions.md, internal/audit/read/actionruns.go]
-tests: [TestListTenantAuditBadInput, TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes, TestDecisionWithoutItsEntryDoesNotCommit, TestApproveChangeRequestPublishesTheStoredPolicy, TestTick1420SettingChangesAreAudited, TestTick1420ActivationEntryIsNotTheOverride, TestTick1422OperatorOverride, TestSetTenantStateSuspendAndReactivate, TestListTenantAudit, TestBeforeStateCoversEveryLegalTransition, TestTenantDetailJSONCarriesReasonAndReference, TestAbandonTenantRepeatWritesNothing, TestTick1522BindingDeleteNeedsEntry, TestOutsideAccessWritesOneEntryEach, TestOutsideAccessChangeFailsWithItsEntry, TestAuditedSettingsHoldNoFreeText, TestTICK1534AuditAtCommit, TestPortalAddressLifeCycle, TestTICK1639AuditAtCommit, TestTICK1644AuditAtCommit, TestMaskRedactsEveryActionRun, TestNoOtherRouteShowsAnActionsInputs, TestActionEntriesDoNotFillARecordsHistory, TestDiffLimitIsMaxOps, TestRecordUpdateOfTooManyValuesIsRefused]
+stories: [S18, S21d, S12, S23, S33, S59, S53, S77, S78, S67, S69, S75, S70, S71, S85, S90, S80, S89]
+sources: [docs/data/audit-log.md, docs/adr/ADR-004-audit-log.md, internal/audit/entry.go, internal/entitytypes/audit.go, internal/server/records.go, db/migrations/20261115090000_audit_log_action_number_space_exhausted.sql, db/migrations/20261120160100_audit_log_action_policy_ref_refused.sql, internal/authz/policyref.go, db/migrations/20261126150000_audit_log_diff_nul_escaped.sql, db/migrations/20261127100000_audit_log_nul_escaped_gate_drop.sql, db/audited-tables.yaml, db/migrations/20261201120000_audit_log_subject_comment_record_link.sql, internal/audit/subjects/subjects.go, internal/audit/read/read.go, db/migrations/20261203233500_audit_log_subject_embedding_client.sql, db/migrations/20261203233600_audit_log_subject_embedding_client_validate.sql, db/migrations/20261204100000_audit_log_envelope_v2.sql, db/migrations/20261204100300_audit_log_action_read.sql, db/migrations/20261204120000_platform_audit_log.sql, docs/data/platform-audit-log.md, internal/audit/platform/platform.go, internal/onboard/store.go, db/migrations/20261205120000_tenant_platform_audit_commit_checks.sql, db/migrations/20261214103000_access_change_request.sql, db/migrations/20261214160000_two_person_guard.sql, db/migrations/20261217100000_access_two_person_operator.sql, internal/authz/twoperson.go, internal/audit/platform/detail.go, docs/data/access-change-request.md, internal/audit/platform/tenantentries.go, internal/server/operator_tenant_state.go, internal/onboard/abandonstore.go, internal/externalaccess/putsettings.go, internal/externalaccess/customers.go, internal/externalaccess/invitations.go, internal/externalaccess/people.go, internal/portaladdress/portaladdress.go, db/migrations/20261225100000_external_connection.sql, db/migrations/20261228150000_secret_store_audit_check.sql, internal/adapter/catalog/store.go, internal/secret/store.go, internal/workflowdefs/state.go, internal/workflowdefs/workflowdefs.go, docs/data/entity-actions.md, internal/audit/read/actionruns.go, internal/server/workflowruns.go]
+tests: [TestListTenantAuditBadInput, TestTICK817EnvelopeV2Columns, TestTick815ReadAction, TestTick1266PA3AppendOnly, TestTick1266PA4RegistryCommitCheck, TestTick1267PA6PlatformEntriesNeverReachTenants, TestTick1270PA4TenantCommitChecks, TestTick1270PA7OnboardingWritesOneEntryPerChangingStep, TestAuditEntryCoversTheWholeVersion, TestAlteringAStoredVersionBreaksItsAuditHash, TestTICK1455OnboardingEntryHashRecomputes, TestDecisionWithoutItsEntryDoesNotCommit, TestApproveChangeRequestPublishesTheStoredPolicy, TestTick1420SettingChangesAreAudited, TestTick1420ActivationEntryIsNotTheOverride, TestTick1422OperatorOverride, TestSetTenantStateSuspendAndReactivate, TestListTenantAudit, TestBeforeStateCoversEveryLegalTransition, TestTenantDetailJSONCarriesReasonAndReference, TestAbandonTenantRepeatWritesNothing, TestTick1522BindingDeleteNeedsEntry, TestOutsideAccessWritesOneEntryEach, TestOutsideAccessChangeFailsWithItsEntry, TestAuditedSettingsHoldNoFreeText, TestTICK1534AuditAtCommit, TestPortalAddressLifeCycle, TestTICK1639AuditAtCommit, TestTICK1644AuditAtCommit, TestMaskRedactsEveryActionRun, TestNoOtherRouteShowsAnActionsInputs, TestActionEntriesDoNotFillARecordsHistory, TestDiffLimitIsMaxOps, TestRecordUpdateOfTooManyValuesIsRefused, TestTICK1958AuditValues, TestStopWorkflowRun, TestAuditFiltersByWorkflowRun]
 ---
 
 `audit_log` is one append-only log for every audited table (ADR-004). An
@@ -38,8 +38,9 @@ and `audit.Actions()` (`internal/audit/entry.go`): `create`, `update`,
 `state_change`, `export`, `erase`, `reseed`, `cascade_cycle`,
 `cascade_too_deep` (ADR-004-E1), `number_space_exhausted` (ADR-004-E9,
 S18), `policy_ref_refused` (ADR-010 D9, S32), `read` (ADR-007-A1),
-`restart` (ADR-019 D11, S77; [below](#date-sweep-restart-s77)) and `run`
-(S80, [below](#actions-s80)). A `number_space_exhausted` entry records a create refused because its
+`restart` (ADR-019 D11, S77; [below](#date-sweep-restart-s77)), `run`
+(S80, [below](#actions-s80)) and `stop`
+(S89, [below](#stopping-a-workflow-run-s89)). A `number_space_exhausted` entry records a create refused because its
 number format's scope is full: domain `record`, subject `entity_definition`
 (the type), both versions NULL, and a `diff` of one `add` of `/number_space`
 with `epoch`, `scope_key`, `width` and `counter`; never the attempted record
@@ -450,6 +451,23 @@ If an `action_run` entry is too long to store whole, only inputs are left out, a
 **Erasing a person's data must include `action_run` entries,** not only `record`: they hold values someone typed in. Their subject id is the record's.
 
 **The console's audit log screen doesn't offer these two types in its filter yet.** `GET /api/v1/audit/entries?subject_type=action_run` works.
+
+## Stopping a workflow run (S89)
+
+When a tenant admin stops a run, [S89](../stories/s89.md) (PR #1606) writes one entry, in the same transaction as the stop (`TestStopWorkflowRun`).
+
+| Part | Value |
+|---|---|
+| Domain, action | `record`, `stop` |
+| Subject type, subject id | `workflow_run`, the run's id |
+| Type of record | `entity_definition_id` |
+| Actor | the person |
+| `diff` | only the ticket's id (`record_id`) |
+
+- **It names neither the workflow nor the step.** The audit list isn't filtered by who may see a run, so an auditor could otherwise learn which workflow a hidden run belongs to. They still see that a run on this ticket was stopped, by whom and when.
+- **No entry** for a refused stop, or for a run that the [hourly check](../workflows/run-check.md) closed.
+- **To list the stops:** `GET /api/v1/audit/entries?subject_type=workflow_run`. The export takes the same filter (PR #1623, `TestAuditFiltersByWorkflowRun`). The console's audit log screen doesn't offer it yet.
+- **Migrations:** `20261230030000` and `20261230030100`. Going back is refused while an entry uses one of the two new values (`TestTICK1958AuditValues`).
 
 ## How large one change may be
 

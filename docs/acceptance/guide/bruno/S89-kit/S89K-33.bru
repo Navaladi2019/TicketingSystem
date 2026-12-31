@@ -1,0 +1,27 @@
+meta {
+  name: S89K.33 Check 3: the run's page: it waits two days
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_stopped_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'current']]));
+  test('until two days after it began to wait', () => {
+    const wait = Date.parse(b.steps[0].waiting_until) - Date.parse(b.steps[0].at);
+    expect(Math.abs(wait - 2 * 86400e3)).to.be.below(5 * 60e3);
+    expect(b.can_stop).to.eql(true);
+  });
+}

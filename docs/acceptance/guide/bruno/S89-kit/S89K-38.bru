@@ -1,0 +1,29 @@
+meta {
+  name: S89K.38 Check 3: the stopped one wrote nothing
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_stopped}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  await bru.sleep(10000);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2, as the change left it', () => { expect(N.json().version).to.eql(2); expect(N.json().data).to.not.have.property('outcome'); });
+}
+
+docs {
+  Ten seconds after the other run has written. `scripts/acceptance/s89.sh` compares the version again at the end.
+}
