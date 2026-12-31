@@ -14,7 +14,8 @@
 # nava-core embeds this branch's console, and Chromium installed (make console-browsers
 # CONSOLE_BROWSERS=chromium):
 #   sh scripts/acceptance/s88.sh
-# About 13 minutes, six of them in check 5: nothing else on the stack can save a record meanwhile. Needs Node.js
+# About 8 minutes, six of them in check 5: nothing else on the stack can save a record meanwhile.
+# S88_SKIP_CHECK_5=1 leaves check 5 out, and says so; the stack case s88_workflow_retry sets it. Needs Node.js
 # and npm. Screenshots: S88_EVIDENCE (default docs/acceptance/S88/evidence). It adds admin2@tenant-a.test and
 # admin@tenant-b.test, and leaves them.
 # Exit 0 only when every check passes; 2 when a setup step fails. New names each run: it can run twice.
@@ -79,6 +80,17 @@ wait_closed "$(run_of "$F7")" 90
 screen "check 7 on screen: the diagram, done, waiting, failed and stopped; and further progress hidden" @diagram "$F7" \
 	"$WAITING,$(run_of "$F7"),$(run_of "$(ticket stopped)"),$(run_of "$(ticket "hidden progress")")"
 
+done_with() { # <the checks that ran>
+	[ "$bad" = 0 ] || { echo "s88: FAIL"; exit 1; }
+	echo "s88: PASS ($1)"
+	exit 0
+}
+
+if [ "${S88_SKIP_CHECK_5:-}" = 1 ]; then
+	echo "== check 5: SKIPPED (S88_SKIP_CHECK_5=1); make acceptance-s88 runs it"
+	done_with "checks 1 to 4, 6 and 7; check 5 skipped"
+fi
+
 echo "== check 5: the worker is killed after the change was saved (about six minutes)"
 both_sign_in
 T5=$(new_ticket "saved, then failed" '"flow":"budget","salary":"high"')
@@ -102,4 +114,4 @@ eq "check 5: it did not make the change again (version, outcome, changes by work
 eq "check 5: who may not see the choice sees no step of the retry either (state, steps, result, hidden)" \
 	"$(page "$SECOND" "$N5" 'JSON.stringify([j.state, j.steps, j.result, j.further_steps_hidden])')" '["finished",[],null,true]'
 
-[ "$bad" = 0 ] && echo "s88: PASS (checks 1 to 7)" || { echo "s88: FAIL"; exit 1; }
+done_with "checks 1 to 7"

@@ -2,7 +2,7 @@
 
 Story TICK-1680 · task TICK-1971 (P24-24) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D8, D9 and [E4](../../adr/ADR-024-E4-a-failed-run-hides-the-choice.md).
 
-**Result: PASS for checks 1 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/53023489005) on `f8e9bd55`. On one fresh stack: checks 1 to 7 twice (67 of 67 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). **The final run is still to come:** it follows the last canvas fix of TICK-1970.
+**Result: PASS for checks 1 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/53023489005) on `f8e9bd55`. On one fresh stack: checks 1 to 7 twice (67 of 67 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). The final run, with the last canvas fix of TICK-1970, is the one on the last commit of [#1644](https://github.com/Navaladi2019/TicketingSystem/pull/1644).
 
 ## What you can now do
 
@@ -20,7 +20,7 @@ make console-browsers CONSOLE_BROWSERS=chromium
 make acceptance-s88
 ```
 
-This **deletes the stack's volumes**, brings up a fresh stack, and on it runs `scripts/acceptance/s88.sh` twice, then the kits of S36, S87, S89 and S90. You should see `s88-kit: PASS (all six)` at the end. With a stack already up, `sh scripts/acceptance/s88.sh` runs this story's kit once, in about 13 minutes.
+This **deletes the stack's volumes**, brings up a fresh stack, and on it runs `scripts/acceptance/s88.sh` twice, then the kits of S36, S87, S89 and S90. You should see `s88-kit: PASS (all six)` at the end. With a stack already up, `sh scripts/acceptance/s88.sh` runs this story's kit once, in about 8 minutes.
 
 | Who | Signs in as | Password | Is |
 |---|---|---|---|
@@ -88,7 +88,7 @@ From the second round of the run above.
 ## Where it runs
 
 - **GitHub workflow `acceptance-s88`:** the whole of `make acceptance-s88`, on pull requests into the story branch or `main` that touch the kit.
-- **Stack case `s88_workflow_retry`** (`deploy/compose/test/cases`): `s88.sh` alone, in the full tier of the `ci` workflow.
+- **Stack case `s88_workflow_retry`** (`deploy/compose/test/cases`): `s88.sh` alone and without check 5, in the full tier of the `ci` workflow. Check 5 waits six minutes, and the `stack` job is near its time limit. So only `acceptance-s88` runs check 5.
 
 ## Known limits
 
