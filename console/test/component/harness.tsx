@@ -195,6 +195,7 @@ export function fakeApi(over: FakeOver = {}) {
         return (await over.getRun(id)) as components["schemas"]["WorkflowRun"]
       },
       stop: async () => { throw new Error("not used") },
+      retry: async () => { throw new Error("not used") },
     },
     records: {
       list: async function* () {},

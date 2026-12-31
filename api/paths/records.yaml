@@ -191,6 +191,11 @@ paths:
         nested more than about 250 levels deep, costs too much to check for
         secrets: it answers 422 `change_too_large`, and
         writes nothing.
+        The numbers in `data`, written out digit by digit, may take 1,048,576
+        characters together; `1e131071` takes 131,072. More answers 422
+        `record_invalid`, rule `numbers_too_long`, at the sent property with
+        the longest numbers, and writes nothing. A default the server applies
+        is not counted.
         The 201 body is shaped by the caller's field masks as getRecord's is.
         In it a top-level property the entity type's published
         ACL masks from the caller is absent from `data`; if it is the state
@@ -348,6 +353,14 @@ paths:
         `null` get the same answer; this check runs before the body's schema
         and state checks and the 403 check, so a masked `state` never answers
         `illegal_transition`.
+        A patch that leaves the numbers in `data` longer than 1,048,576
+        characters, written out digit by digit, and longer than they were,
+        answers 422 `record_invalid`, rule `numbers_too_long`, at the sent
+        property with the longest numbers, and changes nothing. Values set
+        aside when the category changes have the same limit of their own; if
+        no sent property holds a number, the pointer is the category property,
+        and sending `null` for a large property leaves its value out. A
+        property the caller cannot read counts only with the numbers sent in it.
         A patch that changes or removes (`null`) the stored value of a
         property the entity type marks `x-nava-immutable` answers 422
         `field_immutable`, one `errors[]` entry per such property (pointer
@@ -1197,7 +1210,7 @@ components:
           description: Opaque; absent on the last page.
     RecordRun:
       type: object
-      required: [id, workflow, state, result, can_open]
+      required: [id, workflow, state, result, can_open, retry_of, started_at]
       properties:
         id:
           type: string
@@ -1218,6 +1231,14 @@ components:
         can_open:
           type: boolean
           description: Whether the caller may open the run with `getWorkflowRun`.
+        retry_of:
+          type: [string, "null"]
+          format: uuid
+          description: The id of the failed run that this one retries, or null.
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the run started, for a tenant admin or an auditor; null for other staff.
     CreateRecordRequest:
       type: object
       description: >

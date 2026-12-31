@@ -4,8 +4,8 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md, sdk/ts/src/portal.ts, api/portal.openapi.yaml]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85, S87]
-operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries]
+stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85, S87, S89]
+operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries, listRecordRuns, getWorkflowRun, stopWorkflowRun]
 packages: [sdk/ts]
 ---
 
@@ -105,6 +105,16 @@ Pass the same `idempotencyKey` when you retry a submit, and a new one after any 
 | `workflows.setEnabled(key, enabled, { idempotencyKey })` | `PUT .../{key}/state` |
 
 **`version` and `draft` return the answer as text, and `saveDraft` takes text.** `JSON.parse` rounds long numbers such as `9007199254740993`, so a workflow that was parsed and sent back could change without anyone touching it.
+
+## Run calls (S89)
+
+| Call | Request | Who |
+|---|---|---|
+| `records.runs(type, id, { cursor, limit })` | `GET /api/v1/records/{entity}/{id}/runs` | staff who may read the ticket |
+| `workflowRuns.get(id)` | `GET /api/v1/workflow-runs/{id}` | tenant admins and auditors |
+| `workflowRuns.stop(id, { idempotencyKey })` | `POST /api/v1/workflow-runs/{id}:stop` | tenant admins |
+
+If a stop gets no answer, send it again with the same `idempotencyKey`.
 
 ## List totals: `describeTotal`
 

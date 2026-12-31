@@ -6,6 +6,8 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2026-12-30: S89 accepts two small risks, and "needs attention" means five failed tries](decisions/2026-12-30-s89-accepted-risks.md)
+- [2026-12-30: The board and Retry (S88) go before the engine's action and rules steps (S81)](decisions/2026-12-30-s88-before-s81.md)
 - [2026-12-30: PLAN-017-A1 follows ADR-017-A2: the session check with a kept plan comes with S119, as a PR of its own](decisions/2026-12-30-plan-017-a1-follows-adr-017-a2.md)
 - [2026-12-30: An action still runs when a workflow it starts is switched off](decisions/2026-12-30-action-with-a-switched-off-workflow.md)
 - [2026-12-28: PLAN-024-A1 follows ADR-024-E3: TICK-1843 carries the rule for a repeated step in one PR](decisions/2026-12-28-plan-024-a1-follows-adr-024-e3.md)

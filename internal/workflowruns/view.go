@@ -52,6 +52,10 @@ const otherCode = "other"
 // startedByWorkflow is StartedBy for a run that another run's step started.
 const startedByWorkflow = "workflow"
 
+// startedByRetry is StartedBy for a run that retries a failed one, whatever
+// started that one.
+const startedByRetry = "retry"
+
 // Result is the business result a run ended with.
 type Result struct {
 	Key   string
@@ -85,6 +89,9 @@ type Page struct {
 	Failure       *Failure
 }
 
+// Failed reports whether the run ended as failed.
+func (r *Run) Failed() bool { return r.ended(failed) }
+
 func (r *Run) ended(outcome string) bool {
 	return !r.Open() && r.outcome != nil && *r.outcome == outcome
 }
@@ -114,7 +121,7 @@ func (v *Visible) State(privileged bool) State {
 // Result is the result of the end step the run finished at: nil when there is
 // none and also when it is hidden.
 func (v *Visible) Result() *Result {
-	if !v.ended(completed) || v.step == nil {
+	if !v.ended(completed) || v.step == nil || v.hiddenRetry() {
 		return nil
 	}
 	key, ok := v.Version.key(*v.step)
@@ -128,8 +135,17 @@ func (v *Visible) Result() *Result {
 	return &Result{Key: s.Result, Label: labelOf(v.Version.resultLabels, s.Result)}
 }
 
+// hiddenRetry reports whether v retries a failed run of a definition with a
+// choice hidden from the reader. Where such a run starts, and so each step it
+// reaches, can tell which way the failed run went at that choice (ADR-024-E4
+// E4-7).
+func (v *Visible) hiddenRetry() bool { return v.retryOf != nil && v.seen.AnyHiddenChoice }
+
 // StartedBy is what started the run.
 func (v *Visible) StartedBy() string {
+	if v.retryOf != nil {
+		return startedByRetry
+	}
 	if len(v.starterVersions) > 0 {
 		return startedByWorkflow
 	}
@@ -149,8 +165,12 @@ func (v *Visible) EndedAt() *time.Time {
 // hidden choice nothing here changes but what follows from the run's own state
 // (ADR-012-A3 D8-b). A failed run is cut before the walk that came to
 // the choice, because one that failed at a condition has no log row for it
-// (TICK-1963).
+// (TICK-1963). Of a retried run nothing is shown at all if any choice is hidden,
+// and that is decided before the log is looked at (hiddenRetry).
 func (r *Reader) Page(v *Visible, walks []Walk) Page {
+	if v.hiddenRetry() {
+		return Page{FurtherHidden: true}
+	}
 	b := pageBuilder{Reader: r, v: v}
 	start := v.Version.StepIDs[v.Version.Definition.Start]
 	b.EarlierMissing = v.retryOf == nil && v.step != nil
@@ -305,7 +325,7 @@ func (b *pageBuilder) meetsHidden(w Walk) bool {
 // may have failed, where the reader may not know.
 //
 // A run without a stored failed step was closed by the hourly check: the step
-// it was at, or the start step, stands in. Failure.Exact needs the run to have
+// it was at, or the step it started at, stands in. Failure.Exact needs the run to have
 // been at the stored step, that is, to have saved it as its position. Otherwise
 // it failed in the walk that began there, at that step or after it (RFC-050 D7).
 func (b *pageBuilder) fail() {
@@ -320,6 +340,9 @@ func (b *pageBuilder) fail() {
 	exact := at != nil && r.step != nil && *at == *r.step
 	if at == nil {
 		at = r.step
+	}
+	if at == nil && r.retryOf != nil {
+		at = r.startStep
 	}
 	key, ok := d.Start, true
 	if at != nil {

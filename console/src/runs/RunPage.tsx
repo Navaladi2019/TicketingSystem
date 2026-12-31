@@ -160,7 +160,8 @@ function Details({ t, run, type, readsAudit, workspace, starting, runPath }: { t
     ],
     [t("runs.details.started"), time(run.started_at)],
     ...(run.ended_at ? [[t("runs.details.ended"), time(run.ended_at)] as [string, React.ReactNode]] : []),
-    [t("runs.details.startedBy"), t(`runs.by.${run.started_by}`, { type })],
+    // A retried run has no text for this yet: TICK-1970 adds it with the Retry screens.
+    ...(run.started_by === "retry" ? [] : [[t("runs.details.startedBy"), t(`runs.by.${run.started_by}`, { type })] as [string, React.ReactNode]]),
     [t("runs.details.version"), version === current_version ? t("runs.details.current", { n: version }) : String(version)],
     ...(run.retry_of
       ? [

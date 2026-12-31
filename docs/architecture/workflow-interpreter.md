@@ -97,7 +97,7 @@ sequenceDiagram
 
 ## The start of a retried run (ADR-024 D9, TICK-1884)
 
-A retry of a failed run is a new run on the same record and version. It begins at the failed step, and that step's write uses the write key of the first run that tried it. So a change that run did save is not saved twice. Nothing creates such a start yet: S88 adds `ClaimRetryStart` and the route.
+A retry of a failed run is a new run on the same record and version. It begins at the failed step, and that step's write uses the write key of the first run that tried it. So a change that run did save is not saved twice. `POST /workflow-runs/{id}:retry` books it, see [EnqueueRetryStart](outbox-producer.md#enqueueretrystart-tick-1968).
 
 | Where | Value |
 |---|---|
@@ -366,6 +366,8 @@ Two races used to fail a step, or use up `ActivityMaxAttempts`, when a retry wit
 
 - **Stale cause.** A newer `workflow_cause` row reached the run while `ApplyStep` ran under the older `StepRef.Cause`. `recordports.Writer` still refuses it (`interp.ErrStaleCause`, an `ErrForbidden`), unless the key already committed (a replay, TICK-712). `ApplyStep` then asks `Causes` (`workerguard.CauseTracker`) for the run's newest row and writes again with that id, up to `MaxStaleCauseRetries` times. The id is a reference only: the writer resolves it again with `ResolveCause`, so the write takes the newest row's origin and depth + 1. The lookup reads only the calling run's rows (the ref comes from the workflow id) of the guard's tenant, under RLS. With no row of its own, or no row newer than the one refused, the refusal stands, and the depth never falls back to 0. The workflow's own `ref.Cause` is unchanged, so later steps repeat the lookup.
 - **Record moved.** `WaitTracker` refuses a wait when the record left the version the walk read (`workerguard.ErrRecordMoved`). `NextStep` walks again against the new version up to `MaxRecordMovedRewalks` times, and only then fails the attempt, retryably.
+
+**What this means for a `record_changed` wait:** only a save made after the run began to wait wakes it. An earlier save is in the record that the run reads when it starts to wait, because `ErrRecordMoved` makes it read again. A workflow that waits for a value must therefore check that value first, then wait. Without the check it waits for the next save or its timeout.
 
 ```mermaid
 sequenceDiagram

@@ -887,6 +887,9 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if err := w.canWriteFields(ctx, nil, after, nil); err != nil {
 		return Result{}, err
 	}
+	if err := w.checkNumbers(ctx, numbersOf{sent: after, after: after}); err != nil {
+		return Result{}, err
+	}
 	// Captured before the defaults: what the server adds is not a write of the
 	// caller's (ADR-010-A7 A7-3).
 	written := callerWrites(nil, after)
@@ -1095,8 +1098,12 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		}
 	}
 	// After the mask check: the moves are the server's, not the caller's.
-	change, err := w.changeCategory(ctx, rec, before, merged, patch)
+	aside, change, err := w.changeCategory(ctx, rec, before, merged, patch)
 	if err != nil {
+		return Result{}, err
+	}
+	// Before the defaults, so that a new one can't block an edit.
+	if err := w.checkNumbers(ctx, numbersOf{sent: patch, before: before, after: merged, asideBefore: aside, asideAfter: change}); err != nil {
 		return Result{}, err
 	}
 	after := w.def.ApplyDefaults(merged)

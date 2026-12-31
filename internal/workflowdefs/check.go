@@ -17,6 +17,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
@@ -105,6 +106,11 @@ func (s Store) checkBody(body []byte, includeDue bool) (*checked, []FieldError, 
 	bad = append(bad, checkPolicyEntities(d, names)...)
 	if includeDue && d.Trigger.On != "" && d.Trigger.On != def.OnDateDue {
 		bad = append(bad, FieldError{Pointer: "/trigger/on", Rule: RuleInvalid})
+	}
+	// Not in def.Check: the worker loads stored versions with it, and one stored
+	// earlier may be over the limit.
+	if jsonnum.WrittenLengthIn(body) > jsonnum.MaxWrittenLength {
+		bad = append(bad, FieldError{Pointer: "", Rule: RuleInvalid})
 	}
 	return &checked{d: d, names: names}, firstOfEach(bad), nil
 }

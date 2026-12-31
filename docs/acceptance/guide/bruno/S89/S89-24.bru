@@ -1,0 +1,20 @@
+meta {
+  name: S89.24 Retry without a token: 401
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}:retry
+  body: none
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick1958-s89-{{s89_run}}-r2
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}
