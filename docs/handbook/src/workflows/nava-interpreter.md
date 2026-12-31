@@ -7,8 +7,8 @@ workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-012, ADR-013-A2, ADR-016, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-024-E2]
 invariants: [I2, I6, I7, I9]
-stories: [S11b, S36, S63, S77, S78, S67, S90]
-tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, record_write_keys, acl_versions, audit_log]
+stories: [S11b, S36, S63, S77, S78, S67, S90, S89]
+tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, record_write_keys, acl_versions, audit_log, workflow_walk_log]
 packages: [internal/workflow/interp, internal/workflow/steptype, internal/workflow/steptype/registry, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
 sources:
   - docs/architecture/workflow-interpreter.md
@@ -166,6 +166,11 @@ tests:
   - TestRetryCannotBorrowAnotherTenantsKey
   - TestStepOfARunWithoutARowIsRefused
   - TestWorkflowSwitchedOffStillLoadsForAnOpenRun
+  - TestWalkLog_WhenARowIsWritten
+  - TestWalkLog_ARefusedSaveLogsNothing
+  - TestTICK1946_StartersOfAChainOfRuns
+  - TestTICK1946_StartersThatAreNotKnown
+  - TestCancelDuringTheLastCloseCompletes
 ---
 
 Registered in the production build and running in the stack since S11b. `interpreterActivities` (`cmd/nava-worker/interp_default.go:20-25`) returns `productionActivities` (`cmd/nava-worker/interp_ports.go:35-52`):
@@ -306,7 +311,7 @@ Since S36 every failure below also closes the run's row, with a code: see [How a
 | reached its end step | `completed` | empty |
 | failed | `failed` | the step, and a word from the list below. Either may be empty |
 | was cancelled in Temporal | `stopped` | empty |
-| closed before S36 | empty, which means "result not recorded" | empty |
+| closed before S36, or was closed by the [hourly check](run-check.md) because Temporal called it completed or didn't know it | empty, which means "result not recorded" | empty |
 
 The words are one fixed list, `closeCodes` in `internal/workerguard/runclose.go`. No error text is ever stored.
 
@@ -325,7 +330,9 @@ The words are one fixed list, `closeCodes` in `internal/workerguard/runclose.go`
 - **The first close wins**, for all columns. The run then fails with its own error, whatever the close did (`TestRunFailsWithItsOwnErrorWhenTheCloseFailsToo`).
 - **If the end step's own close fails**, the run is not marked `failed`: every step succeeded (`TestFailedCloseAtTheEndIsNotAFailedRun`). Its row stays open.
 - **A closed run writes nothing.** `ApplyStep` locks its run's open row `FOR SHARE`, after the record and before it writes. If the row is closed or gone, the step is refused. A close that arrives during the write waits for it (`TestCloseWaitsForAWriteThatCameFirst`). A step that was already saved still answers success when it is repeated (`TestSavedStepRepeatsAfterItsRunClosed`), unless the run's row is gone: since S90 that is `run_closed` too (`TestStepOfARunWithoutARowIsRefused`).
-- **Still open rows:** a run terminated in Temporal, and a run whose close failed, stay open until the hourly check of a later story (AR-TICK-1585-12).
+- **Still open rows:** a run terminated in Temporal, and a run whose close failed, stay open until the [hourly run check](run-check.md) closes them (S89).
+- **A cancel during the end step's close** doesn't undo it: since S89 that close runs on a disconnected context, so the run ends as `completed` (`TestCancelDuringTheLastCloseCompletes`).
+- **A person's stop** (S89) closes the row through the API. The run finds that out at its next step, writes nothing and ends. A run that is waiting finds out when its wait ends; until then it is still in Temporal, but the run check leaves it alone because its row is closed.
 
 ## The saved position (S36)
 
@@ -354,6 +361,27 @@ sequenceDiagram
 **Known exception ([ADR-024-E2](../adr/adr-024-e2.md), E2-2).** Some late attempts are accepted while the run is still at the same step. They change only `walk_scheduled_at` and `walk_attempt`, so nothing may show those two columns or use them to find the newest attempt. Proof of the rule and its exceptions: `TestCI11_FenceCases`, `TestCI11_LateAttemptCannotMoveThePositionBack`.
 
 **Upgrade:** run the migrations, stop **all** old workers, then start the new services. An old worker saves no position, and closes no failed run. After a rollback, clear the stale positions before you upgrade again. The steps and the SQL are in [workflow-interpreter.md](../../../architecture/workflow-interpreter.md#upgrade-and-rollback-of-the-position) (`TestPosition_ClearedAfterARollback` runs that SQL).
+
+## The step log and the starters (S89)
+
+[S89](../stories/s89.md) (TICK-1946, PR #1601). Columns: [Workflow state](../database/workflow-state.md#step-log-starters-and-the-right-to-stop-s89).
+
+- **Step log.** Every `NextStep` adds one row in the transaction that saves the position. It holds the steps the walk passed, the step it left and the way out. A refused save logs nothing (`TestWalkLog_ARefusedSaveLogsNothing`). A repeated walk corrects the steps and keeps the time. A continue-as-new adds nothing (`TestWalkLog_WhenARowIsWritten`).
+- **Starters.** A start stores which runs led to it, with the step each was at. The API uses that to hide a run that a hidden choice started.
+
+| The start comes from | Starters |
+|---|---|
+| a run's own save | that run's starters, then its version and step (`TestTICK1946_StartersOfAChainOfRuns`) |
+| a person, a named action or the date sweep | none |
+| a run whose own starters aren't known | not known, so the API hides it (`TestTICK1946_StartersThatAreNotKnown`) |
+
+## What a wait for a change sees
+
+A `wait_signal` step on `record_changed` is woken only by a save made **after** the run began to wait.
+
+An earlier save isn't lost. To start waiting, the run locks the ticket and compares its version with the one it read. If the ticket changed in between, the run reads it again and repeats its checks (`ErrRecordMoved`, `internal/workerguard/position.go`).
+
+**So a workflow that waits for a value checks the value first, then waits.** One that waits without checking stands still until the next save or its timeout, even if the value is already there.
 
 ## Step types (S90)
 

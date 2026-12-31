@@ -11454,6 +11454,24 @@
           "type": "uuid",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "needs_attention_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "starter_version_ids",
+          "type": "uuid[]",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "starter_step_ids",
+          "type": "uuid[]",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -11604,6 +11622,128 @@
           "command": "UPDATE",
           "roles": [
             "nava_app"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (closed_at IS NULL))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (((closed_at IS NULL) AND (outcome IS NULL)) OR ((closed_at = now()) AND (outcome = 'stopped'::text))))"
+        }
+      ]
+    },
+    {
+      "name": "workflow_walk_log",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "walk_step_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "from_step_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "from_exit",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "steps",
+          "type": "uuid[]",
+          "nullable": false,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "run_id",
+        "walk_step_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "workflow_walk_log_run_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "ref_table": "workflow_ref",
+          "ref_columns": [
+            "tenant_id",
+            "outbox_id"
+          ],
+          "on_delete": "CASCADE"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workflow_walk_log_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "walk_step_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "workflow_walk_log_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "workflow_walk_log_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "workflow_walk_log_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_worker"
           ],
           "permissive": true,
           "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",

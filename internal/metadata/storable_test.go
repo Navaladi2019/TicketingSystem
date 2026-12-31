@@ -135,3 +135,32 @@ func TestCompileStillAcceptsNUL(t *testing.T) {
 	s["description"] = "x\x00y"
 	mustCompile(t, baseDefinition(t, s))
 }
+
+// A type's numbers, its categories' included, may take 1 MiB written out
+// (TICK-1967): each new record copies those in defaults.
+func TestCheckStorableLimitsNumbersWrittenOut(t *testing.T) {
+	doc := func(n int) []byte {
+		return []byte(`{"default":[` + strings.Repeat("1e131071,", n) + `""]}`)
+	}
+	for _, tc := range []struct {
+		schema, categories int
+		want               []string
+	}{
+		{8, 0, nil},
+		{0, 8, nil},
+		{4, 4, nil},
+		{9, 0, []string{"/schema"}},
+		{0, 9, []string{"/categories"}},
+		{5, 4, []string{"/schema"}},
+		{4, 5, []string{"/categories"}},
+	} {
+		err := metadata.CheckStorable(doc(tc.schema), doc(tc.categories))
+		var got []string
+		if ie, ok := errors.AsType[*metadata.ErrInvalidDefinition](err); ok {
+			got = ie.Paths
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%d numbers in the schema and %d in the categories: %v, want %v", tc.schema, tc.categories, err, tc.want)
+		}
+	}
+}

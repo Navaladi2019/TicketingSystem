@@ -4,7 +4,7 @@ section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
 adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021, ADR-023, ADR-024, ADR-019-A3]
-stories: [S36, S63, S68, S75, S70, S85, S90, S80]
+stories: [S36, S63, S68, S75, S70, S85, S90, S80, S89]
 packages: [internal/db/catalog]
 ---
 
@@ -67,6 +67,14 @@ run took it or closed. `workflow_ref_purge_select` is now `USING (true)`,
 because those two must look the run up; `workflow_ref_purge` still limits
 deletes to runs closed more than 30 days ago
 ([list](../security/04-database.md#enforcement-point)).
+
+[S89](../stories/s89.md) (PR #1599) narrows `workflow_ref_update_app`: `USING`
+its own tenant's open runs, `WITH CHECK` still open without an outcome, or
+closed now as `stopped`
+([why](workflow-state.md#step-log-starters-and-the-right-to-stop-s89)). It also
+adds `workflow_walk_log` with a read policy for `nava_app` and `nava_worker`,
+and insert and update policies for `nava_worker`. All three are the plain
+tenant predicate.
 
 S90 (PR #1556) adds `workflow_drafts` with four policies, one each for
 `SELECT`, `INSERT`, `UPDATE` and `DELETE`. All are the plain tenant predicate,
