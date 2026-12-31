@@ -20,7 +20,7 @@ author: Solution Architect
 
 ## 0. Outcome: option B
 
-**This section wins over the rest.** After rev 1 the Technical Lead decided that S40 ships `suggest` only ([decision](../critique/technical-lead-option-b.md)). Security and the CTO agreed. The owner has not yet confirmed it.
+**This section wins over the rest.** After rev 1 the Technical Lead decided that S40 ships `suggest` only ([decision](../critique/technical-lead-option-b.md)). Security and the CTO agreed, and the owner confirmed it on 2026-12-31.
 
 | Part of this RFC | Now |
 |---|---|

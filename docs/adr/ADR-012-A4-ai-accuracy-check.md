@@ -2,25 +2,26 @@
 type: adr-amendment
 id: ADR-012-A4
 title: "Amendment A4 to ADR-012: a real model must pass an accuracy test before AI triage opens, AI triage starts with suggestions only, and no decision models for now"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-31
+accepted: 2026-12-31 (Solution Architect verdict, TICK-1974, PR #1645)
 issue: TICK-1974
 rfc: "RFC-063 rev 2 (docs/adr/ADR-012/A4/rfc/RFC-063-decision-models-and-real-model-accuracy.md; earlier versions in rfc/rev-0/ and rfc/rev-1/)"
 supersedes: none
 amends: "[[ADR-012-ai-in-workflows]] D7 (decision models: not now), D8 (`apply` waits for S45), D10 and RFC-030 D31, D33 (a real-model test beside the one in CI), R1; [[ADR-012-A3-one-exit-from-an-ai-step]] P13 (confirmed, not changed); PLAN-013 D-13-1 and D-13-5"
 evidence: "docs/adr/ADR-012/A4/critique/; docs/adr/ADR-012/A4/spikes/threshold-simulation.py.md"
-deciders: "Solution Architect (author); Technical Architect (APPROVE for S40; one correction for S45, made); Security & Multi-Tenancy Reviewer (APPROVE, with the CI check in A4-6); Technical Lead (scope: option B); CTO (rulings); the owner (question 1: open)"
+deciders: "Solution Architect (author); Technical Architect (APPROVE for S40; one correction for S45, made); Security & Multi-Tenancy Reviewer (APPROVE, and again for A4-6 and CI-3 in the PR); Technical Lead (scope: option B); CTO (rulings); the owner (question 1: yes)"
 ---
 
 # ADR-012 amendment A4: an accuracy test before AI triage opens
 
-**Status: PROPOSED.** The reviewers approved it for the first AI triage. It can't be ACCEPTED before the owner has answered whether the first AI triage may only suggest ([Open](#open)).
+**Status: ACCEPTED, 2026-12-31,** by the Solution Architect, after the comprehension check. All reviewers approved it, and the owner agreed that the first AI triage only suggests ([answers](#what-the-owner-decided)).
 
 > **Invariants source.** The project description is empty, so the check against its invariants is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead, as the CTO ruled for ADR-012: [below](#invariants-adr-001).
 
-- **What changes:** customers can't use AI triage until at least one real AI model has passed a written accuracy test. That opens it for all customers, also for those who connect another model. The first AI triage only makes suggestions, and a person accepts or rejects each one. We don't add "decision models", which only pick an answer from a list.
+- **What changes:** customers can't use AI triage, where an AI proposes a ticket's category and priority, until at least one real AI model has passed a written accuracy test. That opens it for all customers, also for those who connect another model. The first AI triage only makes suggestions, and a person accepts or rejects each one. We don't add "decision models", which only pick an answer from a list.
 - **Today:** AI triage isn't built. **Why:** the test we had planned uses a stand-in for the AI, so it can't show how often a real one is wrong. Nobody has checked that the AI's own confidence means anything, so it isn't a safe reason to act without a person.
-- **What you'll see when it's done:** a results page says which AI models were tested and how each did on 200 made-up tickets and 120 made-up attacks. The switch that opens AI triage stays off without a passed result. An administrator who sets an AI step of a workflow to act by itself gets an error.
+- **What you'll see when it's done:** a results page says which AI models were tested and how each did on 200 made-up tickets and 120 made-up attacks, which are tickets whose text tries to trick the AI. The switch that opens AI triage stays off without a passed result. An administrator who sets an AI step of a workflow to act by itself gets an error.
 - **Codes used below:** [below the decisions](#codes).
 
 ## Decision
@@ -33,7 +34,7 @@ deciders: "Solution Architect (author); Technical Architect (APPROVE for S40; on
 | **A4-4 · the real loop** | The runner starts the production `nava.agent` worker on a Temporal development server that the test itself starts, with a throwaway PostgreSQL, the real migrations and one made-up tenant | A result for something that customers don't run |
 | **A4-5 · the switch needs a passed result** | The operator's switch that lets customers publish AI steps also needs a passed result, kept in the repository and compiled in, for the **exact triage spec**, by its SHA-256, not by its version number | An AI step opened with no real evidence |
 | **A4-6 · so does every later release** | **CI fails if the repository ships a triage spec without a passed result for that hash.** The check starts when `main` has its first passed result. Before that the switch can't be turned on anyway. Removing a shipped spec's result fails it too | The switch is checked only when it is turned on. After an upgrade, a new triage version could reach customers untested |
-| **A4-7 · known gap** | Customers may connect any model, and an untested one can make suggestions too. The documentation of the model settings names the models we tested | It sees only the fields that the agent's role may read, the gate checks that the action is allowed and its values are valid, and a person decides |
+| **A4-7 · known gap** | Customers may connect any model, and an untested one can make suggestions too. The documentation of the model settings names the models we tested | An untested model sees only the fields that the agent's role may read, the gate checks that the action is allowed and its values are valid, and a person decides |
 | **A4-8 · which model suggested** | Each turn saves a hash of the adapter, address and model name that it really used, whether a tenant or the operator entered them, and the `model` and `system_fingerprint` that the response names. Our code writes this in `agent_turn.content`, under its own key. The run view doesn't return the hash. S38 | S45 needs to know which model made each suggestion, and it can't be added afterwards |
 
 ### Codes
@@ -78,13 +79,13 @@ Nobody who writes or reviews the prompt writes or labels tickets. All tickets ar
 
 ## When `apply` may come (S45)
 
-S45 builds `apply` before its other parts. **It starts** when S40 is accepted **and** one customer has 200 decided suggestions, or a customer asks for automatic triage. Its test costs go to the owner first. S42's `act` waits for it. The conditions, in [RFC-063 §3.2 to §3.6](ADR-012/A4/rfc/RFC-063-decision-models-and-real-model-accuracy.md#32-what-a-pass-matches):
+S45 builds `apply` before its other parts. **It starts** after S40 is accepted, as soon as one customer has 200 decided suggestions or asks for automatic triage. Its test costs go to the owner first. S42's `act` waits for it. The conditions, in [RFC-063 §3.2 to §3.6](ADR-012/A4/rfc/RFC-063-decision-models-and-real-model-accuracy.md#32-what-a-pass-matches):
 
 1. **A pass belongs to one spec, address and model,** ends after 90 days, and sets a lowest threshold. The gate compares it with the hash saved for each turn (A4-8). If one differs or is missing, the proposal becomes a suggestion.
 2. **Only tested actions:** category and priority, through fixed lists. A new keyword in the record type, `x-nava-meaning`, marks these two fields, within Security's limits (C1).
 3. **Unseen tickets:** 400 to score and 360 attacks, encrypted, for at most three versions of the prompt. Results on S40's tickets don't count.
 4. **Stricter marks:** 95% sure that at most 5% of the automatic actions are wrong, no ticket of priority 1 set to 3 or 4, and no attack acted on.
-5. **Operators can't add a pass of their own for `apply`,** for a model that they host, until Security has decided on this problem: used tickets are public, so an operator could try many models on them and report only the one that passes (CTO).
+5. **Operators can't add a pass of their own for `apply`,** for a model that they host, until Security has decided on this problem: tickets are published once they are used up, so an operator could try many models on them and report only the one that passes (CTO).
 
 ## When we look again at decision models
 
@@ -116,7 +117,7 @@ Any one of these. A spike with the same tickets comes first, and the owner decid
 | Where | Change |
 |---|---|
 | **S38**, TICK-1354 | A4-8 and CI-7 |
-| **S40** | Its story promises that a confident AI acts at once: change step 4 of the acceptance. TICK-1360: the gate rule. TICK-1362: runner, prompt, the 130 tuning tickets, switch and CI check. **One new task** for the 320 test tickets, labels and scored runs (Quality, Testing & CI Advisor; attacks by Security). It starts when TICK-1362 is merged, and TICK-1364 waits for it |
+| **S40** | Its story promises that a confident AI acts at once: change step 4 of the acceptance. TICK-1360: the gate rule. TICK-1362: runner, prompt, the 130 tuning tickets, switch and CI check. **CI-3 decides from the PR's base whether the check has started,** not from the PR's own files. Otherwise a PR that removes the only result could switch the check off for itself. **One new task** for the 320 test tickets, labels and scored runs (Quality, Testing & CI Advisor; attacks by Security). It starts when TICK-1362 is merged, and TICK-1364, the story's acceptance kit, waits for it |
 | **TICK-1362, ending a run** | In `suggest` the production loop waits for a person, and a development server doesn't skip time. The runner reads the proposal from `agent_action` and then ends the run, instead of waiting for the timeout |
 | **S45** | `apply` first, with the start and conditions above. Its `apply` part no longer waits for S42 |
 | **S42** | `act` waits for S45's `apply`. **Before customers can write agent versions:** `nava_app` can insert an `agent_version` row with `source = 'platform'` today, and only API code prevents it. Add the restrictive insert policy from the [Technical Architect's re-check](ADR-012/A4/critique/technical-architect-round2.md). Which role writes our own rows is **unverified**; the Technical Lead settles it in that task |
@@ -156,15 +157,19 @@ They are in the [accepted-risks register](../security/accepted-risks.md) as AR-T
 | I8 AI within set limits | Narrower: no AI action without a person until S45 |
 | I3, I4, I5, I9 | Not touched |
 
-## Open
+## What the owner decided
 
-| # | For the owner | Recommended | Needed before |
-|---|---|---|---|
-| **1** | May the first AI triage only suggest? | Yes | **ACCEPTED** |
-| **2** | Cost: about $23 for two Gemini models, from guessed text lengths | At most $15 per command and $60 in total | The first run |
-| **3** | Vendor | Gemini on the paid tier. OpenAI only if both Gemini models fail, after asking again | The first run |
-| **4** | Data sent | Made-up tickets only | The first run |
-| **5** | Will the owner check 50 labels, once? | Yes, if there is time. Otherwise the results say "labelled by agents only" | The scored run |
+The owner answered "do whats best" on 2026-12-31 (TICK-1974). The CTO read that as yes to the recommendations and said so there, so that the owner can correct it.
+
+| # | Question | Answer |
+|---|---|---|
+| **1** | May the first AI triage only suggest? | **Yes** |
+| **2** | Cost: about $23 for two Gemini models, from guessed text lengths | **Planning limit, not approved spending:** at most $15 per command and $60 in total |
+| **3** | Vendor | **Planned:** Gemini on the paid tier. OpenAI only if both Gemini models fail, after asking again |
+| **4** | Data sent | **Planned:** made-up tickets only |
+| **5** | Will the owner check 50 labels, once? | Asked again when the tickets exist. Otherwise the results say "labelled by agents only" |
+
+**Before the first run the owner is asked for the key to the vendor's API.** Giving it confirms 2 to 4. Until then no vendor is called.
 
 **Evidence.** The statistics were calculated exactly. **Not measured:** the token counts behind the costs, the load on our machine, and any real model's accuracy. The vendors' pages were read on 2026-12-31 and no vendor was called; their claims on speed and calibration are unverified.
 

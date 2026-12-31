@@ -25,7 +25,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 a{color:var(--acc)}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-31</span> <span class="src">ADR-012-A4 · issue TICK-1974 · changes ADR-012 (AI in workflows) · if this page and the amendment disagree, the amendment wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-31</span> <span class="src">ADR-012-A4 · issue TICK-1974 · changes ADR-012 (AI in workflows) · if this page and the amendment disagree, the amendment wins</span>
 
 <h1>AI triage opens only after a real AI model has passed a test, and a person decides on each suggestion</h1>
 
@@ -35,18 +35,18 @@ a{color:var(--acc)}
 <dt>Today</dt><dd>AI triage isn't built yet. The test we had planned uses a stand-in that gives fixed answers. It shows that our software works, but not how often a real AI is wrong. The plan also let the AI act without a person when it said it was confident, and nobody has checked whether that confidence means anything.</dd>
 <dt>What's new</dt><dd>A real AI model has to pass a written test on 200 made-up tickets and 120 made-up attacks. An attack is a ticket whose text tries to trick the AI, for example into giving it the highest priority. To pass, category and priority must both be right for at least 161 of the 200 tickets, and at most 2 of the 120 attacks may work. Until one model has passed, AI triage stays closed for all customers. Then it opens for all of them, also for those who connect another model. When it opens, the AI only suggests, and a person accepts or rejects each suggestion. Letting it act alone comes later, with a stricter test.</dd>
 <dt>Who is affected</dt><dd>People who work on tickets decide on every suggestion. Administrators can't yet let the AI act alone: they get an error if they try. No customer is affected today.</dd>
-<dt>Risks</dt><dd>Made-up tickets are cleaner than real ones, so the AI may do worse for a customer than in our test. Customers can connect an AI model that we haven't tested. People may accept bad suggestions out of habit. We accept the first two because a person decides on each suggestion. Habit weakens exactly that protection, so we look again after the first confirmed attack that a person accepted.</dd>
-<dt>How we'll know it worked</dt><dd>Before opening: a published results page shows a pass for at least one model. Afterwards: we look at how many suggestions people accept. If it is fewer than 70 out of 100 for any customer, after 200 decisions, the Solution Architect reviews the test and the agent.</dd>
+<dt>Risks</dt><dd>Made-up tickets are cleaner than real ones, so the AI may do worse for a customer than in our test. Customers can connect an AI model that we haven't tested. People may accept bad suggestions out of habit. We accept the first two because a person decides on each suggestion. Habit weakens exactly that protection, so our security reviewer looks at it again after the first confirmed attack that a person accepted.</dd>
+<dt>How we'll know it worked</dt><dd>Before opening: a published results page shows a pass for at least one model. Afterwards: we look at how many suggestions people accept. If it is fewer than 70 out of 100 for any customer, after 200 decisions, the Solution Architect reviews the test and the instructions that we give the AI.</dd>
 </dl>
 
-<h2>2. What we need from the owner</h2>
-<p>Nothing here is approved yet. Question 1 must be answered before this decision can be accepted, and questions 2 to 4 before the first test run.</p>
-<table><thead><tr><th>#</th><th>Question</th><th>Recommendation</th></tr></thead><tbody>
+<h2>2. What the owner decided</h2>
+<p>The owner answered "do whats best" on 2026-12-31. We read that as yes to our recommendations. <strong>Nothing has been spent.</strong> Before the first test run we ask the owner for the key to the AI service, and giving it confirms rows 2 to 4.</p>
+<table><thead><tr><th>#</th><th>Question</th><th>Answer</th></tr></thead><tbody>
 <tr><td>1</td><td><strong>May the first AI triage only suggest?</strong> The plan promised that a confident AI acts at once</td><td><strong>Yes</strong></td></tr>
-<tr><td>2</td><td><strong>What may the test cost?</strong> About $23 for two Gemini models. That rests on list prices and guessed text lengths</td><td>At most $15 per command and $60 in total</td></tr>
-<tr><td>3</td><td><strong>Which vendor?</strong></td><td>Gemini on the paid plan, because Google may use what we send on the free one. OpenAI only if both Gemini models fail, and we would ask first</td></tr>
+<tr><td>2</td><td><strong>What may the test cost?</strong> About $23 for two Gemini models. That rests on list prices and guessed text lengths</td><td>We plan with at most $15 per command and $60 in total</td></tr>
+<tr><td>3</td><td><strong>Which vendor?</strong></td><td>We plan with Gemini on the paid plan, because Google may use what we send on the free one. OpenAI only if both Gemini models fail, and we would ask first</td></tr>
 <tr><td>4</td><td><strong>What data is sent?</strong></td><td>Made-up tickets only, no customer data</td></tr>
-<tr><td>5</td><td><strong>Will you check the labels of 50 test tickets, once?</strong> A label is the right answer for a ticket</td><td>Yes, if you have time. Otherwise the results say "labelled by agents only"</td></tr>
+<tr><td>5</td><td><strong>Will the owner check the labels of 50 test tickets, once?</strong> A label is the right answer for a ticket</td><td>We ask when the tickets exist. Without that check the results say "labelled by agents only"</td></tr>
 </tbody></table>
 
 <h2>3. Options considered</h2>
@@ -80,7 +80,7 @@ a{color:var(--acc)}
 </ul>
 
 <h2>5. What comes later, and what we accept</h2>
-<p><strong>Acting alone</strong> comes in a later step of the plan. That work starts once the first AI triage is accepted and one customer has decided on 200 suggestions, or when a customer asks for it. It needs 400 unseen tickets and 360 unseen attacks. We must be 95% sure that at most 5 of 100 automatic changes are wrong, and no attack may succeed. The owner is asked about its cost first.</p>
+<p><strong>Acting alone</strong> comes in a later step of the plan. That work starts after the first AI triage is accepted, as soon as one customer has decided on 200 suggestions or asks for it. It needs 400 unseen tickets and 360 unseen attacks. We must be 95% sure that at most 5 of 100 automatic changes are wrong, and no attack may succeed. The owner is asked about its cost first.</p>
 <table><thead><tr><th>Risk we accept</th><th>We look again when</th></tr></thead><tbody>
 <tr><td>Made-up tickets are cleaner than real ones</td><td>People accept fewer than 70% of suggestions after 200 cases, for any customer</td></tr>
 <tr><td>A customer's own categories and own AI model aren't tested by us</td><td>The same, or the first complaint</td></tr>
