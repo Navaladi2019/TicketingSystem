@@ -42,7 +42,16 @@ sequenceDiagram
   customer enters its code. What activities return goes through the claim-check
   converter ([claim-check.md](claim-check.md)).
 - **A signal or a timer only wakes.** The decision is always read from the
-  suggestion's row.
+  suggestion's row. Signals that wait together cost one read.
+- **A proposal keeps its first stored answer.** The gate may answer differently
+  a moment later, so a repeated `Propose` reads the row and doesn't ask again.
+
+## How a run ends
+
+`Finish` is the only way out, also when ADK returns an error or a tool fails.
+It refuses while a suggestion is open or an accepted action hasn't run. The host
+then waits for the decision or runs that action, and asks again. Only if
+`Finish` itself keeps failing does the workflow fail.
 
 ## Rules that ADK must keep
 

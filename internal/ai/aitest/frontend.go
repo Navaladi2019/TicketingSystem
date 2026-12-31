@@ -107,11 +107,13 @@ func startedEvent(id, typ, header string, input *commonpb.Payloads) func(*histor
 	}
 }
 
+func newRunID() string { return uuid.Must(uuid.NewV7()).String() }
+
 // Start begins an execution. header is the tenant in its nava-tenant header.
 func (f *Frontend) Start(id, typ, header string, input ...*commonpb.Payload) {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	f.ID, f.Type, f.RunID = id, typ, uuid.NewString()
+	f.ID, f.Type, f.RunID = id, typ, newRunID()
 	f.Events, f.Closed, f.LastStart, f.Started = nil, false, 0, 0
 	f.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED, startedEvent(id, typ, header, &commonpb.Payloads{Payloads: input}))
 	f.setRunIDs()
@@ -123,7 +125,7 @@ func (f *Frontend) Start(id, typ, header string, input ...*commonpb.Payload) {
 func (f *Frontend) Resume(id, typ string, events []*historypb.HistoryEvent) {
 	f.Mu.Lock()
 	defer f.Mu.Unlock()
-	f.ID, f.Type, f.RunID, f.Events, f.Closed, f.Started = id, typ, uuid.NewString(), events, false, 0
+	f.ID, f.Type, f.RunID, f.Events, f.Closed, f.Started = id, typ, newRunID(), events, false, 0
 	for _, e := range events {
 		if e.GetEventType() == enumspb.EVENT_TYPE_WORKFLOW_TASK_STARTED {
 			f.LastStart = e.GetEventId()
@@ -160,19 +162,22 @@ func (f *Frontend) Edit(change func([]*historypb.HistoryEvent)) {
 }
 
 // Signal sends the execution a signal. header is the tenant in its nava-tenant header.
-func (f *Frontend) Signal(name, header string, p *commonpb.Payload) {
+// Signals of one call reach the workflow in one task.
+func (f *Frontend) Signal(name, header string, inputs ...*commonpb.Payload) {
 	h, err := converter.GetDefaultDataConverter().ToPayload(header)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	f.LockIdle()
 	defer f.Mu.Unlock()
-	f.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED, func(e *historypb.HistoryEvent) {
-		e.Attributes = &historypb.HistoryEvent_WorkflowExecutionSignaledEventAttributes{WorkflowExecutionSignaledEventAttributes: &historypb.WorkflowExecutionSignaledEventAttributes{
-			SignalName: name, Input: &commonpb.Payloads{Payloads: []*commonpb.Payload{p}},
-			Header: &commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: h}},
-		}}
-	})
+	for _, p := range inputs {
+		f.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED, func(e *historypb.HistoryEvent) {
+			e.Attributes = &historypb.HistoryEvent_WorkflowExecutionSignaledEventAttributes{WorkflowExecutionSignaledEventAttributes: &historypb.WorkflowExecutionSignaledEventAttributes{
+				SignalName: name, Input: &commonpb.Payloads{Payloads: []*commonpb.Payload{p}},
+				Header: &commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: h}},
+			}}
+		})
+	}
 	f.ScheduleTask()
 }
 
@@ -422,7 +427,7 @@ func (f *Frontend) command(c *commandpb.Command, done int64) {
 // next begins the run that a continue-as-new asks for.
 func (f *Frontend) next(a *commandpb.ContinueAsNewWorkflowExecutionCommandAttributes) {
 	f.Past = append(f.Past, &historypb.History{Events: f.Events})
-	f.RunID, f.Events, f.Closed, f.LastStart, f.Started = uuid.NewString(), nil, false, 0, 0
+	f.RunID, f.Events, f.Closed, f.LastStart, f.Started = newRunID(), nil, false, 0, 0
 	f.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED, startedEvent(f.ID, a.GetWorkflowType().GetName(), "", a.GetInput()))
 	started := f.Events[0].GetWorkflowExecutionStartedEventAttributes()
 	started.Header, started.WorkflowTaskTimeout = a.GetHeader(), a.GetWorkflowTaskTimeout()

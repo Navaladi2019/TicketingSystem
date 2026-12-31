@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.temporal.io/sdk/temporal"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
@@ -44,7 +43,7 @@ const maxWait = "30 days"
 
 func (r Runs) tx(ctx context.Context, tenant uuid.UUID, fn func(pgx.Tx) error) error {
 	if t, ok := workerguard.TenantFromContext(ctx); !ok || t != tenant {
-		return temporal.NewNonRetryableApplicationError("agent: not the verified tenant", workerguard.ErrTypeTenantGuard, nil)
+		return workerguard.NotThisRun()
 	}
 	return workerguard.InTenantTx(ctx, r.Pool, fn)
 }
@@ -92,7 +91,7 @@ ON CONFLICT (tenant_id, outbox_id) DO NOTHING`
 func (r Runs) Create(ctx context.Context, n NewRun) (RunRef, error) {
 	tenant, parent, ok := workerguard.InterpreterRunOf(n.ParentID)
 	if !ok {
-		return RunRef{}, noRow("the parent is not an interpreter run")
+		return RunRef{}, workerguard.NoRow()
 	}
 	key := make([]byte, 32)
 	defer clear(key)
@@ -167,7 +166,11 @@ func (r Runs) insert(ctx context.Context, tx pgx.Tx, n NewRun, parent, tenant uu
 	if err != nil {
 		return cantStart(err)
 	}
-	if _, err := tx.Exec(ctx, insertRunSQL, tenant, parent, uuid.New(), key, n.ParentID, n.Step,
+	id, err := uuid.NewV7()
+	if err != nil {
+		return fmt.Errorf("agent: make the run's id: %w", err)
+	}
+	if _, err := tx.Exec(ctx, insertRunSQL, tenant, parent, id, key, n.ParentID, n.Step,
 		n.Agent.Key, int64(n.Agent.Version), version.ID, version.Number, string(n.Autonomy), r.Pin); err != nil {
 		return fmt.Errorf("agent: insert the run: %w", err)
 	}
@@ -271,22 +274,13 @@ func open(ctx context.Context, tx pgx.Tx, sql string, args ...any) error {
 	var closed bool
 	switch err := tx.QueryRow(ctx, sql, args...).Scan(&closed); {
 	case errors.Is(err, pgx.ErrNoRows):
-		return noRow("no such run")
+		return workerguard.NoRow()
 	case err != nil:
 		return fmt.Errorf("agent: lock the run: %w", err)
 	case closed:
 		return workerguard.RunClosed()
 	}
 	return nil
-}
-
-func noRow(why string) error {
-	return temporal.NewNonRetryableApplicationError("agent: "+why, workerguard.ErrTypeWorkflowRef, nil)
-}
-
-func isNoRow(err error) bool {
-	app, ok := errors.AsType[*temporal.ApplicationError](err)
-	return ok && app.Type() == workerguard.ErrTypeWorkflowRef
 }
 
 // withoutDetail is err without PostgreSQL's text, which can quote what was
@@ -338,8 +332,9 @@ VALUES ($1, $2, $3, $4, $5, 'needs_approval', NULLIF($6, ''), $7) ON CONFLICT (t
 	// The columns are named: a second open suggestion of the run must fail, and
 	// without them it would be dropped (ADR-012-A3).
 	insertSuggestionSQL = `INSERT INTO ai_suggestion (tenant_id, run_id, call_no, payload, expires_at)
-SELECT tenant_id, id, $3, $4, least(now() + make_interval(secs => $5), created_at + interval '` + maxWait + `')
-FROM agent_run WHERE tenant_id = $1 AND id = $2
+SELECT r.tenant_id, r.id, a.call_no, $4, least(now() + make_interval(secs => $5), r.created_at + interval '` + maxWait + `')
+FROM agent_run r JOIN agent_action a ON a.tenant_id = r.tenant_id AND a.run_id = r.id
+WHERE r.tenant_id = $1 AND r.id = $2 AND a.call_no = $3 AND a.status = 'staged' AND a.policy = 'needs_approval'
 ON CONFLICT (tenant_id, run_id, call_no) DO NOTHING`
 
 	suggestionsSQL = `SELECT id, call_no, status, expires_at FROM ai_suggestion
@@ -357,7 +352,9 @@ func Hold(ctx context.Context, tx pgx.Tx, run RunRef) error {
 }
 
 // Stage stores a proposal and the suggestion that waits for a person, or finds
-// them. A repeat keeps the first ExpiresAt (ADR-012-E5 E5-1).
+// them. A repeat keeps the first ExpiresAt (ADR-012-E5 E5-1). A call that is
+// already stored as refused, or as one that needs nobody, gets no suggestion:
+// that is an error.
 func (r Runs) Stage(ctx context.Context, run RunRef, step uuid.UUID, s Staged) (Suggestion, error) {
 	var out Suggestion
 	err := r.tx(ctx, run.Tenant, func(tx pgx.Tx) error {
@@ -427,7 +424,7 @@ WHERE tenant_id = $1 AND run_id = $2 AND status = 'pending' AND expires_at <= no
 // read, never from the request alone.
 func Decide(ctx context.Context, tx pgx.Tx, run RunRef, suggestion uuid.UUID, accept bool, by uuid.UUID) error {
 	switch err := lockBoth(ctx, tx, run); {
-	case isNoRow(err): // row security hides a closed row from nava_app
+	case workerguard.IsNoRow(err): // row security hides a closed row from nava_app
 		return workerguard.RunClosed()
 	case err != nil:
 		return err
@@ -580,7 +577,7 @@ var ErrOpen = errors.New("agent: the run has not ended")
 func (r Runs) Outcome(ctx context.Context, parentID string, step uuid.UUID) (exit workerguard.Exit, err error) {
 	tenant, _, ok := workerguard.InterpreterRunOf(parentID)
 	if !ok {
-		return "", noRow("the parent is not an interpreter run")
+		return "", workerguard.NoRow()
 	}
 	err = r.tx(ctx, tenant, func(tx pgx.Tx) error {
 		exit, err = storedExit(ctx, tx, exitByKeySQL, tenant, workerguard.AgentRunKey(parentID, step))
@@ -596,7 +593,7 @@ func storedExit(ctx context.Context, tx pgx.Tx, sql string, args ...any) (worker
 	)
 	switch err := tx.QueryRow(ctx, sql, args...).Scan(&exit, &ended); {
 	case errors.Is(err, pgx.ErrNoRows):
-		return "", noRow("no such run")
+		return "", workerguard.NoRow()
 	case err != nil:
 		return "", fmt.Errorf("agent: read the path: %w", err)
 	case !ended:

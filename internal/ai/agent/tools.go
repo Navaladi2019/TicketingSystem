@@ -91,17 +91,24 @@ func (r Runs) call(ctx context.Context, run RunRef, no int, id string) (ToolCall
 	return ToolCall{No: no, Name: stored.Name, Arguments: stored.Arguments}, err
 }
 
-// Read runs a tool that only reads, and returns its answer for the model.
-func (c Calls) Read(ctx context.Context, run RunRef, no int, id string) (string, error) {
+// Read runs a tool that only reads, and returns its answer for the model, or a
+// Failure if the tool failed. A refused call is an answer too.
+func (c Calls) Read(ctx context.Context, run RunRef, no int, id string) (string, Failure, error) {
 	call, err := c.call(ctx, run, no, id)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if strings.HasPrefix(call.Name, ProposePrefix) {
-		return "", errors.New("agent: a proposal is no reading call")
+		return "", "", errors.New("agent: a proposal is no reading call")
 	}
 	res, err := c.Tools.Call(ctx, run, call)
-	return string(res.Content), err
+	if err != nil {
+		return "", "", err
+	}
+	if res.Status != ToolAnswered && res.Status != ToolRefused {
+		return "", FailToolFailed, nil
+	}
+	return string(res.Content), "", nil
 }
 
 // ProposalState is what becomes of a proposal.
@@ -114,9 +121,13 @@ const (
 	ProposalRuns    ProposalState = "runs"    // without one
 )
 
-// Propose checks a proposal and stores it. A repeat finds the first answer: the
-// gate's doesn't change, and the rows are insert-or-get.
+// Propose checks a proposal and stores it. The answer is always the stored one,
+// and the gate isn't asked again once there is one: what it says may change
+// between two attempts, and a person may already see the suggestion.
 func (c Calls) Propose(ctx context.Context, run RunRef, no int, id string) (ProposalState, error) {
+	if state, err := c.proposal(ctx, run, no); state != "" || err != nil {
+		return state, err
+	}
 	call, err := c.call(ctx, run, no, id)
 	if err != nil {
 		return "", err
@@ -139,12 +150,49 @@ func (c Calls) Propose(ctx context.Context, run RunRef, no int, id string) (Prop
 	s := Staged{CallNo: no, Action: action, Target: target, Payload: target, Gate: verdict.Gate, Wait: p.step.ApprovalSeconds()}
 	switch {
 	case verdict.Decision == DecisionSuggest, verdict.Decision == DecisionRun && !p.mayRun():
-		_, err := c.Stage(ctx, run, p.stepID, s)
-		return ProposalWaits, err
+		_, err = c.Stage(ctx, run, p.stepID, s)
 	case verdict.Decision == DecisionRun:
-		return ProposalRuns, c.store(ctx, run, p.stepID, s, "auto", "staged")
+		err = c.store(ctx, run, p.stepID, s, "auto", "staged")
+	default:
+		err = c.store(ctx, run, p.stepID, s, "needs_approval", "void")
 	}
-	return ProposalRefused, c.store(ctx, run, p.stepID, s, "needs_approval", "void")
+	if err != nil {
+		return "", err
+	}
+	// Another attempt may have stored its answer first.
+	state, err := c.proposal(ctx, run, no)
+	if err == nil && state == "" {
+		err = errors.New("agent: the proposal was not stored")
+	}
+	return state, err
+}
+
+const proposalSQL = `SELECT policy, status FROM agent_action WHERE tenant_id = $1 AND run_id = $2 AND call_no = $3`
+
+// proposal reads what became of the stored proposal no, or "" if there is none.
+func (r Runs) proposal(ctx context.Context, run RunRef, no int) (state ProposalState, err error) {
+	err = r.tx(ctx, run.Tenant, func(tx pgx.Tx) error {
+		if err := Hold(ctx, tx, run); err != nil {
+			return err
+		}
+		var policy, status string
+		switch err := tx.QueryRow(ctx, proposalSQL, run.Tenant, run.ID, no).Scan(&policy, &status); {
+		case errors.Is(err, pgx.ErrNoRows):
+			return nil
+		case err != nil:
+			return fmt.Errorf("agent: read the action: %w", withoutDetail(err))
+		}
+		switch {
+		case status == "void":
+			state = ProposalRefused
+		case policy == "auto":
+			state = ProposalRuns
+		default:
+			state = ProposalWaits
+		}
+		return nil
+	})
+	return state, err
 }
 
 // mayRun reports whether an action of the step may run without a person: not on

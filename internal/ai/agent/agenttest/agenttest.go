@@ -4,6 +4,7 @@ package agenttest
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
@@ -68,13 +69,18 @@ func (t *Tools) Tools(context.Context, agent.RunRef) ([]model.ToolSpec, error) {
 	return out, nil
 }
 
-// Call returns Result, or ToolApplied if it is not set.
+// Call returns Result. If it is not set, a reading tool has answered and a
+// proposal is applied.
 func (t *Tools) Call(_ context.Context, run agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.calls = append(t.calls, call)
 	res := t.Result
-	if res.Status == "" {
+	switch {
+	case res.Status != "":
+	case !strings.HasPrefix(call.Name, agent.ProposePrefix):
+		res = agent.ToolResult{Status: agent.ToolAnswered, Content: json.RawMessage(`{"status":"answered"}`)}
+	default:
 		res = agent.ToolResult{Status: agent.ToolApplied, Content: json.RawMessage(`{"status":"applied"}`)}
 	}
 	if res.Status == agent.ToolApplied {

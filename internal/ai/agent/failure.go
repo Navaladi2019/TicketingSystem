@@ -29,6 +29,7 @@ const (
 	FailModelRefused     Failure = "model_refused"     // the server refused the request
 	FailModelUnavailable Failure = "model_unavailable" // all attempts failed
 	FailGateRefused      Failure = "gate_refused"
+	FailToolFailed       Failure = "tool_failed"   // a tool that only reads
 	FailActionFailed     Failure = "action_failed" // an action that may run can't
 	FailUnavailable      Failure = "unavailable"   // one of our own activities failed
 )

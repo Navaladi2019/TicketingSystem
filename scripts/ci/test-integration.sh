@@ -322,15 +322,18 @@ fi
 # Three groups run at the same time:
 #   dbtest  its top-level tests dealt round-robin over the shard clusters
 #   shared  the other packages that use the shared cluster or its PgBouncers,
-#           -p 1 since they create the same roles
-#   own     the packages that use neither (health starts its own container)
+#           -p 1 since they create the same roles; aitest.Migrated reads
+#           NAVA_TEST_PG_URL for its callers
+#   own     the packages that use neither (health starts its own container).
+#           They run without the URLs, so a package that is sorted wrongly
+#           fails instead of dropping the shared group's roles (TICK-1354)
 # and one group per NAVA_IT_SOLO package, on its own cluster.
 shared=""
 own=""
 for p in $pkgs; do
     [ "$p" = ./internal/db/dbtest ] && continue
     case " $solo " in *" $p:"*) continue ;; esac
-    if grep -q -e NAVA_TEST_PG_URL -e NAVA_TEST_PGBOUNCER "$p"/*_test.go; then shared="$shared $p"; else own="$own $p"; fi
+    if grep -q -e NAVA_TEST_PG_URL -e NAVA_TEST_PGBOUNCER -e 'aitest\.Migrated(' "$p"/*_test.go; then shared="$shared $p"; else own="$own $p"; fi
 done
 # TestCommitCheckBudget is not dealt to a shard: it measures absolute µs
 # (report-only review thresholds, ADR-004-E4) and wants a runner with
@@ -429,6 +432,8 @@ done
 if [ "$part" != solo ]; then
     # shellcheck disable=SC2086
     [ -z "$shared" ] || run shared -p 1 $shared
+    # Last, so nothing after it needs the URLs.
+    NAVA_TEST_PG_URL="" NAVA_TEST_PGBOUNCER_URL="" NAVA_TEST_PGBOUNCER_NOPREP_URL=""
     # shellcheck disable=SC2086
     [ -z "$own" ] || run own $own
 fi

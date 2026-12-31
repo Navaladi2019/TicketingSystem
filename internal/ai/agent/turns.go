@@ -178,7 +178,7 @@ func (r Runs) readPlan(ctx context.Context, tx pgx.Tx, run RunRef) (plan, error)
 	switch err := tx.QueryRow(ctx, planSQL, run.Tenant, run.ID).Scan(&p.stepID, &autonomy, &use, &p.cost, &p.head, &p.offer.Actions, &p.offer.LeftOut,
 		&spec, &body, &ids, &p.adapter, &baseURL, &name, &inst, &region, &priceIn, &priceOut); {
 	case errors.Is(err, pgx.ErrNoRows):
-		return plan{}, noRow("no such run")
+		return plan{}, workerguard.NoRow()
 	case err != nil:
 		return plan{}, fmt.Errorf("agent: read the run's plan: %w", withoutDetail(err))
 	}

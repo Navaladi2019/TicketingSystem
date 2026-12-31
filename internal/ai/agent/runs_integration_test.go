@@ -202,7 +202,7 @@ func createRefuses(t *testing.T, w *world) {
 	if exit, err := w.runs.Outcome(as(aitest.TenantA), n.ParentID, n.Step); err != nil || exit != workerguard.ExitNext {
 		t.Errorf("outcome %q, %v; want the stored path", exit, err)
 	}
-	if _, err := w.runs.Create(as(aitest.TenantA), newRun(aitest.TenantA, workerguard.WorkflowID(aitest.TenantA, workerguard.AgentWorkflowType, uuid.New()))); !isNoRow(err) {
+	if _, err := w.runs.Create(as(aitest.TenantA), newRun(aitest.TenantA, workerguard.WorkflowID(aitest.TenantA, workerguard.AgentWorkflowType, uuid.New()))); !workerguard.IsNoRow(err) {
 		t.Errorf("an agent as the parent: %v", err)
 	}
 }
@@ -473,10 +473,10 @@ func otherTenant(t *testing.T, w *world) {
 	})
 	wantClosed(t, "A decides under B's id", err)
 	mine := RunRef{Tenant: aitest.TenantA, ID: run.ID}
-	if _, err := w.runs.Finish(as(aitest.TenantA), mine, true); !isNoRow(err) {
+	if _, err := w.runs.Finish(as(aitest.TenantA), mine, true); !workerguard.IsNoRow(err) {
 		t.Errorf("A finishes B's run: %v", err)
 	}
-	if _, err := w.runs.Stage(as(aitest.TenantA), mine, n.Step, Staged{CallNo: 1, Action: "triage", Wait: 1}); !isNoRow(err) {
+	if _, err := w.runs.Stage(as(aitest.TenantA), mine, n.Step, Staged{CallNo: 1, Action: "triage", Wait: 1}); !workerguard.IsNoRow(err) {
 		t.Errorf("A stages for B's run: %v", err)
 	}
 	// The run's tenant isn't the verified one.

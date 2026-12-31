@@ -27,9 +27,12 @@ type RunRef = workerguard.AgentRun
 type (
 	// Gate checks what the model answered.
 	Gate interface {
-		// Check decides on one output. The same output always gets the same
-		// answer. A refused output ends the step with on_error, and the model
-		// isn't asked again (RFC-030 D18).
+		// Check decides on one output. A refused output ends the step with
+		// on_error, and the model isn't asked again (RFC-030 D18).
+		//
+		// The answer may depend on the ticket as it is now, so a repeat may get
+		// another one. For a proposal the first stored answer counts: the host
+		// doesn't ask again once it has one.
 		//
 		// For an Answer, DecisionRun accepts it, and anything else refuses it.
 		Check(ctx context.Context, run RunRef, out ModelOutput) (Verdict, error)

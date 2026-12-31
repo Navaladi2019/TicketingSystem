@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/googleadk"
@@ -56,6 +57,9 @@ type double = agenttest.Tools
 // the action may run.
 type tools struct {
 	*double
+	reading func() // before each reading call
+	// read is a reading tool's status, if not ToolAnswered.
+	read   agent.ToolStatus
 	forget int // the first calls of a proposal report success and write nothing
 	pool   *pgxpool.Pool
 }
@@ -65,6 +69,12 @@ AND (a.policy = 'auto' OR EXISTS (SELECT 1 FROM ai_suggestion s WHERE s.tenant_i
 
 func (t *tools) Call(ctx context.Context, run agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
 	if !strings.HasPrefix(call.Name, agent.ProposePrefix) {
+		if t.reading != nil {
+			t.reading()
+		}
+		if t.read != "" {
+			return agent.ToolResult{Status: t.read, Content: json.RawMessage(`{"why":"` + secretText + `"}`)}, nil
+		}
 		return t.double.Call(ctx, run, call)
 	}
 	if t.forget > 0 {
@@ -102,6 +112,8 @@ type step struct {
 	timeout   string // approval_timeout
 	history   int    // Host.maxHistory
 	parallel  bool   // Host.parallelTools
+	models    *settings.Installation
+	config    string // columns to set on the tenant's ai_model_config row
 }
 
 // rig is one agent run on its own worker.
@@ -181,6 +193,14 @@ func newRig(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *rig
 		r.tools.Actions = nil
 	}
 	r.runs = agent.Runs{Pool: db.Worker, Models: &settings.Installation{}, Pin: Pin}
+	if s.models != nil {
+		r.runs.Models = s.models
+	}
+	r.Unchecked(`UPDATE ai_model_config SET price_input_micros = NULL, price_output_micros = NULL, base_url = 'https://models.example.test/v1', model = 'm',
+		installation_model = NULL, region = NULL WHERE tenant_id = $1 AND version = 1`, aitest.TenantA)
+	if s.config != "" {
+		r.Unchecked("UPDATE ai_model_config SET "+s.config+" WHERE tenant_id = $1 AND version = 1", aitest.TenantA)
+	}
 
 	spec := map[string]any{"model_role": "triage", "prompt": "Triage. " + secretText, "tools": []string{"get_subject"}}
 	if s.proposals != 0 {
@@ -319,13 +339,16 @@ func (r *rig) decide(accept bool) {
 	r.wake()
 }
 
-func (r *rig) wake() {
+func (r *rig) wake() { r.wakes(1) }
+
+// wakes sends n wake signals before the workflow sees the first.
+func (r *rig) wakes(n int) {
 	r.T.Helper()
 	p, err := converter.GetDefaultDataConverter().ToPayload(outbox.Delivery{OutboxID: uuid.New(), KindVersion: 1, Payload: json.RawMessage(`{}`)})
 	if err != nil {
 		r.T.Fatal(err)
 	}
-	r.f.Signal(workerguard.AgentWakeSignal, r.run.Tenant.String(), p)
+	r.f.Signal(workerguard.AgentWakeSignal, r.run.Tenant.String(), slices.Repeat([]*commonpb.Payload{p}, n)...)
 }
 
 // histories are those of all runs of the workflow.

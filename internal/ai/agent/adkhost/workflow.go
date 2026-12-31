@@ -2,6 +2,7 @@ package adkhost
 
 import (
 	"context"
+	"fmt"
 	"iter"
 	"slices"
 	"strconv"
@@ -60,13 +61,23 @@ type waiting struct {
 func (h *Host) Agent(ctx workflow.Context, in workerguard.AgentInput, from *carry) (*workerguard.AgentResult, error) {
 	run, err := workerguard.AgentRunOf(workflow.GetInfo(ctx).WorkflowExecution.ID)
 	if err != nil || run.ID != in.RunID {
-		return nil, temporal.NewNonRetryableApplicationError("agent: started for another run", workerguard.ErrTypeTenantGuard, nil)
+		return nil, workerguard.NotThisRun()
 	}
 	l := &loop{h: h, in: in, ctx: workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 10*time.Second + 2*blobTime,
 		RetryPolicy:         &temporal.RetryPolicy{InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: time.Minute, MaximumAttempts: 10},
 	})}
 	again, err := l.run(from)
+	if err != nil {
+		// Never its text: it could quote the model.
+		workflow.GetLogger(ctx).Error("the agent's loop broke", "error_type", fmt.Sprintf("%T", err))
+		l.failure = agent.FailUnavailable
+	}
+	if again == nil {
+		// The only way out. If it keeps failing, the workflow fails and the
+		// hourly check closes the rows.
+		again, err = l.finish()
+	}
 	switch {
 	case err != nil:
 		return nil, err
@@ -95,8 +106,8 @@ type loop struct {
 	failure agent.Failure
 }
 
-// run returns what the next run of the workflow starts with, or nil if the
-// agent's run has ended.
+// run does the agent's work. It returns what the next run of the workflow starts
+// with, or nil if only finish is left, also after an error.
 func (l *loop) run(from *carry) (*carry, error) {
 	if from == nil {
 		if l.failure = l.do(PrepareActivity, &l.setup); l.failure == "" {
@@ -106,7 +117,7 @@ func (l *loop) run(from *carry) (*carry, error) {
 		l.setup, l.turns, l.calls, l.waiting = from.Setup, from.Turns, from.Calls, &from.Waiting
 	}
 	if l.failure != "" || from != nil && from.Settling {
-		return l.finish()
+		return nil, nil
 	}
 	if err := l.start(from); err != nil {
 		return nil, err
@@ -150,7 +161,7 @@ func (l *loop) run(from *carry) (*carry, error) {
 			}
 		}
 	}
-	return l.finish()
+	return nil, nil
 }
 
 // do runs an activity. One that fails for good ends the agent's run.
@@ -228,6 +239,10 @@ func (l *loop) wait() (status agent.SuggestionStatus, again bool) {
 	wake := workflow.GetSignalChannel(l.ctx, workerguard.AgentWakeSignal)
 	read := DecisionsActivity
 	for {
+		// One read answers every signal that has come so far.
+		var d outbox.Delivery
+		for wake.ReceiveAsync(&d) {
+		}
 		if info := workflow.GetInfo(l.ctx); info.GetCurrentHistoryLength() >= l.h.maxHistory || info.GetContinueAsNewSuggested() {
 			return "", true
 		}
@@ -399,7 +414,9 @@ func (t callTool) call(ctx adkagent.Context) (content string, asks bool) {
 	l.calls++
 	if !strings.HasPrefix(t.name, agent.ProposePrefix) {
 		var res callResult
-		l.failure = t.do(ctx, ReadActivity, &res, args)
+		if l.failure = t.do(ctx, ReadActivity, &res, args); l.failure == "" {
+			l.failure = res.Failure
+		}
 		return res.Content, false
 	}
 	if !l.first(args.ID) {

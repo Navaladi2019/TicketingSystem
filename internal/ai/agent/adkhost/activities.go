@@ -8,7 +8,6 @@ import (
 	"strconv"
 
 	"go.temporal.io/sdk/activity"
-	"go.temporal.io/sdk/temporal"
 	adkmodel "google.golang.org/adk/v2/model"
 	"google.golang.org/genai"
 
@@ -20,7 +19,7 @@ import (
 func runOf(ctx context.Context) (agent.RunRef, error) {
 	run, err := workerguard.AgentRunOf(activity.GetInfo(ctx).WorkflowExecution.ID)
 	if err != nil {
-		return run, temporal.NewNonRetryableApplicationError(err.Error(), workerguard.ErrTypeTenantGuard, nil)
+		return run, workerguard.NotThisRun()
 	}
 	return run, nil
 }
@@ -50,8 +49,8 @@ func (h *Host) read(ctx context.Context, in callArgs) (callResult, error) {
 	if err != nil {
 		return callResult{}, err
 	}
-	content, err := h.Calls.Read(ctx, run, in.No, in.ID)
-	return callResult{Content: content}, err
+	content, failure, err := h.Calls.Read(ctx, run, in.No, in.ID)
+	return callResult{Content: content, Failure: failure}, err
 }
 
 func (h *Host) propose(ctx context.Context, in callArgs) (agent.ProposalState, error) {
@@ -95,17 +94,22 @@ func (h *Host) answer(ctx context.Context) (agent.Failure, error) {
 	return h.Calls.Answer(ctx, run)
 }
 
-// finish ends the run. It returns false if something is left to do first.
+// finish ends the run, and logs why it failed: the rows keep only the path. It
+// returns false if something is left to do first.
 func (h *Host) finish(ctx context.Context, failure agent.Failure) (bool, error) {
 	run, err := runOf(ctx)
 	if err != nil {
 		return false, err
 	}
-	_, err = h.Calls.Finish(ctx, run, failure != "")
+	exit, err := h.Calls.Finish(ctx, run, failure != "")
 	if errors.Is(err, agent.ErrUnfinished) {
 		return false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return false, err
+	}
+	activity.GetLogger(ctx).Info("the agent's run has ended", "exit", string(exit), "failure", string(failure))
+	return true, nil
 }
 
 func (h *Host) left(ctx context.Context) (agent.Left, error) {
