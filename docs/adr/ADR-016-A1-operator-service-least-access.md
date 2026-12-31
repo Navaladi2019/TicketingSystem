@@ -23,6 +23,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 > **Amended by [ADR-007-A4](ADR-007-A4-customer-approves-sign-in-addresses.md)** (ACCEPTED, 2026-12-28; not built yet). A1-10: `nava_app` may read its own tenant's `tenant_idp_settings`. The drift check also compares host clients with the registry, and looks for device login and CIBA on every client.
 
+> **Proposed amendment [ADR-016-A2](ADR-016-A2-restores-through-nava-directory.md) (PROPOSED 2027-01-01, not in force).** `nava-directory` also records requests to give a tenant an administrator again. It may write those and their log entries, and nothing else. A1-8 gains the alert `AdminRestoreConfirmed`.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9: I1 (customers walled off) and I3 (least rights) get stronger, the others hold ("Invariants", below).
 
 **What changes:** the internal service our staff use to manage customers gives up its master database password and both of its passwords for our sign-in system. A new, smaller program with no web page keeps the one sign-in password still needed, and does only a short list of things with it.

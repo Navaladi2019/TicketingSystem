@@ -19,6 +19,8 @@ deciders: Solution Architect (author); Technical Architect (round 1 REVISE B1 + 
 >
 > **Numbering.** ADR-004-A2 is reserved by ADR-007 D5 / RR5 (`envelope_version`, `via_client_id`), so this amendment is A3.
 >
+> **Proposed amendment [ADR-031](ADR-031-restore-an-administrator.md) (PROPOSED 2027-01-01, not in force).** A3-6 and A3-7: `nava_directory` becomes a second role that writes and reads this log, for the subject `admin_restore` only.
+
 > **Invariants source.** The project description defines no invariants. As in ADR-004, this amendment is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
 > **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). A3-4 and A3-12 gain the platform subject `support_grant`.

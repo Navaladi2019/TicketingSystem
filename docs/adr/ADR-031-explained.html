@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-031 explained: giving a customer an administrator again</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--warnbg);color:var(--warn);border-color:var(--warn)">PROPOSED · 2027-01-01</span> <span class="src">ADR-031 · issue TICK-1790 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<h1>Giving a customer an administrator again</h1>
+<blockquote><strong>The decision.</strong> When a customer has no administrator left, two of our staff together can name one of the customer's own people. The customer's staff see this for at least 7 days before it happens. If anyone else works there, one of them must agree. Any of them can stop it.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>An administrator is the person at a customer who manages its ticket system. If the last one is gone, the customer should get a new one, without our staff being able to put in someone of their own.</td></tr>
+<tr><td><strong>Today</strong></td><td>There is no way to do this for a customer who already works with our product. Nobody can change the settings any more. Our support can't help either, because an administrator has to allow our staff to look at tickets. We call that support access.</td></tr>
+<tr><td><strong>What's new</strong></td><td>One of our staff asks. A second one confirms, after asking a contact at the customer whom we knew before. Then all the customer's staff see a notice with <strong>I agree</strong> and <strong>Stop this</strong>. If anyone else works there, one of them has to agree. The new person must sign in through the login system that the customer runs itself. Our staff have no way to change that for a running customer, so they can't invent a person. For 7 days after that, the new administrator can't allow support access. We expect this to work because our reviewers attacked the rules on a test copy of the database, and the final rules held (section 6).</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Customers without an administrator:</strong> they get one after 7, 14 or 30 days, depending on who is still there (section 2). If nobody agrees in time, nothing happens. <strong>Their staff:</strong> they see a notice, and one of them has to agree. <strong>Our staff:</strong> it always takes two of them. <strong>Everyone else</strong> notices nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Two dishonest members of our staff could still succeed if they also have two accounts at the customer, or one account and a colleague there whom they fool. At a customer with only one person left, nobody else can object, so only time and a warning to two people of our own team protect it.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, tests try every shortcut: one of our staff alone, nobody agreeing, changing the day it takes effect. Each must be refused. At the end, a test customer without an administrator gets one on the promised day, and that person's first approval of support access is refused until 7 days later.</td></tr>
+</table>
+
+<h2>2. How it runs</h2>
+<figure>
+<svg viewBox="0 0 800 130" role="img" aria-label="Five steps: one of our staff asks, a second one confirms, the customer sees a notice for 7 to 30 days and a colleague agrees, the person becomes administrator, and 7 days later they can approve support access.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="5" y="20" width="135" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="72.5" y="50" font-weight="600">1. Ask</text><text x="72.5" y="66">one of our staff</text><text x="72.5" y="84">names a person</text><path d="M140,62 L158,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="158" y="20" width="135" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="225.5" y="50" font-weight="600">2. Confirm</text><text x="225.5" y="66">a second one, after</text><text x="225.5" y="84">asking the customer</text><path d="M293,62 L311,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="311" y="20" width="185" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="403.5" y="50" font-weight="600">3. Notice, 7 to 30 days</text><text x="403.5" y="66">a colleague agrees,</text><text x="403.5" y="84">anyone can stop it</text><path d="M496,62 L514,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="514" y="20" width="130" height="85" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="579.0" y="50" font-weight="600">4. Administrator</text><text x="579.0" y="66">can manage</text><text x="579.0" y="84">the settings</text><path d="M644,62 L662,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="662" y="20" width="133" height="85" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="728.5" y="50" font-weight="600">5. After 7 more days</text><text x="728.5" y="66">can approve</text><text x="728.5" y="84">support access</text>
+</g></svg>
+<figcaption>Until step 4 nothing changes for the customer except the notice.</figcaption>
+</figure>
+
+<table>
+<tr><th>The customer's situation</th><th>Notice</th><th>New administrator</th><th>They can allow support access</th></tr>
+<tr><td>No administrator is listed any more</td><td>7 days</td><td>after 7 days</td><td>after 14 days</td></tr>
+<tr><td>One is still listed but gone, and there is a colleague to agree</td><td>14 days</td><td>after 14 days</td><td>after 21 days</td></tr>
+<tr><td>One is still listed but gone, and there is no colleague</td><td>30 days</td><td>after 30 days</td><td>after 37 days</td></tr>
+</table>
+<p>These are the shortest times. They are fixed in the program, so no setting can shorten them. Nobody can change a date.</p>
+<p><strong>Why the listed administrator matters.</strong> When someone leaves a company, nobody tells us, and their account often stays open. So we can't know whether that person is gone or on holiday. If they sign in during the notice, the procedure ends by itself.</p>
+
+<h2>3. The questions people ask</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Can one customer see another customer's data because of this?</td><td>No. Our security reviewer looked for this and found no such way</td></tr>
+<tr><td>Why must a colleague click <strong>I agree</strong>?</td><td>In our first version, silence was enough. Then the procedure also went through when nobody had looked at the notice</td></tr>
+<tr><td>Why 30 days if there is no colleague?</td><td>A two-person company may have its administrator on leave for three weeks. With 14 days they would come back too late to object</td></tr>
+<tr><td>Why wait again before support access?</td><td>Otherwise dishonest staff could make someone administrator and have that person open the customer's tickets to them on the same day</td></tr>
+<tr><td>Can our staff ignore a <strong>Stop this</strong>?</td><td>No. They can only start again, and everyone sees the notice again</td></tr>
+<tr><td>What if someone breaks into the service our staff use?</td><td>They can't start this alone. They would need the copied sign-ins of two of our staff, and the customer would still see the notice</td></tr>
+</table>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th></tr>
+<tr><td>Notice, agreement by a colleague, then a second wait</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>Silence counts as a yes</td><td><span class="bad">Rejected.</span> Nobody may have looked</td></tr>
+<tr><td>A colleague must always agree</td><td><span class="bad">Rejected.</span> A customer with nobody else could never be helped</td></tr>
+<tr><td>No help while there is no colleague</td><td><span class="bad">Rejected, the runner-up to the 30 days.</span> A very small customer could stay without an administrator for good</td></tr>
+<tr><td>One of our staff is enough</td><td><span class="bad">Rejected.</span> One stolen sign-in would do</td></tr>
+<tr><td>Make the person administrator at once, and only delay support access</td><td><span class="bad">Rejected.</span> They could read tickets from the first minute</td></tr>
+</table>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live yet, so nothing has to be converted. No new service is needed. Two other pieces of work come first: the service that checks our staff's sign-ins, and the approval of support access.</p>
+<table>
+<tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
+<tr><td>Two dishonest staff members with two accounts at the customer, or one and a fooled colleague, can succeed</td><td>Medium</td><td>We can send email to a customer's staff, or a customer stops a request</td></tr>
+<tr><td>Without a colleague, perhaps nobody sees the notice</td><td>Medium</td><td>We can send email to a customer's staff</td></tr>
+<tr><td>Everything rests on the customer's login really being theirs. Another check makes sure of that before a customer starts, and we don't begin without it</td><td>High without that check, low once it has passed</td><td>That check changes</td></tr>
+<tr><td>One person at the customer can stop every attempt</td><td>Low</td><td>It happens twice at one customer</td></tr>
+<tr><td>An administrator who is away longer than the notice finds a second one beside them</td><td>Low</td><td>The first case</td></tr>
+<tr><td>Former employees whose accounts are still open count as colleagues. The last real person then needs a second one to sign in and agree</td><td>Low</td><td>The first case</td></tr>
+<tr><td>During the second wait, the customer can't give anyone wider access, unless an administrator from before is still there</td><td>Low</td><td>The first case</td></tr>
+<tr><td>If the new person's account is switched off at just the wrong moment, the procedure hangs. One of our staff then removes the person by hand in the sign-in system and writes that down. Nobody gets access through this</td><td>Low</td><td>It happens a second time</td></tr>
+</table>
+<p class="src">Three smaller points are in the decision itself: R-5, R-6 and R-9.</p>
+
+<h2>6. The evidence</h2>
+<p>Tried on the database version we use, on simplified tables and again on our real ones. The sign-in system was tried separately.</p>
+<table>
+<tr><th>Experiment</th><th>First version</th><th>Final rules</th></tr>
+<tr><td>A colleague exists, but nobody clicks</td><td><span class="bad">The person became administrator</span></td><td><span class="good">Refused on every day tried</span></td></tr>
+<tr><td>Our copy of the sign-in data stands still for 8 days</td><td><span class="bad">The second wait was over before it began</span></td><td><span class="good">It starts when the person really has the rights</span></td></tr>
+<tr><td>Our staff switch off the customer's safety setting before they ask</td><td><span class="bad">It stayed off</span></td><td><span class="good">It counts as on until the end</span></td></tr>
+<tr><td>Staff of the customer click <strong>Stop this</strong></td><td><span class="bad">An error in our second version: nothing was stopped</span></td><td><span class="good">Stopped</span></td></tr>
+<tr><td>Part of the data is hidden from the check by a mistake of ours</td><td><span class="bad">In our second version, the person could become administrator without anyone agreeing</span></td><td><span class="good">Refused</span></td></tr>
+<tr><td>Two things happen at the same moment, such as stopping and finishing</td><td>Correct</td><td><span class="good">Correct</span></td></tr>
+</table>
+<p><strong>Not tried yet:</strong> the finished program, because none of it is built. The tests come with it.</p>
+<p class="src">The decision in full: <a href="ADR-031-restore-an-administrator.md">ADR-031</a>. What it changes in an internal service: <a href="ADR-016-A2-explained.html">ADR-016-A2 explained</a>. Proposal, reviews and tests: <code>docs/adr/ADR-031/</code>.</p>
+</main></body></html>
