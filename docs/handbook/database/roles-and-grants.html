@@ -369,6 +369,38 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>agent_run</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>-</td>
+<td><code>status</code>, <code>closed_at</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_version</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>ai_model_config</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>state</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>ai_suggestion</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>id</code>, <code>run_id</code>, <code>call_no</code>, <code>status</code>, <code>decided_by</code>, <code>decided_at</code>, <code>expires_at</code>, <code>row_version</code></td>
+<td>-</td>
+<td><code>status</code>, <code>decided_by</code>, <code>decided_at</code></td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>audit_chain_head</code></td>
 <td><a href="../database/audit.html">audit</a></td>
 <td>all columns</td>
@@ -761,6 +793,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>tenant_ai_settings</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>opt_in</code>, <code>residency</code>, <code>turn_text_retention_days</code>, <code>monthly_cost_cap_micros</code>, <code>row_version</code></td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>tenant_auditor_group</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
@@ -875,7 +915,7 @@ holds the whole list.</p>
 </tbody>
 </table>
 <p>Functions: <code>public.acl2_bad(text,text)</code> (EXECUTE), <code>public.acl2_cond_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_expr(jsonb,text)</code> (EXECUTE), <code>public.acl2_id_pointers(jsonb)</code> (EXECUTE), <code>public.acl2_ids_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_max_under_sets()</code> (EXECUTE), <code>public.acl2_member_of_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_name_ok(text)</code> (EXECUTE), <code>public.acl2_problem(jsonb)</code> (EXECUTE), <code>public.acl2_rules_valid(jsonb)</code> (EXECUTE), <code>public.acl2_seg(text)</code> (EXECUTE), <code>public.acl2_under_key(jsonb)</code> (EXECUTE), <code>public.acl2_under_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_under_union(text,text)</code> (EXECUTE), <code>public.acl2_unknown_key(jsonb,text,text[])</code> (EXECUTE), <code>public.acl_cond_valid(jsonb)</code> (EXECUTE), <code>public.acl_masks_valid(jsonb)</code> (EXECUTE), <code>public.acl_rules_valid(jsonb)</code> (EXECUTE), <code>public.acl_subject_valid(jsonb)</code> (EXECUTE), <code>public.acl_uuids_valid(jsonb)</code> (EXECUTE), <code>public.record_field_coerce(jsonb,text)</code> (EXECUTE).</p>
-<p>Writes audited tables <code>access_change_request</code>, <code>acl_versions</code>, <code>comments</code>, <code>embedding_client</code>, <code>entity_action_versions</code>, <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>external_access_settings</code>, <code>external_customer</code>, <code>external_customer_domain</code>, <code>number_format_versions</code>, <code>number_formats</code>, <code>numbering_epochs</code>, <code>record_links</code>, <code>record_shares</code>, <code>records</code>, <code>tenant_adapter</code>, <code>tenant_secret</code>, <code>tenant_theme</code>, <code>workflow_definition_versions</code>, <code>workflow_definitions</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
+<p>Writes audited tables <code>access_change_request</code>, <code>acl_versions</code>, <code>agent_version</code>, <code>ai_model_config</code>, <code>comments</code>, <code>embedding_client</code>, <code>entity_action_versions</code>, <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>external_access_settings</code>, <code>external_customer</code>, <code>external_customer_domain</code>, <code>number_format_versions</code>, <code>number_formats</code>, <code>numbering_epochs</code>, <code>record_links</code>, <code>record_shares</code>, <code>records</code>, <code>tenant_adapter</code>, <code>tenant_ai_settings</code>, <code>tenant_secret</code>, <code>tenant_theme</code>, <code>workflow_definition_versions</code>, <code>workflow_definitions</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
 <h4 id="navaauditreader"><code>nava_audit_reader</code></h4>
 <table>
 <thead>
@@ -1366,6 +1406,54 @@ holds the whole list.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>agent_action</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>run_id</code>, <code>call_no</code></td>
+<td>-</td>
+<td><code>target</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_payload</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>run_id</code>, <code>mac</code></td>
+<td>-</td>
+<td>-</td>
+<td>all columns</td>
+</tr>
+<tr>
+<td><code>agent_run</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>id</code></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_run_key</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>run_id</code></td>
+<td>-</td>
+<td>-</td>
+<td>all columns</td>
+</tr>
+<tr>
+<td><code>agent_turn</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>run_id</code>, <code>turn_no</code></td>
+<td>-</td>
+<td><code>content</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>ai_suggestion</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>id</code></td>
+<td>-</td>
+<td><code>payload</code></td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>audit_chain_head</code></td>
 <td><a href="../database/audit.html">audit</a></td>
 <td><code>tenant_id</code>, <code>next_seal_at</code></td>
@@ -1436,6 +1524,14 @@ holds the whole list.</p>
 <td>-</td>
 <td>-</td>
 <td>all columns</td>
+</tr>
+<tr>
+<td><code>tenant_ai_settings</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>turn_text_retention_days</code></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
 </tr>
 <tr>
 <td><code>workflow_ref</code></td>
@@ -1551,6 +1647,70 @@ holds the whole list.</p>
 <td>all columns</td>
 <td>-</td>
 <td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_action</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>status</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_payload</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_run</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>status</code>, <code>exit</code>, <code>applied_count</code>, <code>closed_at</code>, <code>usage</code>, <code>cost_micros</code>, <code>chain_head</code></td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_run_key</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_turn</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_version</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>ai_model_config</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>ai_suggestion</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>all columns</td>
+<td><code>status</code>, <code>decided_at</code></td>
 <td>-</td>
 </tr>
 <tr>
@@ -1818,6 +1978,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>tenant_ai_settings</code></td>
+<td>-</td>
+<td>all columns</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>tenant_auditor_group</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
@@ -1944,6 +2112,20 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td>true</td>
 </tr>
 <tr>
+<td><code>agent_version</code></td>
+<td>audited</td>
+<td><code>nava_app</code></td>
+<td><code>agent_version</code></td>
+<td>true</td>
+</tr>
+<tr>
+<td><code>ai_model_config</code></td>
+<td>audited</td>
+<td><code>nava_app</code></td>
+<td><code>ai_model_config</code></td>
+<td>true</td>
+</tr>
+<tr>
 <td><code>comments</code></td>
 <td>audited</td>
 <td><code>nava_app</code></td>
@@ -2056,6 +2238,13 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td>true</td>
 </tr>
 <tr>
+<td><code>tenant_ai_settings</code></td>
+<td>audited</td>
+<td><code>nava_app</code></td>
+<td><code>tenant_ai_settings</code></td>
+<td>true</td>
+</tr>
+<tr>
 <td><code>tenant_limits</code></td>
 <td>audited</td>
 <td><code>nava_onboard</code></td>
@@ -2089,6 +2278,48 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td><code>nava_app</code></td>
 <td><code>workflow_definition</code></td>
 <td>true</td>
+</tr>
+<tr>
+<td><code>agent_action</code></td>
+<td>exempt</td>
+<td>What an agent proposed. An action that runs changes the record through the pipeline, which writes the audit entry.</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_payload</code></td>
+<td>exempt</td>
+<td>Texts of an agent's run, kept under row security until the purge deletes them (ADR-012-E6).</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_run</code></td>
+<td>exempt</td>
+<td>Bookkeeping of an agent's run: ids, status, path and cost. The workflow's start and every change to a record are audited; the stop writes a workflow_run entry.</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_run_key</code></td>
+<td>exempt</td>
+<td>One random key per run (ADR-012-E6); holds no content, and only nava_worker can read it.</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>agent_turn</code></td>
+<td>exempt</td>
+<td>The agent's own append-only log with a hash chain (ADR-012 D10); it changes no record.</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>ai_suggestion</code></td>
+<td>exempt</td>
+<td>A question to a person, with who decided it and when; the action it allows is audited when it runs.</td>
+<td>-</td>
+<td>-</td>
 </tr>
 <tr>
 <td><code>audit_chain_head</code></td>
