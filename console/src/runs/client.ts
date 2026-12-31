@@ -5,12 +5,16 @@
 // something is missing, except `further_steps_hidden`.
 import { rawMembers } from "~/admin/workflows/api"
 import { readBody, type WorkflowBody } from "~/admin/workflows/model"
-import { NavaProblem, type NavaClient, type RecordRun, type RecordRunList, type WorkflowRun, type WorkflowRunState, type WorkflowRunStep } from "@nava/sdk"
+import { NavaProblem, type NavaClient, type RecordRun, type WorkflowRun, type WorkflowRunState, type WorkflowRunStep } from "@nava/sdk"
 
 export type RunState = WorkflowRunState
-export type Run = RecordRun
-export type RunPage = RecordRunList
 export type RunStep = WorkflowRunStep
+
+export type Run = RecordRun
+export interface RunPage {
+  items: Run[]
+  next_cursor?: string
+}
 export type RunDetail = WorkflowRun
 
 /** One published version of a workflow, as the diagram draws it. */
@@ -39,6 +43,9 @@ export interface RunClient {
   getRun(id: string): Promise<RunDetail>
   /** `POST /workflow-runs/{id}:stop` with an `Idempotency-Key`. 409 `run_closed` when the run had already ended. */
   stopRun(id: string, idempotencyKey: string): Promise<RunDetail>
+  /** `POST /workflow-runs/{id}:retry` with an `Idempotency-Key`; answers the new run. 409 `already_retried`,
+   * `workflow_off` or `not_retryable`. */
+  retryRun(id: string, idempotencyKey: string): Promise<RunDetail>
   /** `GET /workflow-definitions/{key}/versions/{n}`. Tenant admins and auditors. */
   getShape(key: string, version: number): Promise<RunShape>
 }
@@ -68,6 +75,7 @@ export function createRunClient(api: NavaClient): RunClient {
     listRuns: (entity, id, cursor) => answer(api.records.runs(entity, id, cursor === undefined ? {} : { cursor })),
     getRun: (id) => answer(api.workflowRuns.get(id)),
     stopRun: (id, idempotencyKey) => answer(api.workflowRuns.stop(id, { idempotencyKey })),
+    retryRun: (id, idempotencyKey) => answer(api.workflowRuns.retry(id, { idempotencyKey })),
     getShape: (key, version) => answer(readShape(api, key, version)),
   }
 }

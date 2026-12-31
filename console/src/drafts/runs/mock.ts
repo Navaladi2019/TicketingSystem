@@ -14,6 +14,10 @@ export interface MockRunOptions {
 export interface MockRunClient extends RunClient {
   /** Test hook: the Idempotency-Key of each stop request, in order. */
   stopKeys: string[]
+  /** Test hook: the Idempotency-Key of each retry request, in order. */
+  retryKeys: string[]
+  /** Test hook: a worker starts the new run of a retry. */
+  begin(id: string): void
   /** Test hook: the next call of `method` fails with `error`. */
   fail(method: keyof RunClient, error: Error, times?: number): void
   /** Test hook: the run ends by itself, behind the page's back. */
@@ -89,6 +93,10 @@ export function sampleRuns(): RunDetail[] {
     run("needs-attention", { state: "needs_attention", steps: [IS_NETWORK, ASSIGN, step("priority", "Set the priority", "update_record", "current")] }),
     run("on-hold", { on_hold: true }),
     run("auditor", { can_stop: false }),
+    run("retryable", { ...failed, steps: [IS_NETWORK, failedAssign], failure: { code: "validation", step: "assign", exact: true }, retry: { allowed: true, reason: null } }),
+    run("retried", { ...failed, steps: [IS_NETWORK, failedAssign], failure: { code: "validation", step: "assign", exact: true }, retry: { allowed: false, reason: "already_retried" }, retried_by: { id: "retry", started_at: at(8, "10:20") } }),
+    run("retry", { state: "running", started_at: at(8, "10:20"), started_by: "retry", retry_of: { id: "retried", started_at: at(8, "09:14") }, steps: [step("assign", "Assign to the network team", "update_record", "current", { at: at(8, "10:20") })] }),
+    run("unknown-retry", { state: "unknown", started_at: at(8, "10:20"), started_by: "retry", retry_of: { id: "retried", started_at: at(8, "09:14") }, steps: [] }),
     run("ended", { state: "ended", can_stop: false, ended_at: at(8, "10:00"), steps: [IS_NETWORK, ASSIGN] }),
   ]
 }
@@ -170,6 +178,8 @@ export function createMockRunClient(opts: MockRunOptions = {}): MockRunClient {
   /** The answer each key got, so a repeat gets the same one. */
   const stopped = new Map<string, RunDetail>()
   const stopKeys: string[] = []
+  const retryKeys: string[] = []
+  const retries = new Map<string, RunDetail>()
   const wait = async (method: keyof RunClient) => {
     if (opts.delayMs) await new Promise<void>((r) => setTimeout(r, opts.delayMs))
     const failure = failures.get(method)
@@ -192,6 +202,25 @@ export function createMockRunClient(opts: MockRunOptions = {}): MockRunClient {
   })
   return {
     stopKeys,
+    retryKeys,
+    begin: (id) => {
+      const r = find(id)
+      runs.set(id, { ...r, state: "running", steps: [step("assign", "Assign to the network team", "update_record", "current", { at: r.started_at })] })
+    },
+    async retryRun(id, key) {
+      retryKeys.push(key)
+      await wait("retryRun")
+      const known = retries.get(key)
+      if (known) return structuredClone(known)
+      const failed = find(id)
+      if (!failed.retry?.allowed) throw new RunError(409, failed.retry?.reason === "already_retried" ? "already_retried" : "not_retryable")
+      const started_at = at(8, "10:20")
+      const next: RunDetail = { ...failed, id: `${id}-retry`, state: "unknown", started_at, ended_at: null, started_by: "retry", can_stop: true, steps: [], failure: null, retry: null, retry_of: { id, started_at: failed.started_at }, retried_by: null }
+      runs.set(next.id, next)
+      runs.set(id, { ...failed, retry: { allowed: false, reason: "already_retried" }, retried_by: { id: next.id, started_at } })
+      retries.set(key, next)
+      return structuredClone(next)
+    },
     fail: (method, error, times = 1) => void failures.set(method, { error, times }),
     finish: (id) => void runs.set(id, close(find(id), "finished", "done")),
     async listRuns(_entity, _id, cursor) {

@@ -1,4 +1,5 @@
 import "~/styles.css"
+import type { RunDetail } from "~/runs/client"
 import * as React from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router"
@@ -83,7 +84,7 @@ export interface FakeOver {
   /** `records.runs`: the ticket's workflow runs; none when not given. */
   runs?: (type: string, id: string, cursor?: string) => Promise<components["schemas"]["RecordRunList"]>
   /** `workflowRuns.get`: the run page's run. */
-  getRun?: (id: string) => Promise<components["schemas"]["WorkflowRun"]>
+  getRun?: (id: string) => Promise<RunDetail>
   me?: Partial<Me> | Error
   timeZone?: string | Error
   myTimeZone?: string | null | Error
@@ -191,7 +192,7 @@ export function fakeApi(over: FakeOver = {}) {
     workflowRuns: {
       get: async (id) => {
         if (!over.getRun) throw new Error("not used")
-        return over.getRun(id)
+        return (await over.getRun(id)) as components["schemas"]["WorkflowRun"]
       },
       stop: async () => { throw new Error("not used") },
       retry: async () => { throw new Error("not used") },
