@@ -695,6 +695,86 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-definitions/{key}/board:
+    get:
+      operationId: getWorkflowBoard
+      summary: Where a workflow's runs are, counted by step (tenant admin or auditor)
+      description: >
+        Without `runs`, the answer is a WorkflowBoard: the failed runs, then
+        the open runs of each step. With `runs`, it is a WorkflowBoardCardList:
+        the runs behind one of those counts, oldest first.
+
+
+        Only runs that `getWorkflowRun` would show the caller are counted and
+        listed. Steps the caller may not see are not named; their open runs
+        are counted together under `hidden`. So are the open runs at a choice
+        that depends on a field hidden from the caller, also after they left
+        it, and open runs that retry a failed one if any choice in their
+        version is hidden. A failed run counts under `failed` only.
+
+
+        Staff who are neither tenant admin nor auditor get 403. An unknown
+        key, a key with only a draft, another tenant's key and a version the
+        workflow doesn't have give the same 404.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowDefinitionKey"
+        - name: version
+          in: query
+          required: false
+          description: Only the runs of this version.
+          schema:
+            type: integer
+            format: int64
+        - name: runs
+          in: query
+          required: false
+          description: >
+            `failed`, `hidden` or the id of a step: list the runs of that entry.
+            A step id that isn't an entry of the caller's board, for whatever
+            reason, gives an empty list, and so does `hidden` when it is null
+            there. Any other word is a 400.
+          schema:
+            type: string
+            maxLength: 64
+        - name: limit
+          in: query
+          required: false
+          description: Only with `runs`; ignored without it.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          required: false
+          description: Only with `runs`; ignored without it.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The counts, or with `runs` one page of runs.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/WorkflowBoard"
+                  - $ref: "#/components/schemas/WorkflowBoardCardList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   parameters:
     WorkflowDefinitionKey:
@@ -869,7 +949,7 @@ components:
           type: string
     WorkflowDefinitionSummary:
       type: object
-      required: [key, name, entity, enabled, current_version, published_at, trigger, draft]
+      required: [key, name, entity, enabled, current_version, published_at, trigger, draft, failed_runs]
       properties:
         key:
           type: string
@@ -913,6 +993,143 @@ components:
             updated_at:
               type: string
               format: date-time
+        failed_runs:
+          $ref: "#/components/schemas/WorkflowRunCountOrNull"
+    WorkflowRunCount:
+      type: object
+      required: [count, not_all_counted]
+      properties:
+        count:
+          type: [integer, "null"]
+          description: Null when not every run was counted.
+        not_all_counted:
+          type: boolean
+          description: True when there are more runs than the server reads for a count.
+    WorkflowRunCountOrNull:
+      type: [object, "null"]
+      description: >
+        A count of runs. In `failed_runs`, the `failed` of the workflow's
+        board, null for a key that has only a draft. In `hidden`, the runs at
+        steps the caller may not see, null when there is nothing hidden.
+      required: [count, not_all_counted]
+      properties:
+        count:
+          type: [integer, "null"]
+          description: Null when not every run was counted.
+        not_all_counted:
+          type: boolean
+    WorkflowBoard:
+      type: object
+      required: [workflow, failed, steps, hidden]
+      properties:
+        workflow:
+          type: object
+          required: [key, name, current_version]
+          properties:
+            key:
+              type: string
+            name:
+              type: [string, "null"]
+              description: Null when the current version has no name; show the key.
+            current_version:
+              type: integer
+        failed:
+          $ref: "#/components/schemas/WorkflowRunCount"
+        steps:
+          type: array
+          description: >
+            The steps of the current version, or of the one in `version`, in
+            the order of the definition, also those without a run. Then steps
+            that only other versions have, if runs are at them, newest version
+            first.
+          items:
+            $ref: "#/components/schemas/WorkflowBoardStep"
+        hidden:
+          $ref: "#/components/schemas/WorkflowRunCountOrNull"
+    WorkflowBoardStep:
+      type: object
+      required: [id, key, label, in_current_version, version, runs]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The value for the parameter `runs`.
+        key:
+          type: string
+        label:
+          type: [string, "null"]
+        in_current_version:
+          type: boolean
+          description: Whether the current version has the step.
+        version:
+          type: integer
+          description: The version that `key` and `label` are from.
+        runs:
+          $ref: "#/components/schemas/WorkflowRunCount"
+    WorkflowBoardCardList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowBoardCard"
+        next_cursor:
+          type: string
+          description: Absent on the last page.
+    WorkflowBoardCard:
+      type: object
+      required: [id, record, state, needs_attention, since, ended_at, failure]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The run.
+        record:
+          type: object
+          required: [entity, id, number, title]
+          properties:
+            entity:
+              type: string
+              description: The entity type key.
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
+            title:
+              type: [string, "null"]
+              description: Null when the caller may not read it.
+        state:
+          type: string
+          enum: [running, waiting, failed]
+          x-enum-varnames: [CardRunning, CardWaiting, CardFailed]
+        needs_attention:
+          type: boolean
+          description: True when the workflow engine keeps failing to continue the run.
+        since:
+          type: [string, "null"]
+          format: date-time
+          description: When an open run reached the step; null under `hidden`, for a failed run and when it isn't known.
+        ended_at:
+          type: [string, "null"]
+          format: date-time
+          description: When a failed run ended; null for an open run, and when it is hidden from the caller.
+        failure:
+          type: [object, "null"]
+          description: The `failure` of `getWorkflowRun`, with the label of the step.
+          required: [code, step, label, exact]
+          properties:
+            code:
+              type: string
+            step:
+              type: string
+              description: The key of the step.
+            label:
+              type: [string, "null"]
+            exact:
+              type: boolean
+              description: False when the run failed at this step or after it.
     WorkflowDefinitionPerson:
       type: object
       required: [id, display_name]

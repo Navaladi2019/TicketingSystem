@@ -2384,6 +2384,14 @@
     {
       "file": "20261231020100_workflow_run_retry_audit_check_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261231020200_workflow_ref_failed_index.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231020300_workflow_ref_open_retry_index.sql",
+      "on_main": false
     }
   ]
 }

@@ -86,6 +86,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "getWorkflowDefinition", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow", want: http.StatusOK},
 		{id: "listWorkflowDefinitions", method: http.MethodGet, path: "/api/v1/workflow-definitions", want: http.StatusOK},
 		{id: "listWorkflowDefinitionVersions", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/versions", want: http.StatusOK},
+		{id: "getWorkflowBoard", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/board", want: http.StatusOK},
 		{id: "getWorkflowDefinitionVersion", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/versions/1", want: http.StatusOK},
 		{id: "putWorkflowDefinitionState", method: http.MethodPut, path: "/api/v1/workflow-definitions/refused_flow/state", write: true,
 			want: http.StatusOK, body: `{"enabled": false}`},
@@ -263,6 +264,7 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: listWorkflowDefinitions 401
 // covers: listWorkflowDefinitionVersions 401
 // covers: getWorkflowDefinitionVersion 401
+// covers: getWorkflowBoard 401
 // covers: putWorkflowDefinitionDraft 401
 // covers: getWorkflowDefinitionDraft 401
 // covers: deleteWorkflowDefinitionDraft 401
@@ -303,6 +305,7 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: listWorkflowDefinitions 429
 // covers: listWorkflowDefinitionVersions 429
 // covers: getWorkflowDefinitionVersion 429
+// covers: getWorkflowBoard 429
 // covers: putWorkflowDefinitionDraft 429
 // covers: getWorkflowDefinitionDraft 429
 // covers: deleteWorkflowDefinitionDraft 429
@@ -355,6 +358,7 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: listWorkflowDefinitions 500
 // covers: listWorkflowDefinitionVersions 500
 // covers: getWorkflowDefinitionVersion 500
+// covers: getWorkflowBoard 500
 // covers: putWorkflowDefinitionDraft 500
 // covers: getWorkflowDefinitionDraft 500
 // covers: deleteWorkflowDefinitionDraft 500
@@ -396,6 +400,7 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"listWorkflowDefinitions":          "workflow_definitions",
 		"listWorkflowDefinitionVersions":   "workflow_definitions",
 		"getWorkflowDefinitionVersion":     "workflow_definitions",
+		"getWorkflowBoard":                 "workflow_ref",
 		"putWorkflowDefinitionState":       "workflow_definitions",
 		"putWorkflowDefinitionDraft":       "workflow_drafts",
 		"getWorkflowDefinitionDraft":       "workflow_drafts",
