@@ -102,7 +102,7 @@ func (f *agentFailures) ErrorToFailure(err error) (out *failurepb.Failure) {
 	if d, ok := errors.AsType[*Denial](err); ok {
 		return opaqueFailure(!d.retryable())
 	}
-	if isGuardDenial(err) {
+	if workerguard.IsTenantGuard(err) {
 		return opaqueFailure(nonRetryable)
 	}
 	if plain, ok := workerguard.PlainAgentError(err); plain {
@@ -165,17 +165,6 @@ func opaqueFailure(nonRetryable bool) *failurepb.Failure {
 
 func runClosedFailure() *failurepb.Failure {
 	return plainFailures().ErrorToFailure(workerguard.RunClosed())
-}
-
-func isGuardDenial(err error) bool {
-	var app *temporal.ApplicationError
-	for errors.As(err, &app) {
-		if app.Type() == workerguard.ErrTypeTenantGuard {
-			return true
-		}
-		err = app.Unwrap()
-	}
-	return false
 }
 
 // collector is the default converter, and remembers what it encoded.

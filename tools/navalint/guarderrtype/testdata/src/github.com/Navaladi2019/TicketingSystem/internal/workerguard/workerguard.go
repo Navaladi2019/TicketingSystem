@@ -11,6 +11,8 @@ const (
 
 	ErrTypeTenantSuspended = "tenant_suspended"
 
+	ErrTypeRunClosed = "nava.RunClosed"
+
 	ErrTypeAuditSealUnsealable   = "nava.audit.seal.Unsealable"
 	ErrTypeAuditSealHeadNotFound = "nava.audit.seal.HeadNotFound"
 )

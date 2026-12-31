@@ -17,6 +17,8 @@
 //     only internal/workerguard may use. Its value is also the API's error
 //     code, so only the constant is reported, not the string; the guard
 //     keeps no message of this type but the fixed one;
+//   - ErrTypeRunClosed ("nava.RunClosed", built only by workerguard.RunClosed,
+//     TICK-1353), which only internal/workerguard may use;
 //   - ErrTypeAuditSealUnsealable ("nava.audit.seal.Unsealable") and
 //     ErrTypeAuditSealHeadNotFound ("nava.audit.seal.HeadNotFound"), which
 //     internal/workerguard and internal/audit/seal may use (TICK-585).
@@ -58,7 +60,7 @@ const SealPkg = "github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 // that may build them.
 var Analyzer = &analysis.Analyzer{
 	Name: "guarderrtype",
-	Doc:  "reports the worker guard's allowed failure types (nava.TenantGuard, nava.WorkflowRefNotFound, nava.WorkflowRejected, nava.PositionRefused, ErrTypeTenantSuspended, nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound) outside internal/workerguard and, for the audit.seal types, internal/audit/seal, and an audit.seal type built with a non-constant message (AR-044, TICK-594)",
+	Doc:  "reports the worker guard's allowed failure types (nava.TenantGuard, nava.WorkflowRefNotFound, nava.WorkflowRejected, nava.PositionRefused, nava.RunClosed, ErrTypeTenantSuspended, nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound) outside internal/workerguard and, for the audit.seal types, internal/audit/seal, and an audit.seal type built with a non-constant message (AR-044, TICK-594)",
 	Run:  run,
 }
 
@@ -70,12 +72,13 @@ const (
 
 func isGuardName(name string) bool {
 	return name == "ErrTypeTenantGuard" || name == "ErrTypeWorkflowRef" || name == "ErrTypeWorkflowRejected" ||
-		name == "ErrTypePositionRefused" || name == "ErrTypeTenantSuspended" || isSealName(name)
+		name == "ErrTypePositionRefused" || name == "ErrTypeTenantSuspended" ||
+		name == "ErrTypeRunClosed" || isSealName(name)
 }
 
 func isGuardValue(s string) bool {
 	return s == "nava.TenantGuard" || s == "nava.WorkflowRefNotFound" || s == "nava.WorkflowRejected" ||
-		s == "nava.PositionRefused" || isSealValue(s)
+		s == "nava.PositionRefused" || s == "nava.RunClosed" || isSealValue(s)
 }
 
 func isSealName(name string) bool {

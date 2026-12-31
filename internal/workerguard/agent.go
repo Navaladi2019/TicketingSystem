@@ -178,10 +178,15 @@ func RunClosed() error {
 }
 
 // IsRunClosed reports whether err is, or wraps, a RunClosed error.
-func IsRunClosed(err error) bool {
+func IsRunClosed(err error) bool { return hasType(err, ErrTypeRunClosed) }
+
+// IsTenantGuard reports whether err is, or wraps, a denial of the guard.
+func IsTenantGuard(err error) bool { return hasType(err, ErrTypeTenantGuard) }
+
+func hasType(err error, typ string) bool {
 	var app *temporal.ApplicationError
 	for errors.As(err, &app) {
-		if app.Type() == ErrTypeRunClosed {
+		if app.Type() == typ {
 			return true
 		}
 		err = app.Unwrap()
