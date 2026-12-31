@@ -44,6 +44,7 @@ type Run struct {
 	failureCode    *string
 	waitUntil      *time.Time
 	retryOf        *uuid.UUID
+	startStep      *uuid.UUID // of a run with retryOf
 	needsAttention bool
 	// chain says that the starters were recorded; the lists are then of one
 	// length, topmost first.

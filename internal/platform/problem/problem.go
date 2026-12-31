@@ -197,6 +197,10 @@ const (
 	AdapterDisabled           Code = "adapter_disabled"
 	// ADR-024 D11 (TICK-1958): stopping a workflow run that has ended.
 	RunClosed Code = "run_closed"
+	// ADR-024 D9 (TICK-1968): retrying a failed workflow run.
+	NotRetryable   Code = "not_retryable"
+	AlreadyRetried Code = "already_retried"
+	WorkflowOff    Code = "workflow_off"
 )
 
 // Codes lists every Code constant.
@@ -224,7 +228,7 @@ func Codes() []Code {
 		SecretStoreNotAvailable, ChangeTooLarge,
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
-		RunClosed,
+		RunClosed, NotRetryable, AlreadyRetried, WorkflowOff,
 	}
 }
 

@@ -160,6 +160,8 @@ paths:
     $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}"
   /api/v1/workflow-runs/{id}:stop:
     $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:stop"
+  /api/v1/workflow-runs/{id}:retry:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:retry"
   /api/v1/workflow-step-types:
     $ref: "paths/workflow-step-types.yaml#/paths/~1api~1v1~1workflow-step-types"
   /api/v1/workflows/date-sweep:restart:

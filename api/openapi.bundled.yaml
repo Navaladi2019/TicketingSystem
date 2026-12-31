@@ -4123,6 +4123,45 @@ paths:
           $ref: "#/components/responses/Problem"
         "501":
           $ref: "#/components/responses/Problem"
+  /api/v1/workflow-runs/{id}:retry:
+    post:
+      operationId: retryWorkflowRun
+      summary: Retry a failed workflow run (tenant admin, a person)
+      description: >
+        Starts a new run at the step where this one failed, on the same version of the workflow, and answers with the new run. A change that the failed run had already saved isn't made again. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run can be retried once. The 409 codes, in the order they are checked: `not_retryable` (the run didn't fail, or can't be retried), `already_retried`, `workflow_off` (the workflow is switched off). A 409 doesn't say more than its code, and nothing changes. The retry writes one audit entry, `retry` on `workflow_run`, with the person, both runs and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and starts nothing more.
+
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The new run. Its `state` is `unknown` until it has started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "500":
+          $ref: "#/components/responses/Problem"
+        "501":
+          $ref: "#/components/responses/Problem"
   /api/v1/workflow-step-types:
     get:
       operationId: listWorkflowStepTypes
@@ -7217,7 +7256,7 @@ components:
           description: Opaque; absent on the last page.
     RecordRun:
       type: object
-      required: [id, workflow, state, result, can_open]
+      required: [id, workflow, state, result, can_open, retry_of, started_at]
       properties:
         id:
           type: string
@@ -7238,6 +7277,14 @@ components:
         can_open:
           type: boolean
           description: Whether the caller may open the run with `getWorkflowRun`.
+        retry_of:
+          type: [string, "null"]
+          format: uuid
+          description: The id of the failed run that this one retries, or null.
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the run started, for a tenant admin or an auditor; null for other staff.
     CreateRecordRequest:
       type: object
       description: >
@@ -8221,7 +8268,7 @@ components:
           type: boolean
     WorkflowRun:
       type: object
-      required: [id, workflow, record, state, result, started_at, ended_at, started_by, on_hold, can_stop, steps, earlier_steps_missing, further_steps_hidden, failure]
+      required: [id, workflow, record, state, result, started_at, ended_at, started_by, on_hold, can_stop, steps, earlier_steps_missing, further_steps_hidden, failure, retry, retry_of, retried_by]
       properties:
         id:
           type: string
@@ -8268,9 +8315,9 @@ components:
           description: Null while the run is open, and when it is hidden from the caller.
         started_by:
           type: string
-          enum: [record.created, record.updated, date.due, workflow]
-          x-enum-varnames: [StartedByRecordCreated, StartedByRecordUpdated, StartedByDateDue, StartedByWorkflow]
-          description: What started the run; `workflow` for another workflow's step.
+          enum: [record.created, record.updated, date.due, workflow, retry]
+          x-enum-varnames: [StartedByRecordCreated, StartedByRecordUpdated, StartedByDateDue, StartedByWorkflow, StartedByRetry]
+          description: What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
         on_hold:
           type: boolean
           description: True while the organization is suspended.
@@ -8304,6 +8351,39 @@ components:
             exact:
               type: boolean
               description: False when the run failed at this step or after it.
+        retry:
+          type: [object, "null"]
+          description: Whether the run can be retried. Null for a run that didn't fail.
+          required: [allowed, reason]
+          properties:
+            allowed:
+              type: boolean
+              description: True when the caller could retry the run now with `retryWorkflowRun`.
+            reason:
+              type: [string, "null"]
+              enum: [loop_limit, ai_step, applied_unknown, other, already_retried, workflow_off, null]
+              x-enum-varnames: [RetryLoopLimit, RetryAiStep, RetryAppliedUnknown, RetryOther, RetryAlreadyRetried, RetryWorkflowOff, RetryReasonNone]
+              description: >
+                The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+
+        retry_of:
+          $ref: "#/components/schemas/WorkflowRunLink"
+        retried_by:
+          $ref: "#/components/schemas/WorkflowRunLink"
+    WorkflowRunLink:
+      type: [object, "null"]
+      description: >
+        In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none.
+
+      required: [id, started_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null once the run was deleted, 30 days after it ended.
     WorkflowRunStep:
       type: object
       required: [key, label, type, status, at, exit, exit_label, waiting_until]

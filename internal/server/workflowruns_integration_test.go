@@ -156,8 +156,14 @@ type runRow struct {
 	unrecorded bool
 	attention  bool
 	retry      bool
-	minute     int // created at e.at + minute
-	log        []logged
+	// of is the run this one retries (a random one if only retry is set), start
+	// the step it began at and keyRun whose write key that step uses (default of).
+	of     uuid.UUID
+	start  string
+	keyRun uuid.UUID
+	walk   string // the step where the last saved walk began
+	minute int    // created at e.at + minute
+	log    []logged
 }
 
 type starter struct {
@@ -195,17 +201,26 @@ func (e *runEnv) run(t *testing.T, r runRow) uuid.UUID {
 	if r.unrecorded {
 		versions, steps = nil, nil
 	}
-	var retry any
-	if r.retry {
-		retry = uuid.New()
+	var retry, keyRun, start any
+	if r.retry || r.of != uuid.Nil {
+		if r.of == uuid.Nil {
+			r.of = uuid.New()
+		}
+		if r.keyRun == uuid.Nil {
+			r.keyRun = r.of
+		}
+		retry, keyRun, start = r.of, r.keyRun, uuid.New()
+		if r.start != "" {
+			start = step[r.start]
+		}
 	}
 	if _, err := e.super.Exec(t.Context(), `
 INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, created_at, definition_version_id, definition_id, step_id, closed_at, outcome,
-    failed_step_id, failure_code, wait_until, needs_attention_at, starter_version_ids, starter_step_ids, retry_of, write_key_run_id, start_step_id)
+    failed_step_id, failure_code, wait_until, needs_attention_at, starter_version_ids, starter_step_ids, retry_of, write_key_run_id, start_step_id, walk_step_id)
 VALUES ($1, $2, $3, 'nava.interpreter', $4, $5::uuid, (SELECT definition_id FROM workflow_definition_versions WHERE id = $5::uuid), $6, $7, $8,
-    $9, $10, $11, $12, $13, $14, $15::uuid, $15::uuid, $15::uuid)`,
+    $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
 		e.a.id, id, r.record, started, nilIf(r.version), nilIf(step[r.step]), closed, outcome,
-		nilIf(step[r.failed]), nilIf(r.code), started.Add(time.Hour), map[bool]any{true: started}[r.attention], versions, steps, retry); err != nil {
+		nilIf(step[r.failed]), nilIf(r.code), started.Add(time.Hour), map[bool]any{true: started}[r.attention], versions, steps, retry, keyRun, start, nilIf(step[r.walk])); err != nil {
 		t.Fatal(err)
 	}
 	for i, l := range r.log {
@@ -236,7 +251,15 @@ type runItem struct {
 		Key   string  `json:"key"`
 		Label *string `json:"label"`
 	} `json:"result"`
-	CanOpen bool `json:"can_open"`
+	CanOpen   bool       `json:"can_open"`
+	RetryOf   *uuid.UUID `json:"retry_of"`
+	StartedAt *time.Time `json:"started_at"`
+}
+
+// runLink is retry_of and retried_by on a run's page.
+type runLink struct {
+	ID        uuid.UUID  `json:"id"`
+	StartedAt *time.Time `json:"started_at"`
 }
 
 type runPage struct {
@@ -263,6 +286,25 @@ type runPage struct {
 		Step  string `json:"step"`
 		Exact bool   `json:"exact"`
 	} `json:"failure"`
+	Retry *struct {
+		Allowed bool    `json:"allowed"`
+		Reason  *string `json:"reason"`
+	} `json:"retry"`
+	RetryOf   *runLink `json:"retry_of"`
+	RetriedBy *runLink `json:"retried_by"`
+}
+
+// retry says what the page's retry has: "null", "yes", "no", or "no <reason>".
+func (p runPage) retry() string {
+	switch {
+	case p.Retry == nil:
+		return "null"
+	case p.Retry.Reason != nil:
+		return map[bool]string{true: "yes ", false: "no "}[p.Retry.Allowed] + *p.Retry.Reason
+	case p.Retry.Allowed:
+		return "yes"
+	}
+	return "no"
 }
 
 func (p runPage) steps() string {
@@ -509,7 +551,8 @@ func TestWorkflowRunPage(t *testing.T) {
  {"key": "a", "label": null, "type": "condition", "status": "done", "at": %[4]q, "exit": "then", "exit_label": "If yes", "waiting_until": null},
  {"key": "save", "label": null, "type": "update_record", "status": "done", "at": %[4]q, "exit": "next", "exit_label": "Next", "waiting_until": null},
  {"key": "wait", "label": null, "type": "timer", "status": "current", "at": %[5]q, "exit": null, "exit_label": null, "waiting_until": %[6]q}],
-"earlier_steps_missing": false, "further_steps_hidden": false, "failure": null}`, id, e.record, e.number, ts(0), ts(1), ts(60))
+"earlier_steps_missing": false, "further_steps_hidden": false, "failure": null,
+"retry": null, "retry_of": null, "retried_by": null}`, id, e.record, e.number, ts(0), ts(1), ts(60))
 	jsonIs := func(name, got, want string) {
 		t.Helper()
 		var g, w any
@@ -708,10 +751,24 @@ func TestWorkflowRunAtAHiddenChoice(t *testing.T) {
 		t.Error("control: with nothing hidden the two failed pages must differ")
 	}
 	e.policy(t, "note")
-	want := page(fails["deciding it"])
+	pages := map[string]string{}
 	for name, r := range fails {
-		if got := page(r); got != want {
-			t.Errorf("failed %s:\n%s\ndeciding it:\n%s", name, got, want)
+		pages[name] = page(r)
+	}
+	// Only a run closed by the hourly check can't be retried, whichever side of
+	// the choice it was on, and the page gives no reason (ADR-024 D9).
+	want := pages["deciding it"]
+	refused := strings.Replace(want, `"retry":{"allowed":true,"reason":null}`, `"retry":{"allowed":false,"reason":null}`, 1)
+	if refused == want {
+		t.Errorf("deciding it: the run can't be retried: %s", want)
+	}
+	for name, got := range pages {
+		w := want
+		if strings.HasPrefix(name, "hourly check") {
+			w = refused
+		}
+		if got != w {
+			t.Errorf("failed %s:\n%s\nwant\n%s", name, got, w)
 		}
 	}
 	if !strings.Contains(want, `"failure":null`) || !strings.Contains(want, `"further_steps_hidden":true`) ||
