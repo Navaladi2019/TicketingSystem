@@ -156,7 +156,8 @@ function uncross<T extends { columns: number[] }>(out: T[]): T[] {
     const ending = out.filter((p) => p.columns.length === i + 1)
     below = [...passing, ...ending].sort((a, b) => a.columns[i]! - b.columns[i]!)
   }
-  return below
+  // A line that goes back up a loop passes no row, and is drawn all the same.
+  return [...below, ...out.filter((p) => p.columns.length === 0)]
 }
 
 const RADIUS = 8
