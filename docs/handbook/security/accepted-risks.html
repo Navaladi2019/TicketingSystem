@@ -2611,7 +2611,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-TICK-1563-01 (a run's state hints at a hidden branch)</td>
 <td>🟡 Low</td>
-<td>A state such as "failed", or a refused retry, can hint that the run passed a step hidden from the reader. "Waiting" is shown as "running", and times are left out, when a workflow has any choice hidden from them.</td>
+<td>A state such as "failed", or a refused retry, can hint that the run passed a step hidden from the reader. "Waiting" is shown as "running", and times are left out, when a workflow has any choice hidden from them. Since TICK-1968 (S88) the run page shows an administrator or auditor that a retry is refused (<code>retry.allowed</code> false, with no reason), without anybody trying one. A loop stop is refused, so if only one way out of a hidden choice changes the record, this hints that the run took it.</td>
 <td>Accepted with ADR-024 (ACCEPTED 2026-12-25, TICK-1563)</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
 <td>A tenant treats that hint as confidential</td>
@@ -3904,7 +3904,7 @@ fix deletes the row and notes the fix at the source. Rebuild the handbook
 with <code>task handbook</code>.</p>
 </article>
 <nav class="pager" aria-label="Previous and next page"><a class="prev" href="../security/15-stored-secrets.html">&larr; 15. Stored secrets: who can lock and unlock</a><a class="next" href="../vision/invariants.html">The nine invariants &rarr;</a></nav>
-<footer><p class="hb-footer">Content generated against main @ 85af5fa10240 (2026-12-31)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 7d48d03afff7 (2026-12-31)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>

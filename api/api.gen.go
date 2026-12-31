@@ -718,11 +718,45 @@ func (e TenantSummaryState) Valid() bool {
 	}
 }
 
+// Defines values for WorkflowRunRetryReason.
+const (
+	RetryAiStep         WorkflowRunRetryReason = "ai_step"
+	RetryAlreadyRetried WorkflowRunRetryReason = "already_retried"
+	RetryAppliedUnknown WorkflowRunRetryReason = "applied_unknown"
+	RetryLoopLimit      WorkflowRunRetryReason = "loop_limit"
+	RetryOther          WorkflowRunRetryReason = "other"
+	RetryReasonNone     WorkflowRunRetryReason = "<nil>"
+	RetryWorkflowOff    WorkflowRunRetryReason = "workflow_off"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowRunRetryReason enum.
+func (e WorkflowRunRetryReason) Valid() bool {
+	switch e {
+	case RetryAiStep:
+		return true
+	case RetryAlreadyRetried:
+		return true
+	case RetryAppliedUnknown:
+		return true
+	case RetryLoopLimit:
+		return true
+	case RetryOther:
+		return true
+	case RetryReasonNone:
+		return true
+	case RetryWorkflowOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkflowRunStartedBy.
 const (
 	StartedByDateDue       WorkflowRunStartedBy = "date.due"
 	StartedByRecordCreated WorkflowRunStartedBy = "record.created"
 	StartedByRecordUpdated WorkflowRunStartedBy = "record.updated"
+	StartedByRetry         WorkflowRunStartedBy = "retry"
 	StartedByWorkflow      WorkflowRunStartedBy = "workflow"
 )
 
@@ -734,6 +768,8 @@ func (e WorkflowRunStartedBy) Valid() bool {
 	case StartedByRecordCreated:
 		return true
 	case StartedByRecordUpdated:
+		return true
+	case StartedByRetry:
 		return true
 	case StartedByWorkflow:
 		return true
@@ -2284,6 +2320,12 @@ type RecordRun struct {
 	// Result The business result of the step the run ended at. Null when there is none, and also when it is hidden from the caller: the two look the same.
 	Result *WorkflowRunResult `json:"result"`
 
+	// RetryOf The id of the failed run that this one retries, or null.
+	RetryOf *openapi_types.UUID `json:"retry_of"`
+
+	// StartedAt When the run started, for a tenant admin or an auditor; null for other staff.
+	StartedAt *time.Time `json:"started_at"`
+
 	// State `ended`: the run is over and how it ended was not recorded. `needs_attention`, for tenant admins and auditors only: the engine keeps failing to continue the run. `unknown`: open, and where it is can't be told. A run is `running` instead of `waiting` when waiting would tell the caller something they may not see.
 	State    WorkflowRunState `json:"state"`
 	Workflow struct {
@@ -2732,10 +2774,25 @@ type WorkflowRun struct {
 	} `json:"record"`
 
 	// Result The business result of the step the run ended at. Null when there is none, and also when it is hidden from the caller: the two look the same.
-	Result    *WorkflowRunResult `json:"result"`
-	StartedAt time.Time          `json:"started_at"`
+	Result *WorkflowRunResult `json:"result"`
 
-	// StartedBy What started the run; `workflow` for another workflow's step.
+	// RetriedBy In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none.
+	RetriedBy *WorkflowRunLink `json:"retried_by"`
+
+	// Retry Whether the run can be retried. Null for a run that didn't fail.
+	Retry *struct {
+		// Allowed True when the caller could retry the run now with `retryWorkflowRun`.
+		Allowed bool `json:"allowed"`
+
+		// Reason The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+		Reason *WorkflowRunRetryReason `json:"reason"`
+	} `json:"retry"`
+
+	// RetryOf In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none.
+	RetryOf   *WorkflowRunLink `json:"retry_of"`
+	StartedAt time.Time        `json:"started_at"`
+
+	// StartedBy What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
 	StartedBy WorkflowRunStartedBy `json:"started_by"`
 
 	// State `ended`: the run is over and how it ended was not recorded. `needs_attention`, for tenant admins and auditors only: the engine keeps failing to continue the run. `unknown`: open, and where it is can't be told. A run is `running` instead of `waiting` when waiting would tell the caller something they may not see.
@@ -2755,8 +2812,19 @@ type WorkflowRun struct {
 	} `json:"workflow"`
 }
 
-// WorkflowRunStartedBy What started the run; `workflow` for another workflow's step.
+// WorkflowRunRetryReason The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+type WorkflowRunRetryReason string
+
+// WorkflowRunStartedBy What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
 type WorkflowRunStartedBy string
+
+// WorkflowRunLink In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none.
+type WorkflowRunLink struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// StartedAt Null once the run was deleted, 30 days after it ended.
+	StartedAt *time.Time `json:"started_at"`
+}
 
 // WorkflowRunResult The business result of the step the run ended at. Null when there is none, and also when it is hidden from the caller: the two look the same.
 type WorkflowRunResult struct {
@@ -3406,6 +3474,11 @@ type PublishWorkflowDefinitionVersionParams struct {
 	IdempotencyKey    string `json:"Idempotency-Key"`
 }
 
+// RetryWorkflowRunParams defines parameters for RetryWorkflowRun.
+type RetryWorkflowRunParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
 // StopWorkflowRunParams defines parameters for StopWorkflowRun.
 type StopWorkflowRunParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -3853,6 +3926,9 @@ type ServerInterface interface {
 	// GetWorkflowRun One workflow run and the steps it took (tenant admin or auditor)
 	// (GET /api/v1/workflow-runs/{id})
 	GetWorkflowRun(w http.ResponseWriter, r *http.Request, id WorkflowRunID)
+	// RetryWorkflowRun Retry a failed workflow run (tenant admin, a person)
+	// (POST /api/v1/workflow-runs/{id}:retry)
+	RetryWorkflowRun(w http.ResponseWriter, r *http.Request, id WorkflowRunID, params RetryWorkflowRunParams)
 	// StopWorkflowRun Stop an open workflow run (tenant admin, a person)
 	// (POST /api/v1/workflow-runs/{id}:stop)
 	StopWorkflowRun(w http.ResponseWriter, r *http.Request, id WorkflowRunID, params StopWorkflowRunParams)
@@ -8981,6 +9057,60 @@ func (siw *ServerInterfaceWrapper) GetWorkflowRun(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// RetryWorkflowRun operation middleware
+func (siw *ServerInterfaceWrapper) RetryWorkflowRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id WorkflowRunID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RetryWorkflowRunParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryWorkflowRun(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // StopWorkflowRun operation middleware
 func (siw *ServerInterfaceWrapper) StopWorkflowRun(w http.ResponseWriter, r *http.Request) {
 
@@ -9300,6 +9430,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/state", wrapper.PutWorkflowDefinitionState)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-runs/{id}", wrapper.GetWorkflowRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-runs/{id}:stop", wrapper.StopWorkflowRun)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-runs/{id}:retry", wrapper.RetryWorkflowRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-step-types", wrapper.ListWorkflowStepTypes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflows/date-sweep:restart", wrapper.RestartDateSweep)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/access/explain", wrapper.ExplainAccess)
@@ -23950,6 +24081,145 @@ func (response GetWorkflowRun501ApplicationProblemPlusJSONResponse) VisitGetWork
 	return err
 }
 
+type RetryWorkflowRunRequestObject struct {
+	Id     WorkflowRunID `json:"id"`
+	Params RetryWorkflowRunParams
+}
+
+type RetryWorkflowRunResponseObject interface {
+	VisitRetryWorkflowRunResponse(w http.ResponseWriter) error
+}
+
+type RetryWorkflowRun200JSONResponse WorkflowRun
+
+func (response RetryWorkflowRun200JSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RetryWorkflowRun400ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun401ApplicationProblemPlusJSONResponse Problem
+
+func (response RetryWorkflowRun401ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun403ApplicationProblemPlusJSONResponse Problem
+
+func (response RetryWorkflowRun403ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response RetryWorkflowRun404ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun409ApplicationProblemPlusJSONResponse Problem
+
+func (response RetryWorkflowRun409ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun429ApplicationProblemPlusJSONResponse Problem
+
+func (response RetryWorkflowRun429ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun500ApplicationProblemPlusJSONResponse Problem
+
+func (response RetryWorkflowRun500ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryWorkflowRun501ApplicationProblemPlusJSONResponse Problem
+
+func (response RetryWorkflowRun501ApplicationProblemPlusJSONResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type StopWorkflowRunRequestObject struct {
 	Id     WorkflowRunID `json:"id"`
 	Params StopWorkflowRunParams
@@ -24615,6 +24885,9 @@ type StrictServerInterface interface {
 	// GetWorkflowRun One workflow run and the steps it took (tenant admin or auditor)
 	// (GET /api/v1/workflow-runs/{id})
 	GetWorkflowRun(ctx context.Context, request GetWorkflowRunRequestObject) (GetWorkflowRunResponseObject, error)
+	// RetryWorkflowRun Retry a failed workflow run (tenant admin, a person)
+	// (POST /api/v1/workflow-runs/{id}:retry)
+	RetryWorkflowRun(ctx context.Context, request RetryWorkflowRunRequestObject) (RetryWorkflowRunResponseObject, error)
 	// StopWorkflowRun Stop an open workflow run (tenant admin, a person)
 	// (POST /api/v1/workflow-runs/{id}:stop)
 	StopWorkflowRun(ctx context.Context, request StopWorkflowRunRequestObject) (StopWorkflowRunResponseObject, error)
@@ -27676,6 +27949,33 @@ func (sh *strictHandler) GetWorkflowRun(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkflowRunResponseObject); ok {
 		if err := validResponse.VisitGetWorkflowRunResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryWorkflowRun operation middleware
+func (sh *strictHandler) RetryWorkflowRun(w http.ResponseWriter, r *http.Request, id WorkflowRunID, params RetryWorkflowRunParams) {
+	var request RetryWorkflowRunRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RetryWorkflowRun(ctx, request.(RetryWorkflowRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryWorkflowRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryWorkflowRunResponseObject); ok {
+		if err := validResponse.VisitRetryWorkflowRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

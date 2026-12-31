@@ -514,3 +514,14 @@ test("workflow runs: stop posts to :stop with the caller's key, and no body", as
   await assert.rejects(h.client.workflowRuns.stop("r1"), (e) => e instanceof NavaProblem && e.code === "run_closed");
   assert.ok(h.calls[1]!.headers.get("Idempotency-Key"));
 });
+
+test("workflow runs: retry posts to :retry with the caller's key, and no body", async () => {
+  const h = harness([() => json(200, runBody), () => json(409, problem(409, "already_retried"))]);
+  await h.client.workflowRuns.retry("r1", { idempotencyKey: "k-1" });
+  assert.equal(h.calls[0]!.method, "POST");
+  assert.equal(new URL(h.calls[0]!.url).pathname, "/api/v1/workflow-runs/r1:retry");
+  assert.equal(h.calls[0]!.headers.get("Idempotency-Key"), "k-1");
+  assert.equal(await h.calls[0]!.text(), "");
+  await assert.rejects(h.client.workflowRuns.retry("r1"), (e) => e instanceof NavaProblem && e.code === "already_retried");
+  assert.ok(h.calls[1]!.headers.get("Idempotency-Key"));
+});

@@ -52,6 +52,9 @@ function run(id: string, over: Partial<RunDetail> = {}): RunDetail {
     earlier_steps_missing: false,
     further_steps_hidden: false,
     failure: null,
+    retry: null,
+    retry_of: null,
+    retried_by: null,
     ...over,
   }
 }
@@ -137,6 +140,8 @@ const listed = (id: string, over: Partial<Run> = {}): Run => ({
   state: "running",
   result: null,
   can_open: true,
+  retry_of: null,
+  started_at: at(8, "09:14"),
   ...over,
 })
 

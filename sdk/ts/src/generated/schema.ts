@@ -1412,6 +1412,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow-runs/{id}:retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry a failed workflow run (tenant admin, a person)
+         * @description Starts a new run at the step where this one failed, on the same version of the workflow, and answers with the new run. A change that the failed run had already saved isn't made again. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run can be retried once. The 409 codes, in the order they are checked: `not_retryable` (the run didn't fail, or can't be retried), `already_retried`, `workflow_off` (the workflow is switched off). A 409 doesn't say more than its code, and nothing changes. The retry writes one audit entry, `retry` on `workflow_run`, with the person, both runs and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and starts nothing more.
+         */
+        post: operations["retryWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-step-types": {
         parameters: {
             query?: never;
@@ -2787,6 +2807,16 @@ export interface components {
             result: components["schemas"]["WorkflowRunResult"];
             /** @description Whether the caller may open the run with `getWorkflowRun`. */
             can_open: boolean;
+            /**
+             * Format: uuid
+             * @description The id of the failed run that this one retries, or null.
+             */
+            retry_of: string | null;
+            /**
+             * Format: date-time
+             * @description When the run started, for a tenant admin or an auditor; null for other staff.
+             */
+            started_at: string | null;
         };
         /** @description Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`. */
         CreateRecordRequest: {
@@ -3383,10 +3413,10 @@ export interface components {
              */
             ended_at: string | null;
             /**
-             * @description What started the run; `workflow` for another workflow's step.
+             * @description What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
              * @enum {string}
              */
-            started_by: "record.created" | "record.updated" | "date.due" | "workflow";
+            started_by: "record.created" | "record.updated" | "date.due" | "workflow" | "retry";
             /** @description True while the organization is suspended. */
             on_hold: boolean;
             /** @description True for a person who is a tenant admin, while the run is open. */
@@ -3406,7 +3436,29 @@ export interface components {
                 /** @description False when the run failed at this step or after it. */
                 exact: boolean;
             } | null;
+            /** @description Whether the run can be retried. Null for a run that didn't fail. */
+            retry: {
+                /** @description True when the caller could retry the run now with `retryWorkflowRun`. */
+                allowed: boolean;
+                /**
+                 * @description The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+                 * @enum {string|null}
+                 */
+                reason: "loop_limit" | "ai_step" | "applied_unknown" | "other" | "already_retried" | "workflow_off" | null;
+            } | null;
+            retry_of: components["schemas"]["WorkflowRunLink"];
+            retried_by: components["schemas"]["WorkflowRunLink"];
         };
+        /** @description In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none. */
+        WorkflowRunLink: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Null once the run was deleted, 30 days after it ended.
+             */
+            started_at: string | null;
+        } | null;
         WorkflowRunStep: {
             key: string;
             label: string | null;
@@ -6667,6 +6719,39 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The run, now stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    retryWorkflowRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: components["parameters"]["WorkflowRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new run. Its `state` is `unknown` until it has started. */
             200: {
                 headers: {
                     [name: string]: unknown;
