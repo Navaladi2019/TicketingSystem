@@ -1,14 +1,15 @@
 // TICK-1970 (ADR-024 D8): Retry against the real route, on the real stack (the console_e2e stack case). As tenant A's
 // admin the test publishes, through the public API, a type and a workflow whose only change the type does not allow
-// (open -> closed), so its run fails. The console then retries it, lands on the new run, and the old run links to it.
+// (open -> closed), so its run fails. The test then makes the change possible (state: pending); the console retries the
+// run, lands on the new run, the new run finishes and closes the record, and the old run links to it.
 import { randomInt } from "node:crypto"
 
 import { call, token, userId, USERS, type Reply } from "./category/seed.ts"
 import { expect, test } from "./guards/fixture.ts"
 import { signInRequester } from "./portal/stack.ts"
 
-/** A published type and workflow, and the failed run of one record. Returns the run's id. */
-async function failedRun(): Promise<string> {
+/** A published type and workflow, and one record whose run failed. */
+async function failedRun(): Promise<{ admin: string; record: string; run: string }> {
   const admin = await token(USERS.fulfiller)
   const me = await userId(admin)
   // Letters only: a number prefix takes nothing else.
@@ -61,12 +62,21 @@ async function failedRun(): Promise<string> {
       { message: "the workflow's run fails", timeout: 30_000 },
     )
     .toBe("failed")
-  return run
+  return { admin, record: `/api/v1/records/${type}/${record.id}`, run }
+}
+
+/** Moves the record to `pending`, from where the type allows the workflow's change. No run starts on this. */
+async function allowTheChange(admin: string, record: string) {
+  const got = await call(admin, "GET", record)
+  expect(got.status, got.text).toBe(200)
+  const moved = await call(admin, "POST", `${record}/transitions`, { to: "pending" }, { "if-match": `W/"${(got.body as { version: number }).version}"` })
+  expect(moved.status, moved.text).toBe(200)
 }
 
 test("a tenant admin retries a failed run, lands on the new run, and the old run links to it (stack)", async ({ guard }) => {
   test.slow()
-  const old = await failedRun()
+  const { admin, record, run: old } = await failedRun()
+  await allowTheChange(admin, record)
   const { page } = guard
   const res = await page.request.get("/console/config.json")
   const { issuer } = (await res.json()) as { issuer: string }
@@ -77,13 +87,26 @@ test("a tenant admin retries a failed run, lands on the new run, and the old run
   await page.goto(`/admin/workflow-runs/${old}`)
   await page.getByRole("button", { name: "Retry", exact: true }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Retry run", exact: true }).click()
-  await expect(page).toHaveURL((url) => /\/admin\/workflow-runs\/[0-9a-f-]{36}$/.test(url.pathname) && !url.pathname.endsWith(old))
+  await expect(page).toHaveURL((url) => /\/admin\/workflow-runs\/[0-9a-f-]{36}$/.test(url.pathname) && !url.pathname.endsWith(old), { timeout: 20_000 })
   const next = new URL(page.url()).pathname
   await expect(page.locator("dt", { hasText: "Retry of" })).toBeVisible()
   await guard.a11y(page, "the new run")
 
+  // The retry does its work: "failed" would not do, a broken retry can end that way too.
+  await expect
+    .poll(
+      async () => {
+        const got = await call(admin, "GET", `/api/v1/workflow-runs/${next.split("/").pop()}`)
+        return (got.body as { state?: string } | undefined)?.state ?? got.status
+      },
+      { message: "the new run finishes", timeout: 30_000 },
+    )
+    .toBe("finished")
+  const closed = await call(admin, "GET", record)
+  expect((closed.body as { state?: string }).state, closed.text).toBe("closed")
+
   await page.waitForLoadState("networkidle")
   await page.goto(`/admin/workflow-runs/${old}`)
-  await expect(page.getByRole("link", { name: "View the retry" })).toHaveAttribute("href", next)
+  await expect(page.getByRole("link", { name: "View the retry" })).toHaveAttribute("href", next, { timeout: 20_000 })
   await guard.storage(page, "the retried run")
 })
