@@ -194,6 +194,7 @@ export function fakeApi(over: FakeOver = {}) {
         return over.getRun(id)
       },
       stop: async () => { throw new Error("not used") },
+      retry: async () => { throw new Error("not used") },
     },
     records: {
       list: async function* () {},

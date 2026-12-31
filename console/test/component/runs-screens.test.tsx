@@ -74,7 +74,7 @@ describe("draft: Workflows card", () => {
   })
 
   it("shows the key without a name, and the result's key without a label", async () => {
-    await cardWith([{ id: "x", workflow: { key: "purchase_approval", name: null }, state: "finished", result: { key: "approved", label: null }, can_open: false }])
+    await cardWith([{ id: "x", workflow: { key: "purchase_approval", name: null }, state: "finished", result: { key: "approved", label: null }, can_open: false, retry_of: null, started_at: null }])
     await expect.element(page.getByText("purchase_approval")).toBeVisible()
     await expect.element(page.getByText("Finished: approved")).toBeVisible()
   })

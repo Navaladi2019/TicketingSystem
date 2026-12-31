@@ -1,0 +1,32 @@
+meta {
+  name: S89.27 Switch the workflow off: 200
+  type: http
+  seq: 27
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1958-s89-{{s89_run}}-off
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}
+
+docs {
+  So that nothing starts it after this folder.
+}

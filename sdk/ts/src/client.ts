@@ -209,6 +209,8 @@ export interface NavaClient {
     get(id: string): Promise<WorkflowRun>;
     /** Stops an open run (tenant admin, a person). One `Idempotency-Key` per submission: pass the same one on a retry. */
     stop(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
+    /** Starts a new run from the step where a failed one failed, and returns the new run (tenant admin, a person). `Idempotency-Key` as for `stop`. */
+    retry(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
   };
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
@@ -495,6 +497,12 @@ export function createClient(opts: ClientOptions): NavaClient {
       },
       async stop(id, o = {}) {
         const r = await api.POST("/api/v1/workflow-runs/{id}:stop", {
+          params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+        });
+        return check(r).data;
+      },
+      async retry(id, o = {}) {
+        const r = await api.POST("/api/v1/workflow-runs/{id}:retry", {
           params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
         });
         return check(r).data;

@@ -2563,7 +2563,7 @@ def s89():
     admin, alice = "admin_a_token", "alice_token"
     return {
         "dir": "S89", "name": "S89 a ticket's workflow runs",
-        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it. Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
+        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it; and the refusals of a retry (S88, ADR-024 D9; TICK-1968). Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
         "items": [
             token("S89.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
                   extra="bru.setVar('s89_run', Math.random().toString(16).slice(2, 10));"),
@@ -2619,6 +2619,12 @@ bru.setVar('s89_ended', b.ended_at);"""),
             r("The same stop again: 200, the first answer", "POST", run + ":stop", auth=admin, headers=key("s4"),
               tests="N.status(200);\ntest('the first answer', () => expect(N.json().ended_at).to.eql(bru.getVar('s89_ended')));"),
             r("Stop it with a new key: 409", "POST", run + ":stop", auth=admin, headers=key("s5"), tests="N.problem('run_closed', 409);"),
+            r("Retry without an Idempotency-Key: 400", "POST", run + ":retry", auth=admin, tests="N.problem('validation_failed', 400);"),
+            r("Alice retries the run: 403", "POST", run + ":retry", auth=alice, headers=key("r1"), tests="N.problem('forbidden', 403);"),
+            r("Retry without a token: 401", "POST", run + ":retry", headers=key("r2"), tests=anon),
+            r("Retry a run that does not exist: 404", "POST", unknown + ":retry", auth=admin, headers=key("r3"), tests=kits_s90.NO_404),
+            r("Retry the stopped run: 409", "POST", run + ":retry", auth=admin, headers=key("r4"),
+              desc="Only a run that failed can be retried (S88, TICK-1968).", tests="N.problem('not_retryable', 409);"),
             r("Switch the workflow off: 200", "PUT", flow + "/state", auth=admin, headers=key("off"), body={"enabled": False},
               desc="So that nothing starts it after this folder.", tests="N.status(200);"),
         ],
