@@ -863,7 +863,7 @@ func TestAClaimThatCannotSettleIsRetried(t *testing.T) {
 // Two claims with one key: while the first is under way the second is told so,
 // and afterwards it gets the first one's answer. Another body is refused.
 //
-// covers: claimGuestTicket 409 422
+// covers: claimGuestTicket 409
 func TestAClaimUnderWay(t *testing.T) {
 	e := newGuestEnv(t)
 	g := e.start(t, portalHostA)
@@ -889,7 +889,7 @@ func TestAClaimUnderWay(t *testing.T) {
 	if w := send(g.code); w.Code != http.StatusOK {
 		t.Errorf("the claim again = %d %s, want 200", w.Code, w.Body)
 	}
-	wantProblem(t, send("0123456789AB"), http.StatusUnprocessableEntity, problem.IdempotencyKeyReuse)
+	wantProblem(t, send("0123456789AB"), http.StatusConflict, problem.IdempotencyKeyReuse)
 }
 
 // An administrator can switch guests on, and it changes no other tenant.
