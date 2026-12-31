@@ -72,7 +72,7 @@ func TestAIStep(t *testing.T) {
 		if s.AutonomyOrDefault() != def.AutonomySuggest || s.WaitSeconds() != 0 || s.ApprovalSeconds() != def.MaxWaitSeconds {
 			t.Errorf("%s: autonomy %q, wait %d, approval %d", typ, s.AutonomyOrDefault(), s.WaitSeconds(), s.ApprovalSeconds())
 		}
-		if got, want := s.Limits(), (def.Limits{Turns: 50, ToolCalls: 100, InputTokens: 32000, OutputTokens: 4000}); got != want {
+		if got, want := s.Limits(), (def.Limits{Turns: 50, ToolCalls: 100, InputTokens: 32768, OutputTokens: 4096}); got != want {
 			t.Errorf("%s: limits %+v, want %+v", typ, got, want)
 		}
 	}
@@ -159,9 +159,9 @@ func TestAIStepLimits(t *testing.T) {
 		{"budget", `{"max_tool_calls":0}`, `{"max_tool_calls":-1}`, "/budget/max_tool_calls", ""},
 		{"budget", `{"max_tool_calls":100}`, `{"max_tool_calls":101}`, "/budget/max_tool_calls", ""},
 		{"budget", `{"max_input_tokens":1}`, `{"max_input_tokens":0}`, "/budget/max_input_tokens", ""},
-		{"budget", `{"max_input_tokens":32000}`, `{"max_input_tokens":32001}`, "/budget/max_input_tokens", ""},
+		{"budget", `{"max_input_tokens":32768}`, `{"max_input_tokens":32769}`, "/budget/max_input_tokens", ""},
 		{"budget", `{"max_output_tokens":1}`, `{"max_output_tokens":0}`, "/budget/max_output_tokens", ""},
-		{"budget", `{"max_output_tokens":4000}`, `{"max_output_tokens":4001}`, "/budget/max_output_tokens", ""},
+		{"budget", `{"max_output_tokens":4096}`, `{"max_output_tokens":4097}`, "/budget/max_output_tokens", ""},
 		{"budget", `{"max_cost":0}`, `{"max_cost":-1}`, "/budget/max_cost", ""},
 		{"budget", `{"max_cost":9007199254740991}`, `{"max_cost":9007199254740992}`, "/budget/max_cost", ""},
 		{"budget", `{"max_cost":1}`, `{"max_cost":0.5}`, "/budget/max_cost", ""},

@@ -213,8 +213,8 @@
           "properties": {
             "max_turns": { "type": "integer", "minimum": 1, "maximum": 50 },
             "max_tool_calls": { "type": "integer", "minimum": 0, "maximum": 100 },
-            "max_input_tokens": { "type": "integer", "minimum": 1, "maximum": 32000 },
-            "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 4000 },
+            "max_input_tokens": { "type": "integer", "minimum": 1, "maximum": 32768 },
+            "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 4096 },
             "max_cost": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
           }
         },

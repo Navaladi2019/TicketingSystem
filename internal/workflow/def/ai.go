@@ -6,6 +6,8 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 )
 
 // The AI step types (ADR-012 D1). They have the same members and ways out.
@@ -58,8 +60,8 @@ type Budget struct {
 const (
 	MaxTurns        = 50
 	MaxToolCalls    = 100
-	MaxInputTokens  = 32_000
-	MaxOutputTokens = 4_000
+	MaxInputTokens  = model.MaxInputTokens
+	MaxOutputTokens = model.MaxOutputTokens
 )
 
 // Limits is what an AI step may use.
