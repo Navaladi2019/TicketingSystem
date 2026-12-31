@@ -13,7 +13,7 @@
   - The erratum is accepted before merge 1 reaches `main`.
   - Merge 2 ships at least one release after merge 1, and `nava-db` refuses to skip merge 1. Otherwise an old server could store a rule that names the agent without asking a second administrator. After merge 2 nobody rolls back to a version before merge 1.
   - The block is lifted for agents only, by the same test in the database and in the code.
-- **Merge 2 starts when** merge 1, S37 (TICK-1330), S72 (TICK-1507) and S88 (TICK-1680) are in `main`. S72 was missing from the first proposal: it rewrites the access planner, `internal/authz/plan.go`, which TICK-1691 changes too.
+- **Merge 2 starts when** merge 1, S37 (TICK-1330), S72 (TICK-1507) and S88 (TICK-1680) are in `main`. S72 was missing from the first proposal: it rewrites the access planner, `internal/authz/plan.go`, which TICK-1691 changes too. If S72 is late, its finished planner part (TICK-1724) can go into `main` first as a PR of its own.
 - **Why merge 1 is standalone:** S72 also changes `explain.go` and `identity.go`, and a standalone PR is what the branching strategy asks for then. S20's branch would already be merged when the rest of S20 starts.
 - **Open:** Security refused one point. One administrator alone could change the AI model's address after the second administrator approved, and receive ticket text. The erratum ADR-007-E4 (PR #1652) proposes the rule: while an agent is installed, one administrator can't change the model. TICK-1362 may not open publishing before that rule is in `main`.
 - **Cost accepted by the CTO:** webhooks (S34) and customers' own programs wait longer for ticket access. The rest of S20 and S91 stays planned, before S34 and S41.
