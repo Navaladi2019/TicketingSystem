@@ -219,6 +219,13 @@ describe("after a retry", () => {
     expect(body()).not.toContain("Starting")
   })
 
+  it("says it was started by a retry", async () => {
+    await open("retry")
+    await expect.element(page.getByText("Retry of", { exact: true })).toBeVisible()
+    const row = [...document.querySelectorAll("dt")].find((dt) => dt.textContent === "Started by")
+    expect(row?.nextElementSibling?.textContent).toBe("Retry")
+  })
+
   it("a deleted first run is plain text", async () => {
     await open("retry", fixed("retry", { retry_of: { id: "gone", started_at: null } }))
     await expect.element(page.getByText("A deleted run")).toBeVisible()
