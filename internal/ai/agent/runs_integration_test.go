@@ -40,6 +40,7 @@ func newWorld(t *testing.T) *world {
 	w := &world{Database: aitest.Migrated(t)}
 	w.app, w.runs = w.Pool("nava_app"), Runs{Pool: w.Worker, Models: &settings.Installation{}, Pin: testPin}
 	w.Seed()
+	w.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
 	return w
 }
 

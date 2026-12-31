@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -56,9 +57,9 @@ func TestSummariesOfAnAgentHoldNoText(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, newMemory())
 			f := e.begin(e.newRun(tenantA), wf, turn)
-			f.await("end or failed task", func() bool { return f.closed || len(f.taskFails) > 0 })
-			if len(f.taskFails) > 0 {
-				t.Errorf("a summary failed the task:\n%s", f.dump())
+			f.Await("end or failed task", func() bool { return f.Closed || len(f.TaskFails) > 0 })
+			if len(f.TaskFails) > 0 {
+				t.Errorf("a summary failed the task:\n%s", f.Dump())
 			}
 			e.wantNoText(f)
 		})
@@ -82,7 +83,7 @@ func TestAsyncCompletionOfAnAgentHoldsNoText(t *testing.T) {
 				}
 				return "", activity.ErrResultPending
 			})
-			f.await("end or failed task", func() bool { return f.closed || len(f.taskFails) > 0 })
+			f.Await("end or failed task", func() bool { return f.Closed || len(f.TaskFails) > 0 })
 			e.wantNoText(f)
 		})
 		t.Run(name+", from outside", func(t *testing.T) {
@@ -98,7 +99,7 @@ func TestAsyncCompletionOfAnAgentHoldsNoText(t *testing.T) {
 				}
 				return "", activity.ErrResultPending
 			})
-			f.await("end or failed task", func() bool { return f.closed || len(f.taskFails) > 0 })
+			f.Await("end or failed task", func() bool { return f.Closed || len(f.TaskFails) > 0 })
 			e.wantNoText(f)
 		})
 	}
@@ -117,10 +118,10 @@ func TestLocalActivityOfAnAgentHoldsNoText(t *testing.T) {
 				_ = workflow.ExecuteLocalActivity(ctx, func(context.Context) (string, error) { return secretText, fail }).Get(ctx, nil)
 				return &AgentResult{RunID: in.RunID}, nil
 			}, turn)
-			f.await("end or failed task", func() bool { return f.closed || len(f.taskFails) > 0 })
+			f.Await("end or failed task", func() bool { return f.Closed || len(f.TaskFails) > 0 })
 			e.wantNoText(f)
-			if !strings.Contains(f.dump(), "LocalActivity") {
-				t.Errorf("no marker, so this shows nothing:\n%s", f.dump())
+			if !strings.Contains(f.Dump(), "LocalActivity") {
+				t.Errorf("no marker, so this shows nothing:\n%s", f.Dump())
 			}
 		})
 	}
@@ -133,26 +134,26 @@ func TestActivityHeaderOfAnotherTenant(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, newMemory())
 			run := e.newRun(tenantB)
-			f := newFrontend(t)
-			f.hold = true
+			f := aitest.NewFrontend(t)
+			f.Hold = true
 			e.startWorker(f, agent(oneTurn, func(context.Context, string) (string, error) {
 				t.Error("the activity ran")
 				return "", errors.New(secretText)
 			}))
-			f.start(idOf(run), workerguard.AgentWorkflowType, tenantB.String(), plainOf(t, AgentInput{RunID: run.ID}))
-			f.await("activity", func() bool { return len(f.activities) > 0 && f.started == 0 })
-			f.mu.Lock()
+			f.Start(idOf(run), workerguard.AgentWorkflowType, tenantB.String(), plainOf(t, AgentInput{RunID: run.ID}))
+			f.Await("activity", func() bool { return len(f.Activities) > 0 && f.Started == 0 })
+			f.Mu.Lock()
 			fields := map[string]*commonpb.Payload{}
 			if header != nil {
 				fields[workerguard.TenantHeader] = header
 			}
-			f.activities[0].Header = &commonpb.Header{Fields: fields}
+			f.Activities[0].Header = &commonpb.Header{Fields: fields}
 			e.store.take()
 			rows := e.mem.rows(run)
-			f.hold = false
-			f.notify()
-			f.mu.Unlock()
-			f.await("failed activity", func() bool { return hasActivityFailure(f.events) })
+			f.Hold = false
+			f.Notify()
+			f.Mu.Unlock()
+			f.Await("failed activity", func() bool { return hasActivityFailure(f.Events) })
 			if got := activityFailure(t, f); got.GetApplicationFailureInfo().GetType() != workerguard.ErrTypeOpaque {
 				t.Errorf("the activity failed with %s", got)
 			}

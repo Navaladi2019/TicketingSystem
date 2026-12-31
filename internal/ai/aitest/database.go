@@ -137,13 +137,22 @@ func Migrated(t *testing.T) *Database {
 // Spec is the agent version that Seed publishes.
 const Spec = `{"model_role":"triage","prompt":"Triage.","tools":["get_subject"]}`
 
-// Seed gives each tenant a record, the agent "triage", a model and AI switched
-// on. The ids are all the tenant's, and so is that of its one person.
+// Unchecked is Exec without foreign keys and triggers, for rows that have no
+// history of their own.
+func (d *Database) Unchecked(sql string, args ...any) {
+	d.T.Helper()
+	d.Exec("SET session_replication_role = replica")
+	d.Exec(sql, args...)
+	d.Exec("RESET session_replication_role")
+}
+
+// Seed gives each tenant the agent "triage", a model and AI switched on. The ids
+// are all the tenant's, and so is that of its one person. A test that needs a
+// record adds it with Unchecked: only tests may write that table (D-3-6).
 func (d *Database) Seed() {
 	d.T.Helper()
 	d.Exec("SET session_replication_role = replica") // rows without their own history
 	for _, id := range []uuid.UUID{TenantA, TenantB} {
-		d.Exec("INSERT INTO records (tenant_id, id) VALUES ($1, $1)", id)
 		d.Exec(`INSERT INTO principals (tenant_id, id, keycloak_user_id, enabled, federated_links, synced_at)
 			VALUES ($1, $1, $1::uuid::text, true, '[]', now())`, id)
 		d.Exec("INSERT INTO agent_version (tenant_id, agent_key, version, source, spec) VALUES ($1, 'triage', 1, 'platform', $2)", id, Spec)

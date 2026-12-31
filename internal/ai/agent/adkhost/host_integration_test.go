@@ -424,6 +424,7 @@ func after(contains string, s fake.Step) fake.Step {
 func TestA3CI3(t *testing.T) {
 	db := aitest.Migrated(t)
 	db.Seed()
+	db.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
 	const modelCall = googleadk.InvokeModelActivityName
 	for name, c := range map[string]struct {
 		step
@@ -471,6 +472,7 @@ func TestA3CI3(t *testing.T) {
 func TestA3CI4(t *testing.T) {
 	db := aitest.Migrated(t)
 	db.Seed()
+	db.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
 	for name, c := range map[string]struct {
 		step
 		script  []fake.Step

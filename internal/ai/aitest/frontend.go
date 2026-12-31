@@ -77,8 +77,8 @@ func NewFrontend(t *testing.T) *Frontend {
 	return f
 }
 
-// notify must be called with mu held.
-func (f *Frontend) notify() {
+// Notify tells the waiting tests and pollers of a change. Hold Mu.
+func (f *Frontend) Notify() {
 	close(f.Changed)
 	f.Changed = make(chan struct{})
 }
@@ -149,7 +149,7 @@ func (f *Frontend) LockIdle() {
 // ScheduleTask makes a workflow task due. Hold Mu.
 func (f *Frontend) ScheduleTask() {
 	f.TaskDue = true
-	f.notify()
+	f.Notify()
 }
 
 // Edit changes the history between two workflow tasks.
@@ -333,7 +333,7 @@ func (f *Frontend) RespondWorkflowTaskFailed(_ context.Context, r *workflowservi
 	f.Events = f.Events[:f.Started-2]
 	f.Started = 0
 	f.TaskDue = len(f.TaskFails) < 3
-	f.notify()
+	f.Notify()
 	return &workflowservice.RespondWorkflowTaskFailedResponse{}, nil
 }
 
@@ -348,13 +348,16 @@ func (f *Frontend) RespondWorkflowTaskCompleted(_ context.Context, r *workflowse
 		}}
 	})
 	for _, c := range r.GetCommands() {
+		n := len(f.Events)
 		f.command(c, done)
-		f.events[len(f.events)-1].UserMetadata = c.GetUserMetadata()
+		if len(f.Events) > n { // not if the next run has begun
+			f.Events[n].UserMetadata = c.GetUserMetadata()
+		}
 	}
 	if r.GetForceCreateNewWorkflowTask() {
 		f.TaskDue = true
 	}
-	f.notify()
+	f.Notify()
 	return &workflowservice.RespondWorkflowTaskCompletedResponse{}, nil
 }
 
@@ -453,7 +456,7 @@ func (f *Frontend) queueAgain(scheduled int64, a *historypb.ActivityTaskSchedule
 		ActivityId: a.GetActivityId(), ActivityType: a.GetActivityType(), Header: a.GetHeader(), Input: a.GetInput(),
 		StartToCloseTimeout: a.GetStartToCloseTimeout(), RetryPolicy: a.GetRetryPolicy(),
 	})
-	f.notify()
+	f.Notify()
 }
 
 // RecordActivityTaskHeartbeat does nothing: no activity times out here.
