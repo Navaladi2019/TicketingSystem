@@ -103,6 +103,7 @@ func (s Store) checkBody(body []byte, includeDue bool) (*checked, []FieldError, 
 	bad := nameSteps(names, problems)
 	bad = append(bad, checkAvailable(d, names, s.PublishableTypes(), PublishResultAndOnRejected)...)
 	bad = append(bad, checkPolicyEntities(d, names)...)
+	bad = append(bad, checkNullComparisons(d, names)...)
 	if includeDue && d.Trigger.On != "" && d.Trigger.On != def.OnDateDue {
 		bad = append(bad, FieldError{Pointer: "/trigger/on", Rule: RuleInvalid})
 	}
@@ -316,6 +317,34 @@ func checkPolicyEntities(d *def.Definition, names stepNames) []FieldError {
 		}
 	}
 	return bad
+}
+
+// checkNullComparisons refuses every place where trigger.when, a condition step
+// or a branch case compares with null: the first maxFieldErrors of them. Only
+// publish refuses them: a stored version that has them loads and runs.
+func checkNullComparisons(d *def.Definition, names stepNames) []FieldError {
+	var bad []FieldError
+	report := func(at, op string, value json.RawMessage) {
+		for _, ptr := range condition.NullValues(op, value) {
+			bad = append(bad, FieldError{Pointer: at + "/value" + ptr, Rule: RuleNullComparison})
+		}
+	}
+	if d.Trigger.When != nil {
+		d.Trigger.When.Leaves(func(ptr string, leaf condition.Node) {
+			if leaf.Field != nil {
+				report("/trigger/when"+ptr, leaf.Field.Op, leaf.Field.Value)
+			}
+		})
+	}
+	for i := range d.Steps {
+		s := &d.Steps[i]
+		at := names.pointer(s.Position())
+		report(at, string(s.Op), s.Value)
+		for n, c := range s.Cases {
+			report(at+"/cases/"+strconv.Itoa(n), string(c.Op), c.Value)
+		}
+	}
+	return bad[:min(len(bad), maxFieldErrors)]
 }
 
 // stepKeyPattern is the shape of a step key (def.validKey).

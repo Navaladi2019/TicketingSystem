@@ -216,6 +216,16 @@ func TestWorkflowCheckAndPublishSayTheSame(t *testing.T) {
 			[]string{"a /steps/a/policy/entity_type entity_type_mismatch"}},
 		{"date_field_required", "", dueBody("plain", "P0D", ""), []string{"- /trigger/field date_field_required"}},
 		{"not_available", "", wfTriggerBody("record.created", `, "when": {"linked": {}}`), []string{"- /trigger/when/linked not_available"}},
+		{"null_comparison in when", "", wfTriggerBody("record.updated", `, "when": {"field": {"path": "/note", "op": "ne", "value": null}}`), []string{"- /trigger/when/field/value null_comparison"}},
+		{"null_comparison in when, under not and in lists", "", wfTriggerBody("record.created", `, "when": {"any": [{"not": {"field": {"path": "/note", "op": "eq", "value": null}}}, {"field": {"path": "/note", "op": "in", "value": ["x", null]}}, {"not": {"field": {"path": "/note", "op": "in", "value": [null]}}}]}`),
+			[]string{"- /trigger/when/any/0/not/field/value null_comparison", "- /trigger/when/any/1/field/value/1 null_comparison", "- /trigger/when/any/2/not/field/value/0 null_comparison"}},
+		{"null_comparison in condition steps", "", stepsBody(`{"key": "a", "type": "condition", "field": "/note", "op": "eq", "value": null, "then": "b", "else": "b"},
+			{"key": "b", "type": "condition", "field": "/note", "op": "ne", "value": null, "then": "c", "else": "c"},
+			{"key": "c", "type": "condition", "field": "/note", "op": "in", "value": [null, "x"], "then": "z", "else": "z"}, ` + endStep),
+			[]string{"a /steps/a/value null_comparison", "b /steps/b/value null_comparison", "c /steps/c/value/0 null_comparison"}},
+		{"null_comparison in branch cases", "", stepsBody(`{"key": "a", "type": "branch", "cases": [{"field": "/note", "op": "eq", "value": null, "next": "z"}, {"field": "/note", "op": "ne", "value": null, "next": "z"},
+			{"field": "/note", "op": "eq", "value": "x", "next": "z"}, {"field": "/note", "op": "in", "value": ["x", null], "next": "z"}], "default": "z"}, ` + endStep),
+			[]string{"a /steps/a/cases/0/value null_comparison", "a /steps/a/cases/1/value null_comparison", "a /steps/a/cases/3/value/1 null_comparison"}},
 		{"unreachable, 0 seconds and a missing target at once", "", stepsBody(`{"key": "a", "type": "condition", "field": "/state", "op": "eq", "value": "new", "then": "b", "else": "ghost"},
 			{"key": "b", "type": "timer", "duration": "PT0S", "next": "z"}, ` + endStep + `, {"key": "lost", "type": "end"}`),
 			[]string{"a /steps/a/else missing_target", "b /steps/b/duration duration_out_of_range", "lost /steps/lost unreachable"}},
@@ -505,6 +515,89 @@ WHERE tenant_id = $1 RETURNING id`, e.a.id, withSecret).Scan(&id)
 	}
 	if rec := publish(body); rec.Code != http.StatusCreated {
 		t.Errorf("publish without the field = %d: %s", rec.Code, rec.Body)
+	}
+}
+
+// TICK-1966: a version that compares with null, published before the check
+// refused it, still loads, starts and decides as before; the next publish has
+// to leave null out. A record without a note: "ne null" holds, "eq null" and
+// "in [null]" don't.
+func TestWorkflowStoredVersionThatComparesWithNull(t *testing.T) {
+	e := newWFEnv(t)
+	body := func(op, value string) string {
+		test := `"op": "` + op + `", "value": ` + value
+		return `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident", "when": {"field": {"path": "/note", ` + test + `}}}, "start": "a", "steps": [
+{"key": "a", "type": "condition", "field": "/note", ` + test + `, "then": "yes", "else": "b"},
+{"key": "b", "type": "branch", "cases": [{"field": "/note", ` + test + `, "next": "yes"}], "default": "no"},
+{"key": "yes", "type": "end"}, {"key": "no", "type": "end"}]}`
+	}
+	for _, tc := range []struct {
+		key, op, value, at string
+		holds              bool
+	}{
+		{"ne_null", "ne", `null`, "", true},
+		{"eq_null", "eq", `null`, "", false},
+		{"in_null", "in", `[null]`, "/0", false},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			publish := func(body string) *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, wfPath+"/"+tc.key+"/versions", "admin-a", uuid.NewString(), body)
+			}
+			if rec := publish(body("eq", `"x"`)); rec.Code != http.StatusCreated {
+				t.Fatalf("publish = %d: %s", rec.Code, rec.Body)
+			}
+			stored := body(tc.op, tc.value)
+			var id uuid.UUID
+			if err := pgx.BeginFunc(t.Context(), e.super, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(t.Context(), "SET LOCAL session_replication_role = replica"); err != nil {
+					return err
+				}
+				return tx.QueryRow(t.Context(), `UPDATE workflow_definition_versions v SET body = $3::text::json, body_sha256 = sha256(convert_to($3::text, 'UTF8'))
+FROM workflow_definitions d WHERE v.tenant_id = $1 AND d.tenant_id = $1 AND d.key = $2 AND v.definition_id = d.id RETURNING v.id`, e.a.id, tc.key, stored).Scan(&id)
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			if rec := e.do(t, http.MethodGet, wfPath+"/"+tc.key+"/versions/1", "admin-a", "", ""); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), stored) {
+				t.Errorf("read the stored version = %d: %s", rec.Code, rec.Body)
+			}
+			v, err := e.workerReader(t).Load(workerguard.ContextWithTenant(t.Context(), e.a.id), e.a.id, id)
+			if err != nil || v.Definition == nil {
+				t.Fatalf("a worker loads it: %+v, %v", v, err)
+			}
+			for step, want := range map[string][2]string{"a": {"b", "yes"}, "b": {"no", "yes"}} {
+				s, _ := v.Definition.Step(step)
+				typ, _ := registry.ByName(s.Type)
+				to := want[0]
+				if tc.holds {
+					to = want[1]
+				}
+				if got := typ.Decide(s, map[string]any{"state": "new"}, false); got != to {
+					t.Errorf("step %s goes to %q, want %q", step, got, to)
+				}
+			}
+			if rec := e.do(t, http.MethodPost, "/api/v1/records/incident", "user-a", uuid.NewString(), `{"data": {"short_description": "no note"}}`); rec.Code != http.StatusCreated {
+				t.Fatalf("create a record = %d: %s", rec.Code, rec.Body)
+			}
+			var starts int
+			if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind = 'nava.interpreter' AND payload::text LIKE '%' || $2 || '%'`,
+				e.a.id, id.String()).Scan(&starts); err != nil {
+				t.Fatal(err)
+			}
+			if starts > 1 || (starts == 1) != tc.holds {
+				t.Errorf("%d starts for a record without a note, want one: %v", starts, tc.holds)
+			}
+
+			p := wantProblem(t, publish(stored), http.StatusUnprocessableEntity, problem.WorkflowDefinitionInvalid)
+			want := []problem.FieldError{{Pointer: "/trigger/when/field/value" + tc.at, Rule: "null_comparison"},
+				{Pointer: "/steps/a/value" + tc.at, Rule: "null_comparison"}, {Pointer: "/steps/b/cases/0/value" + tc.at, Rule: "null_comparison"}}
+			if !slices.Equal(p.Errors, want) {
+				t.Errorf("publish it again: errors = %+v, want %+v", p.Errors, want)
+			}
+			if rec := publish(body("ne", `"x"`)); rec.Code != http.StatusCreated {
+				t.Errorf("publish without null = %d: %s", rec.Code, rec.Body)
+			}
+		})
 	}
 }
 
