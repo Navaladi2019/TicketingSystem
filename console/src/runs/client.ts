@@ -10,25 +10,12 @@ import { NavaProblem, type NavaClient, type RecordRun, type WorkflowRun, type Wo
 export type RunState = WorkflowRunState
 export type RunStep = WorkflowRunStep
 
-// TODO(TODO-TICK-1970-01): the retry fields and `:retry` follow "Contract" in TICK-1968 until the SDK is generated from it;
-// then these types are the SDK's own. A server without them sends none, so no Retry is ever offered against it.
-export type Run = RecordRun & { retry_of?: string | null; started_at?: string | null }
+export type Run = RecordRun
 export interface RunPage {
   items: Run[]
   next_cursor?: string
 }
-/** Another run of the same retry chain. `started_at` is null once it was deleted. */
-export interface RunLink {
-  id: string
-  started_at: string | null
-}
-export type RunDetail = Omit<WorkflowRun, "started_by"> & {
-  started_by: WorkflowRun["started_by"] | "retry"
-  retry?: { allowed: boolean; reason: string | null } | null
-  retry_of?: RunLink | null
-  retried_by?: RunLink | null
-}
-type RetryApi = { retry(id: string, opts: { idempotencyKey: string }): Promise<WorkflowRun> }
+export type RunDetail = WorkflowRun
 
 /** One published version of a workflow, as the diagram draws it. */
 export interface RunShape {
@@ -88,7 +75,7 @@ export function createRunClient(api: NavaClient): RunClient {
     listRuns: (entity, id, cursor) => answer(api.records.runs(entity, id, cursor === undefined ? {} : { cursor })),
     getRun: (id) => answer(api.workflowRuns.get(id)),
     stopRun: (id, idempotencyKey) => answer(api.workflowRuns.stop(id, { idempotencyKey })),
-    retryRun: (id, idempotencyKey) => answer((api.workflowRuns as unknown as RetryApi).retry(id, { idempotencyKey })),
+    retryRun: (id, idempotencyKey) => answer(api.workflowRuns.retry(id, { idempotencyKey })),
     getShape: (key, version) => answer(readShape(api, key, version)),
   }
 }

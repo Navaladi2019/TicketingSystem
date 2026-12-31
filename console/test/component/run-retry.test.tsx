@@ -58,7 +58,7 @@ describe("the notice of a failed run", () => {
     [{ allowed: false, reason: "ai_step" }, `${WHY} It can't be retried, because an AI step had already started.`],
     [{ allowed: false, reason: "applied_unknown" }, `${WHY} It can't be retried, because we can't tell whether an AI step changed the record. Check the record and finish the work by hand.`],
     [{ allowed: false, reason: "other" }, `${WHY} It can't be retried, because not enough was recorded to start it again.`],
-    [{ allowed: false, reason: "brand_new" }, `${WHY} It can't be retried, because not enough was recorded to start it again.`],
+    [{ allowed: false, reason: "brand_new" as "other" }, `${WHY} It can't be retried, because not enough was recorded to start it again.`],
     [{ allowed: false, reason: null }, WHY],
   ] as const)("%j", async (retry, text) => {
     await open("failed", fixed("failed", { retry }))
