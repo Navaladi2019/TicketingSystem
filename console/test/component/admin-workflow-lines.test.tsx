@@ -114,7 +114,23 @@ const SWAPPING = {
   steps: [{ key: "a", type: "condition", then: "b", else: "c" }, { key: "b", type: "condition", then: "c", else: "d" }, { key: "c", type: "update_record", next: "d", set: {} }, { key: "d", type: "end" }],
 }
 
-async function run(body?: typeof BOTH_WAYS | typeof SWAPPING) {
+/** Swapping the columns of the second branch would put its "Otherwise" label on a step, so those lines stay. */
+const NO_ROOM = {
+  format: "nava.workflow/v1",
+  trigger: { on: "record.created", entity: "request" },
+  start: "a",
+  steps: [
+    { key: "a", type: "branch", cases: [{ next: "c" }, { next: "e" }], default: "b" },
+    { key: "b", type: "branch", cases: [{ next: "f" }, { next: "d" }], default: "e" },
+    { key: "c", type: "timer", next: "d" },
+    { key: "d", type: "condition", then: "e", else: "g" },
+    { key: "e", type: "branch", cases: [{ next: "f" }, { next: "g" }], default: "f" },
+    { key: "f", type: "timer", next: "g" },
+    { key: "g", type: "end" },
+  ],
+}
+
+async function run(body?: typeof BOTH_WAYS | typeof SWAPPING | typeof NO_ROOM) {
   const client = createMockRunClient()
   if (body) {
     const done = sampleRuns().find((r) => r.id === "finished")!
@@ -159,6 +175,14 @@ describe("two lines of one step that would swap sides further down", () => {
     await builder(SWAPPING)
     await drawn(6)
     await clean()
+  })
+})
+
+describe("a swap with no room for a label", () => {
+  it("leaves no label on a step in the run diagram", async () => {
+    await run(NO_ROOM)
+    await drawn(14)
+    expect(covered().filter((c) => c.includes("on the step"))).toEqual([])
   })
 })
 

@@ -72,10 +72,16 @@ export function routes(g: graphlib.Graph, lines: Line[]): { ways: Map<string, Wa
     return { line, gaps, columns, rowsAt, label: x === undefined || y === undefined ? null : { x, y } }
   })
 
-  /** Whether a label that has moved along its row lies on another label or line there. */
+  /** Whether a label that has moved along its row lies on a step, another label or a line there. */
   const covers = (moved: (typeof plans)[number]) => {
     const { x, y } = moved.label!
-    const half = laid.get(moved.line.id)!.width! / 2
+    const { width, height } = laid.get(moved.line.id)!
+    const half = width! / 2
+    const onStep = g.nodes().some((id) => {
+      const step = g.node(id)
+      return Math.abs(step.x - x) < half + step.width / 2 && Math.abs(step.y - y) < (height! + step.height) / 2
+    })
+    if (onStep) return true
     return plans.some((p) => {
       if (p === moved) return false
       if (p.label?.y === y && Math.abs(p.label.x - x) < half + laid.get(p.line.id)!.width! / 2) return true
