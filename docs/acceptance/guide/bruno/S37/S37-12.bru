@@ -1,0 +1,28 @@
+meta {
+  name: S37.12 putAIModel 200: version 2
+  type: http
+  seq: 12
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model-2"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2', () => { expect(N.json().version).to.eql(2); expect(res.getHeader('etag')).to.eql('W/"2"'); });
+}

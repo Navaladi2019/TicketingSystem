@@ -1,6 +1,6 @@
 # The installation's AI models, regions and currency
 
-An administrator of a customer chooses which model does an AI job, and in which region AI may run ([ADR-012](../adr/ADR-012-ai-plane-boundary.md) D7; TICK-1350). What they can choose from is in one YAML file that you, the operator, write. The file is optional: without it a customer can only use a model at its own provider, with no region and no price.
+An administrator of a customer chooses which model does an AI job, and in which region AI may run ([ADR-012](../adr/ADR-012-ai-in-workflows.md) D7; TICK-1350). What they can choose from is in one YAML file that you, the operator, write. The file is optional: without it a customer can only use a model at its own provider, with no region and no price.
 
 ## Set it up
 

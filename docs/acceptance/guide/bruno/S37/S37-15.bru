@@ -1,0 +1,26 @@
+meta {
+  name: S37.15 putAIModel 428: no If-Match
+  type: http
+  seq: 15
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

@@ -1,0 +1,31 @@
+meta {
+  name: S37.4 getAIModelOptions 200
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/model-options
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the jobs, and only names and regions of the models', () => {
+    const o = N.json();
+    expect(o.roles).to.eql(['triage']);
+    expect(o.max_price_micros).to.eql(1000000000);
+    expect(o.regions).to.be.an('array');
+    o.installation_models.forEach((m) => expect(Object.keys(m).sort()).to.eql(['name', 'region']));
+  });
+}
+
+docs {
+  What a model can be set to. The regions and the installation's models come from `NAVA_AI_CONFIG_FILE`.
+}

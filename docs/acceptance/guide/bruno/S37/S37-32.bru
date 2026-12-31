@@ -1,0 +1,27 @@
+meta {
+  name: S37.32 putAISettings 403: not a tenant admin
+  type: http
+  seq: 32
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/settings
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s37_settings}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"opt_in": true, "residency": null, "turn_text_retention_days": 30}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
