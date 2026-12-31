@@ -576,7 +576,7 @@ code; its answers are on <a href="../system/core-write-pipeline.html#transitions
 </tbody>
 </table>
 <p>The refusals of a retry come in this order and write nothing (<code>TestRetryWorkflowRunRefusals</code>). A 409 says no more than its code.</p>
-<p><strong><code>retry</code> on the run page</strong> says beforehand whether a retry is possible: <code>allowed</code>, and a <code>reason</code> if not (<code>loop_limit</code>, <code>other</code>, <code>already_retried</code>, <code>workflow_off</code>). If the reader may not know why the run failed, the first two become <code>null</code> (<code>TestARefusedRetryHidesItsReason</code>). <code>ai_step</code> and <code>applied_unknown</code> are documented but not sent yet (TICK-1354).</p>
+<p><strong><code>retry</code> on the run page</strong> says beforehand whether a retry is possible: <code>allowed</code>, and a <code>reason</code> if not (<code>loop_limit</code>, <code>other</code>, <code>already_retried</code>, <code>workflow_off</code>). If the reader may not know why the run failed, the first two become <code>null</code> (<code>TestARefusedRetryHidesItsReason</code>). <code>ai_step</code> and <code>applied_unknown</code> are documented but not sent yet; they come with AI steps (S38, TICK-1977).</p>
 <p><strong>A step's id that isn't on the caller's board</strong> gives an empty list, not an error, so nobody can test for hidden steps (<code>TestWorkflowBoardEntries</code>).</p>
 <h2 id="category-codes-s59">Category codes (S59)</h2>
 <p>Built by <a href="../stories/s59.html">S59</a> (<a href="../adr/adr-015.html">ADR-015</a>). One new code; the rest are rules under existing codes.</p>

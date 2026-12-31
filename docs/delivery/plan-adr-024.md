@@ -15,7 +15,7 @@ owner: Technical Lead
 
 > **Order, 2026-12-30** ([decision](decisions/2026-12-30-s88-before-s81.md); ORDER VERDICT: APPROVED by the Solution Architect on TICK-1680): **S88 goes before S81.** It starts when S89 and S87 are in `main`. S81 joins the two up (D-24-14).
 
-> **S88 as built, 2027-01-01** ([decision](decisions/2027-01-01-s88-as-built.md)): auditors also get the audit log in the console, and Retry at an AI step moves to TICK-1354.
+> **S88 as built, 2027-01-01** ([decision](decisions/2027-01-01-s88-as-built.md)): auditors also get the audit log in the console, and what Retry does at an AI step moves to S38 (TICK-1977).
 
 ## Summary
 
@@ -80,7 +80,7 @@ flowchart LR
 | P24-17 | S87 | `frontend-dev` | Canvas | P24-16 |
 | P24-18 | S87 | `frontend-dev` | Check and publish | P24-16 |
 | P24-19, 20 | S87 | `qa`, Technical Lead | Kit, handbook | P24-17, P24-18 |
-| P24-21 TICK-1968 | S88 | `core-dev` | `ClaimRetryStart`, retry route, what a retried run shows. Without AI steps: TICK-1354 adds them | S89, S87 |
+| P24-21 TICK-1968 | S88 | `core-dev` | `ClaimRetryStart`, retry route, what a retried run shows. Without AI steps: S38 adds them (TICK-1977) | S89, S87 |
 | P24-22 TICK-1969 | S88 | `backend-dev` | Board route, its two indexes, failed count in the workflow list | P24-21 |
 | P24-23 TICK-1970 | S88 | `frontend-dev` | Board, **Retry**, run diagram, and the audit log for auditors. First a design step for six states that aren't drawn | P24-21, P24-22, Stitch |
 | P24-24, 25 TICK-1971, 1972 | S88 | `qa`, Technical Lead | Kit, handbook | P24-23 |

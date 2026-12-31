@@ -245,7 +245,7 @@ Built by [S88](../stories/s88.md) ([ADR-024](../adr/adr-024.md) D8, D9; PRs #163
 
 The refusals of a retry come in this order and write nothing (`TestRetryWorkflowRunRefusals`). A 409 says no more than its code.
 
-**`retry` on the run page** says beforehand whether a retry is possible: `allowed`, and a `reason` if not (`loop_limit`, `other`, `already_retried`, `workflow_off`). If the reader may not know why the run failed, the first two become `null` (`TestARefusedRetryHidesItsReason`). `ai_step` and `applied_unknown` are documented but not sent yet (TICK-1354).
+**`retry` on the run page** says beforehand whether a retry is possible: `allowed`, and a `reason` if not (`loop_limit`, `other`, `already_retried`, `workflow_off`). If the reader may not know why the run failed, the first two become `null` (`TestARefusedRetryHidesItsReason`). `ai_step` and `applied_unknown` are documented but not sent yet; they come with AI steps (S38, TICK-1977).
 
 **A step's id that isn't on the caller's board** gives an empty list, not an error, so nobody can test for hidden steps (`TestWorkflowBoardEntries`).
 
