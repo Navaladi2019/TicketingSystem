@@ -33,6 +33,8 @@ func TestWorkflowBoardLimitKeepsRetriedRunsHidden(t *testing.T) {
 		t.Fatalf("control: hidden lists %v, want the retried run", got)
 	}
 	e.wantBoard(t, "a retried run past the limit", "admin-a", "decides", "", "failed 0 | a many, b 0, z 0 | hidden many")
+	// With a version, only that version counts, and this one hides nothing.
+	e.wantBoard(t, "a version without the choice", "admin-a", "decides", "?version=2", "failed 0 | a many, b 0, z 0 | hidden null")
 }
 
 // Nor may "hidden" depend on runs that the reader can't see.
