@@ -161,6 +161,10 @@ paths:
         `secret_field` at the place that names a field the record type marks
         as a secret (`/steps/{step}/set/{field}`, `/steps/{step}/field`,
         `/steps/{step}/cases/{n}/field` or `/trigger/when/...`),
+        `null_comparison` at a `null` that a condition compares with, as its
+        `value` or as an element of an `in` list (`/steps/{step}/value`,
+        `/steps/{step}/cases/{n}/value` or `/trigger/when/.../value`, for a
+        list with `/{i}` after it),
         `entity_change`, `entity_type_mismatch`, `date_field_required`,
         `not_available`, `key`, and `invalid` for the rest. Every check that
         can run runs, so one answer holds the problems of all of them.

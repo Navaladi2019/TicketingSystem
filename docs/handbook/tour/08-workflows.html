@@ -118,6 +118,7 @@
 </code></pre>
 <p>It finds what a publish would find, with the same codes (<a href="../system/api-errors.html#workflow-draft-codes-s90">list</a>). For a published workflow it also counts the open runs of each version, up to 1,000.</p>
 <p>A step or start condition that uses a field marked as secret is a problem too (<code>secret_field</code>): auditors can read a published version, and nobody should read a secret there. Only administrators can read a draft.</p>
+<p>A condition that compares with <code>null</code> is a problem as well (<code>null_comparison</code>), in the start, a condition step or a branch case. An empty field equals nothing, not even <code>null</code>, so "is not <code>null</code>" would be true for every record.</p>
 <p>Three things it doesn't find:</p>
 <ul>
 <li><strong>A value that doesn't fit its field</strong> in an <code>update_record</code> step, such as a decimal for a whole number or "next week" for a date, or a number sent as text (<code>&quot;5&quot;</code>). The change is refused when the workflow runs. Only a <a href="../system/api-errors.html#workflow-draft-codes-s90">blank value</a> is checked.</li>
@@ -260,7 +261,7 @@ curl -s -X POST &quot;$CORE/api/v1/workflow-runs/$RUN:stop&quot; \
 <h3>Operation putWorkflowDefinitionState</h3><ul><li><a href="../stories/s87.html">S87: Draw a workflow on a screen, or build it by keyboard</a></li><li><a href="../stories/s90.html">S90: Draft, check, publish and switch off a workflow through the API</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/console-admin.html">The admin console</a></li><li><a href="../workflows/date-sweep.html">Date sweep (date.sweep)</a></li></ul>
 <h3>Operation stopWorkflowRun</h3><ul><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../stories/s89.html">S89: See a ticket&#x27;s workflows, open a run, and stop it</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/console-admin.html">The admin console</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 7d48d03afff7 (2026-12-31)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ f51646a85d5f (2026-12-31)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>

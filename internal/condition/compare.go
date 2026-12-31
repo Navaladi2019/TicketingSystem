@@ -74,6 +74,27 @@ func (r *reader) compare(got any, found bool, op string, value json.RawMessage) 
 	return false
 }
 
+// NullValues returns where a leaf compares with null (RuleNullComparison), as
+// pointers relative to its value: "" for eq and ne, "/i" for an element of an
+// in list. null deeper in a value is not one of them.
+func NullValues(op string, value json.RawMessage) []string {
+	if op != OpIn {
+		if string(value) == "null" {
+			return []string{""}
+		}
+		return nil
+	}
+	var list []json.RawMessage
+	_ = json.Unmarshal(value, &list) // the parser accepted it as a list
+	var out []string
+	for i, v := range list {
+		if string(v) == "null" {
+			out = append(out, "/"+strconv.Itoa(i))
+		}
+	}
+	return out
+}
+
 // Lookup resolves an RFC 6901 pointer. "" is the whole document.
 func Lookup(doc map[string]any, ptr string) (any, bool) {
 	if ptr == "" {
