@@ -204,6 +204,64 @@ Each reports at most 100 problems of one document.
 refuse a text or a name with one: rule `characters` in a record, `invalid` in a
 type or a workflow.
 
+## Numbers that are long when written out
+
+`1e131071` fits in the database, but PostgreSQL and the server write it out as
+131,072 digits in every answer. A request of 2 KB could store a record whose
+answer was 31 MB (TICK-1967). So the numbers of one document may take 1 MiB
+(1,048,576 characters, `jsonnum.MaxWrittenLength`) together.
+`jsonnum.WrittenLength` works out the length PostgreSQL prints from the text
+alone; `TestNumberLengthIsPostgreSQLs` compares the two. A number the database
+can't store counts as 0 and keeps its own error.
+
+| Where | Checked by | Answer |
+| --- | --- | --- |
+| a record: create, update, an action's edits | `checkNumbers` in `internal/records/pipeline/numbers.go` | 422 `record_invalid`, rule `numbers_too_long` |
+| a type: create and publish, schema and categories together | `CheckStorable` | 422 `invalid_definition`, rule `invalid`, at the larger of the two |
+| a workflow: check and publish | `workflowdefs.Store.checkBody` | 422 `workflow_definition_invalid`, rule `invalid`, at `""` |
+| an action document: trial and publish | `actionstore.Store.Publish` | 422 `invalid_actions`, rule `limit_exceeded`, at `""` |
+
+The last three run only on a publish, so what was stored earlier still loads.
+
+For a record:
+
+- **Two limits.** `data` and `dormant_data` have 1 MiB each. `dormant_data` is
+  checked only when the category changes.
+- **Growth only.** A column over the limit is accepted if it gets no longer.
+- **Defaults don't count.** The check runs before `ApplyDefaults`, and the
+  schema backfill (`OpMaterialize`) skips it. The type's limit bounds what
+  defaults add.
+- **Hidden fields.** A refusal must not tell how long a number is that the
+  caller may not read. For a user's or an AI's write, a hidden field counts only
+  with the numbers sent in it, never with the stored or merged value, and not at
+  all in the total before the write.
+- **Writes without a user's permissions** (`rule`, `workflow`, `function`,
+  `system`) count only the numbers they send, 1 MiB together. What is stored
+  never counts, in `data` or `dormant_data`. Otherwise a user could fill a
+  record, see whether a workflow's write was saved, and learn the length of a
+  number they may not read. They could also block the workflow's step.
+  **A source of these that can send values read from a record needs a new
+  decision:** today a workflow sends only fixed values from its definition.
+- **The field named** is the sent one with the longest numbers, or the category
+  field if none has a number.
+
+```mermaid
+flowchart TD
+  S{"a user's or an AI's write?"}
+  S -- no --> T["count only the numbers sent"]
+  T --> U{"over 1 MiB?"}
+  U -- no --> OK
+  U -- yes --> F
+  S -- yes --> A["data and dormant_data after the write:<br/>count every number"]
+  A --> B{"either over 1 MiB?"}
+  B -- no --> OK["go on"]
+  B -- yes --> C["look up the caller's hidden fields"]
+  C --> D["count again: readable fields,<br/>and what was sent in hidden ones"]
+  D --> E{"over 1 MiB, and<br/>longer than before?"}
+  E -- no --> OK
+  E -- yes --> F["422 numbers_too_long"]
+```
+
 ## Compatibility classes
 
 | Class | Changes |

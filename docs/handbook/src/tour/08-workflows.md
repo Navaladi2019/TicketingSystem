@@ -2,11 +2,11 @@
 title: "8. Workflows"
 section: tour
 status: delivered
-sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, docs/acceptance/S87/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go]
+sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, docs/acceptance/S87/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go, docs/acceptance/S89/README.md]
 adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019, ADR-024, ADR-019-A3]
-stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90, S87, S80]
-tables: [outbox, workflow_drafts]
-operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes]
+stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90, S87, S80, S89]
+tables: [outbox, workflow_drafts, workflow_walk_log]
+operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes, listRecordRuns, getWorkflowRun, stopWorkflowRun]
 packages: [internal/workflow/interp, internal/workflow/steptype, cmd/nava-worker, internal/configsurface]
 ---
 
@@ -61,7 +61,7 @@ These are the checks the S11b kit makes (Bruno folder `S11b`, requests `S11b-18`
 - About a minute after the create (the kit allows 60 to 180 s), the incident has `state: "in_progress"` and `version: 2`.
 - The history entry for version 2 has `source: workflow`, `action: update`, `changed: ["/data/state"]` and no `actor_id`.
 
-The history says that *a* workflow made the change, not *which* one: there is no definition key or version on the entry. If the type has more than one published workflow, the history alone does not tell you which wrote the change; look the run up in the Temporal UI (namespace `nava`). The S28 timed run relies on a new tenant having one definition (finding F7).
+The history says that *a* workflow made the change, not *which* one: there is no definition key or version on the entry. If the type has more than one published workflow, the history alone does not tell you which wrote the change; look at the ticket's [**Workflows** card](#see-what-ran-and-stop-it-s89). The S28 timed run relies on a new tenant having one definition (finding F7).
 
 ## What happens behind it
 
@@ -161,7 +161,7 @@ A value that looks like a secret, such as an address with a password in it, isn'
 
 ## Name how it ended, and go on after a refusal (S90)
 
-- **`result` on an `end` step** says how the workflow ended, such as `approved`. It changes nothing in the run; a later screen shows it.
+- **`result` on an `end` step** says how the workflow ended, such as `approved`. It changes nothing in the run. The ticket's [**Workflows** card](#see-what-ran-and-stop-it-s89) and the run's page show it.
 - **`on_rejected` on an `update_record` step** is the step to go to when the record's own rules refuse the change, for example an illegal state change. Without it, the run fails.
 
 ```json
@@ -180,6 +180,26 @@ curl -s -X PUT "$CORE/api/v1/workflow-definitions/s11b_demo/state" \
 ```
 
 From then on it starts for no record and no date. Runs already open go on. You can still read it and publish new versions; it stays off until you send `{"enabled": true}`. Each switch is in the audit log. A workflow that starts on a date [doesn't catch up on days it was off](../workflows/date-sweep.md#switch-one-off-and-on-again-s90).
+
+## See what ran, and stop it (S89)
+
+**In the console:** open a ticket in the workspace. The **Workflows** card lists what ran on it. As a tenant admin or auditor, choose **View run** to see the steps. A tenant admin also gets **Stop run** while the run is open.
+
+**Through the API:**
+
+```sh
+curl -s "$CORE/api/v1/records/incident/$ID/runs" -H "Authorization: Bearer $ADMIN"
+curl -s "$CORE/api/v1/workflow-runs/$RUN" -H "Authorization: Bearer $ADMIN"
+curl -s -X POST "$CORE/api/v1/workflow-runs/$RUN:stop" \
+  -H "Authorization: Bearer $ADMIN" -H "Idempotency-Key: tour-stop-1"
+```
+
+- **A stopped run changes nothing more.** What it already changed stays, and you can't start it again from there.
+- **Workflows that it started** go on. Stop them one by one.
+- **If it had already ended,** you get 409 `run_closed`.
+- **You may see less than a colleague.** If the workflow decides on a field that is hidden from you, the page stops at that step.
+
+**When a workflow waits for a change of the ticket** (`record_changed`), only a save made after it began to wait wakes it. So check the value first, then wait ([why](../workflows/nava-interpreter.md#what-a-wait-for-a-change-sees)).
 
 ## The named-policy test
 
@@ -244,9 +264,9 @@ What each failure line means: [Troubleshooting](../operations/troubleshooting.md
 
 ## Not built yet
 
-- A screen that shows a run, and the step types **Action** and **Rules** in the builder.
+- The step types **Action** and **Rules** in the builder.
 - Deleting a published workflow. You can [switch it off](#switch-a-workflow-off-s90).
-- Stopping an open run, or retrying a failed one. Only our operators can stop one, in Temporal.
+- Retrying a failed run, and a board of all runs (S88).
 - An API to send a signal (such as `approve`) to a running workflow, so approvals are not a product feature yet.
 - Conditions on state changes.
-- The record history does not name the workflow or version that wrote a change.
+- The record history does not name the workflow or version that wrote a change. The **Workflows** card names the workflows that ran.

@@ -32,6 +32,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entityactions"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
+	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
@@ -194,6 +195,11 @@ func (s Store) Publish(ctx context.Context, tx pgx.Tx, l *Locked, in Input) (*Pu
 	doc, problems := entityactions.Parse(in.Document)
 	if len(problems) > 0 {
 		return nil, &InvalidError{problems}
+	}
+	// Not in Parse: a run loads stored documents with it, and one stored earlier
+	// may be over the limit.
+	if jsonnum.WrittenLengthIn(in.Document) > jsonnum.MaxWrittenLength {
+		return nil, &InvalidError{[]entityactions.Problem{{Pointer: "", Rule: entityactions.RuleLimitExceeded}}}
 	}
 	current, _, err := (entitytypes.Store{}).Current(ctx, tx, l.key)
 	if err != nil {

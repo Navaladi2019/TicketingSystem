@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md, console/src/auth/suspension.ts, console/src/states/states.tsx]
 adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7, ADR-016]
-stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67]
+stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67, S89]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
@@ -190,7 +190,7 @@ The design source is the private Stitch project [`Nava Platform — Unified UX`]
 
 ## The drafts build (S57)
 
-A **drafts build** is the console plus five screens the platform does not have yet. They run on mock data held in memory, so people can try them before the API behind them exists. Each one carries a visible `Draft` tag, and none of them calls the platform. A release build contains none of it: no screen, no mock data, no menu entry. A runtime switch was rejected because it would ship mock data and fake AI output to every tenant.
+A **drafts build** is the console plus screens the platform does not have yet, or that show a real screen's states on sample data. They run on mock data held in memory, so people can try them before the API behind them exists. Each one carries a visible `Draft` tag, and none of them calls the platform. A release build contains none of it: no screen, no mock data, no menu entry. A runtime switch was rejected because it would ship mock data and fake AI output to every tenant.
 
 ### Run it
 
@@ -212,7 +212,7 @@ The development realm allows `http://localhost:5173` as a web origin of `nava-we
 
 `console/test/drafts-check.test.mjs` holds the negative tests: an app that imports drafts without the flag must fail the check, and the real console built in production mode with `VITE_NAVA_DRAFTS` set must still have no drafts.
 
-### The five drafts
+### The drafts
 
 | Draft | Route | Contract the mock follows | Becomes real in |
 |---|---|---|---|
@@ -221,6 +221,7 @@ The development realm allows `http://localhost:5173` as a web origin of `nava-we
 | Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
 | AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md); a policy's `fields` shows as "may write" ("may write: none" for an empty list), is kept when the draft is saved, and a change to it is classified as a change (ADR-010-A7 A7-9, TICK-1551) | The real [impact panel and approvals](console-admin.md#the-impact-of-a-change-s55) are built (TICK-1429, S55). The draft stays for the AI drafter, TICK-1434 |
 | Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | The real [Layout tab](console-admin.md#layout-s55) is built (TICK-1428, [S55](../stories/s55.md)). The draft stays for its AI bar, which S56 (TICK-1431) makes real |
+| A ticket's workflows and the run page, on sample data | `/drafts/runs` | [ADR-024](../adr/adr-024.md) | The real [card](console-workspace.md#workflows-on-a-ticket-s89) and [run page](console-admin.md#one-workflow-run-s89) are built ([S89](../stories/s89.md)). The sample pages stay to show every state |
 
 ### Making a draft real
 

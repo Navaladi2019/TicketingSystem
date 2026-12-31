@@ -2,10 +2,10 @@
 title: "The admin console"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, docs/acceptance/S55/README.md, docs/acceptance/S55/tools/seed.mjs, console/src/admin/LayoutTab.tsx, console/src/admin/layoutModel.ts, console/src/admin/ImpactPanel.tsx, console/src/admin/approval.ts, console/src/admin/ChangeRequests.tsx, console/src/admin/ChangeRequestDetail.tsx, console/src/admin/AccessView.tsx, console/src/admin/TwoPerson.tsx, console/e2e/s55-kit.spec.ts, console/src/admin/workflows/route.tsx, console/src/admin/workflows/api.ts, console/src/admin/workflows/useDraftSaving.ts, console/src/admin/workflows/CheckPage.tsx, console/src/admin/workflows/parts.tsx, docs/acceptance/S87/README.md]
-adrs: [ADR-013, ADR-024, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-012-A1, ADR-014, ADR-015]
-stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52, S53, S54, S55, S87]
-operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme, listGroups, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, listWorkflowStepTypes, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S49/README.md, docs/architecture/metadata-engine.md, console/src/routes/router.tsx, console/src/hooks/useMe.ts, console/src/admin/TypesList.tsx, console/src/admin/NewType.tsx, console/src/admin/TypeView.tsx, console/src/admin/CategoriesTab.tsx, console/src/admin/categories.ts, docs/acceptance/S61/README.md, console/src/admin/EditType.tsx, console/src/admin/DefinitionEditor.tsx, console/src/admin/Access.tsx, console/src/admin/Explainer.tsx, console/src/admin/AuditLog.tsx, console/src/admin/AuditExport.tsx, console/src/admin/audit.ts, console/src/admin/Theme.tsx, console/src/portal/theme.ts, docs/acceptance/S52/README.md, console/test/component/theme.test.tsx, console/src/admin/model.ts, console/src/admin/common.tsx, console/src/shared/CopyIdButton.tsx, sdk/ts/src/client.ts, api/paths/audit.yaml, console/test/component/admin-types.test.tsx, console/test/component/admin-access.test.tsx, console/test/component/admin-audit.test.tsx, console/test/unit/admin-model.test.ts, console/test/unit/audit.test.ts, console/test/component/admin-categories.test.tsx, console/test/unit/admin-categories.test.ts, console/e2e/category-admin-stack.spec.ts, console/e2e/admin-stub.spec.ts, console/e2e/admin-audit-stub.spec.ts, console/e2e/canary/screens.ts, console/e2e/canary/routes.ts, docs/acceptance/S55/README.md, docs/acceptance/S55/tools/seed.mjs, console/src/admin/LayoutTab.tsx, console/src/admin/layoutModel.ts, console/src/admin/ImpactPanel.tsx, console/src/admin/approval.ts, console/src/admin/ChangeRequests.tsx, console/src/admin/ChangeRequestDetail.tsx, console/src/admin/AccessView.tsx, console/src/admin/TwoPerson.tsx, console/e2e/s55-kit.spec.ts, console/src/admin/workflows/route.tsx, console/src/admin/workflows/api.ts, console/src/admin/workflows/useDraftSaving.ts, console/src/admin/workflows/CheckPage.tsx, console/src/admin/workflows/parts.tsx, docs/acceptance/S87/README.md, console/src/runs/RunPage.tsx, console/src/runs/Steps.tsx, console/src/runs/route.tsx, console/test/component/run-route.test.tsx, console/test/component/runs-screens.test.tsx, console/test/component/runs-api.test.tsx]
+adrs: [ADR-013, ADR-024, ADR-004, ADR-007-A2, ADR-007-E2, ADR-010, ADR-010-A7, ADR-012-A1, ADR-014, ADR-015, ADR-024-E4]
+stories: [S49, S46, S47, S48, S16, S30, S61, S50, S52, S53, S54, S55, S87, S89]
+operations: [getMe, listEntityTypes, getEntityType, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, listAuditEntries, exportAuditEntries, listPrincipals, getTenantTheme, putTenantTheme, listGroups, evaluateEntityTypeAccess, createAccessChangeRequest, createAccessSettingChangeRequest, listAccessChangeRequests, getAccessChangeRequest, approveAccessChangeRequest, rejectAccessChangeRequest, withdrawAccessChangeRequest, getTenantAccessTwoPerson, putTenantAccessTwoPerson, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, listWorkflowStepTypes, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, getWorkflowRun, stopWorkflowRun]
 packages: [internal/server, internal/authz, internal/audit]
 invariants: [I1, I2, I5]
 ---
@@ -26,6 +26,8 @@ The audit API also accepts members of the tenant's auditors group. The console d
 
 **One exception (S87):** an auditor who opens `/admin/workflows` sees the published workflows, without drafts and without any way to change them. The side menu doesn't show them the link, and a workflow's own address stays closed to them.
 
+**Another one (S89):** an auditor can open a workflow run's page. The server decides who may; for anyone else it is the "not found" page.
+
 ## The screens
 
 | Screen | Address | What it shows |
@@ -40,6 +42,7 @@ The audit API also accepts members of the tenant's auditors group. The console d
 | Two-person approval (S55) | `/admin/settings/two-person` | The switch for the rule. In the side menu under **Embedding & settings**. |
 | Workflows (S87) | `/admin/workflows` | Every workflow: what starts it, its version, and whether it is on. **New workflow**, and a menu on each row. An auditor can read it, without drafts. |
 | One workflow (S87) | `/admin/workflows/<key>` | The builder, with **Check and publish**. Only in a window at least 1024 pixels wide. |
+| One workflow run (S89) | `/admin/workflow-runs/<id>` | The run's state and steps, and **Stop run**. Opened from the [ticket's card](console-workspace.md#workflows-on-a-ticket-s89), not from the menu. |
 | Audit log | `/admin/audit` | The timeline, one entry's details, and **Export**. |
 | Portal theme (S52) | `/admin/theme` | The portal's colours, corner sizes and font, with a preview and a contrast check. In the side menu under **Embedding & settings**. |
 
@@ -58,6 +61,7 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 | One request | `getAccessChangeRequest`, `getEntityTypeAccess`, `getEntityType`, `evaluateEntityTypeAccess`, then `approveAccessChangeRequest`, `rejectAccessChangeRequest` or `withdrawAccessChangeRequest` |
 | Two-person approval | `getTenantAccessTwoPerson`, `putTenantAccessTwoPerson` to turn it on, `createAccessSettingChangeRequest` to turn it off |
 | Workflows | `listWorkflowDefinitions`, `putWorkflowDefinitionDraft` to create, `getWorkflowDefinitionDraft` and `deleteWorkflowDefinitionDraft` to discard, `putWorkflowDefinitionState`; `listEntityTypes`, `getEntityType` and `listGroups` for the record types, fields and teams; `getMe` |
+| One workflow run | `getWorkflowRun`; `stopWorkflowRun` for **Stop run** |
 | One workflow | `getWorkflowDefinitionDraft`, or without a draft `listWorkflowDefinitionVersions` and `getWorkflowDefinitionVersion`; `listWorkflowStepTypes`; `putWorkflowDefinitionDraft` with `If-Match`; `checkWorkflowDefinitionDraft`, and with each check `listWorkflowDefinitions`, for whether the workflow is on and what starts the live version; `publishWorkflowDefinitionDraft` with `If-Match`; the same type and team calls |
 | Audit log | `listAuditEntries`, `exportAuditEntries`, `listPrincipals` for names |
 | Portal theme | `getTenantTheme`, `putTenantTheme` with `If-Match` |
@@ -328,6 +332,7 @@ Long numbers stay exactly as they were written, because the page reads and sends
 | Problems | One row each, with the step's name and a sentence. **Go to step** opens the step and marks it. **Publish** is off |
 | No problems | "No problems found", and **Publish version N** |
 | No problems, and the workflow is switched off | Also "This workflow is switched off": version N starts nothing until you switch it on, in the list |
+| No problems, and the warning `result_hidden_for_some` (S89) | That some people can't see how the workflow ended, and at which step. Publishing is still possible |
 | Records already due, for a start on a date | How many, and the choice to start for them too. Only if no version is live, or the live one has another start, date field or number of days: otherwise the server ignores the choice |
 | A step or the start uses a secret field (`secret_field`) | The field's name, and to remove it or choose another. For the start: save the draft through the API without it, or create a new workflow |
 | A condition compares with `null` (`null_comparison`), which only a draft saved through the API can do | The field's name, and to set a value or choose another field; for a branch step also the number of the case. For the start: save the draft through the API without it, or create a new workflow. The step's form shows such a value as an empty box, as "Choose…", or as "Empty value" |
@@ -340,6 +345,35 @@ Long numbers stay exactly as they were written, because the page reads and sends
 | No clear answer | "We couldn't confirm that version N was published". **Try again** sends the same `Idempotency-Key`, so it can't publish twice |
 
 Codes: [API errors](api-errors.md#workflow-draft-codes-s90).
+
+## One workflow run (S89)
+
+Built by [S89](../stories/s89.md) ([ADR-024](../adr/adr-024.md) D8). The code is in `console/src/runs/`.
+
+The page shows the workflow and its version, the ticket, when the run started and ended, and its steps in order with the time and the way out of each. For a wait it says until when; for a failed run, at which step and why.
+
+| Who | Sees |
+|---|---|
+| Tenant admin | Everything above, and **Stop run** while the run is open |
+| Auditor | The same page, without **Stop run**, the link to the audit log and the link to the workflow. The ticket's number is a link only if they have the workspace |
+| Anyone else | The "not found" page, for every address |
+
+**Notices**
+
+| When | The page says |
+|---|---|
+| Temporal keeps failing to continue the run | "This run isn't moving" |
+| The tenant is suspended | "This run is on hold" |
+| The workflow decides on a field hidden from you | "Further steps hidden. They depend on information you can't see." ([rules](core-masks.md#workflow-runs-s89)) |
+| The run began during the upgrade to S89, on a worker that didn't record steps yet | "Earlier steps not recorded." |
+
+**Stopping one.** "Stop this workflow run?" asks first; **Keep running** goes back.
+
+| What the server answers | What the page shows |
+|---|---|
+| Stopped | "Run stopped." |
+| 409 `run_closed` | "This run had already ended. Nothing was changed." |
+| Another error, or nothing within 15 seconds | "We couldn't confirm that the run stopped. Try again." It sends the same `Idempotency-Key`, so it can't stop twice |
 
 ## Audit log
 
@@ -432,6 +466,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | Portal theme (S52) | [Default](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=56003028db944e1b892b9b6da9b5b8de), [Contrast failure](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=034a3e9372c54084acf22043ec5cc568), [Server refusal](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ee92c71aef38481e9eced96dea2d0986), [Changed elsewhere](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a3369648753948eba06f9e19d713c2fd), [Saved](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b4b845db597c420e96bb182b1a009921), [Loading](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0a501ba7f8764dc1b8a319dcf87ebe73), [Error](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=c8a68d627aed46a9b135fa6ceb5d0bdf) |
 | Permission denied | [Permission denied](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ba70f0f463ea40919f422ded5405f964) |
 | The Copy id button | [States](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a476a4e936004a7fae24aea536d685c7) |
+| One workflow run (S89) | [Waiting](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=888402ef810c47049d6153464bb4e08f), [Stop dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=a72d298d8a234e949a912af2fe50dd7b), [Stop not confirmed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d390cd54c01a426fa038159240532680), [Stopping](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b44cfbffcc7f44fc996563cda93cd29b), [Stopped](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=66ee01c2914041d9954ddab50011b974), [Failed](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=ba93798b6ebc46a6955bff8119ec26ab), [Failed, on a phone](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e8a575b046d843b3aba4f339c1cef3fe), [Failed at a hidden step](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=94a49205e96548adb4f9c4bc71ff6a77), [Further steps hidden](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=23f6139179fe41e8b42cf7433823ce09), [Earlier steps not recorded](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=fbca498031024e3090ad9d691c3a0d33), [Finished with a result](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=fbdd2af955814fcb9b63744191436241), [Needs attention](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=20d21aa8aeb543eca64bd355b6b15d41), [Notices and step rows](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d94bc0ea9b124d078461056886848a62), [Auditor](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=f0a7fc8df8224ee1ba6205cb396de3f5), [Loading](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=fdb4366b3c1c47179af49082526b8632), [Not found](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3079a056f8f547c8be4df43aa979254a), [Could not load](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=dc6d6da817644cc094d669bad1e63106) |
 
 Stitch has no screen for New entity type, the rule and mask forms, or the States and Versions tabs. Those, and the loading, empty and conflict states, follow `epic26-ux-spec.md`, attached on TICK-1367.
 
@@ -468,6 +503,7 @@ Some things Stitch draws are not built: number formats and host apps in the menu
 | The admin's journey, with a rule edited by keyboard alone, in three browsers on the stub | `console/e2e/admin-stub.spec.ts` |
 | Log, entry, 31-day export, 32 days refused, "already running", no token in any address, in three browsers on the stub | `console/e2e/admin-audit-stub.spec.ts` |
 | No masked value on any screen or in either export format | `console/e2e/canary/` (CI-C5) |
+| The run page: every state, who gets which links, the stop and its answers (S89) | `console/test/component/run-route.test.tsx`, `runs-screens.test.tsx`, `runs-api.test.tsx`; on a real stack, `console/e2e/s89-kit.spec.ts` |
 
 "Already running" is also tried on a real stack by the S49 kit, which holds the export lease in the database as a running export does. The server's side of it has its own tests ([Audit export and erasure](../security/08-exports-erasure.md)).
 

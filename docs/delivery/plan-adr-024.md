@@ -11,7 +11,9 @@ owner: Technical Lead
 
 # PLAN-024: workflow builder and run view
 
-> **Order, 2026-12-27, second change** (vknavaladi: workflows first; PLAN VERDICT: APPROVED by the Solution Architect on TICK-1678): **S36, then S90, then S87 with S89 beside it.** S81, S82 and S88 follow. S90 and S87 no longer wait for S80, S81, S82, S85 or S89. This replaces D-24-1 and the order of that morning ([decision](decisions/2026-12-27-workflows-ai-connectors-first.md)). An AI step in the builder is a gap, TICK-1871, in `backlog`.
+> **Order, 2026-12-27, second change** (vknavaladi: workflows first; PLAN VERDICT: APPROVED by the Solution Architect on TICK-1678): **S36, then S90, then S87 with S89 beside it.** S81, S82 and S88 follow (changed 2026-12-30, next note). S90 and S87 no longer wait for S80, S81, S82, S85 or S89. This replaces D-24-1 and the order of that morning ([decision](decisions/2026-12-27-workflows-ai-connectors-first.md)). An AI step in the builder is a gap, TICK-1871, in `backlog`.
+
+> **Order, 2026-12-30** ([decision](decisions/2026-12-30-s88-before-s81.md); ORDER VERDICT: APPROVED by the Solution Architect on TICK-1680): **S88 goes before S81.** It starts when S89 and S87 are in `main`. S81 joins the two up (D-24-14).
 
 ## Summary
 
@@ -23,7 +25,7 @@ owner: Technical Lead
 | 2 | **S90** | TICK-1678 | Draft, check, publish and switch off a workflow, by API | S36 |
 | 3 | **S87** | TICK-1679 | Draw a workflow, or build it by keyboard | S90; Stitch |
 | 3 | **S89** | TICK-1677 | A ticket shows its workflows. An administrator opens a run and stops it | S90; Stitch for the screens |
-| 4 | **S88** | TICK-1680 | A board of all runs, and retry | S90 **released**, S87, S89, S81 |
+| 4 | **S88** | TICK-1680 | A board of all runs, and retry | S87 and S89 in `main`. S90 is in `main`, which is enough while no installation exists |
 
 S85 (TICK-1661) and S86 (TICK-1662) belong to PLAN-023, connectors and stored secrets. **SP-3 passed on 2026-12-25** (TICK-1654): storage holds at 800,000 records, with the step in the open-runs index.
 
@@ -45,12 +47,9 @@ flowchart LR
   S90 --> S89["S89<br/>run view, stop"]
   ST["Stitch"]:::ext --> S87
   ST --> S89
-  S80["S80<br/>actions"]:::ext --> S81
-  S89 --> S81["S81, S82<br/>rule steps"]:::ext
   S87 --> S88["S88<br/>board, retry"]
   S89 --> S88
-  S81 --> S88
-  S90 -->|released| S88
+  S88 --> S81["S81, S82<br/>rule steps"]:::ext
   classDef ext fill:#eee,stroke:#999,color:#222,stroke-dasharray: 4 3
 ```
 
@@ -79,12 +78,12 @@ flowchart LR
 | P24-17 | S87 | `frontend-dev` | Canvas | P24-16 |
 | P24-18 | S87 | `frontend-dev` | Check and publish | P24-16 |
 | P24-19, 20 | S87 | `qa`, Technical Lead | Kit, handbook | P24-17, P24-18 |
-| P24-21 | S88 | `core-dev` | `ClaimRetryStart`, retry route | — |
-| P24-22 | S88 | `backend-dev` | Board route, failed-runs index | P24-21 |
-| P24-23 | S88 | `frontend-dev` | Board, **Retry** | P24-21, P24-22, Stitch |
-| P24-24, 25 | S88 | `qa`, Technical Lead | Kit, handbook | P24-23 |
+| P24-21 TICK-1968 | S88 | `core-dev` | `ClaimRetryStart`, retry route, what a retried run shows | S89, S87 |
+| P24-22 TICK-1969 | S88 | `backend-dev` | Board route, its two indexes, failed count in the workflow list | P24-21 |
+| P24-23 TICK-1970 | S88 | `frontend-dev` | Board, **Retry**, run diagram. First a design step for six states that aren't drawn | P24-21, P24-22, Stitch |
+| P24-24, 25 TICK-1971, 1972 | S88 | `qa`, Technical Lead | Kit, handbook | P24-23 |
 
-S89 has eight tasks, because it needs five roles and its Temporal policy needs a review of its own.
+S89 has six tasks (changed 2026-12-31 from eight): TICK-1957 (P24-02), TICK-1946 (P24-03, P24-04), TICK-1958 (P24-05, P24-06), TICK-1947 (P24-07), TICK-1959 (P24-08) and TICK-1960 (P24-09). It needs five roles, and its Temporal policy is a PR of its own.
 
 ```mermaid
 gantt
@@ -132,7 +131,7 @@ gantt
 | **D-24-3** | **Tasks of S87 to S90 are written just before each story starts** (as D-19-4). S80 to S82 change the same files first. Each story names its tasks, roles, tests and dependencies now. S36's two tasks are written in full. |
 | **D-24-4** | **`result` is read in S89 and published in S90.** S89 can then show "Finished: Approved", and an older release never meets a definition it can't read. S89's kit inserts such a definition by SQL, as S81's kit does. The empty columns `name`, `labels` and `result_labels` come with S89; without a label the key is shown. **Replaced 2026-12-27** by D-24-12: all of it is in S90. |
 | **D-24-5** | **Where two stories meet, the second one joins them up.** For S89 and S81: the hiding rules for `action` and `rules` steps, and the chain of starters. For S89 and S38: stopping AI child runs. S38 and S81 say so. Until then S89 hides every step type it doesn't know. **D8-a and D8-b (ADR-012-A3):** S89 builds the rules; S81, S88, S39 and S40 test them with their real steps. For `on_rejected`, P24-10 declares what the step reads and P24-05 hides by it (changed 2026-12-27). |
-| **D-24-6** | **The engine's half of retry ships in S90,** so the route in S88 opens one release later, as the ADR requires. |
+| **D-24-6** | **The engine's half of retry ships in S90,** so the route in S88 opens one release later, as the ADR requires. While no installation exists, S90 in `main` is enough (Solution Architect, 2026-12-30). |
 | **D-24-7** | **"Needs attention" is set at 5 failed tries** of the same workflow task (`PendingWorkflowTask.Attempt`). The ADR leaves the number to the plan. Only runs that are an hour late are checked, so a short outage doesn't set it. A guess; it is one constant. |
 | **D-24-8** | **A run cancelled in Temporal closes itself as `stopped`,** as the hourly check would. The closing activity also gets the definition version's id, so that "no step" can become the start step's id. All its inputs stay UUIDs. |
 | **D-24-9** | **A failed final close isn't a failed run.** If every step succeeded and only the close failed, the row stays open. The hourly check closes it as `completed`: see C3 below. |
@@ -140,6 +139,7 @@ gantt
 | **D-24-12** | **S90 goes right after S36, then S87 with S89 beside it** (2026-12-27; approved by the Solution Architect on TICK-1678). Most of the old waits existed only because the stories change the same files. **What moves:** see the next table. **Cost:** S38 (the first AI step) and S81 start later, because neither can be open beside S90 or S89. **Dissent:** none. |
 | **D-24-13** | **Switching a date workflow on again starts nothing that came due while it was off,** as for a new date trigger. Two exceptions leave the sweep state as it was: the workflow was switched off earlier the same day (in the tenant's time zone), or a publish with "include already due" hasn't been swept yet (`swept_through` is empty). Otherwise a switch-off by mistake would lose starts that ADR-019 D11 promises. P24-11 stores when it was switched off. A switched-off workflow still protects its date field, because otherwise it could not be switched on again. ADR-024 doesn't settle either; the Solution Architect confirmed both on TICK-1678, and P24-12 builds them. |
 | **D-24-11** | **No grooming meeting** (precedents D-16-7, D-18-6): the ADR had a critique round, a re-check and rulings. Fresh readers checked the four stories and S36's two code tasks. They found no blocker; the larger gaps are answered in the texts. |
+| **D-24-14** | **S88 goes before S81** (2026-12-30; approved by the Solution Architect on TICK-1680). It needs nothing from S81, and administrators get Retry sooner. By D-24-5, S81 (P19-19) then builds and tests retry, the board and the run page for `action` and `rules` steps. **Cost:** S81 and S82 start about 10 agent-days later, a guess. **Dissent:** none on the order. |
 
 ### What moved on 2026-12-27
 
@@ -165,21 +165,13 @@ gantt
 
 ## Contracts between the tasks
 
-**1 · Columns on `workflow_ref`.** P24-01: `outcome`, `failed_step_id`, `failure_code`. TICK-1589: the position, `walk_step_id`, `walk_scheduled_at`, `walk_attempt`, `definition_id`. P24-02: `needs_attention_at`, chain of starters. P24-11: `retry_of`, `write_key_run_id`, `start_step_id`.
+**1 · Columns on `workflow_ref`.** P24-01: `outcome`, `failed_step_id`, `failure_code`. TICK-1589: the position, `walk_step_id`, `walk_scheduled_at`, `walk_attempt`, `definition_id`. P24-02: `needs_attention_at`, and the columns for the chain of starters, which TICK-1946 (P24-03) writes. P24-11: `retry_of`, `write_key_run_id`, `start_step_id`.
 
 **1a · Form description of a step type:** in TICK-1881, "Contract: the form description". P24-12 serves it and P24-16 draws from it. **Start row of a retry:** in TICK-1884. P24-21 writes it.
 
 **2 · `StepRef`** (TICK-1589 sends, P24-03 stores): `from_step_id` and `from_exit`, both UUIDs. `from_exit` comes from one fixed table in `internal/workerguard`; the API returns the word.
 
-**3 · Run in the API** (P24-05 and P24-06 build it, P24-07 uses it; both agree on `openapi.yaml` before P24-07 starts):
-
-| Field | On the ticket's list | On one run |
-|---|---|---|
-| `id`, `workflow {key, name}`, `state`, `result {key, label}` | Yes; `result` is left out if there is none **or** it is hidden | Yes |
-| `can_view` | Yes: shows **View run** | — |
-| `can_stop`, `needs_attention`, `steps`, `further_steps_hidden`, `earlier_steps_not_recorded`, `failure {step, code}`, times | — | Yes, as D8 allows |
-
-`state` is `running`, `waiting`, `finished`, `failed`, `stopped`, `not_recorded` or `unknown`.
+**3 · Run in the API** (TICK-1958 built it, TICK-1947 uses it): the contract is in the description of TICK-1947 and, as built, in `api/paths/workflow-runs.yaml` and `api/paths/records.yaml`. The table that stood here is replaced by it.
 
 **4 · Who may see what** (P24-05 builds it; P24-06, P24-21 and P24-22 use it): one function from a definition version, the reader's mask and the run's chain of starters to "run hidden", the hidden steps, the hidden choices, and "has a hidden choice". No other code decides this. **Since [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-28):** a run started by a hidden choice is hidden (D8-a), and leaving a hidden choice doesn't show (D8-b). A step is a hidden choice however many ways out it has. S39 uses the function too, for AI runs, with the copy on `agent_run` (D-13-20 in PLAN-013). **A refused change:** `on_rejected` stays visible even if the cause was a unique value on a record the reader can't see. The run page shows only the way out, never a reason, and the failure code stays `validation` (Solution Architect, 2026-12-29, TICK-1938; AR-TICK-1881-01). What each story builds: [PLAN-013](plan-adr-012.md#what-adr-012-a3-changes).
 
@@ -204,7 +196,7 @@ Two stories open at once share only what "Story independence" in [branching-stra
 2. **Release gate: no customer installation goes live before S89 is in `main`.** Until then nobody but our operators can stop a run. If one exists when S90 ships, publish refuses `result` and `on_rejected` with `not_available` for one release.
 3. **The Temporal policy** from P24-04, before S89's workers.
 4. **S89:** the stop route is safe because S36's workers already refuse writes for a closed run.
-5. **S90, then S88:** S90 must be running everywhere before S88's retry route opens.
+5. **S90, then S88:** S90 must be running everywhere before S88's retry route opens. Check when S88 merges whether an installation exists.
 
 ## The cut
 

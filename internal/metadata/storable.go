@@ -22,14 +22,26 @@ import (
 // *ErrInvalidDefinition with the pointer, under /schema or /categories, of
 // every such value and name, at most MaxFieldErrors in each document.
 //
+// It also refuses numbers that take more than jsonnum.MaxWrittenLength
+// characters written out, the schema's and the categories' together: every new
+// record would copy those in defaults (TICK-1967). The pointer is then
+// /schema or /categories, whichever has more.
+//
 // It runs on the write path only (create and publish), never in Compile:
-// Compile also loads stored versions, and one stored before 2026-11-03 may
-// hold a NUL and must keep loading. A schema that is not well-formed JSON,
+// Compile also loads stored versions, and one stored earlier may hold a NUL or
+// longer numbers and must keep loading. A schema that is not well-formed JSON,
 // or holds invalid UTF-8, passes: Compile reports those.
 func CheckStorable(schema, categories json.RawMessage) error {
 	paths := append(unstorablePaths("/schema", schema), unstorablePaths("/categories", categories)...)
 	if len(paths) == 0 {
-		return nil
+		inSchema, inCategories := jsonnum.WrittenLengthIn(schema), jsonnum.WrittenLengthIn(categories)
+		if inSchema+inCategories <= jsonnum.MaxWrittenLength {
+			return nil
+		}
+		paths = []string{"/schema"}
+		if inCategories > inSchema {
+			paths = []string{"/categories"}
+		}
 	}
 	slices.Sort(paths)
 	return &ErrInvalidDefinition{Paths: slices.Compact(paths)}
