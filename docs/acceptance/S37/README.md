@@ -75,7 +75,7 @@ The first prints `204 No Content`, the second an answer with `"content":"hello"`
 
 ## Where it runs
 
-- **GitHub workflow `acceptance-s37`:** both make targets, on pull requests into the story branch.
+- **GitHub workflow `acceptance-s37`:** both make targets, on pull requests into the story branch. On pull requests into `main`, only when the kit or its workflow changes.
 - **Stack case `s37_ai_models`** (`deploy/compose/test/cases`): the kit alone, in the full tier of the `ci` workflow.
 
 ## Differs from the story

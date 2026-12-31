@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -27,6 +28,7 @@ func TestAIConfigOfTheStack(t *testing.T) {
 			Environment map[string]string `yaml:"environment"`
 			Volumes     []string          `yaml:"volumes"`
 			Ports       []string          `yaml:"ports"`
+			Networks    any               `yaml:"networks"` // a list or a map
 		} `yaml:"services"`
 	}
 	if err := yaml.Unmarshal(b, &c); err != nil {
@@ -62,6 +64,9 @@ func TestAIConfigOfTheStack(t *testing.T) {
 		fake, ok := c.Services[u.Hostname()]
 		if !ok || !strings.HasPrefix(u.Hostname(), "fake-") || len(fake.Ports) != 0 {
 			t.Errorf("model %s is at %s, want a fake model service that publishes no port", m.Name, u.Host)
+		}
+		if !reflect.DeepEqual(fake.Networks, []any{"internal"}) {
+			t.Errorf("%s is on the networks %v, want exactly [internal]", u.Hostname(), fake.Networks)
 		}
 	}
 	if in.Currency() == "" || len(regions) != 2 || !slices.Equal(regions, in.Regions()) || priced != 1 {

@@ -38,6 +38,13 @@ if [ -s "$tmp/core.yaml" ] && cmp -s "$tmp/core.yaml" "$tmp/worker.yaml"; then p
 addresses=$(sed -n 's/^ *address: *//p' "$tmp/worker.yaml" | sort -u)
 eq "stack: the address of every installation model" "$addresses" "http://fake-model:8089/v1"
 
+# Check 2 sends the name fake-model as a customer's address. Its refusal only counts if nava-core finds a private address for it.
+private=$(dc exec -T nava-core getent hosts fake-model | tr -d '\r' | awk '{print $1}')
+case $private in
+10.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) pass "stack: nava-core finds a private address for the name fake-model" ;;
+*) fail "stack: nava-core finds '$private' for the name fake-model, want a private address" ;;
+esac
+
 fake() { dc exec -T fake-model wget -q -O - "$@"; }
 report() { fake http://127.0.0.1:8089/fake/report | tr -d '\r\n'; }
 eq "stack: the fake model has no script and saw no request" "$(report)" '{"remaining":0,"unexpected":[]}'
