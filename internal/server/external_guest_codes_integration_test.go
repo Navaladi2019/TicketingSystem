@@ -335,8 +335,8 @@ func TestGuestCodeOfAnOldTicket(t *testing.T) {
 	}
 }
 
-// Staff can replace and cancel while guests are switched off, and a customer
-// can claim: the switch only stops new guests and their sessions.
+// Staff can replace and cancel while guests are switched off. A claim is the
+// usual 404 until they are on again.
 func TestGuestCodesWhileGuestsAreOff(t *testing.T) {
 	e := newGuestEnv(t)
 	g := e.start(t, portalHostA)
@@ -345,8 +345,16 @@ func TestGuestCodesWhileGuestsAreOff(t *testing.T) {
 	if w := e.staffCode(t, "user-a", rec.ID, "/revoke", "off-c"); w.Code != http.StatusNoContent {
 		t.Errorf("cancel = %d %s, want 204", w.Code, w.Body)
 	}
-	if w := e.claim(t, e.sa, e.replace(t, rec.ID)); w.Code != http.StatusOK {
-		t.Errorf("claim = %d %s, want 200", w.Code, w.Body)
+	code := e.replace(t, rec.ID)
+	e.unwritten(t, "a claim while guests are off", func() {
+		w, wrong := e.claim(t, e.sa, code), e.claim(t, e.sa, "0123456789AB")
+		if w.Code != http.StatusNotFound || w.Body.String() != wrong.Body.String() {
+			t.Errorf("claim while guests are off = %d %s, want the 404 of a wrong code: %s", w.Code, w.Body, wrong.Body)
+		}
+	})
+	e.setExternalAccess(t, guestOn)
+	if w := e.claim(t, e.sa, code); w.Code != http.StatusOK {
+		t.Errorf("claim once guests are on = %d %s, want 200", w.Code, w.Body)
 	}
 }
 

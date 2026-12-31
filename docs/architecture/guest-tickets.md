@@ -53,7 +53,8 @@ sequenceDiagram
 
 - **Which ticket.** Staff can change a code only through the ticket the guest raised and still is the
   requester of (409 `not_a_guest_ticket`). A ticket that is not live gets no new code (409
-  `guest_ticket_closed`), but its code can be cancelled. All three work while guests are switched off.
+  `guest_ticket_closed`), but its code can be cancelled. Replace and cancel work
+  while guests are switched off; a claim is the 404 below.
 - **The new code is never stored.** The idempotency key keeps 409 `code_already_issued` instead of the
   answer, so a retry does not show the code again. If the answer is lost, replace the code again.
 - **A claim that moves nothing is one 404,** whatever the reason. `nava-core` logs

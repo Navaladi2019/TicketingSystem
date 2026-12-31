@@ -309,6 +309,9 @@ func (h *handlers) claimTicket(ctx context.Context, tx pgx.Tx, p identity.Princi
 	if err != nil {
 		return guestticket.Ticket{}, err
 	}
+	if !settings.MethodOn(externalaccess.MethodGuest) {
+		return guestticket.Ticket{}, errNothingClaimed
+	}
 	t, err := h.moveTicket(ctx, tx, p, guest, settings.ExposedTypes())
 	if errors.Is(err, pipeline.ErrVersionConflict) {
 		// Someone changed the ticket between the read and the write. The
