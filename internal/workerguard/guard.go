@@ -51,14 +51,17 @@ const ErrTypeTenantGuard = "nava.TenantGuard"
 //     update, signal-external or signal-child that are not references only
 //     (argOK, CI-7) fail the call, or reject the update, before anything
 //     reaches the history;
-//   - memo: any on a child, or any upsert, fails the call (TICK-245).
+//   - memo: any on a child, or any upsert, fails the call (TICK-245);
+//   - a nava.agent workflow and its activities have record-data rules of their
+//     own (agentguard.go, TICK-1353).
 //
 // Every deny adds to DecisionsMetric and logs an alert. No guard panics: a
 // panic in a workflow task is a poison loop, so a guard that fails internally
 // denies instead.
 type Guard struct {
 	interceptor.WorkerInterceptorBase
-	rec *recorder
+	rec     *recorder
+	signals map[string]bool // agentSignals
 }
 
 var _ interceptor.WorkerInterceptor = (*Guard)(nil)
@@ -72,7 +75,11 @@ func New(log *slog.Logger, mp metric.MeterProvider) (*Guard, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Guard{rec: rec}, nil
+	g := &Guard{rec: rec, signals: map[string]bool{}}
+	for _, name := range agentSignals() {
+		g.signals[name] = true
+	}
+	return g, nil
 }
 
 func guardError(guard, outcome string) error {
@@ -120,6 +127,7 @@ func (r *recorder) record(ctx workflow.Context, guard, outcome string, attrs ...
 func (g *Guard) InterceptWorkflow(_ workflow.Context, next interceptor.WorkflowInboundInterceptor) interceptor.WorkflowInboundInterceptor {
 	return &workflowInbound{
 		Next: next,
+		g:    g,
 		rec:  g.rec,
 		cans: &checkedInputs{},
 	}
@@ -127,6 +135,7 @@ func (g *Guard) InterceptWorkflow(_ workflow.Context, next interceptor.WorkflowI
 
 type workflowInbound struct {
 	interceptor.WorkflowInboundInterceptorBase
+	g    *Guard
 	rec  *recorder
 	cans *checkedInputs
 }
@@ -152,6 +161,7 @@ func inboundHeader(ctx workflow.Context) string {
 }
 
 func (w *workflowInbound) ExecuteWorkflow(ctx workflow.Context, in *interceptor.ExecuteWorkflowInput) (any, error) {
+	defer hidePanic(ctx)
 	outcome := inboundHeader(ctx)
 	w.rec.record(ctx, guardWorkflowStart, outcome)
 	if outcome != outcomeAllow {
@@ -167,6 +177,9 @@ func (w *workflowInbound) ExecuteWorkflow(ctx workflow.Context, in *interceptor.
 			if !w.cans.has(can.Input) {
 				return outcomeRecordData
 			}
+			if out := agentCANOutcome(ctx, can.Input); out != outcomeAllow {
+				return out
+			}
 			return continueAsNewOutcome(can.Header, workflow.GetInfo(ctx))
 		})
 		if outcome != outcomeAllow {
@@ -181,14 +194,20 @@ func (w *workflowInbound) ExecuteWorkflow(ctx workflow.Context, in *interceptor.
 // ExecuteUpdate checks what an accepted update ends with, as ExecuteWorkflow
 // checks the run's result and failure (TICK-245).
 func (w *workflowInbound) ExecuteUpdate(ctx workflow.Context, in *interceptor.UpdateInput) (any, error) {
+	defer hidePanic(ctx)
 	result, err := w.Next.ExecuteUpdate(ctx, in)
 	return w.rec.workflowOutcome(ctx, guardUpdateResult, guardUpdateFailure, result, err, slog.String("update", in.Name))
 }
 
-// HandleSignal drops a signal whose header is not this tenant's. Returning nil
+// HandleSignal drops a signal whose header is not this tenant's, and one to an
+// agent whose body it may not hold (agentSignalOutcome). Returning nil
 // keeps the workflow running: a wrong-tenant signal never fails its target.
 func (w *workflowInbound) HandleSignal(ctx workflow.Context, in *interceptor.HandleSignalInput) error {
+	defer hidePanic(ctx)
 	outcome := inboundHeader(ctx)
+	if outcome == outcomeAllow && isAgentWorkflow(ctx) {
+		outcome = check(func() string { return w.g.agentSignalOutcome(ctx, in.SignalName, in.Arg) })
+	}
 	w.rec.record(ctx, guardSignal, outcome, slog.String("signal", in.SignalName))
 	if outcome != outcomeAllow {
 		return nil
@@ -206,15 +225,23 @@ func (w *workflowInbound) HandleSignal(ctx workflow.Context, in *interceptor.Han
 // decoding drops (an unknown field, a payload past the last parameter) is
 // recorded unchecked.
 func (w *workflowInbound) ValidateUpdate(ctx workflow.Context, in *interceptor.UpdateInput) error {
+	defer hidePanic(ctx)
 	outcome := inboundHeader(ctx)
 	if outcome == outcomeAllow {
-		outcome = check(func() string { return argsOutcome(in.Args) })
+		outcome = check(func() string { return argsOK(ctx, in.Args) })
 	}
 	w.rec.record(ctx, guardUpdate, outcome, slog.String("update", in.Name))
 	if outcome != outcomeAllow {
 		return guardError(guardUpdate, outcome)
 	}
-	return w.Next.ValidateUpdate(ctx, in)
+	return hideError(ctx, w.Next.ValidateUpdate(ctx, in))
+}
+
+// HandleQuery keeps an agent's error text out of the tracing span and out of
+// the answer to the caller. The SDK has turned a panic into an error here.
+func (w *workflowInbound) HandleQuery(ctx workflow.Context, in *interceptor.HandleQueryInput) (any, error) {
+	result, err := w.Next.HandleQuery(ctx, in)
+	return result, hideError(ctx, err)
 }
 
 // --- workflow outbound ----------------------------------------------------------
@@ -228,24 +255,25 @@ type workflowOutbound struct {
 // ExecuteActivity fails the activity, before it is scheduled, if its
 // arguments are not references only (CI-7).
 // TODO(TODO-013): user metadata (the Summary option here, child, timer and
-// side-effect summaries) is recorded too and is not checked.
+// side-effect summaries) is recorded too and is not checked, except in
+// nava.agent, where it is dropped (agentmetadata.go).
 func (o *workflowOutbound) ExecuteActivity(ctx workflow.Context, activityType string, args ...any) workflow.Future {
-	outcome := check(func() string { return argsOutcome(args) })
+	outcome := check(func() string { return argsOK(ctx, args) })
 	o.rec.record(ctx, guardActivityArgs, outcome, slog.String("activity_type", activityType))
 	if outcome != outcomeAllow {
 		return failedFuture(ctx, guardError(guardActivityArgs, outcome))
 	}
-	return o.Next.ExecuteActivity(ctx, activityType, args...)
+	return o.Next.ExecuteActivity(noActivitySummary(ctx), activityType, args...)
 }
 
 // ExecuteLocalActivity is ExecuteActivity for a local activity.
 func (o *workflowOutbound) ExecuteLocalActivity(ctx workflow.Context, activityType string, args ...any) workflow.Future {
-	outcome := check(func() string { return argsOutcome(args) })
+	outcome := check(func() string { return argsOK(ctx, args) })
 	o.rec.record(ctx, guardLocalActivityArgs, outcome, slog.String("activity_type", activityType))
 	if outcome != outcomeAllow {
 		return failedFuture(ctx, guardError(guardLocalActivityArgs, outcome))
 	}
-	return o.Next.ExecuteLocalActivity(ctx, activityType, args...)
+	return o.Next.ExecuteLocalActivity(noLocalActivitySummary(ctx), activityType, args...)
 }
 
 // sameNamespace reports whether ns names the workflow's own namespace. Empty
@@ -288,13 +316,13 @@ func (o *workflowOutbound) ExecuteChildWorkflow(ctx workflow.Context, childWorkf
 		if len(opts.Memo) > 0 {
 			return outcomeRecordData
 		}
-		return argsOutcome(args)
+		return argsOK(ctx, args)
 	})
 	o.rec.record(ctx, guardChild, outcome, slog.String("target_workflow_id", opts.WorkflowID))
 	if outcome != outcomeAllow {
 		return failedChild{failedFuture(ctx, guardError(guardChild, outcome))}
 	}
-	return o.Next.ExecuteChildWorkflow(ctx, childWorkflowType, args...)
+	return o.Next.ExecuteChildWorkflow(noChildSummary(ctx, childWorkflowType), childWorkflowType, args...)
 }
 
 // signalOutcome checks a signal-external or signal-child: the target, then
@@ -308,7 +336,19 @@ func signalOutcome(ctx workflow.Context, namespace, workflowID string, arg any) 
 	if arg == nil {
 		return outcomeAllow
 	}
-	return argsOutcome([]any{arg})
+	return argsOK(ctx, []any{arg})
+}
+
+// Go hides the value of a panic in an agent's coroutine: ExecuteWorkflow only
+// sees one in the main coroutine.
+func (o *workflowOutbound) Go(ctx workflow.Context, name string, f func(ctx workflow.Context)) workflow.Context {
+	if !isAgentWorkflow(ctx) {
+		return o.Next.Go(ctx, name, f)
+	}
+	return o.Next.Go(ctx, name, func(ctx workflow.Context) {
+		defer hidePanic(ctx)
+		f(ctx)
+	})
 }
 
 func (o *workflowOutbound) SignalExternalWorkflow(ctx workflow.Context, workflowID, runID, signalName string, arg any) workflow.Future {
@@ -349,7 +389,7 @@ func (o *workflowOutbound) RequestCancelExternalWorkflow(ctx workflow.Context, w
 // the guard error instead of continuing. The checked input is kept for the
 // re-check in ExecuteWorkflow.
 func (o *workflowOutbound) NewContinueAsNewError(ctx workflow.Context, wfn any, args ...any) error {
-	if outcome := check(func() string { return argsOutcome(args) }); outcome != outcomeAllow {
+	if outcome := check(func() string { return argsOK(ctx, args) }); outcome != outcomeAllow {
 		o.rec.record(ctx, guardContinueAsNew, outcome)
 		return guardError(guardContinueAsNew, outcome)
 	}
@@ -444,12 +484,35 @@ func (o *workflowOutbound) UpsertTypedSearchAttributes(ctx workflow.Context, att
 // it; otherwise the marker holds sideEffectDenied and Get returns the guard
 // error. The decision is read back from the marker, so a replay, which does
 // not run f, sees the same result (TICK-245).
+//
+// In nava.agent a refused value panics instead, which fails the workflow task
+// with nothing recorded: the marker would be claim-checked, and reading it back
+// as text to look for sideEffectDenied would refuse every other value.
 func (o *workflowOutbound) SideEffect(ctx workflow.Context, f func(ctx workflow.Context) any) converter.EncodedValue {
+	if isAgentWorkflow(ctx) {
+		return o.Next.SideEffect(ctx, o.agentSideEffect(f))
+	}
 	return sideEffectValue{o.Next.SideEffect(ctx, o.checkedSideEffect(f))}
 }
 
 func (o *workflowOutbound) SideEffectWithOptions(ctx workflow.Context, options workflow.SideEffectOptions, f func(ctx workflow.Context) any) converter.EncodedValue {
+	if isAgentWorkflow(ctx) {
+		options.Summary = ""
+		return o.Next.SideEffectWithOptions(ctx, options, o.agentSideEffect(f))
+	}
 	return sideEffectValue{o.Next.SideEffectWithOptions(ctx, options, o.checkedSideEffect(f))}
+}
+
+func (o *workflowOutbound) agentSideEffect(f func(workflow.Context) any) func(workflow.Context) any {
+	return func(ctx workflow.Context) any {
+		v := f(ctx)
+		outcome := check(func() string { return argsOK(ctx, []any{v}) })
+		o.rec.record(ctx, guardSideEffect, outcome)
+		if outcome != outcomeAllow {
+			panic(guardError(guardSideEffect, outcome))
+		}
+		return v
+	}
 }
 
 func (o *workflowOutbound) checkedSideEffect(f func(workflow.Context) any) func(workflow.Context) any {
@@ -637,20 +700,23 @@ func (a *activityInbound) ExecuteActivity(ctx context.Context, in *interceptor.E
 		return nil, guardError(guardActivity, outcome)
 	}
 	a.rec.allow(guardActivity)
-	return a.execute(ContextWithTenant(ctx, tenant), in, directiveAllowed(info), attrs)
+	rule := resultRule{directive: directiveAllowed(info)}
+	if info.WorkflowType != nil && info.WorkflowType.Name == AgentWorkflowType {
+		rule = resultRule{agent: true, tenant: tenant}
+	}
+	return a.execute(ContextWithTenant(ctx, tenant), in, rule, attrs)
 }
 
 // execute runs the activity and checks its result or failure (TICK-245). A
 // panic is recovered here, before the SDK would record its value and stack,
-// and is withheld like any other failure. directive is directiveAllowed's
-// answer for this activity.
+// and is withheld like any other failure.
 // TODO(TODO-012): heartbeat details are recorded too and are not checked.
-func (a *activityInbound) execute(ctx context.Context, in *interceptor.ExecuteActivityInput, directive bool, attrs []slog.Attr) (result any, err error) {
+func (a *activityInbound) execute(ctx context.Context, in *interceptor.ExecuteActivityInput, rule resultRule, attrs []slog.Attr) (result any, err error) {
 	defer func() {
 		if recover() != nil {
-			result, err = a.rec.activityOutcome(nil, activityPanic{}, directive, attrs...)
+			result, err = a.rec.activityOutcome(nil, activityPanic{}, rule, attrs...)
 		}
 	}()
 	result, err = a.Next.ExecuteActivity(ctx, in)
-	return a.rec.activityOutcome(result, err, directive, attrs...)
+	return a.rec.activityOutcome(result, err, rule, attrs...)
 }

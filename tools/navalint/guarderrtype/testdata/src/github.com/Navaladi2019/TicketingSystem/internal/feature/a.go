@@ -18,6 +18,8 @@ func forge(title string) []error {
 		newApplicationError(title, "nava.PositionRefused"),              // want `failure type "nava.PositionRefused" outside`
 		newApplicationError(title, workerguard.ErrTypeTenantSuspended),  // want `workerguard.ErrTypeTenantSuspended used outside`
 		newApplicationError(title, "tenant_suspended"),                  // also the API's error code: the guard checks the message
+		newApplicationError(title, workerguard.ErrTypeRunClosed),        // want `workerguard.ErrTypeRunClosed used outside`
+		newApplicationError(title, "nava.RunClosed"),                    // want `failure type "nava.RunClosed" outside`
 		newApplicationError(title, workerguard.ErrTypeOpaque),
 		newApplicationError(title, "billing.Declined"),
 		newApplicationError("the nava.TenantGuard type is the guard's", "x"), // prose is fine

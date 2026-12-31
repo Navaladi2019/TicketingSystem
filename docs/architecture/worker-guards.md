@@ -84,6 +84,7 @@ PostgreSQL. It runs after `stack-test-sdk`, whose workers also poll `nava-tq`.
 | Results (CI-7, TICK-245) | an activity, local-activity, workflow or update result that is not nil or references only | replaced by the guard error (`activity_result`, `workflow_result`, `update_result`); outcome `record_data` |
 | Side effects (CI-7, TICK-245) | a `SideEffect` value that is not nil, a UUID, a time, a number, a bool or references only; any `MutableSideEffect` | the marker holds a sentinel and `Get` returns the guard error (`side_effect`, `record_data`); `MutableSideEffect` fails without running `f` (`not_allowed`) |
 | Failure text (CI-7, TICK-245) | an activity, workflow or update failure that is not an SDK error or an allowed `ApplicationError` type with no cause | replaced by `nava.Opaque` with fixed text and the same non-retryable flag (`activity_failure`, `workflow_failure`, `update_failure`; outcome `record_data`); the log gets its shape |
+| `nava.agent` (ADR-012-E4, E6; TICK-1353) | in that workflow and its activities these rules replace the ones above for arguments, results, side effects and failure text: a value that is not empty, one of three plain types, or a reference of the own tenant; a plain body on a signal that is not registered; `nava.RunClosed` or `nava.Opaque` with anything added | as above, except that a side effect fails the workflow task and a signal is dropped; other failures go to the claim-check converter as an `AgentError`. See [claim-check.md](claim-check.md) |
 
 Every decision adds to `nava.worker.guard.decisions{guard, outcome}` (no tenant
 or workflow id on the metric). Every deny logs `worker tenant guard denied` at
@@ -192,7 +193,7 @@ flowchart TD
   S -- yes --> P[recorded unchanged]
   S -- no --> C{cancel or timeout error?}
   C -- yes --> K[type kept; cause checked the same way;<br/>details argOK rejects dropped]
-  C -- no --> A{ApplicationError of an allowed type<br/>nava.TenantGuard, nava.WorkflowRefNotFound,<br/>nava.WorkflowRejected with a Rejected text,<br/>nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound,<br/>tenant_suspended with its fixed text,<br/>no cause?}
+  C -- no --> A{ApplicationError of an allowed type<br/>nava.TenantGuard, nava.WorkflowRefNotFound,<br/>nava.WorkflowRejected with a Rejected text,<br/>nava.audit.seal.Unsealable, nava.audit.seal.HeadNotFound,<br/>tenant_suspended or nava.RunClosed with its fixed text,<br/>no cause?}
   A -- yes --> D[message and type kept;<br/>details argOK rejects dropped]
   A -- no --> O[nava.Opaque, fixed text,<br/>same non-retryable flag]
   O --> L[deny alert + withheld line<br/>with the error's shape, never its text]
@@ -213,7 +214,9 @@ API's error code. The two
 and there `guarderrtype` reports any call that builds one with a message that
 is not a constant (TICK-594). An activity panic is recovered in the guard and withheld,
 so neither its value nor its stack is recorded. A workflow panic is not: see
-AR-042. The full path table, with severities, is in
+AR-042. In `nava.agent` the guard replaces the panic's value with its shape, for
+the SDK's log. `nava.RunClosed` (TICK-1353), which only
+`workerguard.RunClosed` builds, is on the allowed list with its fixed text. The full path table, with severities, is in
 `docs/security/temporal-ci6.md` ("Remaining history-write paths").
 
 ## Children, signals and `workflow_ref`

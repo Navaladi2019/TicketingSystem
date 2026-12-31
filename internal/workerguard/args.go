@@ -63,7 +63,7 @@ func argsOutcome(args []any) string {
 // with the same JSON shape as RunInput is "any other value", and fails.
 func argOK(arg any) bool {
 	p, err := DataConverter().ToPayload(arg)
-	if err != nil {
+	if err != nil || isClaimEncoding(p) { // a RawValue; a reference belongs in nava.agent only (E4-2)
 		return false
 	}
 	t := reflect.TypeOf(arg)

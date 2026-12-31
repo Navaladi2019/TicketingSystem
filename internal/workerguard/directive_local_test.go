@@ -22,10 +22,10 @@ func TestDirectiveActivityOutcomeFlag(t *testing.T) {
 	}
 	d := validDirectives()[KindTimer]
 
-	if got, err := rec.activityOutcome(d, nil, true); err != nil || got == nil {
+	if got, err := rec.activityOutcome(d, nil, resultRule{directive: true}); err != nil || got == nil {
 		t.Errorf("allowed Directive: got (%v, %v), want it recorded", got, err)
 	}
-	got, err := rec.activityOutcome(d, nil, false)
+	got, err := rec.activityOutcome(d, nil, resultRule{})
 	if got != nil {
 		t.Errorf("Directive from an activity that may not return one: result %v reached the history", got)
 	}

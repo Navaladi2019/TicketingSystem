@@ -34,9 +34,10 @@ func TenantFromContext(ctx context.Context) (uuid.UUID, bool) {
 //   - from a client call it writes the tenant ContextWithTenant set, and
 //     nothing when there is none.
 //
-// Reading is the Guard's job. The SDK panics the workflow task when
+// Comparing is the Guard's job. The SDK panics the workflow task when
 // ExtractToWorkflow returns an error (a poison loop), so the extract methods
-// never fail and change nothing.
+// never fail. They only note the header for HeaderTenant: the claim-check
+// converter needs it, because the SDK decodes inputs before the guard runs.
 type Propagator struct{}
 
 var _ workflow.ContextPropagator = Propagator{}
@@ -71,12 +72,25 @@ func (Propagator) InjectFromWorkflow(ctx workflow.Context, w workflow.HeaderWrit
 	return nil
 }
 
-// Extract changes nothing: the activity guard reads the header.
-func (Propagator) Extract(ctx context.Context, _ workflow.HeaderReader) (context.Context, error) {
+// Extract notes the header for HeaderTenant. An unreadable one hides any noted
+// before.
+func (Propagator) Extract(ctx context.Context, r workflow.HeaderReader) (context.Context, error) {
+	if t, ok := readTenantHeader(r); ok {
+		return context.WithValue(ctx, headerTenantKey{}, t), nil
+	}
+	if _, noted := HeaderTenant(ctx); noted {
+		return context.WithValue(ctx, headerTenantKey{}, nil), nil
+	}
 	return ctx, nil
 }
 
-// ExtractToWorkflow changes nothing: the workflow guards read the header.
-func (Propagator) ExtractToWorkflow(ctx workflow.Context, _ workflow.HeaderReader) (workflow.Context, error) {
+// ExtractToWorkflow notes the header for WorkflowHeaderTenant, as Extract does.
+func (Propagator) ExtractToWorkflow(ctx workflow.Context, r workflow.HeaderReader) (workflow.Context, error) {
+	if t, ok := readTenantHeader(r); ok {
+		return workflow.WithValue(ctx, headerTenantKey{}, t), nil
+	}
+	if _, noted := WorkflowHeaderTenant(ctx); noted {
+		return workflow.WithValue(ctx, headerTenantKey{}, nil), nil
+	}
 	return ctx, nil
 }
