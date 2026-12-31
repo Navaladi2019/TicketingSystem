@@ -29,6 +29,8 @@ author: Solution Architect
 
 > **Corrected by [ADR-012-E4](../../ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (ACCEPTED 2026-12-26):** D3-ADK (1) and (2), D37 (1) and (5), and R7. Where they differ, E4 wins.
 
+> **Amended by [ADR-012-A4](../../ADR-012-A4-ai-accuracy-check.md) (ACCEPTED 2026-12-31).** D16 (no decision models now), D18 and D19 (only `suggest` until S45), D31 and D33 (a test with a real model). Where they differ, A4 wins.
+
 > **Amended by [ADR-012-A3](../../ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D1, D5, D18, D21 (first agent only), D29 and the diagram in §5.1: the run stays at the AI step, and `on_suggested` is removed; a rejection is told to the agent, and leads to `on_rejected` if nothing ran and no proposals are left; three levels replace D29's rule. Where they differ, ADR-012-A3 wins.
 
 > **Corrected by [ADR-012-E6](../../ADR-012-E6-one-key-per-agent-run.md) (ACCEPTED 2026-12-26):** D26, D28 and D37 (3), (4) and (5), and `agent_turn` and `agent_payload` in §6: hashes with a secret key per run instead of a plain SHA-256. Where they differ, E6 wins.

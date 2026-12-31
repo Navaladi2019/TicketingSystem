@@ -18,6 +18,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 > **Amended by [ADR-007-A4](ADR-007-A4-customer-approves-sign-in-addresses.md)** (ACCEPTED, 2026-12-28; not built yet). It closes the two open routes of A3-6 and rates them; `PUT /operator/external-connections/{id}` is open today too. It changes the marks of A3-7 and CI-N6, and the handover check of A3-11 compares every setting of the staff sign-in server.
 
+> **Corrected by [ADR-007-E4](ADR-007-E4-agents-before-app-keys.md)** (ACCEPTED, 2026-12-31). "Order of work" and CTO decision 1: S40 waits only for the agent part of S20 and S91. S34 still waits for both. E4 also settles how an installation is marked as an agent.
+
 **What changes:** our staff can no longer create a sign-in with which a program reads a customer's tickets. A customer connects its own software by installing an "app", and its own administrator creates the app's key (its password). The sign-ins our staff created earlier stop working.
 **Why:** whoever creates such a sign-in sees its password. Once the customer switches it on, that person can read the customer's tickets without approval, end time or log.
 **What you'll see when it's done:** a staff member who tries to create one is refused. A password from an old one is refused too, even if the customer had switched it on.
