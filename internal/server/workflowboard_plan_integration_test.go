@@ -98,6 +98,12 @@ func TestWorkflowBoardPlans(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
+	// The first two have the most runs.
+	ids := []uuid.UUID{e.ids[v]["a"]}
+	for i := 1; i < 18; i++ {
+		ids = append(ids, e.ids[v][fmt.Sprintf("s%d", i)])
+	}
+	ids = append(ids, e.ids[v]["pick"], e.ids[v]["z"])
 	seed("SET session_replication_role = replica")
 	// Every 40th record is the auditor's.
 	seed(`INSERT INTO records (tenant_id, id, entity_definition_id, version, schema_version, number, state, requester_id, created_at, updated_at, data)
@@ -112,7 +118,7 @@ FROM (SELECT *, substr(number, 5)::int AS g FROM records WHERE number LIKE 'BIG-
 JOIN workflow_definition_versions v ON v.id = $1,
 LATERAL (SELECT CASE WHEN g <= $3::int THEN now() END AS closed, CASE WHEN g <= $3::int THEN 'failed' END AS outcome, CASE WHEN g % 50 = 0 THEN gen_random_uuid() END AS retry) x,
 LATERAL (SELECT ($2::uuid[])[CASE WHEN g > $3::int AND g <= $3::int + $4::int * $5::int THEN 1 + g % $4::int ELSE 1 + $4::int + g % (20 - $4::int) END] AS id) s`,
-		v, stepIDs(e.ids[v]), failedRuns, hotSteps, hotRuns)
+		v, ids, failedRuns, hotSteps, hotRuns)
 	// Another workflow's runs, and closed ones.
 	seed(`INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, created_at, definition_version_id, definition_id, step_id, closed_at, outcome, starter_version_ids, starter_step_ids)
 SELECT w.tenant_id, gen_random_uuid(), w.record_id, w.kind, now(), v.id, v.definition_id, $2::uuid, x.closed, CASE WHEN x.closed IS NOT NULL THEN 'completed' END, '{}', '{}'
@@ -133,69 +139,89 @@ FROM workflow_ref w JOIN workflow_definition_versions v ON v.id = $1, LATERAL (S
 		}
 		return queries.take()
 	}
-	hot := e.ids[v]["a"]
-	for id, n := range stepCounts(t, e, v) {
-		if n > 5000 {
-			hot = id
+	const (
+		cards = 51 // a page and one more
+		// A count reads the runs of each step, or the failed ones, up to 1,001.
+		perStep = hotSteps*1001 + (20-hotSteps)*restRuns
+		failed  = 1001
+	)
+	check := func(name, token, path string, want func(sql string) planWant) {
+		t.Helper()
+		sent := get(token, path)
+		if len(sent) == 0 {
+			t.Errorf("%s: GET %s reads no runs", name, path)
+		}
+		for _, q := range sent {
+			e.checkPlan(t, name+": GET "+path, token, q, want(q.SQL))
 		}
 	}
-	const cards = 51 // a page and one more
-	perCount := float64(hotSteps*1001 + (20-hotSteps)*restRuns)
-	readers := []struct {
+	exact := func(string) planWant { return planWant{exact: true} }
+	limited := func(sql string) planWant {
+		if strings.Contains(sql, "outcome = 'failed'") {
+			return planWant{most: failed}
+		}
+		return planWant{most: perStep}
+	}
+	page := func(most float64) func(string) planWant {
+		return func(string) planWant { return planWant{most: most} }
+	}
+	everyRecord := []authz.Rule{own(), acltest.AllowUsers(e.a.admin.PrincipalID)}
+	for _, r := range []struct {
 		name, token string
 		hidden      []string
 		rules       []authz.Rule
-		// total and page are the most runs that a statement reads for the
-		// numbers and for a page of cards; 0 is no limit.
-		total, page float64
+		counts      func(string) planWant
+		page        func(string) planWant
 	}{
-		{"every record", "admin-a", nil, []authz.Rule{own(), acltest.AllowUsers(e.a.admin.PrincipalID)}, 0, cards},
-		{"every record, note hidden", "admin-a", []string{"note"}, []authz.Rule{own(), acltest.AllowUsers(e.a.admin.PrincipalID)}, perCount, 1001},
-		{"by a condition", "admin-a", nil, []authz.Rule{own(), e.byState()}, perCount, cards},
-		{"one record in 40", "auditor-a", nil, []authz.Rule{own(), acltest.AllowUsers(e.a.admin.PrincipalID)}, perCount, 0},
-	}
-	for _, r := range readers {
+		{"every record", "admin-a", nil, everyRecord, exact, page(cards)},
+		{"every record, note hidden", "admin-a", []string{"note"}, everyRecord, limited, page(1001)},
+		{"by a condition", "admin-a", nil, []authz.Rule{own(), e.byState()}, limited, page(cards)},
+		// For a reader of few records, a page of cards may take all runs of the
+		// entry from the index at once.
+		{"one record in 40", "auditor-a", nil, everyRecord, limited, func(string) planWant { return planWant{bitmap: true} }},
+	} {
 		e.rules(t, r.hidden, r.rules...)
-		for _, c := range []struct {
-			path string
-			most float64
-		}{
-			{boardPath("big", ""), r.total},
-			{boardPath("big", "?runs="+hot.String()), r.page},
-			{boardPath("big", "?runs=failed"), r.page},
-			{boardPath("big", "?runs=hidden"), r.page},
-			{wfPath, r.total},
-		} {
-			for _, q := range get(r.token, c.path) {
-				e.checkPlan(t, r.name+": GET "+c.path, r.token, q, c.most)
+		check(r.name, r.token, boardPath("big", ""), r.counts)
+		check(r.name, r.token, wfPath, r.counts)
+		check(r.name, r.token, boardPath("big", "?runs="+e.ids[v]["a"].String()), r.page)
+		check(r.name, r.token, boardPath("big", "?runs=failed"), r.page)
+		hidden := r.page
+		if len(r.hidden) > 0 {
+			hidden = func(sql string) planWant {
+				w := r.page(sql)
+				if strings.Contains(sql, "AND w.retry_of IS NOT NULL") {
+					w.index = "workflow_ref_open_retry"
+				}
+				return w
 			}
 		}
+		check(r.name, r.token, boardPath("big", "?runs=hidden"), hidden)
 	}
-}
 
-func stepIDs(ids map[string]uuid.UUID) []uuid.UUID {
-	out := make([]uuid.UUID, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, id)
-	}
-	return out
-}
+	// Failed runs that are a large part of the table are still counted from their
+	// index, also when the planner knows that some pages changed since the last
+	// vacuum.
+	seed("SET session_replication_role = replica")
+	seed(`INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, created_at, definition_version_id, definition_id, step_id, closed_at, outcome, failed_step_id, failure_code, starter_version_ids, starter_step_ids)
+SELECT tenant_id, gen_random_uuid(), record_id, kind, created_at, definition_version_id, definition_id, step_id, closed_at, outcome, failed_step_id, failure_code, '{}', '{}'
+FROM workflow_ref, generate_series(1, 19) WHERE definition_version_id = $1 AND outcome = 'failed'`, v)
+	seed("RESET session_replication_role")
+	seed("VACUUM (ANALYZE) workflow_ref")
+	seed("UPDATE pg_class SET relallvisible = relpages * 0.55 WHERE oid = 'workflow_ref'::regclass")
+	e.rules(t, nil, everyRecord...)
+	check("many failed runs", "admin-a", boardPath("big", ""), exact)
+	check("many failed runs", "admin-a", wfPath, exact)
+	check("many failed runs, one record in 40", "auditor-a", boardPath("big", ""), limited)
 
-func stepCounts(t *testing.T, e *runEnv, version uuid.UUID) map[uuid.UUID]int {
-	t.Helper()
-	out := map[uuid.UUID]int{}
-	rows, err := e.super.Query(t.Context(), "SELECT step_id, count(*) FROM workflow_ref WHERE definition_version_id = $1 AND closed_at IS NULL GROUP BY step_id", version)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var (
-		id uuid.UUID
-		n  int
-	)
-	if _, err := pgx.ForEachRow(rows, []any{&id, &n}, func() error { out[id] = n; return nil }); err != nil {
-		t.Fatal(err)
-	}
-	return out
+	// Version 2 has three of the steps. The runs at the others can't be its own,
+	// so its hidden cards don't read them.
+	e.publish(t, "admin-a", "big", `{"key": "a", "type": "timer", "duration": "PT1H", "next": "pick"},
+  {"key": "pick", "type": "condition", "field": "/note", "op": "eq", "value": "x", "then": "z", "else": "z"}, {"key": "z", "type": "end"}`)
+	hidden2 := boardPath("big", "?runs=hidden&version=2")
+	check("nothing hidden in version 2", "admin-a", hidden2, page(20)) // which steps have runs, and no more
+	e.rules(t, []string{"note"}, everyRecord...)
+	const retried = (hotSteps*hotRuns + (20-hotSteps)*restRuns) / 50
+	check("note hidden in version 2", "admin-a", hidden2, page(2*restRuns+retried))
 }
 
 // traced is the handler on a pool that reports its statements to q.
@@ -220,7 +246,16 @@ func (e *runEnv) traced(t *testing.T, q *runQueries) http.Handler {
 	return h
 }
 
-func (e *runEnv) checkPlan(t *testing.T, name, token string, q pgx.TraceQueryStartData, most float64) {
+// planWant is what a statement's plan must be like. Whatever else, workflow_ref
+// is read through an index.
+type planWant struct {
+	most   float64 // the most runs read; 0 is no limit
+	exact  bool    // from the index alone
+	bitmap bool    // a bitmap scan will do
+	index  string  // is used
+}
+
+func (e *runEnv) checkPlan(t *testing.T, name, token string, q pgx.TraceQueryStartData, want planWant) {
 	t.Helper()
 	var plan string
 	var root []struct {
@@ -245,26 +280,25 @@ func (e *runEnv) checkPlan(t *testing.T, name, token string, q pgx.TraceQuerySta
 		t.Fatalf("%s: explain: %v\n%s", name, err, q.SQL)
 	}
 	t.Logf("%s:\n%s\n%s", name, q.SQL, plan)
-	read := 0.0
+	read, most, used := 0.0, want.most, want.index == ""
 	nodes := root[0].Plan.runReads()
 	if len(nodes) == 0 {
 		t.Errorf("%s: the plan has no read of workflow_ref", name)
 	}
 	for _, n := range nodes {
-		// For a reader of few records, a page of cards may take all runs of the
-		// entry from the index at once.
-		if n.Type != "Index Scan" && n.Type != "Index Only Scan" && (most > 0 || n.Type != "Bitmap Heap Scan") {
+		if ok := n.Type == "Index Only Scan" || (!want.exact && n.Type == "Index Scan") || (want.bitmap && n.Type == "Bitmap Heap Scan"); !ok {
 			t.Errorf("%s: %s of workflow_ref:\n%s", name, n.Type, plan)
 		}
+		used = used || n.Index == want.index
 		if n.Index != "workflow_ref_pkey" { // the page's own runs, by id
 			read += (n.Rows + n.Filtered + n.Recheck) * n.Loops
 		}
-		// Actual Rows is rounded, by up to a half for each loop.
-		if most > 0 {
-			most += n.Loops / 2
-		}
+		most += n.Loops / 2 // Actual Rows is rounded, by up to a half for each loop
 	}
-	if most > 0 && read > most {
+	if want.most > 0 && read > most {
 		t.Errorf("%s reads %.0f runs, want at most %.0f:\n%s", name, read, most, plan)
+	}
+	if !used {
+		t.Errorf("%s doesn't use %s:\n%s", name, want.index, plan)
 	}
 }

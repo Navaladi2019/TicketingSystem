@@ -3,6 +3,7 @@ package workflowruns
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -163,6 +164,33 @@ func TestReadableRule(t *testing.T) {
 		got, args, err := r.readable(t.Context(), c.wfs, 4)
 		if err != nil || got != c.want || len(args) != c.args {
 			t.Errorf("%s: %q with %d arguments, %v; want %q with %d", c.name, got, len(args), err, c.want, c.args)
+		}
+	}
+}
+
+// sqlTx keeps the statement and fails.
+type sqlTx struct {
+	pgx.Tx
+	sql string
+}
+
+func (s *sqlTx) Query(_ context.Context, sql string, _ ...any) (pgx.Rows, error) {
+	s.sql = sql
+	return nil, errDown
+}
+
+// Each step gives up to a batch of runs. Without a limit over all of them, the
+// last run of a batch could lie beyond runs of another step that were not read,
+// and the next batch starts after it.
+func TestABatchOfCardsIsLimitedAsAWhole(t *testing.T) {
+	for _, parts := range [][]string{{"SELECT 1{next}"}, {"SELECT 1{next}", "SELECT 2{next}"}} {
+		tx := &sqlTx{}
+		if _, err := (&cardQuery{parts: parts}).read(t.Context(), tx, uuid.Nil, 7); !errors.Is(err, errDown) {
+			t.Fatal(err)
+		}
+		next, _, _ := strings.Cut(tx.sql, ") SELECT x.*")
+		if !strings.HasSuffix(next, "p ORDER BY outbox_id LIMIT 7") {
+			t.Errorf("%d parts: the batch is %s", len(parts), next)
 		}
 	}
 }

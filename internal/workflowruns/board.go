@@ -464,9 +464,10 @@ func (r *Reader) failed(ctx context.Context, wfs []*Workflow) (map[uuid.UUID]Cou
 		}
 	}
 	if len(fast) > 0 {
+		// Workflow by workflow, for the reason that exactOpen goes step by step.
 		counts, err := r.tally(ctx, `
-SELECT definition_id, count(*) FROM workflow_ref
-WHERE tenant_id = $1 AND definition_id = ANY($2::uuid[]) AND outcome = 'failed' GROUP BY definition_id`, authz.UUIDTexts(fast))
+SELECT s.id, x.n FROM unnest($2::uuid[]) s (id), LATERAL (
+    SELECT count(*) AS n FROM workflow_ref WHERE tenant_id = $1 AND definition_id = s.id AND outcome = 'failed') x`, authz.UUIDTexts(fast))
 		if err != nil {
 			return nil, err
 		}
@@ -764,10 +765,10 @@ func (q *cardQuery) read(ctx context.Context, tx pgx.Tx, after uuid.UUID, size i
 	for i, p := range q.parts {
 		parts[i] = "(" + strings.ReplaceAll(p, "{next}", start+limit) + ")"
 	}
-	next := parts[0]
-	if len(parts) > 1 {
-		next = strings.Join(parts, " UNION ") + limit
-	}
+	// The limit over all of them matters even for one part, which can read several
+	// steps: the next batch starts after the last run of this one, so none may be
+	// missing before it.
+	next := "SELECT outbox_id FROM (" + strings.Join(parts, " UNION ") + ") p" + limit
 	// Each run is looked up by its key: as one join, a batch of 1,000 would be
 	// planned as a scan of the whole table.
 	rows, err := tx.Query(ctx, "WITH next AS ("+next+") SELECT x.* FROM next n, LATERAL ("+runSelect+
@@ -856,7 +857,9 @@ func (r *Reader) hiddenSteps(ctx context.Context, wf *Workflow) (steps []uuid.UU
 		}
 	}
 	for _, id := range open {
-		if hidden[id] || !shown[id] {
+		// A step that no version read has is hidden. With one version alone, it is
+		// a step of the others, whose runs aren't asked for.
+		if hidden[id] || (!shown[id] && wf.only == nil) {
 			steps = append(steps, id)
 		}
 	}
