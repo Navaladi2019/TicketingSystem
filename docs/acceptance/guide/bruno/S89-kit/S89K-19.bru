@@ -1,0 +1,71 @@
+meta {
+  name: S89K.19 Setup: publish the workflow branches
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s89k_branches_{{s89k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s89k_ticket_{{s89k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "salary"
+        }
+      }
+    },
+    "start": "look",
+    "steps": [
+      {
+        "key": "look",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/salary",
+            "op": "eq",
+            "value": "high",
+            "next": "review"
+          }
+        ],
+        "default": "plain"
+      },
+      {
+        "key": "review",
+        "type": "timer",
+        "duration": "PT1S",
+        "next": "board"
+      },
+      {
+        "key": "board",
+        "type": "end",
+        "result": "board_review"
+      },
+      {
+        "key": "plain",
+        "type": "end",
+        "result": "no_review"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

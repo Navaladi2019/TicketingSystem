@@ -1,0 +1,21 @@
+meta {
+  name: S89K.51 Check 5: Hanna stops the run: refused
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_raised_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s89k_hanna_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

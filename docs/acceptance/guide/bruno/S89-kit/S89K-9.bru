@@ -1,0 +1,21 @@
+meta {
+  name: S89K.9 The id of the tenant B administrator
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s89k_me_b', N.json().user_id);
+}

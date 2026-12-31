@@ -1,0 +1,32 @@
+meta {
+  name: S89K.35 Check 3: change its ticket, which is what the workflow waited for
+  type: http
+  seq: 35
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_stopped}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/merge-patch+json
+  If-Match: W/"1"
+}
+
+body:json {
+  {
+    "data": {
+      "state": "pending"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2', () => expect(N.json().version).to.eql(2));
+}
