@@ -3899,7 +3899,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1749-01 (E1-R1, a large app may start slowly)</td>
 <td>🟡 Low †</td>
 <td>The first turn of a 256 KiB app wasn't steady in SP-2 (p95 between 43 and 66 ms, slowest 75.9 ms), and we don't know why. On a much slower machine a correct app could reach the limit of 200 ms and be stopped. Not built yet.</td>
-<td>Proposed with ADR-026-E1 (PROPOSED 2027-01-01, TICK-1749)</td>
+<td>Accepted with ADR-026-E1 (ACCEPTED 2027-01-01, TICK-1749)</td>
 <td>Technical Architect</td>
 <td>A correct app is stopped in its first turn</td>
 <td><a href="../../../docs/adr/ADR-026-E1-engine-limits-after-measurement.md#risks">ADR-026-E1</a></td>
@@ -3908,7 +3908,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1749-02 (E1-R2, libraries that need timers don't work in apps)</td>
 <td>⚪ Info †</td>
 <td>Apps have no <code>setTimeout</code> or <code>setInterval</code>. A JavaScript library that calls one fails with an error. Not built yet.</td>
-<td>Proposed with ADR-026-E1 (PROPOSED 2027-01-01, TICK-1749)</td>
+<td>Accepted with ADR-026-E1 (ACCEPTED 2027-01-01, TICK-1749)</td>
 <td>Solution Architect</td>
 <td>A customer needs such a library</td>
 <td><a href="../../../docs/adr/ADR-026-E1-engine-limits-after-measurement.md#risks">ADR-026-E1</a></td>

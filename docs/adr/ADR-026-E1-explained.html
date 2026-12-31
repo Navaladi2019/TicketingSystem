@@ -24,7 +24,7 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-026-E1 · issue TICK-1749 · corrects ADR-026 (apps platform) · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-026-E1 · issue TICK-1749 · corrects ADR-026 (apps platform) · if this page and the erratum disagree, the erratum wins</span>
 <h1>The limits for customers' programs, after measuring them</h1>
 <blockquote><strong>The decision.</strong> The design stays. Three time limits get a little wider, because we have now measured them. Customers' programs can't use timers, and we build the program that runs them ourselves, without three built-in toolboxes that they should never reach.</blockquote>
 
@@ -63,7 +63,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>What</th><th>Planned</th><th>Measured</th><th>Now</th></tr>
 <tr><td>A runaway app is gone after its limit</td><td>10 ms</td><td>10.9 ms at worst in 300 tries; 13.6 ms with a lot of memory in use</td><td><strong>20 ms</strong></td></tr>
 <tr><td>First stretch of the largest allowed app</td><td>50 ms</td><td>58 ms for 95 of 100, 76 ms at worst</td><td><strong>200 ms</strong>, translating the code included</td></tr>
-<tr><td>A fresh process is ready after each run, on a busy machine</td><td>75 ms</td><td>77 ms for 95 of 100. 33 runs a second in each box</td><td><strong>80 ms</strong> for 95 of 100, and at least 15 runs a second</td></tr>
+<tr><td>A fresh process is ready after each run, on a busy machine</td><td>75 ms</td><td>77 ms for 95 of 100. 33 runs a second in each box, with a small app. The largest apps would manage about 15 to 20, which we worked out and didn't measure</td><td><strong>80 ms</strong> for 95 of 100, and at least 15 runs a second</td></tr>
 <tr><td>Timers for apps</td><td>Not decided</td><td>–</td><td><strong>None</strong></td></tr>
 <tr><td>Built-in toolboxes that an app can open</td><td>None, or only clock and timers</td><td>27 of 48 ways worked. With our change: none</td><td><strong>None at all</strong></td></tr>
 <tr><td>Our own version of the software in the box</td><td>Only if needed</td><td>Needed</td><td><strong>Yes</strong>, with one small change</td></tr>

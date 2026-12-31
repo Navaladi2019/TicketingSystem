@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-026-E1
 title: "Erratum E1 to ADR-026: the engine's limits after the measurement, no timers for apps, and our own build of the engine"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-1749, PR #1662)
 issue: TICK-1749
 rfc: "none (results of spike SP-2, and the decisions on them in TICK-1749)"
 supersedes: none
 amends: "[[ADR-026-apps-platform]] D21, D22, D23, D25, CI-A2, CI-A7 and R5; RFC-052 D21, D22, D23, D25, §5, §8 (SP-2) and §10"
-evidence: "docs/adr/ADR-026/spikes/sp2/README.md; docs/adr/ADR-026/E1/spikes/compile-then-run/README.md"
-deciders: "Solution Architect (author); Technical Architect (decided the three changed limits on SP-2's results; review of this text open); Security & Multi-Tenancy Reviewer (approved SP-2's import check and clean-up)"
+evidence: "docs/adr/ADR-026/spikes/sp2/README.md; docs/adr/ADR-026/E1/spikes/compile-then-run/README.md; docs/adr/ADR-026/E1/critique/"
+deciders: "Solution Architect (author); Technical Architect (decided the three changed limits on SP-2's results; round 1 APPROVE, three wording fixes, included); Security & Multi-Tenancy Reviewer (approved SP-2's import check and clean-up)"
 ---
 
 # ADR-026 erratum E1: the engine's limits after the measurement
 
-**Status: PROPOSED, 2027-01-01.**
+**Status: ACCEPTED, 2027-01-01** by the Solution Architect, after the Technical Architect approved, the three wording fixes went in, and the comprehension check.
 
 **What changes:** customers' own programs ("apps") get slightly different time limits from the ones we planned. They also can't use timers, which are commands such as "run this in five seconds". And we build the program that runs their code ourselves, without three built-in parts that apps should never reach.
 **Why:** we measured the plan on a Linux server. It holds, but three limits were too tight: one would have stopped correct large apps at random. We also found that an app could open built-in parts meant for working with files and with the machine it runs on.
@@ -36,7 +37,7 @@ deciders: "Solution Architect (author); Technical Architect (decided the three c
 |---|---|---|
 | **E1-1 · dead within 20 ms** | CI-A7: 10 ms. RFC-052 §5 and §8: 5 ms | The child is dead **at most 20 ms after its turn's limit**. The supervisor still sends the kill 5 ms after the limit (D22). It gets no higher priority, so the container doesn't need the right `SYS_NICE` |
 | **E1-2 · first turn 200 ms** | D21, RFC-052 §8: 50 ms for every turn | **The first turn of every execution may take 200 ms, compiling included.** Every later turn: 50 ms. The limits of 500 ms of code in total and 120 s in all stay, and compiling counts toward both |
-| **E1-3 · replacing a child** | RFC-052 §5 and §8: p95 ≤ 75 ms. D23: "expect about 15 executions a second" | From the kill until a new spare is ready: p95 ≤ 80 ms, **and at least 15 executions a second per container**. Both are measured with two containers that run executions back to back |
+| **E1-3 · replacing a child** | RFC-052 §5 and §8: p95 ≤ 75 ms. D23: "expect about 15 executions a second" | From the kill until a new spare is ready: p95 ≤ 80 ms, **and at least 15 executions a second per container**. Both are measured with two containers that run executions back to back, and with SP-2's small handler of 50 fields. **Large apps lower the rate,** because every execution compiles the app (256 KiB: 38.7 ms at the median) |
 | **E1-4 · no timers** | Not said in D21 | `setTimeout`, `setInterval`, `clearTimeout` and `clearInterval` don't exist for apps |
 | **E1-5 · no modules** | RFC-052 §8: passed also if only sleep, clock and timers were left | **Every import is refused** with a `TypeError`. `os`, `std` and `bjson` don't exist in the engine |
 | **E1-6 · our own build** | D25: our patch stays only if sleeps need it | We ship our own build of `qjs.wasm`, with one patch that does E1-4 and E1-5. TICK-705's patch for sleeps isn't used: without `os` and timers, an app has no way to sleep |
@@ -57,12 +58,12 @@ deciders: "Solution Architect (author); Technical Architect (decided the three c
 ### More on E1-6: owning the build
 
 - **Owner:** the Technical Architect, who also offers the patch to qjs's authors. If they take it, we go back to their file.
-- **The build is repeatable.** Every tool (the qjs source, the C compiler and the optimiser) is pinned to an exact version in `docs/pins.md`, and so is the checksum of the result. CI rebuilds `qjs.wasm` and fails if the checksum differs.
+- **The build is repeatable. TICK-1751 pins** every tool (the qjs source, the C compiler and the optimiser) to an exact version in `docs/pins.md` before the engine ships, and the checksum of the result with them. CI rebuilds `qjs.wasm` and fails if the checksum differs.
 - **On every upgrade of qjs or wazero** (the WebAssembly runtime under it), CI reruns the import check, SP-2's `race` test (programs that keep creating files during the clean-up), and the sleep, allocation and isolation tests.
 
 ### What does not change
 
-**The clean-up between two customers is never shortened to save time.** The supervisor kills the child, waits until no process of that child's user is left, and only then removes its files. The next execution gets the spare child, which is ready by then, but only after that clean-up has finished. A first version of SP-2 removed files too early and left some behind in 5 of 60 runs. The measured version waits, and left none in 120.
+**The clean-up between two customers is never shortened to save time.** The supervisor kills the child, waits until no process of that child's user is left, and only then removes its files. The next execution gets the spare child, which is ready by then, but only after that clean-up has finished. A first version of SP-2 removed files too early and left some behind in 5 to 7 of 120 runs. The measured version waits, and left none in 120.
 
 The size limits stay too: 256 KiB of code, 64 MiB of memory for one app's JavaScript and 512 MiB per container.
 
@@ -98,6 +99,7 @@ E1 adds or changes no API operation.
 - **Nothing to migrate:** no engine exists yet. TICK-1751 builds it with these limits.
 - **A hostile app gains at most 150 ms** in one turn per execution. Its total stays at 500 ms.
 - **One more thing to maintain:** a build of a C library with its own compiler. An upgrade of qjs now means rebuilding and rechecking, not only a new version number.
+- **Apps of the largest size run at about 15 to 20 executions a second per container,** not 33. That is worked out from the compile time, not measured. We don't keep compiled apps for the next child, because it would have to load compiled code unchecked.
 - **Not measured:** whether a machine with spare processors replaces a child faster, and how long one request takes from the app to the worker and back. TICK-1751 measures the second.
 
 ## Risks
