@@ -192,6 +192,73 @@ describe("a value that is no longer an option", () => {
   })
 })
 
+// TICK-1966: `null` in a condition, written through the API.
+describe("an empty value in a condition", () => {
+  const options: RecordField = { key: "tier", label: "Tier", kind: "choice", options: [{ value: "gold", label: "Gold" }, { value: "basic", label: "Basic" }] }
+  const boss: RecordField = { key: "boss", label: "Boss", kind: "person" }
+  const opened = async (step: Step) => {
+    const client = createMockWorkflowClient()
+    const types = client.recordTypes
+    client.recordTypes = async () => (await types()).map((r) => (r.key === "request" ? { ...r, fields: [...r.fields, options, boss] } : r))
+    const made = await drafted([step, END], { client })
+    await open(client, made.key)
+    await card("step_1")
+    return made
+  }
+  const empty = () => page.getByRole("checkbox", { name: "Empty value", exact: true })
+
+  it('reads "Choose…" under one option, and an option replaces it', async () => {
+    const { client, key } = await opened(condition("/tier", "eq", null))
+    await expect.element(select("Value")).toBeVisible()
+    const box = select("Value").element() as HTMLSelectElement
+    expect([...box.options].map((o) => o.textContent)).toEqual(["Choose…", "Gold", "Basic"])
+    expect(box.selectedOptions[0]!.textContent).toBe("Choose…")
+    await select("Value").selectOptions("Gold")
+    await expect.poll(() => stored(client, key).value).toBe("gold")
+  })
+
+  it("is one ticked box in a list, stays while another is ticked, and goes away once unticked", async () => {
+    const { client, key } = await opened(condition("/tier", "in", [null, "gold", null]))
+    await expect.element(empty()).toBeChecked()
+    expect(empty().elements()).toHaveLength(1)
+    expect(await axeViolations()).toEqual([])
+    await page.getByRole("checkbox", { name: "Basic" }).click()
+    await expect.poll(() => stored(client, key).value).toEqual([null, "gold", "basic"])
+    await empty().click()
+    await expect.poll(() => stored(client, key).value).toEqual(["gold", "basic"])
+    expect(empty().elements()).toHaveLength(0)
+    await expect.element(page.getByRole("checkbox", { name: "Gold" })).toHaveFocus()
+  })
+
+  it("leaves no value when it was the only one", async () => {
+    const { client, key } = await opened(condition("/tier", "in", [null]))
+    await empty().click()
+    await expect.poll(() => "value" in stored(client, key)).toBe(false)
+  })
+
+  it.each<[string, unknown, string]>([["eq", null, "Value"], ["in", ["u1", null], "Value 2"]])('is "Empty value" for a person under %s', async (op, value, label) => {
+    await opened(condition("/boss", op, value))
+    await expect.element(box(label)).toHaveValue("Empty value")
+    await expect.element(box(label)).toHaveAttribute("readonly")
+  })
+
+  it("is an empty box for a text", async () => {
+    await opened(condition("/note", "eq", null))
+    await expect.element(box("Value")).toHaveValue("")
+  })
+
+  it("has one row for each problem on the check page, and marks the step", async () => {
+    const { client, key } = await drafted([condition("/note", "in", [null, "a", null]), END])
+    const at = (n: number) => ({ step: "step_1", pointer: `/steps/step_1/value/${n}`, code: "null_comparison" })
+    client.checkDraft = async () => ({ problems: [at(0), at(2)], warnings: [], date_trigger: null, base_version: 0, current_version: 0, open_runs: [], open_runs_capped: false })
+    await open(client, key)
+    await check()
+    await expect.element(heading("Fix 2 problems before you publish")).toBeVisible()
+    expect(text('The values for "Site note" include an empty one, which a condition can\'t check for. Change or remove it, or choose another field.').elements()).toHaveLength(2)
+    await expect.element(button("Publish version 1")).toBeDisabled()
+  })
+})
+
 describe("a blank value in Fields to set", () => {
   const CLEARS = "If you leave this empty, the step clears the field."
 

@@ -236,10 +236,8 @@ func (c checker) action(at string, a *Action) {
 // notNull refuses null as a value a leaf compares with. A missing field or
 // input equals nothing, not even null: "ne null" would hold for every record.
 func (c checker) notNull(at, op string, value json.RawMessage) {
-	for ptr, literal := range literals(op, value) {
-		if isNull(literal) {
-			c.add(at+ptr, RuleNullComparison)
-		}
+	for _, ptr := range condition.NullValues(op, value) {
+		c.add(at+ptr, RuleNullComparison)
 	}
 }
 

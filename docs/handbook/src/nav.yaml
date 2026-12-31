@@ -386,6 +386,8 @@
             label: "A2: two admins for an app that reaches records"
           - page: adr/adr-012-a3.md
             label: "A3: one exit from an AI step"
+          - page: adr/adr-012-a4.md
+            label: "A4: an accuracy test before AI triage opens"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
           - page: adr/adr-012-e2.md
