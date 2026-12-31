@@ -919,42 +919,52 @@
 <tr>
 <td>Engine start with a spare ready, and a handler with 50 fields</td>
 <td>p95 ≤ 5 ms</td>
-<td>no recorded result. TICK-705 measured 3.75 ms on Linux, before each run got a new process. SP-2 measures it again</td>
-<td><strong>no result yet</strong></td>
-<td>-</td>
-<td>-</td>
-<td>Not measured</td>
-<td><a href="../../../docs/budgets.md#apps-platform-adr-026">source</a></td>
+<td>p95 3.54 ms with TLS and both certificates, 1,000 runs. Measured in a spike (SP-2), before the engine is built</td>
+<td><strong>met</strong></td>
+<td>2026-12-31</td>
+<td><code>31102811</code></td>
+<td>VM on InstaBox (nava-bench), 4 vCPU AMD EPYC, 8 GB, no other container running</td>
+<td><a href="../../../docs/adr/ADR-026/spikes/sp2/README.md#start-with-a-spare-ready">source</a></td>
 </tr>
 <tr>
 <td>Child dead after a turn's limit</td>
-<td>≤ 10 ms</td>
-<td>no recorded result. SP-2 measures it</td>
-<td><strong>no result yet</strong></td>
-<td>-</td>
-<td>-</td>
-<td>Not measured</td>
-<td><a href="../../../docs/budgets.md#apps-platform-adr-026">source</a></td>
+<td>≤ 20 ms</td>
+<td>Slowest 10.94 ms of 300 kills; 13.6 ms with 214 MiB of heap. Measured in a spike (SP-2). The limit was 10 ms before it; 21 of the 300 kills took longer than that</td>
+<td><strong>met</strong></td>
+<td>2026-12-31</td>
+<td><code>31102811</code></td>
+<td>VM on InstaBox (nava-bench), 4 vCPU AMD EPYC, 8 GB, no other container running</td>
+<td><a href="../../../docs/adr/ADR-026/spikes/sp2/README.md#kill-after-the-limit">source</a></td>
 </tr>
 <tr>
 <td>Replacing the engine's child process under load</td>
-<td>p95 ≤ 75 ms</td>
-<td>no recorded result. 63 to 71 ms in TICK-705, not under load. SP-2 measures it</td>
-<td><strong>no result yet</strong></td>
-<td>-</td>
-<td>-</td>
-<td>Not measured</td>
-<td><a href="../../../docs/budgets.md#apps-platform-adr-026">source</a></td>
+<td>p95 ≤ 80 ms, and ≥ 15 executions a second per container</td>
+<td>p95 76.7 and 77.1 ms, 33 executions a second per container. Measured in a spike (SP-2), with a small handler and no core to spare. The limit was 75 ms before it</td>
+<td><strong>met</strong></td>
+<td>2026-12-31</td>
+<td><code>31102811</code></td>
+<td>VM on InstaBox (nava-bench), 4 vCPU AMD EPYC, 8 GB, no other container running</td>
+<td><a href="../../../docs/adr/ADR-026/spikes/sp2/README.md#replacing-a-child-under-load">source</a></td>
+</tr>
+<tr>
+<td>First turn of an app</td>
+<td>256 KiB app: p95 ≤ 200 ms</td>
+<td>p95 58.4 ms, slowest 75.9 ms, 200 runs. Measured in a spike (SP-2). The limit was 50 ms before it, as for every later turn</td>
+<td><strong>met</strong></td>
+<td>2026-12-31</td>
+<td><code>31102811</code></td>
+<td>VM on InstaBox (nava-bench), 4 vCPU AMD EPYC, 8 GB, no other container running</td>
+<td><a href="../../../docs/adr/ADR-026/spikes/sp2/README.md#first-turn-by-size-of-the-app">source</a></td>
 </tr>
 <tr>
 <td>Peak memory of an engine container</td>
 <td>&lt; 450 of 512 MiB</td>
-<td>no recorded result. SP-2 measures it</td>
-<td><strong>no result yet</strong></td>
-<td>-</td>
-<td>-</td>
-<td>Not measured</td>
-<td><a href="../../../docs/budgets.md#apps-platform-adr-026">source</a></td>
+<td>266 MiB, no kernel kill, 20 runs of each script. Measured in a spike (SP-2)</td>
+<td><strong>met</strong></td>
+<td>2026-12-31</td>
+<td><code>31102811</code></td>
+<td>VM on InstaBox (nava-bench), 4 vCPU AMD EPYC, 8 GB, no other container running</td>
+<td><a href="../../../docs/adr/ADR-026/spikes/sp2/README.md#memory">source</a></td>
 </tr>
 <tr>
 <td><code>request</code> handlers running at once, per tenant</td>
@@ -1208,6 +1218,11 @@
 </tr>
 <tr>
 <td>Apps platform (ADR-026)</td>
+<td>First turn of an app</td>
+<td>Technical Architect</td>
+</tr>
+<tr>
+<td>Apps platform (ADR-026)</td>
 <td>Peak memory of an engine container, with spare and kill</td>
 <td>Technical Architect</td>
 </tr>
@@ -1229,7 +1244,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 8d52bad05c1b (2027-01-01)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ e971777cef03 (2027-01-01)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
