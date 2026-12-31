@@ -120,7 +120,7 @@ func (e *env) wantNoText(f *frontend) {
 			e.t.Errorf("the %s holds the text:\n%s", where, s)
 		}
 		for run, k := range e.raw {
-			for form, enc := range map[string]string{"raw": string(k), "hex": hex.EncodeToString(k), "HEX": strings.ToUpper(hex.EncodeToString(k)), "base64": base64.StdEncoding.EncodeToString(k), "base64url": base64.RawURLEncoding.EncodeToString(k), "slice": strings.Trim(fmt.Sprint(k), "[]")} {
+			for form, enc := range map[string]string{"raw": string(k), "hex": hex.EncodeToString(k), "HEX": strings.ToUpper(hex.EncodeToString(k)), "base64": base64.StdEncoding.EncodeToString(k), "base64url": base64.RawURLEncoding.EncodeToString(k), "slice": strings.Trim(fmt.Sprintf("%d", k), "[]")} {
 				if strings.Contains(s, enc) {
 					e.t.Errorf("the %s holds the key of run %s as %s", where, run.ID, form)
 				}

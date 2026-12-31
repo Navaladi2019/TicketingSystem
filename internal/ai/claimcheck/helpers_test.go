@@ -333,7 +333,7 @@ func (e *env) alerts() []string {
 			e.t.Fatalf("log line %q: %v", line, err)
 		}
 		if rec["alert"] == true {
-			out = append(out, rec["guard"].(string)+"/"+rec["outcome"].(string)) //nolint:errcheck,forcetypeassert // the recorder writes strings
+			out = append(out, rec["guard"].(string)+"/"+rec["outcome"].(string)) //nolint:forcetypeassert // the recorder writes strings
 		}
 	}
 	return out

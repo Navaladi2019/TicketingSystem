@@ -34,11 +34,11 @@ type same struct {
 }
 
 func (s same) WithWorkflowContext(ctx workflow.Context) converter.DataConverter {
-	return same{s.DataConverter.(workflow.ContextAware).WithWorkflowContext(ctx), s.t, s.compared} //nolint:errcheck,forcetypeassert // it is
+	return same{s.DataConverter.(workflow.ContextAware).WithWorkflowContext(ctx), s.t, s.compared} //nolint:forcetypeassert // it is
 }
 
 func (s same) WithContext(ctx context.Context) converter.DataConverter {
-	return same{s.DataConverter.(workflow.ContextAware).WithContext(ctx), s.t, s.compared} //nolint:errcheck,forcetypeassert // it is
+	return same{s.DataConverter.(workflow.ContextAware).WithContext(ctx), s.t, s.compared} //nolint:forcetypeassert // it is
 }
 
 func (s same) compare(got, want proto.Message, gotErr, wantErr error) {

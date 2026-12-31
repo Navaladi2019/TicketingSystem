@@ -411,7 +411,7 @@ func (c *Converter) EncodeInWorkflow(ctx workflow.Context, args ...any) ([]any, 
 	// The SDK pauses its deadlock detector only around a converter's calls, so
 	// this makes one.
 	e := &encoder{s: s}
-	paused := workflow.DataConverterWithoutDeadlockDetection(e).(workflow.ContextAware).WithWorkflowContext(ctx) //nolint:errcheck,forcetypeassert // the SDK's own type
+	paused := workflow.DataConverterWithoutDeadlockDetection(e).(workflow.ContextAware).WithWorkflowContext(ctx) //nolint:forcetypeassert // the SDK's own type
 	if _, err := paused.ToPayloads(args...); err != nil {
 		return nil, err
 	}

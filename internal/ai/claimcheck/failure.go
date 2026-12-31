@@ -154,7 +154,7 @@ func (f *agentFailures) store(run workerguard.AgentRun, err error, nonRetryable 
 }
 
 func (f *agentFailures) opaque(why reason, nonRetryable bool) *failurepb.Failure {
-	f.c.deny(f.id, why)
+	_ = f.c.deny(f.id, why)
 	return opaqueFailure(nonRetryable)
 }
 

@@ -27,10 +27,12 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
-// The plain bodies this package defines (E4-1). The guard matches them by Go
-// type too, so they are workerguard's.
+// Two of the plain bodies (E4-1). The guard matches them by Go type too, so
+// they are workerguard's.
 type (
-	AgentInput  = workerguard.AgentInput
+	// AgentInput is the start input of a nava.agent workflow.
+	AgentInput = workerguard.AgentInput
+	// AgentResult is its result.
 	AgentResult = workerguard.AgentResult
 )
 

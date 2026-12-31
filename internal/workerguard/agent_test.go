@@ -168,7 +168,7 @@ func TestAgentValues(t *testing.T) {
 		if argOK(v) || resultOK(v, false) || sideEffectValueOK(v) {
 			t.Errorf("%s accepted outside nava.agent", name)
 		}
-		p := v.(converter.RawValue).Payload() //nolint:errcheck,forcetypeassert // built above
+		p := v.(converter.RawValue).Payload() //nolint:forcetypeassert // built above
 		if resultOK(&commonpb.Payloads{Payloads: []*commonpb.Payload{p}}, false) {
 			t.Errorf("%s, encoded, accepted outside nava.agent", name)
 		}
@@ -413,8 +413,8 @@ func TestRecordableAgent(t *testing.T) {
 			t.Errorf("%s: shows the text: %s", name, shown)
 		}
 		if tc.want == nil {
-			e, ok := out.(*AgentError) //nolint:errorlint // the exact value
-			if !ok || e.Original() != tc.in || errors.Unwrap(out) != nil {
+			e, ok := out.(*AgentError)                                     //nolint:errorlint // the exact value
+			if !ok || e.Original() != tc.in || errors.Unwrap(out) != nil { //nolint:errorlint // the same error, not one that wraps it
 				t.Errorf("%s: %#v, want an AgentError around it", name, out)
 			}
 			continue
