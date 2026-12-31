@@ -209,8 +209,9 @@ type counter struct {
 
 	steps  map[uuid.UUID]*stepCount
 	hidden int
-	// choice says that a version read has a choice hidden from the reader, full
-	// that a step has more runs than were read.
+	// choice says that the base version has a choice hidden from the reader or, if
+	// a step is full, that any version does. full says that a step has more runs
+	// than were read.
 	choice, full bool
 }
 
@@ -264,6 +265,22 @@ func (c *counter) count(ctx context.Context) error {
 			s.Count, c.full = Count{NotAll: true}, true
 		}
 	}
+	if !c.full || c.choice {
+		return nil
+	}
+	// Every version counts, not only those of the runs that were read: which
+	// those are would tell of runs the reader may not see (ADR-024-E4).
+	versions, err := c.versionsOf(ctx, c.wf)
+	if err != nil {
+		return err
+	}
+	for _, v := range versions {
+		seen, err := c.judge(ctx, v)
+		if err != nil {
+			return err
+		}
+		c.choice = c.choice || seen.AnyHiddenChoice
+	}
 	return nil
 }
 
@@ -280,11 +297,6 @@ func (c *counter) add(ctx context.Context, g *group) error {
 		return nil
 	}
 	v := c.versions[*g.run.version]
-	judged, err := c.judge(ctx, v)
-	if err != nil {
-		return err
-	}
-	c.choice = c.choice || judged.AnyHiddenChoice
 	seen, err := c.see(ctx, &g.run)
 	if err != nil || seen == nil || g.readable == 0 {
 		return err

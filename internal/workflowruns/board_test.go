@@ -48,6 +48,7 @@ func TestAFailedReadIsNoCount(t *testing.T) {
 	ids := func(d []any) error { *d[0].(*uuid.UUID) = step; return nil }
 	tally := func(d []any) error { *d[0].(*uuid.UUID), *d[1].(*int) = step, 3; return nil }
 	log := func(d []any) error { *d[0].(*uuid.UUID), *d[2].(*uuid.UUID) = uuid.New(), step; return nil }
+	full := func(d []any) error { *d[0].(*uuid.UUID), *d[7].(*int) = step, countLimit+1; return nil }
 	stored := versionRow(version, "ticket")
 	none := []func([]any) error{}
 	one := func(f func([]any) error) []func([]any) error { return []func([]any) error{f} }
@@ -63,6 +64,8 @@ func TestAFailedReadIsNoCount(t *testing.T) {
 			return err
 		}},
 		"the numbers, run by run": {false, [][]func([]any) error{one(stored), none, one(ids), none},
+			func(r *Reader) error { _, err := r.Board(t.Context(), wf()); return err }},
+		"the numbers of a full step": {false, [][]func([]any) error{one(stored), none, one(ids), one(full), one(stored), one(stored)},
 			func(r *Reader) error { _, err := r.Board(t.Context(), wf()); return err }},
 		"the numbers from the index": {true, [][]func([]any) error{one(stored), one(tally), one(ids), one(tally), none},
 			func(r *Reader) error { _, err := r.Board(t.Context(), wf()); return err }},
