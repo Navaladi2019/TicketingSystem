@@ -299,6 +299,7 @@ WHERE r.tenant_id = $1 AND (d.key = $2 OR d.key IS NULL) ORDER BY 1`, e.a.id, ke
 		if r.step == nil || listed[*r.step] {
 			continue
 		}
+		listed[*r.step] = true // ask once
 		if got := e.do(t, http.MethodGet, boardPath(key, "?runs="+r.step.String()), token, "", ""); got.Code != http.StatusOK || got.Body.String() != unknown.Body.String() {
 			t.Errorf("%s, %s: a step that isn't an entry: %d %s, want %s", name, token, got.Code, got.Body, unknown.Body)
 		}
@@ -709,6 +710,9 @@ func TestWorkflowBoardAgreesWithTheRunPages(t *testing.T) {
 	for _, v := range []uuid.UUID{e.hidden, e.open, oneWay} {
 		for step := range e.ids[v] {
 			for i, chain := range chains {
+				if i > 1 && step != "a" {
+					break // where a run is has no part in what its starters hide
+				}
 				r := runRow{version: v, step: step, starters: chain, minute: i, log: []logged{{steps: []string{step}}}}
 				e.run(t, r)
 				r.record, r.retry, r.start = other.ID, true, step

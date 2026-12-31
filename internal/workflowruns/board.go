@@ -224,14 +224,16 @@ func (c *counter) count(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var (
-		ids   []uuid.UUID
-		exact map[uuid.UUID]int
-	)
+	ids, err := c.openSteps(ctx, c.wf)
+	if err != nil {
+		return err
+	}
+	var exact map[uuid.UUID]int
 	if all[c.wf.ID] {
-		if exact, err = c.exactOpen(ctx, c.wf); err != nil {
+		if exact, err = c.exactOpen(ctx, c.wf, ids); err != nil {
 			return err
 		}
+		ids = nil
 		// The runs at steps of older versions are read all the same, to find the
 		// version that names the step.
 		for id, n := range exact {
@@ -241,8 +243,6 @@ func (c *counter) count(ctx context.Context) error {
 				ids = append(ids, id)
 			}
 		}
-	} else if ids, err = c.openSteps(ctx, c.wf); err != nil {
-		return err
 	}
 	targets := make([]target, len(ids))
 	for i, id := range ids {
@@ -542,9 +542,9 @@ func (r *Reader) exact(ctx context.Context, wfs ...*Workflow) (map[uuid.UUID]boo
 	return out, nil
 }
 
-// tally runs a query of ids and numbers on the tenant and arg.
-func (r *Reader) tally(ctx context.Context, sql string, arg any) (map[uuid.UUID]int, error) {
-	rows, err := r.Tx.Query(ctx, sql, r.Tenant, arg)
+// tally runs a query of ids and numbers on the tenant and args.
+func (r *Reader) tally(ctx context.Context, sql string, args ...any) (map[uuid.UUID]int, error) {
+	rows, err := r.Tx.Query(ctx, sql, append([]any{r.Tenant}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("workflowruns: count runs: %w", err)
 	}
@@ -559,11 +559,14 @@ func (r *Reader) tally(ctx context.Context, sql string, arg any) (map[uuid.UUID]
 	return out, nil
 }
 
-// exactOpen counts every open run by step, from workflow_ref_open alone.
-func (r *Reader) exactOpen(ctx context.Context, wf *Workflow) (map[uuid.UUID]int, error) {
+// exactOpen counts every open run at the steps, from workflow_ref_open alone. It
+// counts step by step: grouped in one go, the runs of a large workflow would be
+// planned as a scan of the whole table.
+func (r *Reader) exactOpen(ctx context.Context, wf *Workflow, steps []uuid.UUID) (map[uuid.UUID]int, error) {
 	return r.tally(ctx, `
-SELECT step_id, count(*) FROM workflow_ref
-WHERE tenant_id = $1 AND definition_id = $2::uuid AND closed_at IS NULL AND step_id IS NOT NULL GROUP BY step_id`, wf.ID)
+SELECT s.id, x.n FROM unnest($3::uuid[]) s (id), LATERAL (
+    SELECT count(*) AS n FROM workflow_ref WHERE tenant_id = $1 AND definition_id = $2::uuid AND step_id = s.id AND closed_at IS NULL) x`,
+		wf.ID, authz.UUIDTexts(steps))
 }
 
 // openSteps lists the steps with an open run. It jumps from one step to the next
@@ -626,7 +629,7 @@ func (r *Reader) groups(ctx context.Context, cond string, targets []target) ([]*
 	readable, join := "count(*)", ""
 	if rule != "" {
 		readable = "count(r.id)"
-		join = "LEFT JOIN records r ON r.tenant_id = w.tenant_id AND r.id = w.record_id AND r.entity_definition_id = s.entity AND " + rule
+		join = "LEFT JOIN records r ON r.tenant_id = w.tenant_id AND r.id = w.record_id AND " + rule
 	}
 	rows, err := r.Tx.Query(ctx, `
 SELECT s.id, s.definition, x.* FROM unnest($2::uuid[], $3::uuid[], $4::uuid[]) s (id, definition, entity), LATERAL (
@@ -663,9 +666,9 @@ SELECT s.id, s.definition, x.* FROM unnest($2::uuid[], $3::uuid[], $4::uuid[]) s
 	return out, r.load(ctx, runs)
 }
 
-// readable is the test of whether the reader can read the record r of a run of
-// the workflow whose record type is s.entity, "" if they can read every one. Its
-// placeholders come after argBase.
+// readable is the test of whether the record r of a run is of the type that its
+// workflow is for (s.entity) and the reader can read it, "" if they can read
+// every record. Its placeholders come after argBase.
 func (r *Reader) readable(ctx context.Context, wfs []*Workflow, argBase int) (string, []any, error) {
 	var (
 		terms []string
@@ -679,7 +682,7 @@ func (r *Reader) readable(ctx context.Context, wfs []*Workflow, argBase int) (st
 		}
 		seen[w.entityID] = true
 		args = append(args, w.entityID)
-		term := "s.entity = $" + strconv.Itoa(argBase+len(args)) + "::uuid"
+		term := "r.entity_definition_id = $" + strconv.Itoa(argBase+len(args)) + "::uuid"
 		rule, err := r.Read(ctx, w.Entity, argBase+len(args))
 		if err != nil {
 			return "", nil, err
@@ -689,12 +692,16 @@ func (r *Reader) readable(ctx context.Context, wfs []*Workflow, argBase int) (st
 			term += " AND (" + ruleOf(rule) + ")"
 			args = append(args, rule.Args...)
 		}
-		terms = append(terms, "("+term+")")
+		terms = append(terms, term)
 	}
-	if every {
+	switch {
+	case every:
 		return "", nil, nil
+	case len(terms) == 1:
+		// Without s: the records are then read once and not for every step.
+		return terms[0], args, nil
 	}
-	return "(" + strings.Join(terms, " OR ") + ")", args, nil
+	return "r.entity_definition_id = s.entity AND ((" + strings.Join(terms, ") OR (") + "))", args, nil
 }
 
 // ruleOf is the read rule as one predicate.
@@ -761,8 +768,10 @@ func (q *cardQuery) read(ctx context.Context, tx pgx.Tx, after uuid.UUID, size i
 	if len(parts) > 1 {
 		next = strings.Join(parts, " UNION ") + limit
 	}
-	rows, err := tx.Query(ctx, "WITH next AS ("+next+")"+runSelect+
-		" AND outbox_id IN (SELECT outbox_id FROM next) ORDER BY outbox_id", append(slices.Clone(q.args), after)...)
+	// Each run is looked up by its key: as one join, a batch of 1,000 would be
+	// planned as a scan of the whole table.
+	rows, err := tx.Query(ctx, "WITH next AS ("+next+") SELECT x.* FROM next n, LATERAL ("+runSelect+
+		" AND outbox_id = n.outbox_id LIMIT 1) x ORDER BY x.outbox_id", append(slices.Clone(q.args), after)...)
 	if err != nil {
 		return nil, fmt.Errorf("workflowruns: list the runs of a step: %w", err)
 	}
