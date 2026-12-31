@@ -517,6 +517,53 @@ func TestTICK1684FinalStates(t *testing.T) {
 	}
 }
 
+// RFC-048 section 6: rotation shortens a key's expires_at, and nothing makes it
+// later, for any role. So an expired key stays expired.
+func TestTICK1684KeyExpiryNeverLater(t *testing.T) {
+	super, app := appFixture(t)
+	const later = "scoped_token.expires_at: a key's expiry never moves later"
+	expiry := func() string {
+		return queryString(t, super, "SELECT string_agg(expires_at::text, ',' ORDER BY tenant_id) FROM scoped_token")
+	}
+	refused := func(state string) {
+		t.Helper()
+		before := expiry()
+		for _, set := range []string{
+			"expires_at = expires_at + interval '1 microsecond'", "expires_at = created_at + interval '2160 hours'",
+			"expires_at = expires_at + interval '1 second', revoked_at = now()",
+		} {
+			for role, conn := range map[string]*pgx.Conn{"nava_app": app, "the superuser": super} {
+				_, err := execIn(conn, tenantA, "UPDATE scoped_token SET "+set+" WHERE tenant_id = $1", tenantA)
+				wantSQLState(t, state+", "+role+": "+set, err, "42501")
+				if err != nil && !strings.Contains(err.Error(), later) {
+					t.Errorf("%s, %s: %s: %v, want the guard's refusal", state, role, set, err)
+				}
+			}
+		}
+		_, err := execIn(app, tenantA, insertKey+" ON CONFLICT (tenant_id, token_hash) DO UPDATE SET expires_at = scoped_token.expires_at + interval '1 second'",
+			tenantA, appA, appA, "key")
+		wantSQLState(t, state+": a later expiry by upsert", err, "42501")
+		if got := expiry(); got != before {
+			t.Errorf("%s: expiries = %s, want %s", state, got, before)
+		}
+	}
+	allowed := func(what, set string) {
+		t.Helper()
+		if n, err := execIn(app, tenantA, "UPDATE scoped_token SET "+set); err != nil || n != 1 {
+			t.Errorf("%s: %d rows, %v; want 1, nil", what, n, err)
+		}
+	}
+	allowed("shorten a live key to the overlap", "expires_at = now() + interval '24 hours'")
+	refused("a live key")
+	allowed("the same expiry again", "expires_at = expires_at, last_used_at = now()")
+	allowed("end a live key now", "expires_at = now() - interval '1 second'")
+	refused("an expired key")
+	allowed("shorten an expired key", "expires_at = expires_at - interval '1 hour'")
+	allowed("revoke an expired key", "revoked_at = now()")
+	_, err := execIn(app, tenantA, "UPDATE scoped_token SET expires_at = now() + interval '1 day'")
+	wantSQLState(t, "a revoked key: a later expiry", err, "42501")
+}
+
 // ADR-025 D15, I4: no installation is written without an entry about it in the
 // same transaction. A key needs none of its own.
 func TestTICK1684AuditAtCommit(t *testing.T) {
