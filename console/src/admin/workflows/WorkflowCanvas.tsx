@@ -3,12 +3,13 @@
 // by dragging from a way out to a step. React Flow's attribution link stays.
 import * as React from "react"
 import dagre from "@dagrejs/dagre"
-import { Background, BaseEdge, EdgeLabelRenderer, getSmoothStepPath, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react"
+import { Background, BaseEdge, EdgeLabelRenderer, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useReactFlow, useViewportStore, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { CheckIcon, CircleAlertIcon, CircleHelpIcon, CirclePlayIcon, CircleStopIcon, HourglassIcon, PlusIcon, TriangleAlertIcon, ZapIcon } from "lucide-react"
 
 import type { Translate } from "~/i18n/i18n"
 import { lineId, type Mark, type MarkKind } from "~/runs/diagram"
+import { drawWay, wayRound, type Way } from "./lines"
 import { allowedTargets, findStep, isLocked, targetOf, waysOut, type Ref, type WorkflowBody } from "./model"
 import { AddStepMenu, lineName, StepIcon, stepName, typeName, wayName } from "./parts"
 import { StepProblem, type ViewProps } from "./WorkflowOutline"
@@ -103,10 +104,10 @@ function OpenNode({ data }: NodeProps<Node<{ ref: Ref }>>) {
   )
 }
 
-function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ ref: Ref; label: string; open: boolean }>>) {
+function LineEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ ref: Ref; label: string; open: boolean; way: Way }>>) {
   const { body, rules } = useShared()
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition: Position.Bottom, targetX, targetY, targetPosition: Position.Top })
   if (!data) return null
+  const [path, labelX, labelY] = drawWay(data.way, sourceX, sourceY, targetX, targetY)
   return (
     <>
       <BaseEdge id={id} path={path} {...(markerEnd ? { markerEnd } : {})} />
@@ -158,6 +159,7 @@ function graph({ t, body, problems }: ViewProps): { nodes: Node[]; edges: Edge[]
   // Dagre places the later line to the left: added last to first, "If yes" sits left, under its own handle.
   for (const s of body.steps) for (const w of [...waysOut(s)].reverse()) line(`step:${s.key}`, { from: s.key, way: w.id })
   dagre.layout(g)
+  for (const e of edges) e.data = { ...e.data, way: wayRound(g, e.source, e.target, e.id) }
   return {
     nodes: nodes.map((n) => {
       const at = g.node(n.id)
@@ -315,8 +317,8 @@ function RunNode({ data }: NodeProps<Node<{ key: string }>>) {
   )
 }
 
-function RunEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ label: string; taken: boolean }>>) {
-  const [path, labelX, labelY] = getSmoothStepPath({ sourceX, sourceY, sourcePosition: Position.Bottom, targetX, targetY, targetPosition: Position.Top })
+function RunEdge({ id, sourceX, sourceY, targetX, targetY, markerEnd, data }: EdgeProps<Edge<{ label: string; taken: boolean; way: Way }>>) {
+  const [path, labelX, labelY] = drawWay(data!.way, sourceX, sourceY, targetX, targetY)
   return (
     <>
       <BaseEdge id={id} path={path} {...(markerEnd ? { markerEnd } : {})} style={data?.taken ? { stroke: "var(--foreground)", strokeWidth: 2 } : { stroke: LINE, strokeDasharray: "6 4" }} />
@@ -379,6 +381,7 @@ function runGraph({ t, body, taken }: RunCanvasProps): { nodes: Node[]; edges: E
     const at = g.node(n.id)
     n.position = { x: at.x - at.width / 2, y: at.y - at.height / 2 }
   }
+  for (const e of edges) e.data = { ...e.data, way: wayRound(g, e.source, e.target, e.id) }
   return { nodes, edges, lines }
 }
 

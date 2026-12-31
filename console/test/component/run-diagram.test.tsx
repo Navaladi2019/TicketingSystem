@@ -266,3 +266,29 @@ describe("run page: focus when the diagram can't load", () => {
     await expect.element(radio(choice)).toHaveFocus()
   })
 })
+
+/** The steps a drawn line passes through, other than the two it joins. */
+function crossed(edge: string): string[] {
+  const path = document.querySelector<SVGPathElement>(`.react-flow__edge[data-id="${edge}"] path.react-flow__edge-path`)!
+  const to = path.getScreenCTM()!
+  const points = Array.from({ length: 401 }, (_, i) => path.getPointAtLength((path.getTotalLength() * i) / 400).matrixTransform(to))
+  const ends = [points[0]!, points.at(-1)!]
+  return [...document.querySelectorAll<HTMLElement>(".react-flow__node")]
+    .filter((n) => {
+      const box = n.getBoundingClientRect()
+      const inside = (p: DOMPoint) => p.x > box.left + 2 && p.x < box.right - 2 && p.y > box.top + 2 && p.y < box.bottom - 2
+      const joins = ends.some((p) => p.x >= box.left && p.x <= box.right && p.y >= box.top - 8 && p.y <= box.bottom + 8)
+      return !joins && points.some(inside)
+    })
+    .map((n) => n.getAttribute("data-id")!)
+}
+
+describe("the lines of the diagram", () => {
+  it('in the finished run, the "If no" line crosses no step', async () => {
+    await open("finished")
+    await expect.poll(() => document.querySelector('.react-flow__edge[data-id="cost/else"] path')).not.toBe(null)
+    await new Promise((r) => setTimeout(r, 200))
+    expect(crossed("cost/else")).toEqual([])
+    for (const edge of document.querySelectorAll(".react-flow__edge")) expect(crossed(edge.getAttribute("data-id")!)).toEqual([])
+  })
+})
