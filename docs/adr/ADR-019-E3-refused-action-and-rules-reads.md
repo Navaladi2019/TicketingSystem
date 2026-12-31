@@ -10,7 +10,7 @@ rfc: "none (two points left open by ADR-019-E2 and by the ORDER VERDICT on TICK-
 supersedes: none
 amends: "[[ADR-019-tenant-ontology]] D9 (E3-2); [[ADR-019-A1-assignment-fairness-and-link-cap]] A1-11 (E3-4); ADR-019 D12 (E3-4); [[ADR-019-E2-limits-version-check-switched-off-null]] E2-1 (E3-2 answers its open point); [[ADR-024-workflow-builder-and-run-view]] D8 and the table 'Who sees what' in RFC-050 (E3-1, E3-3); [[ADR-012-A3-one-exit-from-an-ai-step]] CI-8 (E3-3)"
 evidence: "Read, not run: main at 3c243855b06 (internal/workflow/recordports, internal/records/actionrun, internal/entityactions) and S89's branch at f96e4f4550b (internal/workflow/visibility). Neither step is built."
-deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 CHANGES on E3-R2, re-check APPROVE; accepts E3-R1 and E3-R2); Technical Architect (round 1 APPROVE, with text changes N1 to N4, taken in; N4 changed). Texts: docs/adr/ADR-019/E3/critique/"
+deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 CHANGES on E3-R2, re-check APPROVE; accepts E3-R1 and E3-R2); Technical Lead (E3-3 without `on_rejected`); Technical Architect (round 1 APPROVE, with text changes N1 to N4, taken in; N4 changed). Texts: docs/adr/ADR-019/E3/critique/"
 ---
 
 # ADR-019 erratum E3: when a workflow's action is refused, and who may see it
@@ -19,7 +19,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead; see [below](#invariant-check-adr-001).
 
-**What changes:** a workflow is a series of automatic steps on a ticket. Soon a step can run a named action, such as "Assign to person", or pick one from a table of rules. We settle two things: where the workflow goes when that action is refused, for example because the account of the person it names was removed; and that administrators who may not see all of the ticket's fields don't see what follows such a step if it uses a table of rules or has a path for a refused action, nor which actions a workflow ran.
+**What changes:** a workflow is a series of automatic steps on a ticket. Soon a step can run a named action, such as "Assign to person", or pick one from a table of rules. We settle two things: where the workflow goes when that action is refused, for example because the account of the person it names was removed; and that administrators who may not see all of the ticket's fields don't see what follows such a step, nor which actions a workflow ran.
 **Why:** the design named only one kind of refusal, "the action's conditions don't hold". Developers would have to guess about the others, and a wrong guess ends the whole workflow or shows something about a hidden field.
 **What you'll see when it's done:** a workflow assigns tickets to someone whose account was removed. The ticket stays as it was, and the workflow goes on along the path "if the action is refused". If its author drew no such path, the workflow fails.
 
@@ -40,7 +40,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 |---|---|
 | **E3-1 · a `rules` step reads every field** (amends ADR-024 D8) | Its `Reads` is `AllFields`, on the run page, on the board, for results and for the runs it starts. So it is a hidden choice for every reader from whom any field is hidden. This replaces RFC-050's rule for the run page, which looked at the rules stored for that run. |
 | **E3-2 · a refused action takes `on_rejected`** (amends D9) | This holds for [three kinds of refusal](#what-counts-as-refused-e3-2): **invalid inputs**, criteria that don't hold, and a change that the record's own rules refuse. Nothing is saved. **If the step has no `on_rejected`, the run fails without a retry,** as with `update_record`. The same holds for the action that a `rules` step picked. It never takes `on_no_match` then, because a rule did match. |
-| **E3-3 · what an `action` step reads** (amends ADR-024 D8) | **With `on_rejected`:** `AllFields`, as `update_record` has it, because checking the change reads the whole record. **Without:** the fields its pinned criteria name. If they can't be worked out, for example because the pin is missing, the step is hidden. If a later story lets a step fill an input from a field, that field counts too. |
+| **E3-3 · an `action` step reads every field too** (amends ADR-024 D8) | Its `Reads` is always `AllFields`. **With `on_rejected`** nothing less is correct, because checking the change reads the whole record, as in `update_record`. **Without it,** the fields of its pinned criteria would be enough, but the Technical Lead chose `AllFields` there too, as this erratum allowed ([why](#what-follows-from-e3-3)). |
 | **E3-4 · what is recorded, and who sees it** (amends A1-11 and ADR-019 D12) | A step that takes `on_rejected` writes one `not_run` entry, with the write key, in one transaction. Its reason is `inputs_invalid`, `criteria_failed` or `change_refused`. A step without `on_rejected` stores neither entry nor key, so Retry judges the action again. **`decisions` leaves out every entry of a workflow, `ran` and `not_run` alike, for a reader from whom any field is hidden.** [Details](#the-entry-e3-4). |
 
 ### What counts as refused (E3-2)
@@ -91,9 +91,9 @@ flowchart LR
 
 ### What follows from E3-3
 
-- **For P19-19:** with `on_rejected`, `Reads` needs nothing but the step. Without it, `Reads` needs the pinned criteria. S89's function passes only the step today. The Technical Lead decides in the task's text: either P19-19 passes the criteria in, or it declares `AllFields` there too. The second hides more, never less, and then E3-T6 expects that step to be hidden as well.
-- **RFC-050's row for the `action` step** ("its pinned criteria name a hidden field") now holds only without `on_rejected`.
-- **CI-8's case "criteria on visible fields only: the started run is visible"** now holds only without `on_rejected`. With it, that run is hidden from a reader from whom any field is hidden.
+- **Why also without `on_rejected`:** `Reads` gets only the step. To name the criteria's fields, the run page, the board and the AI run view would each have to load the pinned document of a run and of every run above it. The gain is small: only steps without `on_rejected` would show more. *Look again when* a customer needs those readers to see such steps. Nothing about hiding is stored, so a later change needs no migration.
+- **RFC-050's row for the `action` step** ("its pinned criteria name a hidden field") no longer holds. Neither does ADR-012-A3's text that its `Reads` names the fields of its criteria.
+- **CI-8's case "criteria on visible fields only: the started run is visible"** now holds only for a reader from whom nothing is hidden.
 
 ### The entry (E3-4)
 
@@ -132,7 +132,7 @@ Publishing a workflow, and `draft:check`, warn if an `action` step has no `on_re
 | E3-T3 | A `rules` step whose matched rule names an action that is refused: `on_rejected`, not `on_no_match`, and the round-robin cursor hasn't moved | S81 |
 | E3-T4 | A version conflict (also `actionrun.StaleError`), a deadlock and a missing pin never take `on_rejected`. The first two are tried again | S81 |
 | E3-T5 | **The entry** holds no input value, also when the input is a secret. **Who sees it:** the criteria name a hidden field, once met and once not, with and without `on_rejected`. For an admin and for other staff with that mask, `decisions` has no entry in any of the four cases. (Not met and without `on_rejected`, there is none for anyone.) With more entries than one page holds, the pages are full and the last has no cursor. A reader who sees every field gets `ran` or `not_run`, and only an admin among them the reason | S81 |
-| E3-T6 | CI-8 with both real steps: for a reader with one hidden field that no rule and no criterion names, what follows a `rules` step, and an `action` step with `on_rejected`, is hidden, and so is a run that either started. An `action` step without `on_rejected` stays visible. A reader with nothing hidden sees all of it. The page and the board agree | S81 |
+| E3-T6 | CI-8 with both real steps: for a reader with one hidden field that no rule and no criterion names, what follows a `rules` step or an `action` step, with and without `on_rejected`, is hidden, and so is a run that either started. A reader with nothing hidden sees all of it. The page and the board agree | S81 |
 
 **API test scenarios.** No operation and no status is added. `GET /api/v1/records/{entity}/{id}/decisions` keeps A3's scenarios, with E3-T5 under 200. The run page, the board and the ticket's list of runs keep ADR-024's, with E3-T6 under 200 and 404.
 
