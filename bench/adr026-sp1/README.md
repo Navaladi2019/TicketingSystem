@@ -36,6 +36,14 @@ The machine is `nava-bench`: Linux, 4 cores, 8 GB, 20 GB of disk. It needs Docke
 - The rounds of one table are one unit, because they are compared with "today" of the same session. A cut there costs at most 55 minutes.
 - Each table starts on a new database, so a table that runs after a cut starts from the same size as any other. The table with 3 and 5 handlers is one of them.
 - If the machine is paused during a pair or a round and then goes on, that pair or round is repeated.
+- **A lost database:** if PostgreSQL stops during a pair or a table's last round, its file can still be finished, with the flag "failed saves", and `start` then skips it. Look at `error_text`. If the database was gone, move that file out of the folder and run `start` again. Do this only for a lost database, never because of the numbers, and name the file in the results.
+
+**What was different in the slot of 31 December 2026.** Nothing in the harness changed; this is what the machine needed.
+
+- **Disk:** the harness was planned for 200 saves a second. The first minutes gave about 780, and the database grew 5.4 MB a second with 11 GB free, so a whole table on one database would have filled the disk.
+- **Rounds of 30 s, not 60 s** (`NAVA_PERF_SECONDS=30`), on a database of their own. `slot-drive.sh` ran beside `run.sh`: after a table's three pairs it ended the test once and started it again. The pairs are unchanged. It also ends the test when less than 1.5 GB is free.
+- **Docker** kept its data on the root disk (7 GB free) and saw 2 of the 4 cores. Its data folder was moved to `/data` and Docker was restarted before `build`.
+- The harness log says "400 tenants". That is a fixed text of the older test; the database had 20.
 
 ## What is compared
 
