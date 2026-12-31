@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"syscall"
 	"time"
@@ -123,6 +124,42 @@ func (g *egressGuard) public(a netip.Addr) bool {
 
 func refused(reason string) error { return fmt.Errorf("%w: %s", ErrEgressRefused, reason) }
 
+// checkLookupTimeout bounds the name lookup of CheckPublicURL.
+const checkLookupTimeout = 3 * time.Second
+
+// CheckPublicURL tells, without connecting, whether an EgressPublicOnly client
+// with the default options would refuse u now. It is for a URL that is being
+// saved; the client checks again on every connection. A name that does not
+// resolve is ErrEgressRefused too, so that the answer says nothing about the
+// names of our own network.
+func CheckPublicURL(ctx context.Context, u *url.URL) error {
+	return checkPublicURL(ctx, OutboundOptions{}, u)
+}
+
+func checkPublicURL(ctx context.Context, opts OutboundOptions, u *url.URL) error {
+	g, err := newEgressGuard(opts)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" || u.Hostname() == "" {
+		return refused("scheme or host not allowed")
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+	}
+	lctx, cancel := context.WithTimeout(ctx, checkLookupTimeout)
+	defer cancel()
+	_, _, err = g.resolve(lctx, "tcp", u.Hostname(), port)
+	switch {
+	case err == nil, errors.Is(err, ErrEgressRefused):
+		return err
+	case ctx.Err() != nil:
+		return ctx.Err()
+	}
+	return refused("address not found")
+}
+
 // dialContext resolves host itself and connects only when every address is
 // public: one private answer among public ones refuses the whole name, so a
 // DNS operator cannot steer a retry onto it. Addresses are tried in order.
@@ -131,26 +168,9 @@ func (g *egressGuard) dialContext(ctx context.Context, network, address string) 
 	if err != nil {
 		return nil, refused("bad address")
 	}
-	port, err := strconv.Atoi(portText)
-	if err != nil || !g.ports[port] {
-		return nil, refused("port not allowed")
-	}
-	var addrs []netip.Addr
-	if a, perr := netip.ParseAddr(host); perr == nil {
-		addrs = []netip.Addr{a}
-	} else {
-		addrs, err = g.lookup(ctx, lookupNetwork(network), host)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if len(addrs) == 0 {
-		return nil, refused("no address")
-	}
-	for _, a := range addrs {
-		if !g.public(a) {
-			return nil, refused("address not public")
-		}
+	addrs, port, err := g.resolve(ctx, network, host, portText)
+	if err != nil {
+		return nil, err
 	}
 	var last error
 	for _, a := range addrs {
@@ -161,6 +181,32 @@ func (g *egressGuard) dialContext(ctx context.Context, network, address string) 
 		last = err
 	}
 	return nil, last
+}
+
+// resolve returns the addresses of host, all of them public, and the port.
+func (g *egressGuard) resolve(ctx context.Context, network, host, portText string) ([]netip.Addr, int, error) {
+	port, err := strconv.Atoi(portText)
+	if err != nil || !g.ports[port] {
+		return nil, 0, refused("port not allowed")
+	}
+	var addrs []netip.Addr
+	if a, perr := netip.ParseAddr(host); perr == nil {
+		addrs = []netip.Addr{a}
+	} else {
+		addrs, err = g.lookup(ctx, lookupNetwork(network), host)
+		if err != nil {
+			return nil, 0, err
+		}
+	}
+	if len(addrs) == 0 {
+		return nil, 0, refused("no address")
+	}
+	for _, a := range addrs {
+		if !g.public(a) {
+			return nil, 0, refused("address not public")
+		}
+	}
+	return addrs, port, nil
 }
 
 func lookupNetwork(network string) string {
