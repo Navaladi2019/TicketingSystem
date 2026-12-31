@@ -207,6 +207,7 @@ function StepsCard({ t, client, run, type, starting }: { t: Translate; client: R
   const search = useSearch({ strict: false }) as { view?: unknown }
   const navigate = useNavigate()
   const diagram = !narrow && search.view === "diagram"
+  const choices = { list: React.useRef<HTMLInputElement>(null), diagram: React.useRef<HTMLInputElement>(null) }
   const show = (view: "list" | "diagram") => void navigate({ to: ".", search: (view === "diagram" ? { view } : {}) as never, replace: true })
   return (
     <section aria-label={t("runs.page.steps")} className={`${card} overflow-hidden`}>
@@ -217,7 +218,7 @@ function StepsCard({ t, client, run, type, starting }: { t: Translate; client: R
             <legend className="sr-only">{t("admin.wf.builder.view")}</legend>
             {(["list", "diagram"] as const).map((v) => (
               <label key={v} className={tab}>
-                <input type="radio" name="run-view" className="sr-only" checked={diagram === (v === "diagram")} onChange={() => show(v)} />
+                <input ref={choices[v]} type="radio" name="run-view" className="sr-only" checked={diagram === (v === "diagram")} onChange={() => show(v)} />
                 {t(`runs.view.${v}`)}
               </label>
             ))}
@@ -225,7 +226,7 @@ function StepsCard({ t, client, run, type, starting }: { t: Translate; client: R
         )}
       </div>
       {diagram ? (
-        <RunDiagram t={t} client={client} run={run} type={type} onShowList={() => show("list")} />
+        <RunDiagram t={t} client={client} run={run} type={type} onShowList={() => (choices.list.current?.focus(), show("list"))} onTryAgain={() => choices.diagram.current?.focus()} />
       ) : run.state === "unknown" && run.steps.length === 0 && !run.further_steps_hidden && !run.earlier_steps_missing ? (
         <p className="flex items-center gap-4 px-5 py-4 text-sm text-muted-foreground">
           {starting ? <Loader2Icon aria-hidden="true" className="size-5 shrink-0 text-primary motion-safe:animate-spin" /> : <ClockIcon aria-hidden="true" className="size-5 shrink-0" />}
