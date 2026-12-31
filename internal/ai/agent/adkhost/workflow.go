@@ -46,6 +46,8 @@ type carry struct {
 	Turns, Calls int
 	Setup        agent.Setup
 	Waiting      waiting
+	// Settling: ADK is done, and only finish is left.
+	Settling bool
 }
 
 // waiting is the proposal that a person decides on.
@@ -103,8 +105,8 @@ func (l *loop) run(from *carry) (*carry, error) {
 	} else {
 		l.setup, l.turns, l.calls, l.waiting = from.Setup, from.Turns, from.Calls, &from.Waiting
 	}
-	if l.failure != "" {
-		return nil, l.finish()
+	if l.failure != "" || from != nil && from.Settling {
+		return l.finish()
 	}
 	if err := l.start(from); err != nil {
 		return nil, err
@@ -148,7 +150,7 @@ func (l *loop) run(from *carry) (*carry, error) {
 			}
 		}
 	}
-	return nil, l.finish()
+	return l.finish()
 }
 
 // do runs an activity. One that fails for good ends the agent's run.
@@ -255,19 +257,40 @@ func (l *loop) wait() (status agent.SuggestionStatus, again bool) {
 	}
 }
 
-// finish ends the run in the database, whatever ADK did or left out.
-func (l *loop) finish() error {
+// finish ends the run in the database, whatever ADK did or left out. If a
+// suggestion is still open it waits for the decision, and an action that may
+// run and hasn't is run first. It returns what the next run of the workflow
+// starts with if that wait needs one.
+func (l *loop) finish() (*carry, error) {
+	ran := map[int]bool{}
 	for {
 		var done bool
 		if err := workflow.ExecuteActivity(l.ctx, FinishActivity, l.failure).Get(l.ctx, &done); err != nil {
-			return err
+			return nil, err
 		}
 		if done {
-			return nil
+			return nil, nil
 		}
-		// An action that may run hasn't, or a suggestion is open. ADK lost it, so
-		// the run fails: that closes both.
-		l.failure = agent.FailUnavailable
+		var left agent.Left
+		if l.failure = l.do(LeftActivity, &left); l.failure != "" || !left.Found {
+			continue // failed, or decided meanwhile
+		}
+		if left.Waits {
+			l.waiting = &waiting{CallNo: left.CallNo}
+			if _, again := l.wait(); again {
+				return &carry{Turns: l.turns, Calls: l.calls, Setup: l.setup, Waiting: *l.waiting, Settling: true}, nil
+			}
+			continue
+		}
+		if ran[left.CallNo] { // it reports success and changes nothing
+			l.failure = agent.FailActionFailed
+			continue
+		}
+		ran[left.CallNo] = true
+		var res callResult
+		if l.failure = l.do(ApplyActivity, &res, left.CallNo); l.failure == "" {
+			l.failure = res.Failure
+		}
 	}
 }
 

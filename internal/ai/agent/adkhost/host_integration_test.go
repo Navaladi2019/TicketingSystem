@@ -56,7 +56,8 @@ type double = agenttest.Tools
 // the action may run.
 type tools struct {
 	*double
-	pool *pgxpool.Pool
+	forget int // the first calls of a proposal report success and write nothing
+	pool   *pgxpool.Pool
 }
 
 const applySQL = `UPDATE agent_action a SET status = 'applied' WHERE a.tenant_id = $1 AND a.run_id = $2 AND a.call_no = $3 AND a.status = 'staged'
@@ -65,6 +66,10 @@ AND (a.policy = 'auto' OR EXISTS (SELECT 1 FROM ai_suggestion s WHERE s.tenant_i
 func (t *tools) Call(ctx context.Context, run agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
 	if !strings.HasPrefix(call.Name, agent.ProposePrefix) {
 		return t.double.Call(ctx, run, call)
+	}
+	if t.forget > 0 {
+		t.forget--
+		return agent.ToolResult{Status: agent.ToolApplied, Content: json.RawMessage(`{}`)}, nil
 	}
 	n := 0
 	if err := workerguard.InTenantTx(ctx, t.pool, func(tx pgx.Tx) error {
@@ -155,6 +160,11 @@ func (r *requests) count() int {
 }
 
 var agentVersions = 1 //nolint:gochecknoglobals // a published version can't change, so each rig adds one
+
+func seed(db *aitest.Database) {
+	db.Seed()
+	db.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
+}
 
 // newRig creates an agent run as the parent does.
 func newRig(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *rig {
@@ -399,6 +409,51 @@ func (r *rig) replay(h *historypb.History) error {
 		worker.ReplayWorkflowHistoryOptions{OriginalExecution: r.execution(h)})
 }
 
+// store stages a proposal behind the workflow's back.
+func (r *rig) store(callNo int) {
+	r.T.Helper()
+	target := json.RawMessage(`{"name":"propose_triage","arguments":{}}`)
+	if _, err := r.runs.Stage(r.as(), r.run, r.step, agent.Staged{CallNo: callNo, Action: "triage", Target: target, Payload: target, Wait: 3600}); err != nil {
+		r.T.Fatal(err)
+	}
+}
+
+// Whatever ADK lost, a run ends only when nothing is open and every accepted
+// action has run.
+func TestFinishSettlesWhatIsLeft(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	t.Run("an accepted action that hasn't run", func(t *testing.T) {
+		r := newRig(t, db, step{}, propose("a"))
+		r.tools.forget = 1
+		r.start().decide(true)
+		r.ended(workerguard.ExitNext, 1)
+	})
+	t.Run("one that never runs", func(t *testing.T) {
+		r := newRig(t, db, step{}, propose("a"))
+		r.tools.forget = 9
+		r.start().decide(true)
+		r.ended(workerguard.ExitOnError, 0)
+	})
+	for name, history := range map[string]int{"an open suggestion": 0, "an open suggestion, continued as new": 24} {
+		for accept, want := range map[bool]workerguard.Exit{true: workerguard.ExitNext, false: workerguard.ExitOnRejected} {
+			t.Run(fmt.Sprintf("%s, accepted=%v", name, accept), func(t *testing.T) {
+				r := newRig(t, db, step{history: history}, says("Nothing to do."))
+				r.store(7)
+				r.start().decide(accept)
+				applied := 0
+				if accept {
+					applied = 1
+				}
+				r.ended(want, applied)
+				if n := len(r.histories()); (n > 1) != (history > 0) {
+					t.Errorf("%d runs of the workflow", n)
+				}
+			})
+		}
+	}
+}
+
 // --- the script ----------------------------------------------------------------
 
 func call(id, name string) fake.ToolCall {
@@ -423,8 +478,7 @@ func after(contains string, s fake.Step) fake.Step {
 // upgrade of ADK (docs/pins.md).
 func TestA3CI3(t *testing.T) {
 	db := aitest.Migrated(t)
-	db.Seed()
-	db.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
+	seed(db)
 	const modelCall = googleadk.InvokeModelActivityName
 	for name, c := range map[string]struct {
 		step
@@ -471,8 +525,7 @@ func TestA3CI3(t *testing.T) {
 // one_at_a_time and don't count.
 func TestA3CI4(t *testing.T) {
 	db := aitest.Migrated(t)
-	db.Seed()
-	db.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
+	seed(db)
 	for name, c := range map[string]struct {
 		step
 		script  []fake.Step

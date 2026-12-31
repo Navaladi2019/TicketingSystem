@@ -532,6 +532,38 @@ func (r Runs) Finish(ctx context.Context, run RunRef, failed bool) (exit workerg
 	return exit, nil
 }
 
+// Left is what Finish refuses to end a run with.
+type Left struct {
+	// CallNo is the proposal's, and Found is false if there is none.
+	CallNo int
+	Found  bool
+	// Waits: nobody has decided on it yet. Otherwise the action may run and
+	// hasn't.
+	Waits bool
+}
+
+const leftSQL = `SELECT a.call_no, coalesce(s.status = 'pending', false)
+FROM agent_action a
+LEFT JOIN ai_suggestion s ON s.tenant_id = a.tenant_id AND s.run_id = a.run_id AND s.call_no = a.call_no
+WHERE a.tenant_id = $1 AND a.run_id = $2
+  AND (s.status = 'pending' OR (a.status = 'staged' AND (s.status = 'accepted' OR a.policy = 'auto')))
+ORDER BY a.call_no LIMIT 1`
+
+// Left reads the first proposal that Finish refuses to end the run with.
+func (r Runs) Left(ctx context.Context, run RunRef) (l Left, err error) {
+	err = r.tx(ctx, run.Tenant, func(tx pgx.Tx) error {
+		switch err := tx.QueryRow(ctx, leftSQL, run.Tenant, run.ID).Scan(&l.CallNo, &l.Waits); {
+		case errors.Is(err, pgx.ErrNoRows):
+		case err != nil:
+			return fmt.Errorf("agent: read what is left to do: %w", err)
+		default:
+			l.Found = true
+		}
+		return nil
+	})
+	return l, err
+}
+
 const (
 	exitByIDSQL  = `SELECT exit, closed_at IS NOT NULL FROM agent_run WHERE tenant_id = $1 AND id = $2`
 	exitByKeySQL = `SELECT exit, closed_at IS NOT NULL FROM agent_run WHERE tenant_id = $1 AND run_key = $2`

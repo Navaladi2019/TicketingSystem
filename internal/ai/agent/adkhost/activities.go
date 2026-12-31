@@ -108,6 +108,14 @@ func (h *Host) finish(ctx context.Context, failure agent.Failure) (bool, error) 
 	return err == nil, err
 }
 
+func (h *Host) left(ctx context.Context) (agent.Left, error) {
+	run, err := runOf(ctx)
+	if err != nil {
+		return agent.Left{}, err
+	}
+	return h.Calls.Left(ctx, run)
+}
+
 // --- the model ----------------------------------------------------------------
 
 // modelName is what ADK calls every model. Which one answers is in agent_run.

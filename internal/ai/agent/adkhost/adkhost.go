@@ -38,6 +38,7 @@ const (
 	ExpireActivity    = "nava.agent.Expire"
 	AnswerActivity    = "nava.agent.Answer"
 	FinishActivity    = "nava.agent.Finish"
+	LeftActivity      = "nava.agent.Left"
 )
 
 // maxHistory is the number of events after which a run continues as new before
@@ -78,6 +79,7 @@ func (h *Host) Register(w worker.Registry) error {
 	for name, fn := range map[string]any{
 		PrepareActivity: h.prepare, ReadActivity: h.read, ProposeActivity: h.propose, ApplyActivity: h.apply,
 		DecisionsActivity: h.decisions, ExpireActivity: h.expire, AnswerActivity: h.answer, FinishActivity: h.finish,
+		LeftActivity: h.left,
 	} {
 		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}
