@@ -70,7 +70,7 @@ Locking only the ticket would not do: an attempt that finds its saved change nev
 
 ## Known limits
 
-- **The loop is a chain of nine workflows,** not two that start each other. A workflow starts at most once per ticket for one save and all that follows from it (ADR-001-A5), so two can't loop. The ninth change in a row is over the limit of eight.
+- **The loop is a chain of nine workflows,** not two that start each other. A workflow starts at most once per ticket for one save and all that follows from it, so two that *start* each other stop after one round (ADR-001-A5). Two that are both running already and wake each other can reach the limit (A5-7), but the chain is simpler and reaches the same one: the ninth change in a row is over the limit of eight.
 - **The program's account is made with SQL.** Nobody can register one since ADR-007-A3. The kit adds a user to the administrators, marks it as a program's in the database and uses it at once, before the next group sync refuses it. It is removed from Keycloak at the end.
 - The cost center is filled in with a request, also in the test on screen.
 - The kit's steps and workflows have no names, so the screens show their keys.

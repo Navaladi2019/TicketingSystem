@@ -78,6 +78,10 @@ soon() {
 }
 has() { echo "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = 's88-$1' AND query LIKE '%pg_sleep%' AND wait_event = 'PgSleep')"; } # <name>: it has its lock
 
+# again <service>: starts a killed container. Not with "dc start": that runs the one-shot services it depends on again,
+# and migrate would wait for the lock on the saved changes, and the worker for migrate.
+again() { docker start "$(dc ps -aq "$1")" >/dev/null || die "could not start $1"; }
+
 # save_then_fail <record> <run>: the run's change is saved, but the worker is killed before it can say so, and
 # every later attempt of the step fails until the engine gives up (ten attempts, about six minutes).
 #   1  Hold the ticket. The step has looked for its own earlier change, found none, and waits for the ticket.
@@ -99,7 +103,12 @@ save_then_fail() {
 	dc kill nava-worker >/dev/null 2>&1 || die "could not kill nava-worker"
 	eq "check 5: the change is saved and the run is still open (version, outcome, changes by workflows, open)" \
 		"$(content "$1") $(psql_su "SELECT closed_at IS NULL FROM workflow_ref WHERE outbox_id = '$2'")" "2 budget set 1 t"
-	dc start temporal nava-worker >/dev/null 2>&1 || die "could not start temporal and nava-worker"
+	again temporal
+	again nava-worker
+	# Without this, a worker that never came back looks like a run that takes long.
+	wait_for 120 "SELECT EXISTS (SELECT 1 FROM pg_stat_activity w JOIN pg_stat_activity h ON h.pid = ANY (pg_blocking_pids(w.pid)) WHERE h.application_name = 's88-keys' AND w.usename = 'nava_worker')" ||
+		die "check 5: no new attempt of the step within 120 s: $(dc ps -a --format '{{.Service}} {{.Status}}' temporal nava-worker | tr '\n' ';')"
+	pass "check 5: the worker is back and tries the step again"
 	wait_closed "$2" 720
 	let_go keys
 }
