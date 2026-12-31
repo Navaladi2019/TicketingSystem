@@ -43,7 +43,7 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
 
 ## Story independence
 
-- **Up to three stories may be open at once** (owner, 2026-12-26). They may share only the files in this table, and only as it says:
+- **Up to five stories may be open at once** (Technical Lead, 2026-12-31, after the owner asked for more parallel work; three before). They may share only the files in this table, and only as it says:
 
   | Kind | Files | What a story may do there |
   |---|---|---|
@@ -51,6 +51,8 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
   | Permission lists | `db/grants.yaml`, `db/audited-tables.yaml`, `db/tenant-tables.yaml` (from S64), `internal/audit/subjects` | Add or change its own entries |
   | Isolation lists | `internal/db/catalog/policy.go`, `internal/tenancy/isolation/registry.go`, `internal/tenancy/isolation/testdata/seed.sql` | Add its own entries, nothing else (see below) |
   | Expected lists in database tests | the lists in `internal/db/dbtest`, `internal/db/grants/manifest_test.go` and `internal/db/audited/manifest_test.go` that repeat what the files above say. Test logic is not covered | Add its own entries. A merge conflict keeps every side's entries. Removing or changing another story's entry, or loosening a check, needs a CTO ruling (CTO, 2026-12-27, TICK-1569) |
+  | Lists in server tests | the lists of codes, operations and routes in `internal/server/entitytypes_test.go`, `internal/server/handlers_direct_test.go`, `internal/server/idempotency_completion_integration_test.go` and `internal/tenancy/isolation/ci_e5_integration_principal_isolation_test.go`. Test logic is not covered | Add its own entries. A merge conflict keeps every side's entries. Removing one or loosening a check needs a CTO ruling (CTO, 2026-12-31, TICK-1507) |
+  | Coverage exemptions | `api/integration-coverage-exempt.json`, `docs/acceptance/guide/build/coverage-exempt.json` | Add entries for its own new operations. A merge conflict keeps every side's entries. An entry for 401, 403 or 404, or a change to another story's entry, needs the Security & Multi-Tenancy Reviewer's approval (CTO, 2026-12-31, TICK-1507) |
   | API definitions | `api/openapi.yaml`, `api/paths/`, `api/portal.openapi.yaml`, `api/errors.yaml`, `api/CHANGELOG.md` | Add or change its own operations, codes and lines |
   | Error codes | `internal/platform/problem`: the constant, its line in `Codes()` and the count in the test | Add its own codes |
   | Route registration | `internal/server/api.go`: only the lines that register the story's own routes, which are its entries in the body-refusal, idempotency-pattern and error-code lists | Add its own lines |
@@ -62,7 +64,7 @@ A story that merged through its story PR needs no entry. A bad entry (unknown st
   - A story only adds its own entries. It never changes or removes another entry, and a merge conflict keeps both sides' entries.
   - A story that must change or remove an existing entry needs a CTO ruling first, before another story that uses the same file is open beside it. The ruling says which side wins a merge conflict on that entry.
   - `policy.go` and `registry.go` still need CTO sign-off as well as the security review (`docs/delivery/review-paths.yaml`).
-- **Never shared, because they switch checks off:** `db/global-tables.yaml` (a table listed there skips the tenant checks), `api/approved-breaking-changes.txt`, `api/integration-coverage-exempt.json` and `docs/acceptance/guide/build/coverage-exempt.json`. Only one open story may change each of them.
+- **Never shared, because they switch checks off:** `db/global-tables.yaml` (a table listed there skips the tenant checks) and `api/approved-breaking-changes.txt`. Only one open story may change each of them.
 - **The rest of `internal/server/api.go` is never shared.** It builds the sign-in and access checks.
 - **Every story that merges after another one** first merges `main` into its branch, orders its migrations after the ones already there, regenerates the generated files and reruns the full CI with the `ci:full` label. `ci:run` alone skips part of the database and stack tests. Security reviews stay as they are.
 - **Two open stories never change the same hand-written code.** When a plan or grooming splits work into stories, list the files and packages each story is expected to change. Check the lists for overlap before any story starts. If two stories need the same file, one story's part goes into `main` first as a standalone PR, or one story waits.
