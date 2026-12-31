@@ -4,8 +4,8 @@ section: operations
 status: in-progress
 sources: [sdk/ts/package.json, sdk/ts/.nvmrc, sdk/ts/src/index.ts, sdk/ts/src/client.ts, sdk/ts/src/errors.ts, sdk/ts/src/version.ts, sdk/ts/src/total.ts, sdk/ts/test/total.test.ts, make/sdk.mk, scripts/ci/sdk-changed.sh, Taskfile.yml, .github/workflows/ci.yml, docs/quality/ci-pipeline.md, examples/sdk-node/README.md, sdk/ts/src/portal.ts, api/portal.openapi.yaml]
 adrs: [ADR-007, ADR-006-A2]
-stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85, S87, S89]
-operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries, listRecordRuns, getWorkflowRun, stopWorkflowRun]
+stories: [S25, S21, S47, S48, S49, S51, S76, S70, S85, S87, S89, S88]
+operations: [listRecords, getRecord, createRecord, patchRecord, getRecordHistory, listRecordComments, addRecordComment, listRecordTransitions, transitionRecord, listEntityTypes, getEntityTypeCapabilities, listGroups, createEntityType, publishEntityTypeVersion, getEntityTypeVersion, listEntityTypeBackfillFailures, getEntityTypeAccess, putEntityTypeAccess, explainAccess, exportAuditEntries, listRecordRuns, getWorkflowRun, stopWorkflowRun, getWorkflowBoard, retryWorkflowRun]
 packages: [sdk/ts]
 ---
 
@@ -90,12 +90,14 @@ Pass the same `idempotencyKey` when you retry a submit, and a new one after any 
 
 ## Workflow calls (S87)
 
-`workflows` has the calls of the [workflow builder](../system/console-admin.md#workflows-s87). All are for tenant admins; auditors may use `list`, `versions`, `version` and `stepTypes`.
+`workflows` has the calls of the [workflow builder](../system/console-admin.md#workflows-s87). All are for tenant admins; auditors may use `list`, `versions`, `version`, `stepTypes`, `board` and `boardRuns`.
 
 | Call | Request |
 |---|---|
 | `workflows.list({ cursor, limit })` | `GET /api/v1/workflow-definitions` |
 | `workflows.versions(key, { limit })`, `workflows.version(key, n)` | `GET .../{key}/versions`, `GET .../{key}/versions/{n}` |
+| `workflows.board(key, { version })` | `GET .../{key}/board`: the runs per step, for a [board](../system/console-admin.md#the-board-of-a-workflow-s88) (S88) |
+| `workflows.boardRuns(key, runs, { version, cursor, limit })` | the same with `runs`, which is `failed`, `hidden` or a step's id: one page of its runs, oldest first |
 | `workflows.stepTypes()` | `GET /api/v1/workflow-step-types` |
 | `workflows.draft(key)` | `GET .../{key}/draft`, with its `etag` |
 | `workflows.saveDraft(key, json, { etag, idempotencyKey })` | `PUT .../{key}/draft`; `etag: null` creates one |
@@ -113,8 +115,11 @@ Pass the same `idempotencyKey` when you retry a submit, and a new one after any 
 | `records.runs(type, id, { cursor, limit })` | `GET /api/v1/records/{entity}/{id}/runs` | staff who may read the ticket |
 | `workflowRuns.get(id)` | `GET /api/v1/workflow-runs/{id}` | tenant admins and auditors |
 | `workflowRuns.stop(id, { idempotencyKey })` | `POST /api/v1/workflow-runs/{id}:stop` | tenant admins |
+| `workflowRuns.retry(id, { idempotencyKey })` (S88) | `POST /api/v1/workflow-runs/{id}:retry`; the answer is the new run, whose `state` is `unknown` until it has started | tenant admins |
 
-If a stop gets no answer, send it again with the same `idempotencyKey`.
+A count has `count`, or `not_all_counted: true` and no number. Don't show that as 0.
+
+If a stop or a retry gets no answer, send it again with the same `idempotencyKey`.
 
 ## List totals: `describeTotal`
 

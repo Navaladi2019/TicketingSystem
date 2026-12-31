@@ -15,6 +15,8 @@ owner: Technical Lead
 
 > **Order, 2026-12-30** ([decision](decisions/2026-12-30-s88-before-s81.md); ORDER VERDICT: APPROVED by the Solution Architect on TICK-1680): **S88 goes before S81.** It starts when S89 and S87 are in `main`. S81 joins the two up (D-24-14).
 
+> **S88 as built, 2027-01-01** ([decision](decisions/2027-01-01-s88-as-built.md)): auditors also get the audit log in the console, and Retry at an AI step moves to TICK-1354.
+
 ## Summary
 
 **Decided: the builder comes first** (D-24-12), with the run view beside its screens. The first builder has no `action` and `rules` steps; it can still assign a ticket with `update_record`. **Until S89 is in `main`, nobody but our operators can stop a run, so no customer goes live before that.**
@@ -78,9 +80,9 @@ flowchart LR
 | P24-17 | S87 | `frontend-dev` | Canvas | P24-16 |
 | P24-18 | S87 | `frontend-dev` | Check and publish | P24-16 |
 | P24-19, 20 | S87 | `qa`, Technical Lead | Kit, handbook | P24-17, P24-18 |
-| P24-21 TICK-1968 | S88 | `core-dev` | `ClaimRetryStart`, retry route, what a retried run shows | S89, S87 |
+| P24-21 TICK-1968 | S88 | `core-dev` | `ClaimRetryStart`, retry route, what a retried run shows. Without AI steps: TICK-1354 adds them | S89, S87 |
 | P24-22 TICK-1969 | S88 | `backend-dev` | Board route, its two indexes, failed count in the workflow list | P24-21 |
-| P24-23 TICK-1970 | S88 | `frontend-dev` | Board, **Retry**, run diagram. First a design step for six states that aren't drawn | P24-21, P24-22, Stitch |
+| P24-23 TICK-1970 | S88 | `frontend-dev` | Board, **Retry**, run diagram, and the audit log for auditors. First a design step for six states that aren't drawn | P24-21, P24-22, Stitch |
 | P24-24, 25 TICK-1971, 1972 | S88 | `qa`, Technical Lead | Kit, handbook | P24-23 |
 
 S89 has six tasks (changed 2026-12-31 from eight): TICK-1957 (P24-02), TICK-1946 (P24-03, P24-04), TICK-1958 (P24-05, P24-06), TICK-1947 (P24-07), TICK-1959 (P24-08) and TICK-1960 (P24-09). It needs five roles, and its Temporal policy is a PR of its own.
@@ -196,7 +198,7 @@ Two stories open at once share only what "Story independence" in [branching-stra
 2. **Release gate: no customer installation goes live before S89 is in `main`.** Until then nobody but our operators can stop a run. If one exists when S90 ships, publish refuses `result` and `on_rejected` with `not_available` for one release.
 3. **The Temporal policy** from P24-04, before S89's workers.
 4. **S89:** the stop route is safe because S36's workers already refuse writes for a closed run.
-5. **S90, then S88:** S90 must be running everywhere before S88's retry route opens. Check when S88 merges whether an installation exists.
+5. **S90, then S88:** S90 must be running everywhere before S88's retry route opens. Check when S88 merges whether an installation exists. On 2027-01-01 there was none on record.
 
 ## The cut
 

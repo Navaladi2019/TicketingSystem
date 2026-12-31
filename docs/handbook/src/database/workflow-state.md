@@ -3,10 +3,10 @@ title: "Workflow state"
 section: database
 status: delivered
 tables: [workflow_definitions, workflow_definition_versions, workflow_drafts, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired, workflow_walk_log]
-adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-019-A3, ADR-024-E1, ADR-024-E2]
-stories: [S11b, S36, S77, S78, S90, S80, S89]
-sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md, docs/data/entity-actions.md, db/migrations/20261230020000_workflow_ref_stop_starters.sql, db/migrations/20261230020100_workflow_walk_log.sql, internal/workerguard/position.go]
-tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses, TestTICK1644Pin, TestTICK1957WalkLogTenantIsolation, TestTICK1957Rights, TestTICK1957WalkLogLimits, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned, TestTICK1957Starters, TestTICK1957PurgeTakesTheLog, TestTICK1957UpDownUp, TestWalkLog_WhenARowIsWritten, TestWalkLog_ARefusedSaveLogsNothing, TestRunCheckRolloutBooksOneCheckPerTenantWithWorkflows]
+adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-019-A3, ADR-024-E1, ADR-024-E2, ADR-024-E4]
+stories: [S11b, S36, S77, S78, S90, S80, S89, S88]
+sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md, docs/data/entity-actions.md, db/migrations/20261230020000_workflow_ref_stop_starters.sql, db/migrations/20261230020100_workflow_walk_log.sql, internal/workerguard/position.go, db/migrations/20261231020200_workflow_ref_failed_index.sql, db/migrations/20261231020300_workflow_ref_open_retry_index.sql, internal/workflowruns/board.go]
+tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses, TestTICK1644Pin, TestTICK1957WalkLogTenantIsolation, TestTICK1957Rights, TestTICK1957WalkLogLimits, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned, TestTICK1957Starters, TestTICK1957PurgeTakesTheLog, TestTICK1957UpDownUp, TestWalkLog_WhenARowIsWritten, TestWalkLog_ARefusedSaveLogsNothing, TestRunCheckRolloutBooksOneCheckPerTenantWithWorkflows, TestRetryClaimRows, TestWorkflowBoardPlans]
 ---
 
 Workflow definitions, and the small tables that track workflow starts:
@@ -115,7 +115,7 @@ note: `docs/data/workflow-definitions.md`.
 | | `base_version` | the published version it was made from; 0 = never published |
 | `workflow_definitions` | `enabled`, `switched_off_at` | whether new starts are allowed, and since when not. Every older workflow is on |
 | `workflow_definition_versions` | `layout`, `name`, `labels`, `result_labels` | what the builder shows of a version; empty for older ones. They change nothing that runs |
-| `workflow_ref` | `retry_of`, `write_key_run_id`, `start_step_id` | for a [retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90): the failed run, the run whose write key the first step uses, and that step. All three are set or none is. **Nothing writes them before S88** |
+| `workflow_ref` | `retry_of`, `write_key_run_id`, `start_step_id` | for a [retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90): the failed run, the run whose write key the first step uses, and that step. All three are set or none is. The [retry route](#the-board-and-retry-s88) writes them |
 
 - **One draft per key,** shared by the tenant's admins. There is no foreign key
   to `workflow_definitions`, because a draft exists before its workflow does.
@@ -202,6 +202,33 @@ SELECT l.at, l.from_step_id, l.steps
  WHERE l.run_id = (SELECT outbox_id FROM workflow_ref
                     WHERE kind = 'nava.interpreter' ORDER BY created_at DESC LIMIT 1)
  ORDER BY l.at;
+```
+
+## The board and Retry (S88)
+
+[S88](../stories/s88.md) (ADR-024 D8, D9; PRs #1636 and #1642) adds no table or column. A retry inserts a row with `retry_of`, `write_key_run_id` and `start_step_id`, and copies the failed run's version and starters (`TestRetryClaimRows`). No role updates the three.
+
+| Index on `workflow_ref` | Covers | For |
+|---|---|---|
+| `workflow_ref_failed` | `(tenant_id, definition_id, outbox_id)` where `outcome = 'failed'` | "Failed" on the board, and the number in the workflow list |
+| `workflow_ref_open_retry` | the same columns, for open runs with `retry_of` | open retried runs, which a reader with a hidden choice finds under "Hidden step" |
+
+**How the board counts:**
+
+- **At most 1,001 runs are read** for each step, and for the failed ones. If there are more than 1,000, the answer is "not all counted", without a number.
+- **Exact numbers from the index alone** go to a reader who may read every ticket of the type and has no field masked in any type. Being an administrator isn't the test. With `version`, the limit applies to everyone.
+- **One read-only snapshot** per request, so the numbers add up.
+- **No statement scans the table** in `TestWorkflowBoardPlans` (20,000 open runs at 20 steps). When a large part of the table changed since the last vacuum, the exact count of failed runs can still scan it.
+
+**Migrations:** `20261231020000` and `20261231020100` ([the audit action](audit.md#retrying-a-workflow-run-s88)), `20261231020200` and `20261231020300` (the indexes, built `CONCURRENTLY`).
+
+To see each retried run beside the one it retries (as a role that may read the tenant's rows):
+
+```sql
+SELECT n.outbox_id AS retry, n.retry_of AS failed_run, f.failure_code, n.outcome, n.created_at
+  FROM workflow_ref n
+  LEFT JOIN workflow_ref f ON f.tenant_id = n.tenant_id AND f.outbox_id = n.retry_of
+ WHERE n.retry_of IS NOT NULL ORDER BY n.created_at DESC LIMIT 10;
 ```
 
 ## Date triggers (S77)

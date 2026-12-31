@@ -3,13 +3,13 @@ title: "Core: cascade bounds (I9)"
 section: system
 status: delivered
 normative: docs/adr/ADR-001-A5-i9-cycle-suppress-start.md
-sources: [docs/adr/ADR-001-A5-i9-cycle-suppress-start.md, docs/adr/ADR-004-E1-cascade-entries-and-diff-truncated.md, docs/architecture/record-write-pipeline.md, internal/records/cascade/cascade.go, internal/records/pipeline/pipeline.go, internal/records/pipeline/eventsink/eventsink.go, internal/records/pipeline/audit.go, internal/platform/config/config.go, internal/records/actionrun/workflows.go]
+sources: [docs/adr/ADR-001-A5-i9-cycle-suppress-start.md, docs/adr/ADR-004-E1-cascade-entries-and-diff-truncated.md, docs/architecture/record-write-pipeline.md, internal/records/cascade/cascade.go, internal/records/pipeline/pipeline.go, internal/records/pipeline/eventsink/eventsink.go, internal/records/pipeline/audit.go, internal/platform/config/config.go, internal/records/actionrun/workflows.go, internal/records/cascade/retrystart.go, internal/outbox/retrystart.go]
 packages: [internal/records/cascade, internal/records/pipeline, internal/records/actionrun]
-adrs: [ADR-001, ADR-001-A5, ADR-004-E1, ADR-012, ADR-024, ADR-019, ADR-019-A3]
-stories: [S36, S80, S90]
+adrs: [ADR-001, ADR-001-A5, ADR-004-E1, ADR-012, ADR-024, ADR-019, ADR-019-A3, ADR-024-E3]
+stories: [S36, S80, S90, S88]
 invariants: [I9, I6, I7]
 tables: [cascade_start, records, audit_log, outbox]
-tests: [TestEventSink_TwoWritesInOneCascadeStartOnce, TestCI10_G_SignalPingPongBetweenTwoRunsStopsAtDepth9, TestDepthZeroWritesMintTheirOrigin, TestWorkflowWriteAtDepthZeroIsInvalidEntry, TestCI10_DepthBeyondLimitRejectedAndAuditedOnTheRunner, TestCI10_TooDeepUpdateOfAnotherTenantsRecordLeaksNothing, TestCI10_StartKeyIsPerTenant, TestCI10_ConcurrentClaimsOfOneKey, TestCI10_RetriedActivityCreatesNoSecondStart, TestCI10_SiblingAndSelfRetriggeringWritesAreNotCycles, TestCI10_WriteBackToTriggeringRecordCommits, TestClaimStartReadsTheKeyFromTheRecord, TestCIA17CycleEntries, TestTooDeepAuditFailure, TestActionStartsAWorkflow, TestActionSkipsAWorkflowThatIsSwitchedOff, TestActionAndWorkflowThatCallEachOtherStop, TestActionWhoseSaveAlreadyStartsTheWorkflow]
+tests: [TestEventSink_TwoWritesInOneCascadeStartOnce, TestCI10_G_SignalPingPongBetweenTwoRunsStopsAtDepth9, TestDepthZeroWritesMintTheirOrigin, TestWorkflowWriteAtDepthZeroIsInvalidEntry, TestCI10_DepthBeyondLimitRejectedAndAuditedOnTheRunner, TestCI10_TooDeepUpdateOfAnotherTenantsRecordLeaksNothing, TestCI10_StartKeyIsPerTenant, TestCI10_ConcurrentClaimsOfOneKey, TestCI10_RetriedActivityCreatesNoSecondStart, TestCI10_SiblingAndSelfRetriggeringWritesAreNotCycles, TestCI10_WriteBackToTriggeringRecordCommits, TestClaimStartReadsTheKeyFromTheRecord, TestCIA17CycleEntries, TestTooDeepAuditFailure, TestActionStartsAWorkflow, TestActionSkipsAWorkflowThatIsSwitchedOff, TestActionAndWorkflowThatCallEachOtherStop, TestActionWhoseSaveAlreadyStartsTheWorkflow, TestClaimRetryStartOnlyInItsRoute, TestTwoRetriesAtOnce, TestTheIndexLetsOneRetryIn]
 ---
 
 ## Purpose
@@ -71,6 +71,18 @@ A [named action](../workflows/named-actions.md#starting-workflows) starts its wo
 Through the API a run always begins a new cause (`internal/server/records_actions.go` never takes one from the request), so for now the save's own trigger is the only repeat.
 
 In the last three cases the workflow's key is kept under `refused` in the `action_run` entry.
+
+## A start by Retry (S88)
+
+A person's **Retry** ([S88](../stories/s88.md), ADR-024 D9, PR #1636) books its run with `cascade.ClaimRetryStart` and `outbox.EnqueueRetryStart`. Only the retry route may use them (`TestClaimRetryStartOnlyInItsRoute`).
+
+- **A new chain, at depth 0,** because a person asked for it. The audit entry keeps the failed run's origin.
+- **A run that hit the depth limit can't be retried** (`not_retryable`). Otherwise Retry would be a way around the limit.
+- **Once per failed run.** The claim locks the ticket, and only then reads the run, so it sees a retry that was saved while it waited. The unique index `workflow_ref_retry_of` refuses a second one in any case (`TestTwoRetriesAtOnce`, `TestTheIndexLetsOneRetryIn`).
+- **Where it starts:** at the failed step. If the failed step had already saved which step comes next, there ([ADR-024-E3](../adr/adr-024-e3.md) E3-5).
+- **Everything comes from the failed run's row,** read in the caller's tenant, never from the request.
+
+Details: [outbox-producer.md](../../../architecture/outbox-producer.md#enqueueretrystart-tick-1968).
 
 ## Errors
 

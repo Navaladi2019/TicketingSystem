@@ -7,7 +7,7 @@ workflows: [nava.interpreter]
 activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-012, ADR-013-A2, ADR-016, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-024-E2]
 invariants: [I2, I6, I7, I9]
-stories: [S11b, S36, S63, S77, S78, S67, S90, S89]
+stories: [S11b, S36, S63, S77, S78, S67, S90, S89, S88]
 tables: [outbox, workflow_ref, workflow_cause, workflow_definitions, workflow_definition_versions, cascade_start, date_trigger_fired, records, record_write_keys, acl_versions, audit_log, workflow_walk_log]
 packages: [internal/workflow/interp, internal/workflow/steptype, internal/workflow/steptype/registry, internal/workflow/recordports, internal/workflowdefs, internal/workflow/testdata/histories, cmd/nava-worker]
 sources:
@@ -171,6 +171,7 @@ tests:
   - TestTICK1946_StartersOfAChainOfRuns
   - TestTICK1946_StartersThatAreNotKnown
   - TestCancelDuringTheLastCloseCompletes
+  - TestARetryFromBookingToEnd
 ---
 
 Registered in the production build and running in the stack since S11b. `interpreterActivities` (`cmd/nava-worker/interp_default.go:20-25`) returns `productionActivities` (`cmd/nava-worker/interp_ports.go:35-52`):
@@ -436,9 +437,9 @@ sequenceDiagram
 
 ## The start of a retried run (S90)
 
-ADR-024 D9 (TICK-1884, PR #1570). **Nothing creates such a start yet.** The retry route comes with story S88.
+ADR-024 D9 (TICK-1884, PR #1570). The [retry route](../system/core-cascades.md#a-start-by-retry-s88) of [S88](../stories/s88.md) creates such a start (PR #1636).
 
-A retry is a new run on the same record and version. It begins at the failed step. That step uses the write key of the **first** run that tried it, so a change that run did save isn't saved twice.
+A retry is a new run on the same record and version. It begins at the failed step, or at the next one if the failed step had already saved it ([ADR-024-E3](../adr/adr-024-e3.md) E3-5). That step uses the write key of the **first** run that tried it, so a change that run did save isn't saved twice.
 
 ```mermaid
 sequenceDiagram
@@ -460,8 +461,9 @@ sequenceDiagram
 - **A late attempt of the failed run** and the retry together write once (`TestLateAttemptOfTheFailedRun`, `TestLateAttemptAndRetryAtOnce`).
 - **The tenant in a borrowed key** is the one the guard verified, never a stored one. A row that names another tenant's run finds nothing of that tenant (`TestRetryCannotBorrowAnotherTenantsKey`).
 - **A step that isn't in the version** fails the run with `not_found` (`TestRetryAtAnUnknownStepFails`).
+- **The whole way,** from the booking through the relay to the end of the run: `TestARetryFromBookingToEnd`.
 
-**Upgrade:** no such start may exist until every relay and worker runs this release. An old relay marks the row dead. An old worker writes under the new run's own key, so a saved change could be saved twice. S88's route therefore opens one release later. Before a rollback, no retried run may be open and no such row may wait. Details: [workflow-interpreter.md](../../../architecture/workflow-interpreter.md#the-start-of-a-retried-run-adr-024-d9-tick-1884).
+**Upgrade:** no such start may exist until every relay and worker runs S90. An old relay marks the row dead. An old worker writes under the new run's own key, so a saved change could be saved twice. So S90 must run everywhere before S88's API does. While no customer installation exists, it is enough that S90 is in `main`. Before a rollback, no retried run may be open and no such row may wait. Details: [workflow-interpreter.md](../../../architecture/workflow-interpreter.md#the-start-of-a-retried-run-adr-024-d9-tick-1884).
 
 ## A suspended tenant's run is held (S63)
 

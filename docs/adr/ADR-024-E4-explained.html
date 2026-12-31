@@ -58,7 +58,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Page of a running, stopped or finished workflow</td><td>As before: up to and with the hidden decision</td></tr>
 <tr><td>Page of a workflow that was started again after a failure</td><td>Its state and "Further steps hidden", but no steps, no reason and no result. The ticket shows no result either, for all staff with that hidden field</td></tr>
 <tr><td>The board (a screen that counts the workflows at each step)</td><td>A failed workflow counts once, under "Failed", and its card names no step or reason that its page hides. One that was started again is counted and listed under "hidden step" while it runs</td></tr>
-<tr><td>The <strong>Retry</strong> button, which starts a failed workflow again</td><td>If the page gives no reason for the failure, the button names no step. If starting again isn't possible because of the step, it doesn't say so</td></tr>
+<tr><td>The <strong>Retry</strong> button, which starts a failed workflow again</td><td>If the page gives no reason for the failure, the button names no step. If starting again isn't possible, the page shows that it isn't, but not why. For example, a workflow that our hourly check closed can't be started again. That can hint at the way it went, a risk we had already accepted</td></tr>
 </tbody></table>
 
 <h2>5. What changes, and what we accept</h2>

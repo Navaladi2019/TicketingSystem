@@ -4,10 +4,10 @@ section: system
 status: in-progress
 sources: [api/errors.yaml, docs/api/strict-json-bodies.md, internal/platform/strictjson/strictjson.go, internal/platform/apihttp/apihttp.go, internal/server/api.go, internal/platform/problem/problem.go, internal/server/records.go, internal/server/access.go, internal/platform/cors/cors.go, internal/platform/clientgate/clientgate.go, internal/platform/ratelimit/ratelimit.go, internal/platform/config/config.go, internal/server/accessrequests.go, internal/platform/apihttp/actions.go, internal/server/operator_tenant_state.go, internal/server/external_gate.go, internal/server/operator_abandon.go, api/portal.openapi.yaml, internal/server/outside_refusals.go, internal/server/externalaccess.go, internal/server/operator_portal_addresses.go, internal/server/operator_external_connections.go, internal/server/adapters.go, internal/platform/idempotency/secret.go, internal/server/entityactions.go, internal/server/records_actions.go, internal/server/workflowruns.go]
 adrs: [ADR-001, ADR-007, ADR-007-A1, ADR-012-A1, ADR-016, ADR-017, ADR-017-E1, ADR-018, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024, ADR-019, ADR-019-A3]
-stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71, S85, S90, S87, S80, S89]
+stories: [S6, GO127, S12, S19, S23, S58, S54, S50, S59, S53, S78, S67, S69, S75, S70, S71, S85, S90, S87, S80, S89, S88]
 operations: [onboardTenant, createEntityType, publishEntityTypeVersion, putEntityTypeAccess, publishWorkflowDefinitionVersion, createRecord, patchRecord, addRecordComment, addRecordLink, registerEmbeddingClient, getEmbeddingClient, putEmbeddingClient, transitionRecord, putTenantTheme, approveAccessChangeRequest, putTenantAccessTwoPerson, setTenantState, listTenantAudit, abandonTenant, putExternalAccessSettings, createExternalCustomer, putExternalCustomer, createExternalInvitation, approveExternalUser, createPortalAddress, retirePortalAddress, createExternalConnection, putExternalConnection, listAdapters, putAdapter, putWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionState, putEntityTypeActions, runRecordAction, listRecordRuns, getWorkflowRun, stopWorkflowRun, checkWorkflowDefinitionDraft]
 packages: [internal/platform/strictjson, internal/platform/apihttp, internal/platform/problem, internal/platform/cors, internal/platform/clientgate]
-tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong, TestProblemCodes, TestWorkflowDraftSizeLimits, TestWorkflowDraftLimitPerTenant, TestWorkflowDraftPublishAfterAnotherVersion, TestWorkflowDraftETag, TestWorkflowCheckAndPublishSayTheSame, TestWorkflowBlankSetValue, TestWorkflowSecretField, TestWorkflowStoredVersionWithASecretField, TestCheckNullComparison, TestWorkflowStoredVersionThatComparesWithNull, TestPutActionsOrderOfAnswers, TestPutActionsChecksTheDocument, TestPutActionsRefusesASecretShapedValue, TestPutActionsRefusesAChangeTooLargeToRecord, TestActionRefusalsWriteNothing, TestConfigurationWritesRefuseASecretShapedValue, TestRecordRunsWhoGetsWhat, TestWorkflowRunNotFoundIsOneAnswer, TestStopWorkflowRunRefusals, TestDraftCheckWarnsOfAResultHiddenForSome]
+tests: [TestCheck, TestStrictBodyRefused, TestStrictBodyPassesTheBodyOn, TestStrictBodyRefusalsCoverTheContract, TestParsersRefuseNonStrictJSON, TestEveryTenantWriteRefusesNonStrictJSONAndWritesNothing, TestPatchImmutableFieldIs422AndWritesNothing, TestFormatErrorAndFieldTokenProblemRules, TestCORSHeadersOnEveryStatus, TestCORSPreflightSkipsAuthn, TestNoOriginNoCORSHeaders, TestTick1422ChangeRequestProblems, TestExternalMarkedOperationsAreExactlyE16, TestExternalCallerUnknownRouteKeepsItsAnswer, TestExternalGateRefusesEveryOtherKind, TestExternalRefusalsNameNoHiddenField, TestOutsideUserRaisesTenTicketsAnHour, TestExternalConnectionInvalid, TestExternalConnectionConflicts, TestExternalConnectionSharedIssuer, TestLockHeldTooLong, TestProblemCodes, TestWorkflowDraftSizeLimits, TestWorkflowDraftLimitPerTenant, TestWorkflowDraftPublishAfterAnotherVersion, TestWorkflowDraftETag, TestWorkflowCheckAndPublishSayTheSame, TestWorkflowBlankSetValue, TestWorkflowSecretField, TestWorkflowStoredVersionWithASecretField, TestCheckNullComparison, TestWorkflowStoredVersionThatComparesWithNull, TestPutActionsOrderOfAnswers, TestPutActionsChecksTheDocument, TestPutActionsRefusesASecretShapedValue, TestPutActionsRefusesAChangeTooLargeToRecord, TestActionRefusalsWriteNothing, TestConfigurationWritesRefuseASecretShapedValue, TestRecordRunsWhoGetsWhat, TestWorkflowRunNotFoundIsOneAnswer, TestStopWorkflowRunRefusals, TestDraftCheckWarnsOfAResultHiddenForSome, TestRetryWorkflowRunRefusals, TestARefusedRetryHidesItsReason, TestWorkflowBoardEntries]
 ---
 
 How every `/api/v1` error looks, and the 422 a request body gets when it has a duplicate member name or invalid UTF-8. The error shape has been on `main` since S6. The strict-body rule is on the story branch `TICK-961/go-1-27-upgrade` until the Go 1.27 story merges to `main`.
@@ -227,6 +227,27 @@ Built by [S89](../stories/s89.md) ([ADR-024](../adr/adr-024.md) D7, D8; PR #1606
 The refusals of a stop come in this order (`TestStopWorkflowRunRefusals`), and write nothing.
 
 **A warning in `draft:check`.** `warnings` may now hold `result_hidden_for_some`, with the step and a pointer such as `/steps/<key>/result`: some people can't see how the workflow ended, because a mask hides a field it decides on. It comes only when there are no problems, and never stops a publish (`TestDraftCheckWarnsOfAResultHiddenForSome`).
+
+## Retry and board codes (S88)
+
+Built by [S88](../stories/s88.md) ([ADR-024](../adr/adr-024.md) D8, D9; PRs #1636, #1642). Three new codes: `not_retryable`, `already_retried` and `workflow_off`.
+
+| Request | Answer | When |
+|---|---|---|
+| `retryWorkflowRun` | 403 `forbidden` | the caller isn't a tenant admin, or isn't a person. Decided before the run is looked up |
+| | 404 `not_found` | the run is unknown or hidden from the caller |
+| | 409 `not_retryable` | the run didn't fail, or can't be retried: it was ended by the loop limit, or its failed step isn't known |
+| | 409 `already_retried` | another run retries it |
+| | 409 `workflow_off` | the workflow is switched off |
+| `getWorkflowBoard` | 403 `forbidden` | the caller is neither tenant admin nor auditor |
+| | 404 `not_found` | an unknown key, one with only a draft, another tenant's, or a version the workflow doesn't have. All the same |
+| | 400 | `runs` is something else than `failed`, `hidden` or a step's id, or the cursor is wrong |
+
+The refusals of a retry come in this order and write nothing (`TestRetryWorkflowRunRefusals`). A 409 says no more than its code.
+
+**`retry` on the run page** says beforehand whether a retry is possible: `allowed`, and a `reason` if not (`loop_limit`, `other`, `already_retried`, `workflow_off`). If the reader may not know why the run failed, the first two become `null` (`TestARefusedRetryHidesItsReason`). `ai_step` and `applied_unknown` are documented but not sent yet (TICK-1354).
+
+**A step's id that isn't on the caller's board** gives an empty list, not an error, so nobody can test for hidden steps (`TestWorkflowBoardEntries`).
 
 ## Category codes (S59)
 
