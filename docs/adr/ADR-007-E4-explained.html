@@ -26,17 +26,17 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
 <span class="pill prop" id="status">PROPOSED · 2026-12-31</span> <span class="src">ADR-007-E4 · issue TICK-1333 · corrects ADR-007-A3 · if this page and the erratum disagree, the erratum wins</span>
 <h1>AI agents before app keys</h1>
-<blockquote><strong>The decision.</strong> Our AI agent, a program that reads a ticket and suggests what to do with it, no longer waits until other companies’ programs can sign in with a key. In return, nobody can change which AI service receives the ticket text without a new approval by a second administrator.</blockquote>
+<blockquote><strong>The decision.</strong> Our AI agent, a program that reads a ticket and suggests what to do with it, no longer waits until other companies’ programs can sign in with a key. In return, nobody can change which AI service receives the ticket text without a new approval by a second administrator. This holds wherever the customer requires two administrators for wider access, which is the default.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>Customers get AI suggestions on their tickets sooner, and nobody can use the agent to read tickets that they may not see.</td></tr>
 <tr><td><strong>Today</strong></td><td>The plan was to finish two large pieces of work first: programs of other companies get keys (secret texts to sign in with), and those programs can read tickets. The agent runs inside our platform and never has a key, so it needs only about half of that work.</td></tr>
-<tr><td><strong>What’s new</strong></td><td>We build the agent’s half first, in at least two releases. A new agent sees no tickets. A second administrator must agree before it sees any, and that person now also sees which AI service gets the ticket text and who entered its key. After that, the service can’t be changed without a new approval.</td></tr>
+<tr><td><strong>What’s new</strong></td><td>We build the agent’s half first, in at least two releases. A new agent sees no tickets. A second administrator must agree before it sees any, and that person now also sees which AI service gets the ticket text, and who entered the password that we use at that service (the service’s key; the agent itself has none). After that, the service can’t be changed without a new approval, unless the customer has switched off the rule that asks for two administrators.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Administrators:</strong> to change the AI service, they uninstall the agent, install it again and ask for approval again. <strong>Customers who want to connect their own programs:</strong> they wait longer. We know of none who needs it now. <strong>Our operators:</strong> they may not skip the first release, or go back to a version before it.</td></tr>
 <tr><td><strong>Risks</strong></td><td>The approver sees the address of the AI service and who entered its key, but not who owns the account there. While an administrator replaces the service, AI suggestions stop.</td></tr>
-<tr><td><strong>How we’ll know it worked</strong></td><td><strong>Midway:</strong> with the first release, a test tries to give an app access to tickets and fails. <strong>At the end:</strong> a test installs the agent, changes the AI service as one administrator, and is refused. The new address receives nothing.</td></tr>
+<tr><td><strong>How we’ll know it worked</strong></td><td><strong>Midway:</strong> with the first release, a test tries to give an installed program access to tickets and fails. <strong>At the end:</strong> a test installs the agent, changes the AI service as one administrator, and is refused. The new address receives nothing.</td></tr>
 </table>
 
 <h2>2. The new order</h2>
