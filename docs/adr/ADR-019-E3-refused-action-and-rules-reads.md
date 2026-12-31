@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-019-E3
 title: "Erratum E3 to ADR-019 and ADR-024: which way a workflow goes when its action is refused, and what the action and rules steps count as reading"
-status: PROPOSED
+status: ACCEPTED
 date: 2026-12-31
+accepted: 2026-12-31 (Solution Architect verdict, TICK-1570)
 issue: TICK-1570
 rfc: "none (two points left open by ADR-019-E2 and by the ORDER VERDICT on TICK-1680)"
 supersedes: none
 amends: "[[ADR-019-tenant-ontology]] D9 (E3-2); [[ADR-019-A1-assignment-fairness-and-link-cap]] A1-11 (E3-4); ADR-019 D12 (E3-4); [[ADR-019-E2-limits-version-check-switched-off-null]] E2-1 (E3-2 answers its open point); [[ADR-024-workflow-builder-and-run-view]] D8 and the table 'Who sees what' in RFC-050 (E3-1, E3-3); [[ADR-012-A3-one-exit-from-an-ai-step]] CI-8 (E3-3)"
 evidence: "Read, not run: main at 3c243855b06 (internal/workflow/recordports, internal/records/actionrun, internal/entityactions) and S89's branch at f96e4f4550b (internal/workflow/visibility). Neither step is built."
-deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1: E3-R1 accepted, CHANGES on E3-R2, taken in); Technical Architect (round 1 APPROVE, with text changes N1 to N4, taken in; N4 changed). Texts: docs/adr/ADR-019/E3/critique/"
+deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 CHANGES on E3-R2, re-check APPROVE; accepts E3-R1 and E3-R2); Technical Architect (round 1 APPROVE, with text changes N1 to N4, taken in; N4 changed). Texts: docs/adr/ADR-019/E3/critique/"
 ---
 
 # ADR-019 erratum E3: when a workflow's action is refused, and who may see it
 
-**Status: PROPOSED, 2026-12-31.** It is for S81, which builds both steps, and S82, which lets administrators use them. In what is built today it changes only who sees which entries in `decisions`, and until S81 no workflow writes such an entry.
+**Status: ACCEPTED, 2026-12-31,** by the Solution Architect, after both reviewers' approval and the comprehension check. It is for S81, which builds both steps, and S82, which lets administrators use them. In what is built today it changes only who sees which entries in `decisions`, and until S81 no workflow writes such an entry.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead; see [below](#invariant-check-adr-001).
 
@@ -152,9 +153,9 @@ Publishing a workflow, and `draft:check`, warn if an `action` step has no `on_re
 | # | Residual | Rating | Owner | Look again when |
 |---|---|---|---|---|
 | **E3-R1** | **The answer to the check that E4-R1 asks of S81: yes, these steps can fail because of a hidden field's value.** Without `on_rejected`, criteria on a hidden field that don't hold fail the run. The author can avoid it by setting `on_rejected`. All staff who can open the ticket see "Failed" and can guess why. The page gives no step or reason. Stays within one customer. It widens E4-R1 and R9 | Low | Security & Multi-Tenancy Reviewer | A customer treats a run's state as confidential |
-| **E3-R2** | **Three hints remain** for a reader with a hidden field. (1) An action run by a **person** still shows `ran` in `decisions`, so its criteria held. That is so on `main` today. (2) The change that a workflow's action made shows in the ticket's history (as AR-TICK-1563-02). (3) The **audit list and export** show tenant admins and auditors that an `action_run` entry exists, with its content withheld. If no change to the ticket goes with it, nothing ran. ADR-012-A3 accepted the same for AI (AR-TICK-1876-06) | Low | Security & Multi-Tenancy Reviewer | A customer treats one of these as confidential |
+| **E3-R2** | **Three hints remain** for a reader with a hidden field. (1) An action run by a **person** still shows `ran` in `decisions`, so its criteria held. That is so on `main` today. (2) The change that a workflow's action made shows in the ticket's history (as AR-TICK-1563-02). (3) The **audit list and export** show tenant admins and auditors each `action_run` entry with its source and the ticket's version before and after, but not its content. Equal versions mean that nothing ran. ADR-012-A3 accepted the same for AI (AR-TICK-1876-06) | Low | Security & Multi-Tenancy Reviewer | A customer treats one of these as confidential |
 
-Both go into the [register](../security/accepted-risks.md) as `AR-TICK-1570-01` and `-02` when this erratum is accepted.
+Both go into the [register](../security/accepted-risks.md) as `AR-TICK-1570-01` and `-02`.
 
 ## Competitive Gate (ADR-008)
 

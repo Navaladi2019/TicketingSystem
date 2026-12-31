@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2026-12-31</span> <span class="src">ADR-019-E3 · issue TICK-1570 · corrects ADR-019 and ADR-024 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2026-12-31</span> <span class="src">ADR-019-E3 · issue TICK-1570 · corrects ADR-019 and ADR-024 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>When a workflow's action is refused, and who may see it</h1>
 
@@ -78,7 +78,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <p>Nothing has to be converted: neither step exists yet. The story S81 builds them, and S82 lets administrators use them.</p>
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
 <tr><td>A workflow without the path fails when a condition on a hidden field doesn't hold. Colleagues see "Failed" and can guess why. Risk: low</td><td>A customer treats that as confidential</td></tr>
-<tr><td>Three hints remain for people with a hidden field: an action run by a person is still listed, the change itself is in the ticket's history, and the audit log (the record of all changes) shows administrators and auditors that an entry exists, without its content. Risk: low</td><td>A customer treats one of these as confidential</td></tr>
+<tr><td>Three hints remain for people with a hidden field: an action run by a person is still listed, the change itself is in the ticket's history, and the audit log (the record of all changes) shows administrators and auditors each entry without its content, but one can tell from it whether the action ran. Risk: low</td><td>A customer treats one of these as confidential</td></tr>
 </tbody></table>
 
 <h2>6. The evidence</h2>

@@ -29,7 +29,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (ACCEPTED 2026-12-30).** D5: a named action that starts a switched-off workflow still saves; the workflow doesn't start. The check and publish will refuse `null` in a condition (TICK-1966).
 
-> **Erratum [ADR-019-E3](ADR-019-E3-refused-action-and-rules-reads.md) (PROPOSED 2026-12-31).** D8: a `rules` step counts as reading every field, on the run page too, which is stricter than RFC-050. So does an `action` step with `on_rejected`; without it, the step reads the fields its pinned criteria name.
+> **Erratum [ADR-019-E3](ADR-019-E3-refused-action-and-rules-reads.md) (ACCEPTED 2026-12-31).** D8: a `rules` step counts as reading every field, on the run page too, which is stricter than RFC-050. So does an `action` step with `on_rejected`; without it, the step reads the fields its pinned criteria name.
 
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D8, for every step type: a step whose declared fields are hidden from the reader, or can't be resolved, is a hidden choice, however many ways out it has. A run that such a step started is hidden, and leaving such a step doesn't show. D9: Retry is refused if it would start at an AI step whose agent was already created, or if we can't tell whether an AI step's action ran. CI-8 gains cases.
 
