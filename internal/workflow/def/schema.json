@@ -74,7 +74,7 @@
       "required": ["key", "type"],
       "properties": {
         "key": { "$ref": "#/$defs/key" },
-        "type": { "enum": ["condition", "branch", "timer", "wait_signal", "update_record", "end"] }
+        "type": { "enum": ["condition", "branch", "timer", "wait_signal", "update_record", "ai_classify", "ai_decide", "ai_draft", "agent", "end"] }
       },
       "allOf": [
         { "if": { "properties": { "type": { "const": "condition" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/condition_step" } },
@@ -82,6 +82,10 @@
         { "if": { "properties": { "type": { "const": "timer" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/timer_step" } },
         { "if": { "properties": { "type": { "const": "wait_signal" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/wait_signal_step" } },
         { "if": { "properties": { "type": { "const": "update_record" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/update_record_step" } },
+        { "if": { "properties": { "type": { "const": "ai_classify" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/ai_classify_step" } },
+        { "if": { "properties": { "type": { "const": "ai_decide" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/ai_decide_step" } },
+        { "if": { "properties": { "type": { "const": "ai_draft" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/ai_draft_step" } },
+        { "if": { "properties": { "type": { "const": "agent" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/agent_step" } },
         { "if": { "properties": { "type": { "const": "end" } }, "required": ["type"] }, "then": { "$ref": "#/$defs/end_step" } }
       ]
     },
@@ -107,17 +111,25 @@
       "required": ["then", "else"],
       "properties": {
         "key": true, "type": true, "field": true, "op": true, "value": true, "policy": true, "who": true,
+        "applied": {
+          "description": "The key of an AI step of this definition: true if at least one of its actions ran (ADR-012-A3 P15).",
+          "$ref": "#/$defs/key"
+        },
         "then": { "$ref": "#/$defs/edge" },
         "else": { "$ref": "#/$defs/edge" }
       },
-      "if": { "required": ["policy"] },
-      "then": {
-        "allOf": [{ "$ref": "#/$defs/policy_test" }],
-        "properties": { "field": false, "value": false }
-      },
+      "if": { "required": ["applied"] },
+      "then": { "properties": { "field": false, "op": false, "value": false, "policy": false, "who": false } },
       "else": {
-        "allOf": [{ "$ref": "#/$defs/condition" }],
-        "properties": { "policy": false, "who": false }
+        "if": { "required": ["policy"] },
+        "then": {
+          "allOf": [{ "$ref": "#/$defs/policy_test" }],
+          "properties": { "field": false, "value": false }
+        },
+        "else": {
+          "allOf": [{ "$ref": "#/$defs/condition" }],
+          "properties": { "policy": false, "who": false }
+        }
       },
       "additionalProperties": false
     },
@@ -178,6 +190,60 @@
       },
       "additionalProperties": false
     },
+    "ai_step": {
+      "description": "The one shape of the four AI step types (ADR-012 D1, ADR-012-A3 P2). The limits are RFC-030 D34's; a limit that is missing has its highest value. Neither the agent version nor the actions are looked up here.",
+      "required": ["agent", "apply", "next", "on_rejected", "on_timeout", "on_error"],
+      "properties": {
+        "key": true, "type": true,
+        "agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["key", "version"],
+          "properties": {
+            "key": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,127}$" },
+            "version": { "type": "integer", "minimum": 1, "maximum": 2147483647 }
+          }
+        },
+        "autonomy": { "enum": ["suggest", "apply", "act"] },
+        "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+        "budget": {
+          "description": "The token limits are for each turn. max_cost is in millionths, as agent_turn.cost_micros.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max_turns": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "max_tool_calls": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "max_input_tokens": { "type": "integer", "minimum": 1, "maximum": 32000 },
+            "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 4000 },
+            "max_cost": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          }
+        },
+        "apply": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["actions"],
+          "properties": {
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,47}$" }
+            }
+          }
+        },
+        "approval_timeout": { "$ref": "#/$defs/duration" },
+        "next": { "$ref": "#/$defs/edge" },
+        "on_rejected": { "$ref": "#/$defs/edge" },
+        "on_timeout": { "$ref": "#/$defs/edge" },
+        "on_error": { "$ref": "#/$defs/edge" }
+      },
+      "additionalProperties": false
+    },
+    "ai_classify_step": { "$ref": "#/$defs/ai_step" },
+    "ai_decide_step": { "$ref": "#/$defs/ai_step" },
+    "ai_draft_step": { "$ref": "#/$defs/ai_step" },
+    "agent_step": { "$ref": "#/$defs/ai_step" },
     "end_step": {
       "properties": {
         "key": true, "type": true,

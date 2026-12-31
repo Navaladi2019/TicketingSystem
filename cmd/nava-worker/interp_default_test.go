@@ -34,6 +34,9 @@ func TestProductionBuildWiresTheDatabasePorts(t *testing.T) {
 	if c, ok := acts.Causes.(workerguard.CauseTracker); !ok || c.Pool != pool {
 		t.Errorf("Causes = %T, want workerguard.CauseTracker over the worker's pool", acts.Causes)
 	}
+	if a, ok := acts.Applied.(workerguard.AppliedActions); !ok || a.Pool != pool {
+		t.Errorf("Applied = %T, want workerguard.AppliedActions over the worker's pool", acts.Applied)
+	}
 	if s, ok := acts.Tenants.(workerguard.TenantStates); !ok || s.Pool != pool {
 		t.Errorf("Tenants = %T, want workerguard.TenantStates over the worker's pool", acts.Tenants)
 	}
