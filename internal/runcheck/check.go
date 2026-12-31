@@ -31,31 +31,34 @@ const (
 	maxSilent = 3
 )
 
-// candidatesSQL is a page of the open interpreter runs to ask about (ADR-024
-// D7, ADR-024-E2 E2-4): a flagged run, always, and one that stands still: its
-// wait ended, or its last walk or its creation was, over an interval ($3,
-// seconds) ago. waiting: its start is still in the outbox to be sent, so
-// Temporal cannot know the run yet. An agent's run is not here: closing one
-// closes its agent_run too (ADR-024-E1), which TICK-1354 adds.
-const candidatesSQL = `SELECT r.outbox_id, (o.id IS NOT NULL AND o.dispatched_at IS NULL AND o.dead_at IS NULL) AS waiting
+// checkedKinds are the runs a check asks about: the interpreter's and those of
+// its AI agents.
+const checkedKinds = `('` + outbox.InterpreterKind + `', '` + outbox.AgentKind + `')`
+
+// candidatesSQL is a page of the open runs to ask about (ADR-024 D7,
+// ADR-024-E2 E2-4): a flagged run, always, and one that stands still: its wait
+// ended, or its last walk or its creation was, over an interval ($3, seconds)
+// ago. waiting: its start is still in the outbox to be sent, so Temporal cannot
+// know the run yet. An agent has no outbox row.
+const candidatesSQL = `SELECT r.outbox_id, r.kind, (o.id IS NOT NULL AND o.dispatched_at IS NULL AND o.dead_at IS NULL) AS waiting
 FROM workflow_ref r
 LEFT JOIN outbox o ON o.tenant_id = r.tenant_id AND o.id = r.outbox_id
-WHERE r.tenant_id = $1 AND r.kind = '` + outbox.InterpreterKind + `' AND r.closed_at IS NULL
+WHERE r.tenant_id = $1 AND r.kind IN ` + checkedKinds + ` AND r.closed_at IS NULL
   AND (r.needs_attention_at IS NOT NULL
     OR COALESCE(r.wait_until, r.walk_scheduled_at, r.created_at) < now() - make_interval(secs => $3::bigint))
   AND r.outbox_id > $2
 ORDER BY r.outbox_id
 LIMIT $4`
 
-// Every write names an open interpreter run, so the first close wins and an
-// agent's row is never touched.
+// Every write names an open run, so the first close wins. closeSQL never
+// matches an agent's row, which closes with its agent_run (agent.go).
 const (
-	openRun = ` WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '` + outbox.InterpreterKind + `' AND closed_at IS NULL`
+	openRun = ` WHERE tenant_id = $1 AND outbox_id = $2 AND kind IN ` + checkedKinds + ` AND closed_at IS NULL`
 
 	flagSQL   = `UPDATE workflow_ref SET needs_attention_at = now()` + openRun + ` AND needs_attention_at IS NULL`
 	unflagSQL = `UPDATE workflow_ref SET needs_attention_at = NULL` + openRun + ` AND needs_attention_at IS NOT NULL`
 	// closeSQL closes without a step or a code: nobody told us either.
-	closeSQL = `UPDATE workflow_ref SET closed_at = now(), outcome = $3` + openRun
+	closeSQL = `UPDATE workflow_ref SET closed_at = now(), outcome = $3` + openRun + ` AND kind = '` + outbox.InterpreterKind + `'`
 	// savedStepSQL locks the run and reads its saved step and its own version.
 	savedStepSQL = `SELECT r.step_id, v.body::text, v.step_ids
 FROM workflow_ref r
@@ -63,7 +66,7 @@ LEFT JOIN workflow_definition_versions v ON v.tenant_id = r.tenant_id AND v.id =
 WHERE r.tenant_id = $1 AND r.outbox_id = $2 AND r.kind = '` + outbox.InterpreterKind + `' AND r.closed_at IS NULL
 FOR UPDATE OF r`
 	flaggedSQL = `SELECT count(*) FROM workflow_ref
-WHERE tenant_id = $1 AND kind = '` + outbox.InterpreterKind + `' AND closed_at IS NULL AND needs_attention_at IS NOT NULL`
+WHERE tenant_id = $1 AND kind IN ` + checkedKinds + ` AND closed_at IS NULL AND needs_attention_at IS NOT NULL`
 )
 
 // The outcomes a check writes (workflow_ref.outcome). notRecorded is NULL.
@@ -96,6 +99,7 @@ type Result struct {
 
 type candidate struct {
 	run     uuid.UUID
+	kind    string
 	waiting bool
 }
 
@@ -174,7 +178,7 @@ func (c *Checker) candidates(ctx context.Context, tenant, after uuid.UUID, page 
 		}
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (candidate, error) {
 			var x candidate
-			return x, r.Scan(&x.run, &x.waiting)
+			return x, r.Scan(&x.run, &x.kind, &x.waiting)
 		})
 		return err
 	})
@@ -184,9 +188,13 @@ func (c *Checker) candidates(ctx context.Context, tenant, after uuid.UUID, page 
 	return out, nil
 }
 
-// settle writes what a says about r (the table of ADR-024 D7, with E1-8).
+// settle writes what a says about r: the table of ADR-024 D7, with E1-8, and for
+// an agent's run closeAgent's.
 func (c *Checker) settle(ctx context.Context, tenant uuid.UUID, r candidate, a Answer, res *Result) error {
 	log := c.logger().With(slog.String("tenant_id", tenant.String()), slog.String("outbox_id", r.run.String()))
+	if r.kind == outbox.AgentKind && a.Status != Running && a.Status != NoAnswer {
+		return c.closeAgent(ctx, tenant, r.run, a, log, res)
+	}
 	switch a.Status {
 	case Running:
 		return c.attention(ctx, tenant, r.run, a.WorkflowTaskAttempt >= attentionAttempt, log, res)

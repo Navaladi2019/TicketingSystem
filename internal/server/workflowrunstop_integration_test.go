@@ -268,7 +268,7 @@ func TestStopWaitsForAStepThatIsWriting(t *testing.T) {
 func (e *runEnv) waitForClosers(t *testing.T, n int) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
-	for e.countOf(t, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE workflow_ref SET closed_at%'") != n {
+	for e.countOf(t, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND (query LIKE '%UPDATE workflow_ref SET closed_at%' OR query LIKE '%FROM workflow_ref%FOR UPDATE%')") != n {
 		if time.Now().After(deadline) {
 			t.Fatalf("there were never %d transactions waiting to close the run", n)
 		}

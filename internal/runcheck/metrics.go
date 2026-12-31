@@ -18,6 +18,7 @@ const (
 	ClosedMetric        = "run_check.closed"
 	NoAnswerMetric      = "run_check.no_answer"
 	FailuresMetric      = "run_check.failures"
+	AgentFailedMetric   = "run_check.agent_failed"
 )
 
 // CheckedWithin is how long a tenant this worker checked stays in the gauge.
@@ -28,8 +29,8 @@ const CheckedWithin = 2 * time.Hour
 // Metrics are the check's metrics on one worker. A nil *Metrics records
 // nothing.
 type Metrics struct {
-	closedC, noAnswerC, failures metric.Int64Counter
-	now                          func() time.Time
+	closedC, noAnswerC, failures, agentFailedC metric.Int64Counter
+	now                                        func() time.Time
 
 	mu      sync.Mutex
 	samples map[uuid.UUID]sample
@@ -54,6 +55,7 @@ func newMetrics(mp metric.MeterProvider, now func() time.Time) (*Metrics, error)
 		{&m.closedC, ClosedMetric, "Workflow runs the hourly check closed, by the outcome it wrote (ADR-024 D7)."},
 		{&m.noAnswerC, NoAnswerMetric, "Questions about a run that Temporal refused or did not answer (ADR-024 D7)."},
 		{&m.failures, FailuresMetric, "Attempts of the hourly check that failed (ADR-024 D7)."},
+		{&m.agentFailedC, AgentFailedMetric, "Runs of AI agents the hourly check closed that had ended without closing themselves (ADR-024-E1)."},
 	} {
 		var err error
 		if *c.into, err = meter.Int64Counter(c.name, metric.WithDescription(c.desc)); err != nil {
@@ -68,6 +70,7 @@ func newMetrics(mp metric.MeterProvider, now func() time.Time) (*Metrics, error)
 	}
 	m.noAnswerC.Add(ctx, 0)
 	m.failures.Add(ctx, 0)
+	m.agentFailedC.Add(ctx, 0)
 	if _, err := meter.Int64ObservableGauge(NeedAttentionMetric,
 		metric.WithDescription("Open workflow runs that Temporal keeps failing to continue, over the tenants this worker checked in the last 2 hours (ADR-024 D7)."),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
@@ -82,6 +85,12 @@ func newMetrics(mp metric.MeterProvider, now func() time.Time) (*Metrics, error)
 func (m *Metrics) closed(ctx context.Context, outcome string) {
 	if m != nil {
 		m.closedC.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
+}
+
+func (m *Metrics) agentFailed(ctx context.Context) {
+	if m != nil {
+		m.agentFailedC.Add(ctx, 1)
 	}
 }
 

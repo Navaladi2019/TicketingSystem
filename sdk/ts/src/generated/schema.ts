@@ -1539,7 +1539,7 @@ export interface paths {
         put?: never;
         /**
          * Retry a failed workflow run (tenant admin, a person)
-         * @description Starts a new run at the step where this one failed, on the same version of the workflow, and answers with the new run. A change that the failed run had already saved isn't made again. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run can be retried once. The 409 codes, in the order they are checked: `not_retryable` (the run didn't fail, or can't be retried), `already_retried`, `workflow_off` (the workflow is switched off). A 409 doesn't say more than its code, and nothing changes. The retry writes one audit entry, `retry` on `workflow_run`, with the person, both runs and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and starts nothing more.
+         * @description Starts a new run at the step where this one failed, on the same version of the workflow, and answers with the new run. A change that the failed run had already saved isn't made again. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run can be retried once. The 409 codes, in the order they are checked: `not_retryable` (the run didn't fail, or can't be retried), `applied_unknown` (it isn't known what an AI step of the run did; `not_retryable` instead for a caller who may not see why the run failed), `already_retried`, `workflow_off` (the workflow is switched off). A 409 doesn't say more than its code, and nothing changes. The retry writes one audit entry, `retry` on `workflow_run`, with the person, both runs and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and starts nothing more.
          */
         post: operations["retryWorkflowRun"];
         delete?: never;
@@ -3780,7 +3780,7 @@ export interface components {
                 /** @description True when the caller could retry the run now with `retryWorkflowRun`. */
                 allowed: boolean;
                 /**
-                 * @description The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+                 * @description The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
                  * @enum {string|null}
                  */
                 reason: "loop_limit" | "ai_step" | "applied_unknown" | "other" | "already_retried" | "workflow_off" | null;
