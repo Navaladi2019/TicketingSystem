@@ -230,6 +230,16 @@ registerScreen(
   },
 )
 
+// S88 (TICK-1970): the board of one workflow. Its lists show each record's number and title, so the title carries
+// CANARY-V; a body that carried CANARY-M turns it red. Stub only, as the run page above is.
+registerScreen(
+  "runs: workflow board (S88)",
+  () => "/admin/workflows/canary_escalation/board",
+  async (page, c) => {
+    await expect(page.getByRole("tabpanel")).toContainText(c.visible, { timeout: 5_000 })
+  },
+)
+
 /** Opens the log's record entries one by one until one's diff shows CANARY-V (the canary's update). The real stack writes audit entries after the commit, so it reloads until one has landed. */
 async function openCanaryEntry(page: Page, c: Canary) {
   const deadline = Date.now() + 30_000

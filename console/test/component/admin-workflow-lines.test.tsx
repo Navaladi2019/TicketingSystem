@@ -106,7 +106,15 @@ async function clean() {
   expect(adrift()).toEqual([])
 }
 
-async function run(body?: typeof BOTH_WAYS) {
+/** Dagre puts "If yes" of `b` left in the label's row, although it goes on to the right of "If no". */
+const SWAPPING = {
+  format: "nava.workflow/v1",
+  trigger: { on: "record.created", entity: "request" },
+  start: "a",
+  steps: [{ key: "a", type: "condition", then: "b", else: "c" }, { key: "b", type: "condition", then: "c", else: "d" }, { key: "c", type: "update_record", next: "d", set: {} }, { key: "d", type: "end" }],
+}
+
+async function run(body?: typeof BOTH_WAYS | typeof SWAPPING) {
   const client = createMockRunClient()
   if (body) {
     const done = sampleRuns().find((r) => r.id === "finished")!
@@ -117,7 +125,7 @@ async function run(body?: typeof BOTH_WAYS) {
   await renderState(fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api, <RouterProvider router={router as never} />)
 }
 
-async function builder(body: typeof BOTH_WAYS | typeof PURCHASE): Promise<MockWorkflowClient> {
+async function builder(body: typeof BOTH_WAYS | typeof PURCHASE | typeof SWAPPING): Promise<MockWorkflowClient> {
   const client = createMockWorkflowClient()
   const { draft, etag } = await client.draft(KEY)
   await client.saveDraft(KEY, { ...draft, body: JSON.stringify(body) }, etag)
@@ -136,6 +144,20 @@ describe("the sample run finished", () => {
   it("in the builder too", async () => {
     await builder(PURCHASE)
     await drawn(5)
+    await clean()
+  })
+})
+
+describe("two lines of one step that would swap sides further down", () => {
+  it("don't cross in the run diagram", async () => {
+    await run(SWAPPING)
+    await drawn(6)
+    await clean()
+  })
+
+  it("don't cross in the builder", async () => {
+    await builder(SWAPPING)
+    await drawn(6)
     await clean()
   })
 })

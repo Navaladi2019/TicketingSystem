@@ -265,6 +265,28 @@ describe("the board", () => {
     expect(focused()).toBe("Try again")
   })
 
+  it.each(["another entry", "another version"])("leaves the focus where it is when %s is chosen after a failed Try again", async (what) => {
+    let broken = true
+    const calls = await start(undefined, { runs: () => (broken ? Promise.reject(new TypeError("Failed to fetch")) : { items: [run("INC-1")] }) })
+    await tryAgain()
+    await expect.poll(() => calls.runs.length).toBe(2)
+    await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible()
+    broken = false
+    let chosen: HTMLElement
+    if (what === "another entry") {
+      chosen = tabs()[1] as HTMLElement
+      chosen.focus()
+      await userEvent.keyboard("{Enter}")
+    } else {
+      chosen = page.getByRole("combobox", { name: "Version" }).element() as HTMLElement
+      chosen.focus()
+      await page.getByRole("combobox", { name: "Version" }).selectOptions("3")
+    }
+    await expect.poll(() => cards().length).toBeGreaterThan(0)
+    expect(document.activeElement?.tagName).not.toBe("H2")
+    if (what === "another entry") expect(document.activeElement).toBe(chosen)
+  })
+
   it("says these runs, not the board, when only one entry's runs fail", async () => {
     await start(undefined, { runs: () => Promise.reject(new TypeError("Failed to fetch")) })
     await expect.element(page.getByRole("heading", { name: "We couldn't load these runs" })).toBeVisible()

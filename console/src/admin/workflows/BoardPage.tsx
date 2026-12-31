@@ -346,6 +346,12 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
     if (badVersion) onSelect({ runs: selection.runs })
   }, [badVersion, onSelect, selection.runs])
 
+  // Another list is another choice: a Try again that failed before it no longer moves the focus.
+  const choose = (next: BoardSelection) => {
+    retried.current = false
+    onSelect(next)
+  }
+
   if (view === "forbidden") return <>{denied}</>
   if (view === "notFound" && !badVersion) return <NotFoundState home={{ to: WORKFLOWS as never, label: t("admin.wf.board.back") }} />
 
@@ -397,7 +403,7 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
             <select
               className="h-11 min-w-40 rounded-md border border-input bg-background px-3 text-sm text-foreground"
               value={version ?? ""}
-              onChange={(e) => onSelect({ runs: selection.runs, ...(e.target.value ? { version: Number(e.target.value) } : {}) })}
+              onChange={(e) => choose({ runs: selection.runs, ...(e.target.value ? { version: Number(e.target.value) } : {}) })}
             >
               <option value="">{t("admin.wf.board.allVersions")}</option>
               {Array.from({ length: workflow.current_version }, (_, i) => workflow.current_version - i).map((n) => (
@@ -437,7 +443,7 @@ export function BoardPage({ client, workflowKey, selection, onSelect, builder, w
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-          <EntryList t={t} list={list} selected={selected.id} onSelect={(runs) => onSelect({ runs, ...(version === undefined ? {} : { version }) })} />
+          <EntryList t={t} list={list} selected={selected.id} onSelect={(runs) => choose({ runs, ...(version === undefined ? {} : { version }) })} />
           <div role="tabpanel" id={PANEL} aria-labelledby={tabId(selected.id)} className="grid content-start">
             <Runs key={`${of}:${selected.id}`} t={t} client={client} workflowKey={workflowKey} entry={selected} version={version} nothingOpen={nothingOpen} workspace={workspace} retried={retried} />
           </div>

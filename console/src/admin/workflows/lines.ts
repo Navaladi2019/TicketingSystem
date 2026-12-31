@@ -58,22 +58,54 @@ export function routes(g: graphlib.Graph, lines: Line[]): { ways: Map<string, Wa
     const end = g.node(line.target).y
     const gaps: Array<{ row: number; top: number; bottom: number }> = []
     const columns: number[] = []
+    const rowsAt: number[] = []
     let bottom = rows.get(start)!.bottom
     let row = sorted.findIndex(([at]) => at === start)
     for (const [at, band] of sorted) {
       if (at <= start || at > end) continue
       gaps.push({ row: row++, top: bottom, bottom: band.top })
       bottom = band.bottom
+      rowsAt.push(at)
       if (at === end) columns.push(g.node(line.target).x)
       else columns.push(x !== undefined && at === y ? x : points.reduce((near, p) => (Math.abs(p.y - at) < Math.abs(near.y - at) ? p : near)).x)
     }
-    return { line, gaps, columns, label: x === undefined || y === undefined ? null : { x, y } }
+    return { line, gaps, columns, rowsAt, label: x === undefined || y === undefined ? null : { x, y } }
   })
+
+  /** Whether a label that has moved along its row lies on another label or line there. */
+  const covers = (moved: (typeof plans)[number]) => {
+    const { x, y } = moved.label!
+    const half = laid.get(moved.line.id)!.width! / 2
+    return plans.some((p) => {
+      if (p === moved) return false
+      if (p.label?.y === y && Math.abs(p.label.x - x) < half + laid.get(p.line.id)!.width! / 2) return true
+      const i = p.rowsAt.indexOf(y)
+      return i >= 0 && Math.abs(p.columns[i]! - x) < half
+    })
+  }
 
   const order = new Map<string, string[]>()
   for (const source of new Set(lines.map((l) => l.source))) {
     const out = plans.filter((p) => p.line.source === source)
-    order.set(source, out.sort((a, b) => (a.columns[0] ?? 0) - (b.columns[0] ?? 0)).map((p) => p.line.way))
+    const before = out.map((p) => ({ columns: [...p.columns], x: p.label?.x }))
+    const left = [...out].sort((a, b) => (a.columns[0] ?? 0) - (b.columns[0] ?? 0))
+    const swapped = uncross(out)
+    // A label goes where its line now runs through the label's row.
+    const moved = out.filter((p) => {
+      if (!p.label) return false
+      const x = p.columns[p.rowsAt.indexOf(p.label.y)] ?? p.label.x
+      if (x === p.label.x) return false
+      p.label.x = x
+      return true
+    })
+    // Where there is no room for a label in its new place, the step's lines stay as dagre laid them, and may cross.
+    const fits = !moved.some(covers)
+    if (!fits)
+      out.forEach((p, i) => {
+        p.columns = before[i]!.columns
+        if (p.label) p.label.x = before[i]!.x!
+      })
+    order.set(source, (fits ? swapped : left).map((p) => p.line.way))
   }
   const startOf = ({ source, way }: Line) => {
     const node = g.node(source)
@@ -102,6 +134,23 @@ export function routes(g: graphlib.Graph, lines: Line[]): { ways: Map<string, Wa
   }
 
   return { ways: new Map(plans.map((p, i) => [p.line.id, { turns: turns[i]!, label: p.label }])), order }
+}
+
+/**
+ * Keeps the lines of one step side by side all the way down: where two would swap sides further down, they swap their
+ * columns above that row. Returns them from left to right.
+ */
+function uncross<T extends { columns: number[] }>(out: T[]): T[] {
+  let below: T[] = []
+  for (let i = Math.max(...out.map((p) => p.columns.length)) - 1; i >= 0; i--) {
+    // A line that ends in this row stays at its step; the others share out the places they have here.
+    const passing = below.filter((p) => p.columns.length > i + 1)
+    const places = passing.map((p) => p.columns[i]!).sort((a, b) => a - b)
+    passing.forEach((p, at) => (p.columns[i] = places[at]!))
+    const ending = out.filter((p) => p.columns.length === i + 1)
+    below = [...passing, ...ending].sort((a, b) => a.columns[i]! - b.columns[i]!)
+  }
+  return below
 }
 
 const RADIUS = 8
