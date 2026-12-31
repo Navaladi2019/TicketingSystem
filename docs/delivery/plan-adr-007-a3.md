@@ -11,6 +11,8 @@ owner: Technical Lead
 
 # PLAN-007-A3: no more ticket sign-ins made by staff
 
+> **To be changed by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md)** (PROPOSED, 2026-12-31): S40 waits only for the agent part of S20 and S91 (D-7A3-2). The Technical Lead updates this plan once E4 is accepted.
+
 ## Summary
 
 **Decided: two standalone PRs into `main` right after S85, no story. Then S20 and S91, behind the workflow builder and before S40.**
