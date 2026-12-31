@@ -140,7 +140,9 @@ paths:
         the tenant lacks, or sets a field the trigger entity's current schema
         lacks answers 422 `workflow_definition_invalid`, with
         `errors[].pointer` naming the step by its key and no value echoed. A
-        second step with a key is named by its position.
+        second step with a key is named by its position. So does a body whose
+        numbers, written out digit by digit, take more than 1,048,576
+        characters: `invalid` at the empty pointer, the whole body.
         Publishes to one key are serialized, so versions number 1, 2, 3 with no
         gap or duplicate. A key of another tenant is not visible: the tenant
         publishes its own definition. The new version keeps the `name` and

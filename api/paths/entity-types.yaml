@@ -69,6 +69,10 @@ paths:
         A definition that flags more than 5 fields on the type, or would pass
         50 in the tenant, answers 422 `index_quota_exceeded`, with
         `errors[].pointer` naming the properties, and writes nothing.
+        The numbers in `schema` and `categories`, written out digit by digit,
+        may take 1,048,576 characters together; more answers 422
+        `invalid_definition` at `/definition/schema` or
+        `/definition/categories`, whichever holds more, and writes nothing.
         A `definition.layout` answers 422 `invalid_layout` and writes nothing:
         a new type has no layout, and the next publish sets one.
         A `definition.categories` (ADR-015) is optional; `null` is the same as
@@ -236,6 +240,8 @@ paths:
         ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag
         has an index still being removed. Each adds nothing;
         `errors[].pointer` names the properties.
+        The numbers in `schema` and `categories` have createEntityType's limit
+        when written out: 422 `invalid_definition`.
         Compatible and needs-backfill changes publish. An unknown key and
         another tenant's key give the same 404, byte for byte, with no
         `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent
@@ -474,7 +480,9 @@ paths:
         `ETag` in the header); then the document. A document that is not
         accepted is 422 `invalid_actions` with `errors[].pointer` (into the
         document) and `rule`, never a value, at most 100 of them; over
-        262,144 bytes the rule is `limit_exceeded`. A value that looks like a
+        262,144 bytes the rule is `limit_exceeded`, and so it is when the
+        document's numbers, written out digit by digit, take more than
+        1,048,576 characters. A value that looks like a
         secret is 422 `config_secret_in_content`. A change of so many values,
         or with such long member names around them, that it costs too much to
         check and record is 422 `change_too_large`, also in a trial run; send
