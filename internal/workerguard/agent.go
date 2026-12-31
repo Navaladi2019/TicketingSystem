@@ -1,0 +1,115 @@
+package workerguard
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/sdk/temporal"
+)
+
+// AgentWorkflowType is the workflow type, and the kind in the workflow id, of
+// an agent run (ADR-012-E4 E4-3). Its history holds references to the agent's
+// texts (package internal/ai/claimcheck), so the guard checks it by rules of
+// its own.
+const AgentWorkflowType = "nava.agent"
+
+// The encodings of the two payloads only the claim-check converter writes.
+const (
+	// ClaimEncoding marks a reference to a text in agent_payload.
+	ClaimEncoding = "json/nava-claim-check"
+	// ClaimMarkEncoding marks the constant that an encode returns during a
+	// replay (ADR-012-E6 E6-7 (a)). It must never reach a history.
+	ClaimMarkEncoding = "json/nava-claim-check-mark"
+)
+
+// AgentInput is the start input of a nava.agent workflow. It is one of the
+// three plain bodies in its history (E4-1).
+type AgentInput struct {
+	RunID uuid.UUID `json:"run_id"`
+}
+
+// AgentResult is the result of a nava.agent workflow, another plain body. The
+// parent reads the outcome from agent_run.
+type AgentResult struct {
+	RunID uuid.UUID `json:"run_id"`
+}
+
+// AgentRun names one agent run: what its workflow id says.
+type AgentRun struct {
+	Tenant uuid.UUID
+	ID     uuid.UUID
+}
+
+var errNoAgentRun = errors.New("workerguard: workflow id is not t:<tenant>:nava.agent:<agent_run.id>")
+
+// AgentRunOf parses the workflow id of an agent run, which WorkflowID built.
+// It is the only place that does.
+func AgentRunOf(workflowID string) (AgentRun, error) {
+	tenant, err := TenantOf(workflowID)
+	if err != nil {
+		return AgentRun{}, err
+	}
+	kind, id, err := startRef(workflowID)
+	if err != nil || kind != AgentWorkflowType || id == uuid.Nil || WorkflowID(tenant, kind, id) != workflowID {
+		return AgentRun{}, errNoAgentRun
+	}
+	return AgentRun{Tenant: tenant, ID: id}, nil
+}
+
+// IsAgentWorkflowID reports whether the kind in workflowID is nava.agent, also
+// if AgentRunOf can't read the rest of the id.
+func IsAgentWorkflowID(workflowID string) bool {
+	rest, ok := strings.CutPrefix(workflowID, workflowIDPrefix)
+	if !ok {
+		return false
+	}
+	_, rest, _ = strings.Cut(rest, ":")
+	kind, _, _ := strings.Cut(rest, ":")
+	return kind == AgentWorkflowType
+}
+
+// Claim is a reference to one text of an agent run.
+type Claim struct {
+	Tenant uuid.UUID
+	MAC    [32]byte
+}
+
+// ErrTypeRunClosed is the ApplicationError type that says "this agent run has
+// ended" (ADR-024-E1 E1-6). Only RunClosed builds it.
+const ErrTypeRunClosed = "nava.RunClosed"
+
+// runClosedMessage is the one message the guard records with
+// ErrTypeRunClosed.
+const runClosedMessage = "run closed"
+
+// RunClosed is the failure of an activity whose agent run has ended: one fixed
+// text, not retried, no details and no cause. It is benign, so the SDK neither
+// logs nor counts it as a failure.
+func RunClosed() error {
+	return temporal.NewApplicationErrorWithOptions(runClosedMessage, ErrTypeRunClosed, temporal.ApplicationErrorOptions{
+		NonRetryable: true, Category: temporal.ApplicationErrorCategoryBenign,
+	})
+}
+
+// IsRunClosed reports whether err is, or wraps, a RunClosed error.
+func IsRunClosed(err error) bool {
+	var app *temporal.ApplicationError
+	for errors.As(err, &app) {
+		if app.Type() == ErrTypeRunClosed {
+			return true
+		}
+		err = app.Unwrap()
+	}
+	return false
+}
+
+// isClaimEncoding reports whether p has one of the converter's encodings.
+func isClaimEncoding(p *commonpb.Payload) bool {
+	switch payloadEncoding(p) {
+	case ClaimEncoding, ClaimMarkEncoding:
+		return true
+	}
+	return false
+}

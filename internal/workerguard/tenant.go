@@ -64,6 +64,11 @@ func tenantPayload(tenant uuid.UUID) (*commonpb.Payload, error) {
 	return converter.GetDefaultDataConverter().ToPayload(tenant.String())
 }
 
+// payloadEncoding is p's encoding metadata.
+func payloadEncoding(p *commonpb.Payload) string {
+	return string(p.GetMetadata()[converter.MetadataEncoding])
+}
+
 // payloadString decodes a default-converter string payload, exactly as the
 // Authorizer does: json/plain, data a JSON string. Anything else, including a
 // codec-wrapped payload, does not decode.
