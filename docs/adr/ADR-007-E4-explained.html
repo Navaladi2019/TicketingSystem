@@ -53,7 +53,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Remove the key, delete the AI service’s settings, switch AI off, or uninstall the agent</td><td><span class="good">Yes.</span> These only stop text from leaving</td></tr>
 </table>
 <p>This applies while the customer requires two administrators for access changes. That is the default, and switching it off takes two administrators as well. An agent that is only switched off still counts as installed.</p>
-<p><strong>Work in progress stops too.</strong> A piece of the agent’s work belongs to one installation. If that installation is gone, the work ends. Otherwise it could go on after a new key was entered, and send ticket text that it had read earlier. For every message to the AI service, we load the key first and then check that the installation is still there. In the other order, a key entered at that very moment could slip in.</p>
+<p><strong>Work in progress stops too.</strong> A piece of the agent’s work belongs to one installation. If that installation is gone, the work ends. Otherwise it could go on after a new key was entered, and send ticket text that it had read earlier. For every message to the AI service, we load the key first and then check that the installation is still there. In the other order, a key entered at that very moment could slip in. And when a piece of work starts, we look up the installation first and the AI service after that, so that it can’t start with an address from before the approval.</p>
 
 <h2>4. What the approver sees</h2>
 <ul>
