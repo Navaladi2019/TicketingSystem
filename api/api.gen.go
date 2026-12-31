@@ -718,6 +718,27 @@ func (e TenantSummaryState) Valid() bool {
 	}
 }
 
+// Defines values for WorkflowBoardCardState.
+const (
+	CardFailed  WorkflowBoardCardState = "failed"
+	CardRunning WorkflowBoardCardState = "running"
+	CardWaiting WorkflowBoardCardState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the WorkflowBoardCardState enum.
+func (e WorkflowBoardCardState) Valid() bool {
+	switch e {
+	case CardFailed:
+		return true
+	case CardRunning:
+		return true
+	case CardWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkflowRunRetryReason.
 const (
 	RetryAiStep         WorkflowRunRetryReason = "ai_step"
@@ -2544,6 +2565,87 @@ type TenantTimeZone struct {
 // TransitionRecordRequest Deliberately unconstrained here: the server resolves the record and `If-Match` first (404, 428, 412), then reads `{to, comment?}`, answers 400 `unknown_field` for any other member and 422 `record_invalid` for a bad `to` or `comment`.
 type TransitionRecordRequest = json.RawMessage
 
+// WorkflowBoard defines model for WorkflowBoard.
+type WorkflowBoard struct {
+	Failed WorkflowRunCount `json:"failed"`
+
+	// Hidden A count of runs. In `failed_runs`, the `failed` of the workflow's board, null for a key that has only a draft. In `hidden`, the runs at steps the caller may not see, null when there is nothing hidden.
+	Hidden *WorkflowRunCountOrNull `json:"hidden"`
+
+	// Steps The steps of the current version, or of the one in `version`, in the order of the definition, also those without a run. Then steps that only other versions have, if runs are at them, newest version first.
+	Steps    []WorkflowBoardStep `json:"steps"`
+	Workflow struct {
+		CurrentVersion int    `json:"current_version"`
+		Key            string `json:"key"`
+
+		// Name Null when the current version has no name; show the key.
+		Name *string `json:"name"`
+	} `json:"workflow"`
+}
+
+// WorkflowBoardCard defines model for WorkflowBoardCard.
+type WorkflowBoardCard struct {
+	// EndedAt When a failed run ended; null for an open run, and when it is hidden from the caller.
+	EndedAt *time.Time `json:"ended_at"`
+
+	// Failure The `failure` of `getWorkflowRun`, with the label of the step.
+	Failure *struct {
+		Code string `json:"code"`
+
+		// Exact False when the run failed at this step or after it.
+		Exact bool    `json:"exact"`
+		Label *string `json:"label"`
+
+		// Step The key of the step.
+		Step string `json:"step"`
+	} `json:"failure"`
+
+	// Id The run.
+	Id openapi_types.UUID `json:"id"`
+
+	// NeedsAttention True when the workflow engine keeps failing to continue the run.
+	NeedsAttention bool `json:"needs_attention"`
+	Record         struct {
+		// Entity The entity type key.
+		Entity string             `json:"entity"`
+		Id     openapi_types.UUID `json:"id"`
+		Number string             `json:"number"`
+
+		// Title Null when the caller may not read it.
+		Title *string `json:"title"`
+	} `json:"record"`
+
+	// Since When an open run reached the step; null under `hidden`, for a failed run and when it isn't known.
+	Since *time.Time             `json:"since"`
+	State WorkflowBoardCardState `json:"state"`
+}
+
+// WorkflowBoardCardState defines model for WorkflowBoardCard.State.
+type WorkflowBoardCardState string
+
+// WorkflowBoardCardList defines model for WorkflowBoardCardList.
+type WorkflowBoardCardList struct {
+	Items []WorkflowBoardCard `json:"items"`
+
+	// NextCursor Absent on the last page.
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+// WorkflowBoardStep defines model for WorkflowBoardStep.
+type WorkflowBoardStep struct {
+	// Id The value for the parameter `runs`.
+	Id openapi_types.UUID `json:"id"`
+
+	// InCurrentVersion Whether the current version has the step.
+	InCurrentVersion bool             `json:"in_current_version"`
+	Key              string           `json:"key"`
+	Label            *string          `json:"label"`
+	Runs             WorkflowRunCount `json:"runs"`
+
+	// Version The version that `key` and `label` are from.
+	Version int `json:"version"`
+}
+
 // WorkflowDefinitionDraft defines model for WorkflowDefinitionDraft.
 type WorkflowDefinitionDraft struct {
 	// BaseVersion The published version the draft was made from; 0 if there was none.
@@ -2599,8 +2701,11 @@ type WorkflowDefinitionSummary struct {
 
 	// Entity The key of the trigger entity type. A draft may name one that does not exist.
 	Entity string `json:"entity"`
-	Key    string `json:"key"`
-	Name   string `json:"name"`
+
+	// FailedRuns A count of runs. In `failed_runs`, the `failed` of the workflow's board, null for a key that has only a draft. In `hidden`, the runs at steps the caller may not see, null when there is nothing hidden.
+	FailedRuns *WorkflowRunCountOrNull `json:"failed_runs"`
+	Key        string                  `json:"key"`
+	Name       string                  `json:"name"`
 
 	// PublishedAt When the current version was published.
 	PublishedAt time.Time `json:"published_at"`
@@ -2817,6 +2922,22 @@ type WorkflowRunRetryReason string
 
 // WorkflowRunStartedBy What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
 type WorkflowRunStartedBy string
+
+// WorkflowRunCount defines model for WorkflowRunCount.
+type WorkflowRunCount struct {
+	// Count Null when not every run was counted.
+	Count *int `json:"count"`
+
+	// NotAllCounted True when there are more runs than the server reads for a count.
+	NotAllCounted bool `json:"not_all_counted"`
+}
+
+// WorkflowRunCountOrNull A count of runs. In `failed_runs`, the `failed` of the workflow's board, null for a key that has only a draft. In `hidden`, the runs at steps the caller may not see, null when there is nothing hidden.
+type WorkflowRunCountOrNull struct {
+	// Count Null when not every run was counted.
+	Count         *int `json:"count"`
+	NotAllCounted bool `json:"not_all_counted"`
+}
 
 // WorkflowRunLink In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none.
 type WorkflowRunLink struct {
@@ -3429,6 +3550,26 @@ type ListWorkflowDefinitionsParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// GetWorkflowBoardParams defines parameters for GetWorkflowBoard.
+type GetWorkflowBoardParams struct {
+	// Version Only the runs of this version.
+	Version *int64 `form:"version,omitempty" json:"version,omitempty"`
+
+	// Runs `failed`, `hidden` or the id of a step: list the runs of that entry. A step id that isn't an entry of the caller's board, for whatever reason, gives an empty list, and so does `hidden` when it is null there. Any other word is a 400.
+	Runs *string `form:"runs,omitempty" json:"runs,omitempty"`
+
+	// Limit Only with `runs`; ignored without it.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Cursor Only with `runs`; ignored without it.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// GetWorkflowBoard200JSONResponseBody defines parameters for GetWorkflowBoard.
+type GetWorkflowBoard200JSONResponseBody struct {
+	union json.RawMessage
+}
+
 // DeleteWorkflowDefinitionDraftParams defines parameters for DeleteWorkflowDefinitionDraft.
 type DeleteWorkflowDefinitionDraftParams struct {
 	// IfMatch The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428.
@@ -3614,6 +3755,68 @@ type PutWorkflowDefinitionStateJSONRequestBody = PutWorkflowDefinitionStateReque
 
 // PublishWorkflowDefinitionVersionJSONRequestBody defines body for PublishWorkflowDefinitionVersion for application/json ContentType.
 type PublishWorkflowDefinitionVersionJSONRequestBody = PublishWorkflowDefinitionRequest
+
+// AsWorkflowBoard returns the union data inside the GetWorkflowBoard200JSONResponseBody as a WorkflowBoard
+func (t GetWorkflowBoard200JSONResponseBody) AsWorkflowBoard() (WorkflowBoard, error) {
+	var body WorkflowBoard
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWorkflowBoard overwrites any union data inside the GetWorkflowBoard200JSONResponseBody as the provided WorkflowBoard
+func (t *GetWorkflowBoard200JSONResponseBody) FromWorkflowBoard(v WorkflowBoard) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWorkflowBoard performs a merge with any union data inside the GetWorkflowBoard200JSONResponseBody, using the provided WorkflowBoard
+func (t *GetWorkflowBoard200JSONResponseBody) MergeWorkflowBoard(v WorkflowBoard) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsWorkflowBoardCardList returns the union data inside the GetWorkflowBoard200JSONResponseBody as a WorkflowBoardCardList
+func (t GetWorkflowBoard200JSONResponseBody) AsWorkflowBoardCardList() (WorkflowBoardCardList, error) {
+	var body WorkflowBoardCardList
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWorkflowBoardCardList overwrites any union data inside the GetWorkflowBoard200JSONResponseBody as the provided WorkflowBoardCardList
+func (t *GetWorkflowBoard200JSONResponseBody) FromWorkflowBoardCardList(v WorkflowBoardCardList) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeWorkflowBoardCardList performs a merge with any union data inside the GetWorkflowBoard200JSONResponseBody, using the provided WorkflowBoardCardList
+func (t *GetWorkflowBoard200JSONResponseBody) MergeWorkflowBoardCardList(v WorkflowBoardCardList) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t GetWorkflowBoard200JSONResponseBody) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *GetWorkflowBoard200JSONResponseBody) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -3896,6 +4099,9 @@ type ServerInterface interface {
 	// GetWorkflowDefinition The current version of a workflow definition (tenant admin)
 	// (GET /api/v1/workflow-definitions/{key})
 	GetWorkflowDefinition(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey)
+	// GetWorkflowBoard Where a workflow's runs are, counted by step (tenant admin or auditor)
+	// (GET /api/v1/workflow-definitions/{key}/board)
+	GetWorkflowBoard(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params GetWorkflowBoardParams)
 	// DeleteWorkflowDefinitionDraft Discard the draft of a workflow (tenant admin)
 	// (DELETE /api/v1/workflow-definitions/{key}/draft)
 	DeleteWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params DeleteWorkflowDefinitionDraftParams)
@@ -8517,6 +8723,87 @@ func (siw *ServerInterfaceWrapper) GetWorkflowDefinition(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkflowBoard operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkflowBoard(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key" -------------
+	var key WorkflowDefinitionKey
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key", r.PathValue("key"), &key, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWorkflowBoardParams
+
+	// ------------- Optional query parameter "version" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "version", r.URL.Query(), &params.Version, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "version"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "version", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "runs" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "runs", r.URL.Query(), &params.Runs, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "runs"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runs", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkflowBoard(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteWorkflowDefinitionDraft operation middleware
 func (siw *ServerInterfaceWrapper) DeleteWorkflowDefinitionDraft(w http.ResponseWriter, r *http.Request) {
 
@@ -9428,6 +9715,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft:check", wrapper.CheckWorkflowDefinitionDraft)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/draft:publish", wrapper.PublishWorkflowDefinitionDraft)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/state", wrapper.PutWorkflowDefinitionState)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-definitions/{key}/board", wrapper.GetWorkflowBoard)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/workflow-runs/{id}", wrapper.GetWorkflowRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-runs/{id}:stop", wrapper.StopWorkflowRun)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/workflow-runs/{id}:retry", wrapper.RetryWorkflowRun)
@@ -22630,6 +22918,131 @@ func (response GetWorkflowDefinition501ApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type GetWorkflowBoardRequestObject struct {
+	Key    WorkflowDefinitionKey `json:"key"`
+	Params GetWorkflowBoardParams
+}
+
+type GetWorkflowBoardResponseObject interface {
+	VisitGetWorkflowBoardResponse(w http.ResponseWriter) error
+}
+
+type GetWorkflowBoard200JSONResponse = GetWorkflowBoard200JSONResponseBody
+
+func (response GetWorkflowBoard200JSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.union); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkflowBoard400ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkflowBoard401ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkflowBoard403ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response GetWorkflowBoard404ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkflowBoard429ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkflowBoard500ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkflowBoard501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetWorkflowBoard501ApplicationProblemPlusJSONResponse) VisitGetWorkflowBoardResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteWorkflowDefinitionDraftRequestObject struct {
 	Key    WorkflowDefinitionKey `json:"key"`
 	Params DeleteWorkflowDefinitionDraftParams
@@ -24855,6 +25268,9 @@ type StrictServerInterface interface {
 	// GetWorkflowDefinition The current version of a workflow definition (tenant admin)
 	// (GET /api/v1/workflow-definitions/{key})
 	GetWorkflowDefinition(ctx context.Context, request GetWorkflowDefinitionRequestObject) (GetWorkflowDefinitionResponseObject, error)
+	// GetWorkflowBoard Where a workflow's runs are, counted by step (tenant admin or auditor)
+	// (GET /api/v1/workflow-definitions/{key}/board)
+	GetWorkflowBoard(ctx context.Context, request GetWorkflowBoardRequestObject) (GetWorkflowBoardResponseObject, error)
 	// DeleteWorkflowDefinitionDraft Discard the draft of a workflow (tenant admin)
 	// (DELETE /api/v1/workflow-definitions/{key}/draft)
 	DeleteWorkflowDefinitionDraft(ctx context.Context, request DeleteWorkflowDefinitionDraftRequestObject) (DeleteWorkflowDefinitionDraftResponseObject, error)
@@ -27654,6 +28070,33 @@ func (sh *strictHandler) GetWorkflowDefinition(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetWorkflowDefinitionResponseObject); ok {
 		if err := validResponse.VisitGetWorkflowDefinitionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkflowBoard operation middleware
+func (sh *strictHandler) GetWorkflowBoard(w http.ResponseWriter, r *http.Request, key WorkflowDefinitionKey, params GetWorkflowBoardParams) {
+	var request GetWorkflowBoardRequestObject
+
+	request.Key = key
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetWorkflowBoard(ctx, request.(GetWorkflowBoardRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkflowBoard")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkflowBoardResponseObject); ok {
+		if err := validResponse.VisitGetWorkflowBoardResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
