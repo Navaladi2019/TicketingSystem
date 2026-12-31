@@ -66,7 +66,11 @@ type guestCodesKey struct{}
 // handler gives next's requests g.
 func (g *guestCodes) handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), guestCodesKey{}, g)))
+		inner := r.WithContext(context.WithValue(r.Context(), guestCodesKey{}, g))
+		// httpobs reads the route from r, not from the copy. Deferred, so a
+		// panic keeps it too.
+		defer func() { r.Pattern = inner.Pattern }()
+		next.ServeHTTP(w, inner)
 	})
 }
 
