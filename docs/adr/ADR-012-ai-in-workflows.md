@@ -27,6 +27,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** A workflow stays at an AI step until the agent has finished and a person has decided, and leaves once: by `next`, `on_rejected`, `on_timeout` or `on_error`. There is no `on_suggested`. D4: `on_needs_input` is refused at publish until S43 settles it. D10: who sees an AI run follows three levels, and only a reader from whom no mask hides anything sees how it went.
 
+> **Proposed amendment [ADR-012-A4](ADR-012-A4-ai-accuracy-check.md) (PROPOSED 2026-12-31, not in force).** D8: `apply` waits for S45, and the first AI triage only suggests. D10: a real model must pass an accuracy test before AI steps can be published. D7: no decision models for now.
+
 > **Erratum [ADR-012-E5](ADR-012-E5-deadlines-and-retry-spacing.md) (ACCEPTED 2026-12-26).** D1, D3 and D4: a wait ends at a stored moment, retries to an external agent are 35 s apart, a failed poll doesn't end a run, and publishing opens only after a check of the workers.
 
 > **Erratum [ADR-012-E3](ADR-012-E3-run-token-carries-tenant.md) (ACCEPTED 2026-12-25).** D6: the run token carries its tenant id, so the `agent_run_token` lookup policy isn't needed.
