@@ -66,6 +66,9 @@ const (
 	// RuleSecretField: a step or trigger.when uses a field marked as a secret
 	// (ADR-004 R6). Its value would be in the version and in the audit log.
 	RuleSecretField = "secret_field"
+	// RuleNullComparison: a start, a condition step or a branch case compares
+	// with null (ADR-019-E2 E2-4).
+	RuleNullComparison = condition.RuleNullComparison
 	// RuleNotAvailable: trigger.when uses linked, which is not built yet
 	// (ADR-019-A3 A3-4), or checkAvailable refused the step's type or a key.
 	RuleNotAvailable = condition.RuleNotAvailable
