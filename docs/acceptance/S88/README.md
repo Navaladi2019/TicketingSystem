@@ -2,7 +2,7 @@
 
 Story TICK-1680 · task TICK-1971 (P24-24) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D8, D9 and [E4](../../adr/ADR-024-E4-a-failed-run-hides-the-choice.md).
 
-**Result so far: PASS for checks 3 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/52962470480) on `9e361335`. On one fresh stack: checks 3 to 7 twice (48 of 48 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). **Checks 1 and 2 (the board) are in the kit now, but have no result here yet.**
+**Result: PASS for checks 1 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/53023489005) on `f8e9bd55`. On one fresh stack: checks 1 to 7 twice (67 of 67 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). **The final run is still to come:** it follows the last canvas fix of TICK-1970.
 
 ## What you can now do
 
@@ -76,7 +76,8 @@ From the second round of the run above.
 
 | # | Shows |
 |---|---|
-| 1, 2 | Added with the first run that passes |
+| 1 | [The list, with failed runs](evidence/1-list.png), ["Failed" first](evidence/1-failed.png), [the tickets of a step](evidence/1-step.png) |
+| 2 | [The auditor's board](evidence/2-auditor.png), [too many runs at a step](evidence/2-too-many.png), [the hidden step](evidence/2-hidden-step.png) |
 | 3 | [The failed run](evidence/3-failed.png), [the question before the retry](evidence/3-dialog.png), [the new run](evidence/3-retried.png), [the ticket with both](evidence/3-ticket.png) |
 | 4 | [A colleague's retry comes too late](evidence/4-already-retried.png) |
 | 5, may see the salary | [The failed run](evidence/5-failed.png), [its retry](evidence/5-retried.png) |
@@ -91,10 +92,11 @@ From the second round of the run above.
 
 ## Known limits
 
-- **1,000 of the 1,001 runs of check 2 are added with SQL,** as copies of the one real run at that step. The engine doesn't know them, so their pages show no progress. They stay for the check by hand until the check for dead runs closes them.
+- **1,000 of the 1,001 runs of check 2 are added with SQL,** as copies of the one real run at that step. The engine doesn't know them, so their pages show no progress, and the list repeats one ticket. They stay for the check by hand until the check for dead runs closes them.
 - **The loop is a chain of nine workflows,** not two that start each other. A workflow starts at most once per ticket for one save and all that follows from it, so two that *start* each other stop after one round (ADR-001-A5). Two that are both running already and wake each other can reach the limit (A5-7), but the chain is simpler and reaches the same one: the ninth change in a row is over the limit of eight.
 - **The program's account is made with SQL.** Nobody can register one since ADR-007-A3. The kit adds a user to the administrators, marks it as a program's in the database and uses it at once, before the next group sync refuses it. It is removed from Keycloak at the end.
 - The cost center is filled in with a request, also in the test on screen.
+- The auditor's second board says "Running" for runs that wait. That is by design (ADR-024): who can't see a choice in a workflow isn't told that its runs wait.
 - The kit's steps and workflows have no names, so the screens show their keys.
 - During check 5 nothing else on the stack can save a record for about six minutes.
 - Firefox and WebKit: the console's own tests of these screens cover them.
