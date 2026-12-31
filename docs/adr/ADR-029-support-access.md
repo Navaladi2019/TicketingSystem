@@ -21,6 +21,8 @@ deciders: "Solution Architect (author); Technical Architect, Postgres & Data Mod
 
 > **See also [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). A3-6: support access is the only approved way for an operator to get a credential that reads a tenant's tickets. Its test CI-N4 joins S101's kit. This decision is unchanged.
 
+> **Amended by [ADR-031](ADR-031-restore-an-administrator.md)** (ACCEPTED, 2027-01-01; not built yet). D13: how a tenant gets an administrator again. D3 and D10: until 7 days after that, only administrators from before can approve support access.
+
 > **Invariants source.** The project description defines no invariants. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9, which the CTO ruled is the right source. I2 is amended; the others hold (table below).
 
 ## In plain words
