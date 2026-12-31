@@ -1,0 +1,22 @@
+meta {
+  name: S37.26 getAISettings 200
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/settings
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s37_settings', String(N.json().version));
+  test('AI is off', () => expect(N.json().opt_in).to.eql(false));
+}

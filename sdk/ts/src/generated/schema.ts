@@ -844,6 +844,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's AI models (tenant admin)
+         * @description The version in use of each model, sorted by `role`, not paged: a job has at most one model. Only a tenant admin who is a person; everyone else, an app or an AI included, gets 403.
+         */
+        get: operations["listAIModels"];
+        put?: never;
+        /**
+         * Set the model for a job (tenant admin)
+         * @description Stores version 1 of a model. Only a tenant admin who is a person; everyone else gets 403 `forbidden`, and so does a person whose token comes through a host app of any kind. Name exactly one of `base_url`, with `model`, and `installation_model`. Refusals, all 422 with `errors[].pointer`: `unknown_ai_role`; `unknown_region` for a region that `GET /api/v1/ai/model-options` does not list; `region_not_allowed` and `price_not_allowed` for a region or a price sent with `installation_model`; `price_not_allowed` also when the installation has no currency; `unknown_installation_model`; `ai_model_url_refused` when `base_url` is not a public https address on port 443 or 8443, with the same answer for a private address and for a name that can't be found; `ai_model_invalid` for anything else, such as both or neither target, only one price, or a price below 0 or above `max_price_micros`. A key can't be stored yet: a body with a `credential` other than null answers 422 `secret_store_not_available`. Any other member is 400 `unknown_field`. A job that has a model answers 409 `ai_role_taken`, also to one of two requests at the same time. A refused request writes nothing. An accepted one writes one audit entry.
+         */
+        post: operations["createAIModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one AI model and its versions (tenant admin)
+         * @description The newest version, and in `versions` the newest 100 with who made each. For the callers of `listAIModels`. An unknown id and another tenant's answer the same 404.
+         */
+        get: operations["getAIModel"];
+        /**
+         * Change an AI model (tenant admin)
+         * @description Stores the body as the model's next version. It keeps nothing: a region or a price that is left out is then unknown, also when the address did not change. A run that has started keeps the version it started with. The rules are those of `createAIModel`, with one difference for a host app: a person whose token comes through one gets 403 `forbidden` only when the `role`, the `base_url`, the `installation_model`, the region or a price would be stored differently from the current version. That includes a region or a price left out where one is stored, and an installation model that now runs in another region. Check order: the caller, the body, the model (404), the host app, `If-Match` (always required, 428 `if_match_required`; another version is 412 `version_conflict` with the current `ETag`), the address, and last whether the job has another model (409 `ai_role_taken`). A refused request writes nothing. An accepted one writes one audit entry and raises `version`, also when nothing changes.
+         */
+        put: operations["putAIModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/model-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what an AI model can be set to (tenant admin)
+         * @description The choices for `createAIModel` and `putAISettings`: the jobs, and the regions, models and currency of this installation. It never has the address, the provider's model name or the price of an installation model. For the callers of `listAIModels`.
+         */
+        get: operations["getAIModelOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read whether the tenant uses AI, and where (tenant admin)
+         * @description A tenant that never changed its settings has `version` 0, `opt_in` false, no `residency` and 30 days. For the callers of `listAIModels`.
+         */
+        get: operations["getAISettings"];
+        /**
+         * Switch AI on or off and choose its region (tenant admin)
+         * @description Sets `{opt_in, residency, turn_text_retention_days}`, all required. Only a tenant admin who is a person; everyone else gets 403 `forbidden`. A person whose token comes through a host app of any kind gets 403 too when the change switches `opt_in` on, or changes `residency` or `turn_text_retention_days`; switching off with the rest unchanged is allowed. With a `residency`, a run starts only with a model whose `region` is exactly that one; saving is allowed either way. A `residency` that `GET /api/v1/ai/model-options` does not list is 422 `unknown_region`, but the stored one may stay while `opt_in` is false. Other refused values are 422 `ai_settings_invalid`. `If-Match` is always required (428 `if_match_required`), `W/"0"` for the first change; another version is 412 `version_conflict` with the current `ETag`. A refused request writes nothing. An accepted one writes one audit entry. Any other member is 400 `unknown_field`.
+         */
+        put: operations["putAISettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/embedding-clients/{client_id}": {
         parameters: {
             query?: never;
@@ -1924,6 +2016,146 @@ export interface components {
         };
         AdapterList: {
             items: components["schemas"]["Adapter"][];
+        };
+        /** @description A whole model: `role` is required, and what is left out or null is empty. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        AIModelRequest: {
+            /** @description The job, from `roles` of the options. */
+            role?: string;
+            /**
+             * @description The only one, and the default.
+             * @enum {string}
+             */
+            adapter?: "ai.openai_compatible";
+            /** @description The API root at your own provider, such as `https://models.example.com/v1`, without credentials, query or fragment. At most 2048 characters. */
+            base_url?: string | null;
+            /** @description The provider's name for the model, at most 256 characters. Required with `base_url`, refused without. */
+            model?: string | null;
+            /** @description The name of one of the installation's models. */
+            installation_model?: string | null;
+            /** @description Only with `base_url`: the region your administrator declares for that address. We don't verify it. */
+            region?: string | null;
+            /**
+             * Format: int64
+             * @description Only with `base_url`, and only together with `price_output_micros`: millionths of the installation's currency per million tokens read. Left out is unknown, 0 is free.
+             */
+            price_input_micros?: number | null;
+            /**
+             * Format: int64
+             * @description The same for tokens written.
+             */
+            price_output_micros?: number | null;
+        };
+        AIPerson: {
+            /** Format: uuid */
+            id: string;
+            /** @description Null when the directory has no name. */
+            display_name: string | null;
+        };
+        /** @description One version of a model. */
+        AIModel: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
+            role: string;
+            adapter: string;
+            base_url: string | null;
+            model: string | null;
+            installation_model: string | null;
+            /** @description Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's. */
+            region: string | null;
+            /**
+             * Format: int64
+             * @description Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+             */
+            price_input_micros: number | null;
+            /**
+             * Format: int64
+             * @description The same for tokens written.
+             */
+            price_output_micros: number | null;
+            /**
+             * @description `active` is the version new runs use.
+             * @enum {string}
+             */
+            state: "active" | "superseded";
+            created_by: components["schemas"]["AIPerson"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description The newest version of a model, and its history. */
+        AIModelDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
+            role: string;
+            adapter: string;
+            base_url: string | null;
+            model: string | null;
+            installation_model: string | null;
+            /** @description Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's. */
+            region: string | null;
+            /**
+             * Format: int64
+             * @description Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+             */
+            price_input_micros: number | null;
+            /**
+             * Format: int64
+             * @description The same for tokens written.
+             */
+            price_output_micros: number | null;
+            /**
+             * @description `active` is the version new runs use.
+             * @enum {string}
+             */
+            state: "active" | "superseded";
+            created_by: components["schemas"]["AIPerson"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The newest first, at most 100. */
+            versions: components["schemas"]["AIModel"][];
+        };
+        AIModelList: {
+            items: components["schemas"]["AIModel"][];
+        };
+        AIModelOptions: {
+            roles: string[];
+            regions: string[];
+            installation_models: components["schemas"]["AIInstallationModel"][];
+            /** @description The ISO 4217 code of every price. Null when the installation has none: prices are then refused. */
+            currency: string | null;
+            /**
+             * Format: int64
+             * @description The highest price accepted.
+             */
+            max_price_micros: number;
+        };
+        AIInstallationModel: {
+            name: string;
+            /** @description Null when the installation states none. */
+            region: string | null;
+        };
+        /** @description All required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        PutAISettingsRequest: {
+            opt_in?: boolean;
+            /** @description The one region AI may run in; null is no restriction. */
+            residency?: string | null;
+            /** @description How long the text of AI runs is kept, 0 to 36500 days. */
+            turn_text_retention_days?: number;
+        };
+        AISettings: {
+            /** @description No AI runs while it is false. */
+            opt_in: boolean;
+            /** @description The one region AI may run in; null is no restriction. */
+            residency: string | null;
+            turn_text_retention_days: number;
+            /**
+             * Format: int64
+             * @description For `If-Match`; 0 when the tenant never changed its settings.
+             */
+            version: number;
         };
         ChainReseed: {
             /**
@@ -5320,6 +5552,251 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
+            /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listAIModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The models. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createAIModel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelRequest"];
+            };
+        };
+        responses: {
+            /** @description The model, at version 1. */
+            201: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModel"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAIModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The model's id. Anything that is not an id answers 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The model. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putAIModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The model's id. Anything that is not an id answers 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModel"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAIModelOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelOptions"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAISettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISettings"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings after the write. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
             412: {
                 headers: {

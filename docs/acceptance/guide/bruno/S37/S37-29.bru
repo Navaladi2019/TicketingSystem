@@ -1,0 +1,28 @@
+meta {
+  name: S37.29 putAISettings 400: a member is missing
+  type: http
+  seq: 29
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/settings
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s37_settings}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"opt_in": true}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/residency'));
+}

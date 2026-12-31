@@ -84,7 +84,7 @@ func spanModel(m model.ModelRef) string {
 }
 
 func (a *Adapter) chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, *model.ProviderError) {
-	var none model.ChatResponse
+	none := model.ChatResponse{Usage: req.Unbilled()}
 	if err := req.Validate(); err != nil {
 		return none, asProviderError(err)
 	}
