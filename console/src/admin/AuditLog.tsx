@@ -10,8 +10,10 @@ import { shortId } from "~/hooks/names"
 import { usePrincipalNames } from "~/hooks/usePrincipalNames"
 import { TenantDateTime } from "~/i18n/TenantDateTime"
 import { useT } from "~/i18n/i18n"
+import { useMe } from "~/hooks/useMe"
+import { tenantLabel } from "~/shell/Shell"
 import { isBlocking } from "~/states/blocking"
-import { ApiErrorState, Spinner, StatePanel } from "~/states/states"
+import { ApiErrorState, ForbiddenState, Spinner, StatePanel } from "~/states/states"
 import { diffLines } from "./audit"
 import { ExportDialog } from "./AuditExport"
 import { inputClass, useTenantId } from "./common"
@@ -19,7 +21,7 @@ import { inputClass, useTenantId } from "./common"
 type Entry = AuditEntryList["items"][number]
 
 const DOMAINS = ["record", "config", "audit"] as const
-const SUBJECTS = ["record", "cascade_key", "entity_definition", "acl_policy", "audit_export", "audit_chain", "erasure_request"] as const
+const SUBJECTS = ["record", "cascade_key", "entity_definition", "acl_policy", "audit_export", "audit_chain", "erasure_request", "workflow_run"] as const
 
 interface Filters {
   domain: string
@@ -31,6 +33,7 @@ export function AuditLog() {
   const t = useT()
   const api = useApi()
   const tenant = useTenantId()
+  const me = useMe()
   const [filters, setFilters] = React.useState<Filters>({ domain: "", subject_type: "", after_seq: "" })
   const [selected, setSelected] = React.useState<string | null>(null)
   const [exporting, setExporting] = React.useState(false)
@@ -115,6 +118,8 @@ export function AuditLog() {
         <div aria-busy="true" data-testid="audit-loading">
           <Spinner />
         </div>
+      ) : failed && forbidden ? (
+        <ForbiddenState admin tenant={me.data ? tenantLabel(me.data) : ""} />
       ) : failed ? (
         <ApiErrorState error={q.error} onRetry={() => void q.refetch()} onSignIn={() => void signIn("/admin/audit")} />
       ) : items.length === 0 ? (

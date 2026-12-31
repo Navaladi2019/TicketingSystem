@@ -11,7 +11,7 @@ import { Button, Dialog, DialogClose, DialogContent, DialogDescription, DialogFo
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CircleAlertIcon, CirclePauseIcon, ClockIcon, HistoryIcon, InfoIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react"
 
 import { useNarrow } from "~/admin/workflows/parts"
-import { areasFor, useAreas, useCapabilities, useMe } from "~/hooks/useMe"
+import { areasFor, isAuditor, useAreas, useCapabilities, useMe } from "~/hooks/useMe"
 import { useT, type MessageId, type Translate } from "~/i18n/i18n"
 import { ForbiddenState } from "~/states/states"
 
@@ -146,7 +146,7 @@ function RecordNumber({ run, linked, className }: { run: RunDetail; linked: bool
   )
 }
 
-function Details({ t, run, type, admin, workspace, starting, runPath }: { t: Translate; run: RunDetail; type: string; admin: boolean; workspace: boolean; starting: boolean; runPath(id: string): string }) {
+function Details({ t, run, type, readsAudit, workspace, starting, runPath }: { t: Translate; run: RunDetail; type: string; readsAudit: boolean; workspace: boolean; starting: boolean; runPath(id: string): string }) {
   const { time } = useShortTime()
   const { version, current_version } = run.workflow
   const result = resultName(run.result)
@@ -188,7 +188,7 @@ function Details({ t, run, type, admin, workspace, starting, runPath }: { t: Tra
           </div>
         ))}
       </dl>
-      {admin ? (
+      {readsAudit ? (
         <div className="border-t pt-2">
           {/* The audit page has no filter by run in its address, so this opens the log itself. */}
           <Link to={"/admin/audit" as never} className={`inline-flex min-h-11 items-center gap-2 text-sm ${link}`}>
@@ -269,8 +269,9 @@ export function RunPage({ client, runId, runPath = runPage }: { client: RunClien
   const { zone } = useShortTime()
   const me = useMe()
   const { types } = useCapabilities(me.data?.tenant_id)
-  // An auditor opens this page too, but not the builder or the audit log. Display only: the server decides.
+  // An auditor opens this page and the audit log, but not the builder. Display only: the server decides.
   const admin = me.data ? areasFor(me.data, false).includes("admin") : false
+  const readsAudit = admin || (me.data ? isAuditor(me.data) : false)
   const areas = useAreas(me.data)
   // Not knowing the areas yet, or at all, is no link.
   const workspace = !areas.isPending && !areas.error && areas.areas.includes("workspace")
@@ -479,7 +480,7 @@ export function RunPage({ client, runId, runPath = runPage }: { client: RunClien
           ) : null}
           <div className="grid items-start gap-4 md:col-span-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <StepsCard t={t} client={client} run={run} type={type} starting={starting} />
-            <Details t={t} run={run} type={type} admin={admin} workspace={workspace} starting={starting} runPath={runPath} />
+            <Details t={t} run={run} type={type} readsAudit={readsAudit} workspace={workspace} starting={starting} runPath={runPath} />
           </div>
         </div>
       ) : null}

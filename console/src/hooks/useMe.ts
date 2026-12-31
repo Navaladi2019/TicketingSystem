@@ -24,11 +24,24 @@ export type Area = "portal" | "workspace" | "admin"
  * Group names say nothing about it (TICK-1369 acceptance). Display only: the server decides access.
  */
 export function areasFor(me: Pick<Me, "group_paths">, isFulfiller: boolean): Area[] {
-  const paths = me.group_paths.map((g) => g.path.replace(/^\/+/, ""))
+  const paths = groupNames(me)
   const areas: Area[] = ["portal"]
   if (isFulfiller) areas.push("workspace")
   if (paths.includes("admins")) areas.push("admin")
   return areas
+}
+
+function groupNames(me: Pick<Me, "group_paths">): string[] {
+  return me.group_paths.map((g) => g.path.replace(/^\/+/, ""))
+}
+
+/**
+ * In the `auditors` group itself (not a subgroup) and not a tenant admin. It is no area: it must never add
+ * `admin`, which would open every admin page. Display only: the server decides what an auditor may read.
+ */
+export function isAuditor(me: Pick<Me, "group_paths">): boolean {
+  const paths = groupNames(me)
+  return paths.includes("auditors") && !paths.includes("admins")
 }
 
 /** True when any capabilities answer carries `internal`. */
