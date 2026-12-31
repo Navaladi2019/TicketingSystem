@@ -1,0 +1,22 @@
+meta {
+  name: S88K.33 Check 6: it says why, and offers no retry
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_loop}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('a loop stop', () => expect([b.failure.code, b.retry]).to.eql(['loop_limit', { allowed: false, reason: 'loop_limit' }]));
+}

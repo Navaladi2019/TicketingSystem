@@ -1,0 +1,29 @@
+meta {
+  name: S88K.46 Check 7: its run finishes
+  type: http
+  seq: 46
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_hidden}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_hidden}}/runs', ({ items }) => items.some(i => i.state === 'finished'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  test('one run, finished', () => expect(items.map(i => i.state)).to.eql(['finished']));
+  bru.setVar('s88k_hidden_run', items[0].id);
+}

@@ -1,0 +1,23 @@
+meta {
+  name: S88K.39 Check 6, tenants: nobody has retried it
+  type: http
+  seq: 39
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_others_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('it can be retried', () => expect(b.retry).to.eql({ allowed: true, reason: null }));
+  test('no retry', () => expect(b.retried_by).to.eql(null));
+}

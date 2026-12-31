@@ -1,0 +1,29 @@
+meta {
+  name: S88K.24 Check 3: it began at the failed step and finished
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_retried}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/workflow-runs/{{s88k_retried}}', b => b.state === 'finished');
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['place_order', 'done'], ['done', 'done']]));
+  test('finished', () => expect([b.state, b.result.key, b.retry]).to.eql(['finished', 'ordered', null]));
+}

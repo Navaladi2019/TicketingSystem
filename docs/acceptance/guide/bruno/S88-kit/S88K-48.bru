@@ -1,0 +1,24 @@
+meta {
+  name: S88K.48 Check 7: who doesn't gets none after the branch
+  type: http
+  seq: 48
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_hidden_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s88k_admin2_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['look', 'done']]));
+  test('further steps are hidden', () => expect([b.further_steps_hidden, b.result]).to.eql([true, null]));
+  test('the answer names nothing behind the branch', () => ['cool_off', 'set_budget', 'granted', 'salary'].forEach(x => expect(N.text()).to.not.include(x)));
+}

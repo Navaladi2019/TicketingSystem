@@ -1,0 +1,23 @@
+meta {
+  name: S88K.47 Check 7: who sees the salary gets every step
+  type: http
+  seq: 47
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_hidden_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['look', 'done'], ['cool_off', 'done'], ['set_budget', 'done'], ['granted', 'done']]));
+  test('nothing hidden', () => expect(b.further_steps_hidden).to.eql(false));
+}

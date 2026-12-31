@@ -1,0 +1,112 @@
+meta {
+  name: S88K.5 Setup: the ticket type
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "s88k_ticket_{{s88k_run}}",
+    "name": "S88 ticket {{s88k_run}}",
+    "number_prefix": "{{s88k_prefix}}",
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "none",
+              "order",
+              "budget",
+              "wait",
+              "chain"
+            ]
+          },
+          "salary": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high"
+            ]
+          },
+          "cost_center": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ordered": {
+            "type": "string",
+            "enum": [
+              "yes"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "hop": {
+            "type": "string"
+          }
+        },
+        "dependentRequired": {
+          "ordered": [
+            "cost_center"
+          ]
+        }
+      },
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "open",
+        "states": [
+          "open",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "open",
+            "to": "closed"
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  // A number prefix is letters only.
+  bru.setVar('s88k_prefix', 'Q' + String(bru.getVar('s88k_run') || bru.getEnvVar('s88k_run')).slice(0, 5).replace(/[0-9a-f]/g, c => 'ABCDEFGHIJKLMNOP'[parseInt(c, 16)]));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

@@ -1,0 +1,29 @@
+meta {
+  name: S88K.36 Check 6: its run fails
+  type: http
+  seq: 36
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_others}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_others}}/runs', ({ items }) => items.some(i => i.state === 'failed'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  test('one run, failed', () => expect(items.map(i => i.state)).to.eql(['failed']));
+  bru.setVar('s88k_others_run', items[0].id);
+}
