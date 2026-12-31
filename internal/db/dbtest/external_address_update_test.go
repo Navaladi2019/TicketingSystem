@@ -94,6 +94,40 @@ func TestTICK1836PortalUpdatesCompanyAddressesOnly(t *testing.T) {
 		}
 	}
 
+	// With no WHERE, only the policy decides: one row, tenant A's own
+	// (TICK-1726).
+	for sql, changed := range map[string]string{
+		"UPDATE principals SET email = 'all@new.test'":           "SELECT coalesce(string_agg(id::text, ','), '') FROM principals WHERE email = 'all@new.test'",
+		"UPDATE external_identity SET email_domain = 'all.test'": "SELECT coalesce(string_agg(id::text, ','), '') FROM external_identity WHERE email_domain = 'all.test'",
+	} {
+		err := rolledBack(t, super, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), "SELECT set_config('app.tenant_id', $1, true)", tenantA); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(t.Context(), "SET LOCAL ROLE nava_portal"); err != nil {
+				return err
+			}
+			tag, err := tx.Exec(t.Context(), sql)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(t.Context(), "RESET ROLE"); err != nil {
+				return err
+			}
+			var ids string
+			if err := tx.QueryRow(t.Context(), changed).Scan(&ids); err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 || ids != id("oidc", tenantA) {
+				t.Errorf("%s: %d rows (%s), want tenant A's company person alone", sql, tag.RowsAffected(), ids)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Errorf("%s: %v", sql, err)
+		}
+	}
+
 	// No other column, one at a time.
 	for table, column := range map[string]string{"principals": "email", "external_identity": "email_domain"} {
 		others := strings.Split(queryString(t, super, `SELECT string_agg(attname, ',' ORDER BY attnum) FROM pg_attribute

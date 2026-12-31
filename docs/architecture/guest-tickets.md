@@ -43,6 +43,48 @@ sequenceDiagram
 - **`GET /api/v1/me`** has `guest_ticket` for guests only: `null` before the ticket, then its type, id
   and number, taken from the session check.
 
+## Replace, cancel and claim
+
+| Operation | Who | What happens, in one transaction |
+| --- | --- | --- |
+| `POST /api/v1/records/{entity}/{id}/guest-code` | staff who may write the ticket | A new code. Every session of the guest ends. The new code is in this answer only. |
+| `POST /api/v1/records/{entity}/{id}/guest-code/revoke` | the same | The code of nobody: a random one that is thrown away. The guest stays `active`, so staff can still replace it. |
+| `POST /api/v1/guest-tickets:claim` | an outside user with an account | The caller becomes the ticket's requester, nothing else on it changes, and the guest is `retired`. |
+
+- **Which ticket.** Staff can change a code only through the ticket the guest raised and still is the
+  requester of (409 `not_a_guest_ticket`). A ticket that is not live gets no new code (409
+  `guest_ticket_closed`), but its code can be cancelled. All three work while guests are switched off.
+- **The new code is never stored.** The idempotency key keeps 409 `code_already_issued` instead of the
+  answer, so a retry does not show the code again. If the answer is lost, replace the code again.
+- **A claim that moves nothing is one 404,** whatever the reason. `nava-core` logs
+  `guest ticket not claimed: the write was refused` when the ticket type's own rules were the reason.
+- **Claims are limited** as lookups are: 10 an hour from one network and 1,000 at one tenant, right or
+  wrong. A retry with the same key is not counted. Each process of `nava-core` counts its own.
+- **Audit.** Each operation writes one `external_user` entry about the guest, with the caller as the
+  actor: `guest_code` `replaced` or `revoked`, or `state` `retired`. A claim also writes the ticket's own
+  entry. No entry holds a code or its hash.
+- **At the same time.** All three lock the guest's identity, so one of two takes effect. When staff
+  change the ticket during a claim, the claim reads it again once, then answers 503 `retry_later`.
+
+A lookup and a change of the code can also meet. `nava-portal` adds the session, then reads the identity
+again by the old code. Adding the session waits for a change that is under way, and a change waits for a
+session that is being added and then deletes it. So no session outlives its code:
+
+```mermaid
+sequenceDiagram
+    participant P as nava-portal (lookup)
+    participant D as PostgreSQL
+    participant C as nava-core (replace, cancel)
+    C->>D: change the code (locks the identity)
+    P->>D: find the guest by the old code: still there
+    P->>D: add a session (waits for the lock)
+    C->>D: delete the guest's sessions, COMMIT
+    P->>D: read the guest again: gone
+    P->>D: drop the session, keep the puzzle spent, COMMIT
+```
+
+A claim deletes no session. `nava-core` refuses a retired guest at the next request.
+
 ## The code and the stored value
 
 - A code is 12 characters (60 random bits) from `0123456789ABCDEFGHJKMNPQRSTVWXYZ`. `Read` ignores

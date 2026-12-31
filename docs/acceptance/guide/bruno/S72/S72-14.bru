@@ -1,0 +1,26 @@
+meta {
+  name: S72.14 claimGuestTicket 422: the code twice
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{core_url}}/api/v1/guest-tickets:claim
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"code":"A","code":"B"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('record_invalid', 422);
+}

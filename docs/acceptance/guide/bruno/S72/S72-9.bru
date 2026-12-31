@@ -1,0 +1,21 @@
+meta {
+  name: S72.9 revokeGuestCode 404: an unknown ticket
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{core_url}}/api/v1/records/incident/00000000-0000-4000-8000-000000000000/guest-code/revoke
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('not_found', 404);
+}

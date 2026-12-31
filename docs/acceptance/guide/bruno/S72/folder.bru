@@ -1,0 +1,8 @@
+meta {
+  name: S72 a guest's code: replace, cancel, claim
+  seq: 47
+}
+
+docs {
+  Story S72, TICK-1507 (ADR-017 D12, ADR-017-E1 E1-5, ADR-017-E4 E4-4; API TICK-1726). Needs `tools/seed.sh`. What staff meet: every refusal of the two operations on a ticket and of a claim. The kit has no outside user, so a code that is replaced, cancelled or claimed is asserted in CI (`internal/server/external_guest_codes_integration_test.go`). It leaves one ticket, so it can run again.
+}

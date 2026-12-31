@@ -2108,8 +2108,8 @@ def s70():
         *refusals(8, "putExternalAccessSettings", "PUT", settings, "{}"),
         problem_req("S70.11 putExternalAccessSettings 428: no If-Match", "PUT", settings, "if_match_required", 428, headers=key, auth="admin_a_token", body="{}"),
         problem_req("S70.12 putExternalAccessSettings 412: an old version", "PUT", settings, "version_conflict", 412, headers={**key, "If-Match": 'W/"999999"'}, auth="admin_a_token", body="{}"),
-        problem_req("S70.13 putExternalAccessSettings 422: a method not available yet", "PUT", settings, "method_not_available", 422,
-                    headers={**key, "If-Match": "{{s70_etag}}"}, auth="admin_a_token", body='{"methods":{"guest":true}}'),
+        problem_req("S70.13 putExternalAccessSettings 422: an unknown sign-in method", "PUT", settings, "invalid_external_access", 422,
+                    headers={**key, "If-Match": "{{s70_etag}}"}, auth="admin_a_token", body='{"methods":{"sms":true}}'),
         req("S70.14 putExternalAccessSettings 200: back to the defaults", "PUT", settings, auth="admin_a_token",
             headers={**key, "If-Match": "{{s70_etag}}"}, body="{}", desc="Leaves the tenant as the folder found it on a fresh stack.", tests="N.status(200);"),
 
@@ -7820,6 +7820,14 @@ def s85():
     return kits_s85.s85(req, token, problem_req)
 
 
+# S72 (TICK-1726): docs/acceptance/guide/build/kits_s72.py.
+import kits_s72  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s72():
+    return kits_s72.s72(req, token, problem_req)
+
+
 # S80 (TICK-1645, TICK-1646): docs/acceptance/guide/build/kits_s80.py.
 import kits_s80  # noqa: E402  (build.py puts this folder on sys.path)
 
@@ -7844,7 +7852,7 @@ def s89_kit():
     return kits_s89.s89_kit(req, token)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s89, s89_kit, s90, s90_kit, s80, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s72, s75, s77, s78, s85, s89, s89_kit, s90, s90_kit, s80, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
