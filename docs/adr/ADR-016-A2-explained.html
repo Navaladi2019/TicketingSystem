@@ -26,7 +26,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
 <span class="pill" id="status" style="background:var(--warnbg);color:var(--warn);border-color:var(--warn)">PROPOSED · 2027-01-01</span> <span class="src">ADR-016-A2 · issue TICK-1790 · nothing is built yet · if this page and the amendment disagree, the amendment wins</span>
 <h1>Who may record a request for a new administrator</h1>
-<blockquote><strong>The decision.</strong> The small internal service that checks our staff's sign-ins that we plan will also record requests to give a customer an administrator again. For that it may write to the database, but only these requests and their log entries.</blockquote>
+<blockquote><strong>The decision.</strong> We plan a small internal service that checks our staff's sign-ins. It will also record requests to give a customer an administrator again. For that it may write to the database, but only these requests and their log entries.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
@@ -35,7 +35,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>Today</strong></td><td>Our staff use a service with a web page to manage customers. We have already decided to put a small second service behind it, without a web page, that checks who is asking. By that decision it can't write to the database. It isn't built yet.</td></tr>
 <tr><td><strong>What's new</strong></td><td>The small service gets three more tasks: record a request, record that a second person confirmed it, and record that one of our staff stopped it. It does so only for someone who is signed in as our staff. The database checks each step again: that the second person isn't the first, that the notice was long enough, and that a colleague agreed.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Our staff:</strong> they get the new procedure. <strong>Customers:</strong> they notice only the procedure itself. <strong>Two people of our team</strong> get an alert each time a request is confirmed.</td></tr>
-<tr><td><strong>Risks</strong></td><td>Someone who takes over the small service could invent two of our staff and start a false request. The customer would still see it and could stop it. It gives the attacker less than they already have there: the small service can reset any customer's password.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Someone who takes over the small service could invent two of our staff and start a false request. The customer would still see it and could stop it. It gives the attacker less than they already have there: the small service can reset the password of anyone at any customer.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>While we build it, a test holds every password of the service with the web page and tries to start a request without a signed-in member of our staff. It must be refused. At the end, two signed-in people start one, the customer sees it, and the alert goes out.</td></tr>
 </table>
 
