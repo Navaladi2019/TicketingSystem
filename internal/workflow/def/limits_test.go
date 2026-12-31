@@ -54,6 +54,8 @@ func TestProblemsOfALargeBodyStayWithinTheLimits(t *testing.T) {
 			[]p{{Pointer: "/steps", Rule: "invalid"}, {Pointer: "/steps/0/key", Rule: "required"}, {Pointer: "/steps/0/type", Rule: "required"}}},
 		{"malformed cases", cases + list("{}", 300_000) + `]},{"key":"z","type":"end"}]}`, 256,
 			[]p{{Pointer: "/steps/0/cases", Rule: "invalid"}, {Pointer: "/steps/0/cases/0/field", Rule: "required"}, {Pointer: "/steps/0/cases/0/next", Rule: "required"}}},
+		{"malformed actions", head + `{"key":"a","type":"agent","agent":{"key":"k","version":1},"on_rejected":"z","on_timeout":"z","on_error":"z","apply":{"actions":[` + list("{}", 300_000) + `]}` + tail, 256,
+			[]p{{Pointer: "/steps/0/apply/actions", Rule: "invalid"}, {Pointer: "/steps/0/apply/actions/0", Rule: "invalid"}, {Pointer: "/steps/0/apply/actions/1", Rule: "invalid"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var first []condition.Problem

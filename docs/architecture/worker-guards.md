@@ -143,7 +143,7 @@ flowchart LR
 An activity result is checked like an argument, with one more typed value:
 `workerguard.Directive`, which the workflow interpreter reads to learn its
 next step (PLAN-003 D-3-15). It is matched by Go type, and its encoded bytes
-must be one JSON object with only its six keys, each once, that fits this
+must be one JSON object with only its seven keys, each once, that fits this
 table (`directiveOK`); anything else is refused, as is the same shape under
 another type or as a map:
 
@@ -152,7 +152,13 @@ another type or as a map:
 | `timer` | non-nil | non-nil | 1..2592000 | omitted | omitted |
 | `wait_signal` | non-nil | non-nil | 1..2592000 | non-nil | non-nil |
 | `update_record` | non-nil | non-nil | 0 | omitted | omitted |
+| `apply`, `agent`, `agent_wait` | non-nil | omitted | 0 | omitted | omitted |
 | `end` | non-nil | omitted | 0 | omitted | omitted |
+
+`due_at` (Unix milliseconds, an integer literal up to the year 9999) is required
+for `agent_wait` and refused for every other kind (ADR-012-E5 E5-1). No step
+sends `agent_wait` before S43; the guard knows it since release N, because an
+older guard would refuse it.
 
 Every reference is a canonical, non-nil UUID string; an optional one is
 omitted, never `null`; `wait_seconds` is an integer literal. `Kind` values

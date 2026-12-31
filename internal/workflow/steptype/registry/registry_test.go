@@ -27,7 +27,16 @@ var full = map[def.StepType]string{
 	def.TypeTimer:        `{"key":"s","type":"timer","duration":"PT5M","next":"x"}`,
 	def.TypeWaitSignal:   `{"key":"s","type":"wait_signal","name":"go","timeout":"PT5M","next":"x","on_timeout":"y"}`,
 	def.TypeUpdateRecord: `{"key":"s","type":"update_record","set":{"a":1},"next":"x","on_rejected":"y"}`,
+	def.TypeAIClassify:   aiStep(def.TypeAIClassify),
+	def.TypeAIDecide:     aiStep(def.TypeAIDecide),
+	def.TypeAIDraft:      aiStep(def.TypeAIDraft),
+	def.TypeAgent:        aiStep(def.TypeAgent),
 	def.TypeEnd:          `{"key":"s","type":"end","result":"done"}`,
+}
+
+func aiStep(typ def.StepType) string {
+	return `{"key":"s","type":"` + string(typ) + `","agent":{"key":"triage","version":3},"autonomy":"act","threshold":0.9,"budget":{"max_turns":5},
+		"apply":{"actions":["triage"]},"approval_timeout":"P5D","next":"x","on_rejected":"y","on_timeout":"z","on_error":"z"}`
 }
 
 // step parses one step, with an end step for every edge it names.
@@ -84,7 +93,8 @@ func missing(typ steptype.Type) []string {
 }
 
 func TestEveryStepTypeIsComplete(t *testing.T) {
-	want := []def.StepType{def.TypeCondition, def.TypeBranch, def.TypeTimer, def.TypeWaitSignal, def.TypeUpdateRecord, def.TypeEnd}
+	want := []def.StepType{def.TypeCondition, def.TypeBranch, def.TypeTimer, def.TypeWaitSignal, def.TypeUpdateRecord,
+		def.TypeAIClassify, def.TypeAIDecide, def.TypeAIDraft, def.TypeAgent, def.TypeEnd}
 	var names []def.StepType
 	var kinds []workerguard.Kind
 	for _, typ := range registry.All() {
@@ -93,8 +103,9 @@ func TestEveryStepTypeIsComplete(t *testing.T) {
 		if m := missing(typ); len(m) > 0 {
 			t.Errorf("%s lacks %q", typ.Name, m)
 		}
-		if !typ.Publishable || typ.Suspension != steptype.Held {
-			t.Errorf("%s: publishable %v, suspension %q; want true and held", typ.Name, typ.Publishable, typ.Suspension)
+		// S40 turns AI steps on (ADR-012 D7, release N+1).
+		if typ.Publishable == typ.Name.AI() || typ.Suspension != steptype.Held {
+			t.Errorf("%s: publishable %v, suspension %q; want all but the AI steps publishable, and all held", typ.Name, typ.Publishable, typ.Suspension)
 		}
 		if got, ok := registry.ByName(typ.Name); !ok || got.Name != typ.Name {
 			t.Errorf("ByName(%s) = %q, %v", typ.Name, got.Name, ok)
@@ -106,8 +117,14 @@ func TestEveryStepTypeIsComplete(t *testing.T) {
 	if _, ok := registry.ByName("loop"); ok {
 		t.Error("ByName finds a type nobody registered")
 	}
-	// Every instruction the guard lets through belongs to exactly one type.
+	// Every instruction the guard lets through belongs to exactly one type, but
+	// the four AI types share one, and nothing sends agent_wait before S43.
+	kinds = append(kinds, workerguard.KindAgentWait)
 	slices.Sort(kinds)
+	if n := len(kinds); n != len(slices.Compact(slices.Clone(kinds)))+3 {
+		t.Errorf("two step types send the same instruction: %q", kinds)
+	}
+	kinds = slices.Compact(kinds)
 	if got := workerguard.DirectiveKinds(); !slices.Equal(kinds, got) {
 		t.Errorf("the step types send %q, the guard accepts %q", kinds, got)
 	}
@@ -182,6 +199,11 @@ func TestDirectives(t *testing.T) {
 		{full[def.TypeWaitSignal], workerguard.Directive{Step: self, Kind: workerguard.KindWaitSignal, WaitSeconds: 300, Next: at("x"), OnTimeout: at("y"), Signal: at("signal:go")}},
 		{`{"key":"s","type":"update_record","set":{"a":1},"next":"x"}`, workerguard.Directive{Step: self, Kind: workerguard.KindUpdateRecord, Next: at("x")}},
 		{full[def.TypeUpdateRecord], workerguard.Directive{Step: self, Kind: workerguard.KindApply}},
+		// Neither the agent, its limits nor its approval time go into a history.
+		{full[def.TypeAIClassify], workerguard.Directive{Step: self, Kind: workerguard.KindAgent}},
+		{full[def.TypeAIDecide], workerguard.Directive{Step: self, Kind: workerguard.KindAgent}},
+		{full[def.TypeAIDraft], workerguard.Directive{Step: self, Kind: workerguard.KindAgent}},
+		{full[def.TypeAgent], workerguard.Directive{Step: self, Kind: workerguard.KindAgent}},
 		{full[def.TypeEnd], workerguard.Directive{Step: self, Kind: workerguard.KindEnd}},
 	} {
 		s := step(t, tc.raw)
@@ -224,12 +246,40 @@ func TestReads(t *testing.T) {
 		full[def.TypeUpdateRecord]: {AllFields: true},
 		`{"key":"s","type":"update_record","set":{"a":1},"next":"x"}`: {},
 		full[def.TypeEnd]: {},
+		// ADR-012-A3 P11, P15: the agent reads the whole ticket.
+		full[def.TypeAIClassify]: {AllFields: true},
+		full[def.TypeAIDecide]:   {AllFields: true},
+		full[def.TypeAIDraft]:    {AllFields: true},
+		full[def.TypeAgent]:      {AllFields: true},
 	} {
 		s := step(t, raw)
 		typ, _ := registry.ByName(s.Type)
 		if got := typ.Reads(s); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s reads %+v, want %+v", raw, got, want)
 		}
+	}
+}
+
+// ADR-012-A3 P15: a condition on applied depends on every field, as the AI step
+// does, and goes by the answer it is given.
+func TestConditionOnApplied(t *testing.T) {
+	d, err := def.Parse(fmt.Appendf(nil, `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"incident"},"start":"s","steps":[%s,
+		{"key":"x","type":"end"},{"key":"y","type":"end"},{"key":"z","type":"condition","applied":"s","then":"yes","else":"no"},{"key":"yes","type":"end"},{"key":"no","type":"end"}]}`, full[def.TypeAgent]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := d.Step("z")
+	typ, _ := registry.ByName(s.Type)
+	if got := typ.Reads(s); !reflect.DeepEqual(got, steptype.Reads{AllFields: true}) {
+		t.Errorf("reads %+v, want every field", got)
+	}
+	for answer, want := range map[bool]string{true: "yes", false: "no"} {
+		if got := typ.Decide(s, map[string]any{"a": 1}, answer); got != want {
+			t.Errorf("applied %v goes to %q, want %q", answer, got, want)
+		}
+	}
+	if !slices.Contains(typ.ReadOnlyIf, "/applied") {
+		t.Error("the form has no control for applied, so the step must be read-only")
 	}
 }
 
@@ -319,6 +369,10 @@ func exists(root, node map[string]any, path string) (map[string]any, bool) {
 
 // uncovered lists the properties of node that no control edits.
 func uncovered(root, node map[string]any, form []steptype.Control) []string {
+	if ref, ok := node["$ref"].(string); ok {
+		target, _ := root["$defs"].(map[string]any)[strings.TrimPrefix(ref, "#/$defs/")].(map[string]any)
+		return uncovered(root, target, form)
+	}
 	var out []string
 	props, _ := node["properties"].(map[string]any)
 	for name := range props {
