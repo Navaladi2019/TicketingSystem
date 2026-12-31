@@ -44,6 +44,19 @@ class Report(unittest.TestCase):
         self.assertEqual(v(47, 90, combo="create, gapless, large tenant"), "")
         self.assertEqual(v(47, 90, state="0 handlers, no row"), "")
 
+    def test_noise_is_the_larger_of_pair_and_rounds(self):
+        self.assertEqual(report.noise_of(0.4, [14.0, 14.1, 13.9, 14.2], True), 0.4)
+        self.assertAlmostEqual(report.noise_of(0.1, [14.0, 14.0, 13.0, 14.2], True), 1.0)
+        self.assertIsNone(report.noise_of(None, [14.0, 14.1], True))  # a table with pairs needs its pair
+        self.assertAlmostEqual(report.noise_of(None, [14.0, 15.0], False), 0.5)  # gapless has none
+
+    def test_against_the_headroom(self):
+        self.assertEqual(report.headroom(2.0, 0.5), "less")
+        self.assertEqual(report.headroom(3.5, 0.5), "**more**")
+        self.assertEqual(report.headroom(2.5, 0.5), "**not resolved against 2.8 ms**")
+        self.assertEqual(report.headroom(3.1, 0.5), "**not resolved against 2.8 ms**")
+        self.assertIn("not resolved", report.headroom(0.0, None))
+
 
 if __name__ == "__main__":
     unittest.main()
