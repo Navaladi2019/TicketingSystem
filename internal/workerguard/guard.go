@@ -255,14 +255,15 @@ type workflowOutbound struct {
 // ExecuteActivity fails the activity, before it is scheduled, if its
 // arguments are not references only (CI-7).
 // TODO(TODO-013): user metadata (the Summary option here, child, timer and
-// side-effect summaries) is recorded too and is not checked.
+// side-effect summaries) is recorded too and is not checked, except in
+// nava.agent, where it is dropped (agentmetadata.go).
 func (o *workflowOutbound) ExecuteActivity(ctx workflow.Context, activityType string, args ...any) workflow.Future {
 	outcome := check(func() string { return argsOK(ctx, args) })
 	o.rec.record(ctx, guardActivityArgs, outcome, slog.String("activity_type", activityType))
 	if outcome != outcomeAllow {
 		return failedFuture(ctx, guardError(guardActivityArgs, outcome))
 	}
-	return o.Next.ExecuteActivity(ctx, activityType, args...)
+	return o.Next.ExecuteActivity(noActivitySummary(ctx), activityType, args...)
 }
 
 // ExecuteLocalActivity is ExecuteActivity for a local activity.
@@ -272,7 +273,7 @@ func (o *workflowOutbound) ExecuteLocalActivity(ctx workflow.Context, activityTy
 	if outcome != outcomeAllow {
 		return failedFuture(ctx, guardError(guardLocalActivityArgs, outcome))
 	}
-	return o.Next.ExecuteLocalActivity(ctx, activityType, args...)
+	return o.Next.ExecuteLocalActivity(noLocalActivitySummary(ctx), activityType, args...)
 }
 
 // sameNamespace reports whether ns names the workflow's own namespace. Empty
@@ -321,7 +322,7 @@ func (o *workflowOutbound) ExecuteChildWorkflow(ctx workflow.Context, childWorkf
 	if outcome != outcomeAllow {
 		return failedChild{failedFuture(ctx, guardError(guardChild, outcome))}
 	}
-	return o.Next.ExecuteChildWorkflow(ctx, childWorkflowType, args...)
+	return o.Next.ExecuteChildWorkflow(noChildSummary(ctx, childWorkflowType), childWorkflowType, args...)
 }
 
 // signalOutcome checks a signal-external or signal-child: the target, then
@@ -496,6 +497,7 @@ func (o *workflowOutbound) SideEffect(ctx workflow.Context, f func(ctx workflow.
 
 func (o *workflowOutbound) SideEffectWithOptions(ctx workflow.Context, options workflow.SideEffectOptions, f func(ctx workflow.Context) any) converter.EncodedValue {
 	if isAgentWorkflow(ctx) {
+		options.Summary = ""
 		return o.Next.SideEffectWithOptions(ctx, options, o.agentSideEffect(f))
 	}
 	return sideEffectValue{o.Next.SideEffectWithOptions(ctx, options, o.checkedSideEffect(f))}

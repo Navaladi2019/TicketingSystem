@@ -328,11 +328,17 @@ func (s *scope) load(macs []mac) (map[mac]text, error) {
 type dataConverter struct {
 	c *Converter
 	s *scope
+
+	// refuse: a client reports on an activity that is, or may be, an agent's
+	// (WithSerializationContext). Nothing but an empty value is encoded.
+	refuse     bool
+	workflowID string
 }
 
 var (
-	_ converter.DataConverter = (*dataConverter)(nil)
-	_ workflow.ContextAware   = (*dataConverter)(nil)
+	_ converter.DataConverter                         = (*dataConverter)(nil)
+	_ converter.DataConverterWithSerializationContext = (*dataConverter)(nil)
+	_ workflow.ContextAware                           = (*dataConverter)(nil)
 )
 
 // WithWorkflowContext implements workflow.ContextAware.
@@ -346,8 +352,25 @@ func (d *dataConverter) WithContext(ctx context.Context) converter.DataConverter
 	return &dataConverter{c: d.c, s: d.c.activityScope(ctx)}
 }
 
+// WithSerializationContext implements
+// converter.DataConverterWithSerializationContext. It matters for an activity's
+// result or heartbeat that a client sends (Client.CompleteActivity) outside the
+// activity's context: with a task token the SDK names no workflow, so the text
+// may be an agent's, and it fails closed. Everywhere else the SDK also calls
+// WithContext or WithWorkflowContext, which decide.
+func (d *dataConverter) WithSerializationContext(sc converter.SerializationContext) converter.DataConverter {
+	a, ok := sc.(converter.ActivitySerializationContext)
+	if !ok || d.s != nil || a.WorkflowID != "" && !workerguard.IsAgentWorkflowID(a.WorkflowID) {
+		return d
+	}
+	return &dataConverter{c: d.c, refuse: true, workflowID: a.WorkflowID}
+}
+
 // ToPayload implements converter.DataConverter.
 func (d *dataConverter) ToPayload(v any) (*commonpb.Payload, error) {
+	if d.refuse && !workerguard.IsNilValue(v) {
+		return nil, d.c.deny(d.workflowID, reasonNoOwner)
+	}
 	if d.s == nil {
 		return base().ToPayload(v)
 	}
@@ -360,6 +383,13 @@ func (d *dataConverter) ToPayload(v any) (*commonpb.Payload, error) {
 
 // ToPayloads implements converter.DataConverter.
 func (d *dataConverter) ToPayloads(vs ...any) (*commonpb.Payloads, error) {
+	if d.refuse {
+		for _, v := range vs {
+			if !workerguard.IsNilValue(v) {
+				return nil, d.c.deny(d.workflowID, reasonNoOwner)
+			}
+		}
+	}
 	if d.s == nil || len(vs) == 0 {
 		return base().ToPayloads(vs...)
 	}

@@ -42,6 +42,9 @@ func (f *failureConverter) WithSerializationContext(sc converter.SerializationCo
 		id = sc.WorkflowID
 	case converter.ActivitySerializationContext:
 		id = sc.WorkflowID
+		if id == "" {
+			return f // Client.CompleteActivity with a task token: it may be an agent's
+		}
 	}
 	if !workerguard.IsAgentWorkflowID(id) {
 		return plainFailures()
@@ -51,7 +54,7 @@ func (f *failureConverter) WithSerializationContext(sc converter.SerializationCo
 
 // ErrorToFailure converts an error of which the SDK doesn't say whose it is: a
 // failed workflow task (internal/internal_task_pollers.go:1064 in SDK
-// v1.49.0). It may be a panic in an agent with ticket text in it, so no text
+// v1.49.0), or an activity that a client fails by its task token. It may be a panic in an agent with ticket text in it, so no text
 // passes. The worker's log has its shape and stack.
 func (f *failureConverter) ErrorToFailure(err error) *failurepb.Failure {
 	if err == nil {

@@ -38,6 +38,9 @@ func (h *handlers) RetryWorkflowRun(ctx context.Context, req api.RetryWorkflowRu
 			return err
 		}
 		claim, err := cascade.ClaimRetryStart(ctx, tx, run.ID)
+		if errors.Is(err, cascade.ErrAppliedUnknown) {
+			return h.appliedUnknown(ctx, tx, p, run)
+		}
 		if err != nil {
 			return err
 		}
@@ -60,6 +63,8 @@ func (h *handlers) RetryWorkflowRun(ctx context.Context, req api.RetryWorkflowRu
 		return h.notFound(ctx), nil
 	case errors.Is(err, cascade.ErrNotRetryable):
 		return nil, &problemError{problem.NotRetryable, nil, err}
+	case errors.Is(err, cascade.ErrAppliedUnknown):
+		return nil, &problemError{problem.AppliedUnknown, nil, err}
 	case errors.Is(err, cascade.ErrAlreadyRetried):
 		return nil, &problemError{problem.AlreadyRetried, nil, err}
 	case errors.Is(err, cascade.ErrWorkflowOff):
@@ -68,6 +73,21 @@ func (h *handlers) RetryWorkflowRun(ctx context.Context, req api.RetryWorkflowRu
 		return nil, workflowError(err)
 	}
 	return resp, nil
+}
+
+// appliedUnknown is the refusal of a run whose AI step did something unknown. The
+// code alone says that the run passed an AI step, so it is ErrNotRetryable for a
+// person who may not know why the run failed (ADR-024-E4 E4-8).
+func (h *handlers) appliedUnknown(ctx context.Context, tx pgx.Tx, p identity.Principal, run *workflowruns.Visible) error {
+	r := h.runReader(tx, p)
+	walks, err := r.Walks(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	if r.Page(run, walks).Failure == nil {
+		return cascade.ErrNotRetryable
+	}
+	return cascade.ErrAppliedUnknown
 }
 
 // auditRetry writes the entry of a retry: the person, both runs, the record and
@@ -83,11 +103,17 @@ func auditRetry(ctx context.Context, tx pgx.Tx, p identity.Principal, c cascade.
 }
 
 // retryReason is why the run can't be retried, nil if only the caller's role is
-// in the way. The reasons that say how the run failed are left out if the reader
-// may not know why it failed.
+// in the way. The reasons that say how the run failed or which steps it passed are
+// left out if the reader may not know why it failed.
 func retryReason(r cascade.Refusal, failureShown bool) *api.WorkflowRunRetryReason {
-	if r == "" || !failureShown && (r == cascade.RefusedLoopLimit || r == cascade.RefusedOther) {
+	if r == "" {
 		return nil
+	}
+	if !failureShown {
+		switch r {
+		case cascade.RefusedLoopLimit, cascade.RefusedOther, cascade.RefusedAIStep, cascade.RefusedAppliedUnknown:
+			return nil
+		}
 	}
 	return new(api.WorkflowRunRetryReason(r))
 }

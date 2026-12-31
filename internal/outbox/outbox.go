@@ -106,6 +106,11 @@ func ValidKind(s string) bool { return kindPattern.MatchString(s) }
 // EnqueueRetryStart under a cascade.RetryClaim (ADR-024 D9).
 const InterpreterKind = "nava.interpreter"
 
+// AgentKind is the workflow type of our own AI agent, a child of an interpreter
+// run. Its workflow_ref row has outbox_id = agent_run.id and no outbox row
+// (ADR-012-E4 E4-3).
+const AgentKind = "nava.agent"
+
 // InterpreterSignalKind is the one signal name the interpreter listens on
 // (interp.SignalName, D-3-12). A signal to an interpreter run goes through
 // EnqueueSignal only, so it always has its workflow_cause row (D-3-29).

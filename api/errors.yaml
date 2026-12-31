@@ -540,6 +540,10 @@ codes:
     status: 409
     title: Run can't be retried
     detail: This workflow run can't be retried. Nothing was started.
+  - code: applied_unknown
+    status: 409
+    title: Run can't be retried
+    detail: We can't tell what an AI step of this run did, so it can't be retried. Nothing was started.
   - code: already_retried
     status: 409
     title: Run already retried

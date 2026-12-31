@@ -15,6 +15,8 @@ import (
 var (
 	// ErrNotRetryable means the run did not fail, or cannot be retried.
 	ErrNotRetryable = errors.New("cascade: the run cannot be retried")
+	// ErrAppliedUnknown means it isn't known what an AI step of the run did.
+	ErrAppliedUnknown = errors.New("cascade: what an AI step did is not known")
 	// ErrAlreadyRetried means another run retries this one.
 	ErrAlreadyRetried = errors.New("cascade: the run was retried already")
 	// ErrWorkflowOff means the run's workflow is switched off.
@@ -24,13 +26,19 @@ var (
 // Refusal is why a failed run cannot be retried, "" if it can.
 type Refusal string
 
-// The refusals, in the order they are checked. The first two are
+// The refusals, in the order they are checked. The first three are
 // ErrNotRetryable.
 const (
 	// RefusedLoopLimit: workflows kept starting each other (I9).
 	RefusedLoopLimit Refusal = "loop_limit"
 	// RefusedOther: the failed step, the definition or the version is not known.
-	RefusedOther          Refusal = "other"
+	RefusedOther Refusal = "other"
+	// RefusedAIStep: the retry would start at an AI step whose agent was created
+	// already.
+	RefusedAIStep Refusal = "ai_step"
+	// RefusedAppliedUnknown: an AI step that the run passed has no count of the
+	// actions it applied (ADR-012-A3 P16).
+	RefusedAppliedUnknown Refusal = "applied_unknown"
 	RefusedAlreadyRetried Refusal = "already_retried"
 	RefusedWorkflowOff    Refusal = "workflow_off"
 )
@@ -45,6 +53,7 @@ type RetryClaim struct {
 	failedOrigin    *uuid.UUID
 	starterVersions []uuid.UUID
 	starterSteps    []uuid.UUID
+	aiApplied       map[uuid.UUID]int
 }
 
 // Claimed reports whether this claim holds a start key.
@@ -88,6 +97,10 @@ func (c RetryClaim) Starters() (versions, steps []uuid.UUID) {
 	return c.starterVersions, c.starterSteps
 }
 
+// AIApplied is how many actions each AI step of the failed run applied, by step
+// id; empty if it knows of none (ADR-012-A3 P16).
+func (c RetryClaim) AIApplied() map[uuid.UUID]int { return c.aiApplied }
+
 // The kind of an interpreter run and the failure code of a loop stop, as
 // internal/outbox and internal/workerguard name them: neither can be imported
 // here, because outbox imports this package (TestRetryStartNames).
@@ -119,6 +132,7 @@ type failedRun struct {
 	starterVersions, starterSteps          []uuid.UUID
 	origin                                 *uuid.UUID
 	failed, loopLimit, retried, workflowOn bool
+	ai                                     aiSteps // read if it failed and start is known
 }
 
 func readFailedRun(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID) (f failedRun, err error) {
@@ -130,6 +144,12 @@ func readFailedRun(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID) (f fai
 	if err != nil {
 		return failedRun{}, fmt.Errorf("cascade: read the failed run: %w", err)
 	}
+	if f.failed && f.failedStep != nil {
+		step, _ := f.start(run)
+		if f.ai, err = readAISteps(ctx, tx, tenant, run, step); err != nil {
+			return failedRun{}, err
+		}
+	}
 	return f, nil
 }
 
@@ -140,6 +160,10 @@ func (f *failedRun) refusal() Refusal {
 		return RefusedLoopLimit
 	case f.failedStep == nil, f.definition == nil, f.version == nil:
 		return RefusedOther
+	case f.ai.atStart:
+		return RefusedAIStep
+	case f.ai.unknown:
+		return RefusedAppliedUnknown
 	case f.retried:
 		return RefusedAlreadyRetried
 	case !f.workflowOn:
@@ -167,7 +191,7 @@ func (f *failedRun) start(run uuid.UUID) (step, writeKeyRun uuid.UUID) {
 // ClaimRetryStart claims the start of a run that retries the failed run, for the
 // retry route only (ADR-024 D9; TestClaimRetryStartOnlyInItsRoute). Like
 // ClaimRootStart it claims under a new UUIDv7 origin at depth 0: a person asked
-// for it, so a new cascade count begins. It is ErrNotRetryable,
+// for it, so a new cascade count begins. It is ErrNotRetryable, ErrAppliedUnknown,
 // ErrAlreadyRetried or ErrWorkflowOff if the run can't be retried, checked in
 // that order, and ErrRecordNotFound if the tenant has no such run or its record
 // is gone.
@@ -207,8 +231,10 @@ func ClaimRetryStart(ctx context.Context, tx pgx.Tx, run uuid.UUID) (RetryClaim,
 		return RetryClaim{}, ErrNotRetryable
 	}
 	switch f.refusal() {
-	case RefusedLoopLimit, RefusedOther:
+	case RefusedLoopLimit, RefusedOther, RefusedAIStep:
 		return RetryClaim{}, ErrNotRetryable
+	case RefusedAppliedUnknown:
+		return RetryClaim{}, ErrAppliedUnknown
 	case RefusedAlreadyRetried:
 		return RetryClaim{}, ErrAlreadyRetried
 	case RefusedWorkflowOff:
@@ -228,7 +254,7 @@ func ClaimRetryStart(ctx context.Context, tx pgx.Tx, run uuid.UUID) (RetryClaim,
 	step, keyRun := f.start(run)
 	return RetryClaim{
 		start: c, failedRun: run, version: *f.version, startStep: step, writeKeyRun: keyRun, failedOrigin: f.origin,
-		starterVersions: f.starterVersions, starterSteps: f.starterSteps,
+		starterVersions: f.starterVersions, starterSteps: f.starterSteps, aiApplied: f.ai.applied,
 	}, nil
 }
 

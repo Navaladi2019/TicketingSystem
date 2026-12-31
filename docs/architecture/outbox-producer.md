@@ -44,6 +44,8 @@ flowchart TD
   C --> L["lock the record, FOR UPDATE"]
   L --> R["a new statement: read the run, its workflow, a run that retries it"]
   R -->|not failed, loop_limit, or step, definition or version unknown| X1[ErrNotRetryable]
+  R -->|the start step has an agent run already| X1
+  R -->|what an AI step did is not known| X4[ErrAppliedUnknown]
   R -->|another run retries it| X2[ErrAlreadyRetried]
   R -->|workflow switched off| X3[ErrWorkflowOff]
   R --> K["cascade_start under a new origin, depth 0"]
@@ -57,6 +59,7 @@ flowchart TD
 | `start_step` and `start_step_id` | the failed step; or, if the failed walk had saved its position, the step it saved (ADR-024-E3 E3-5) |
 | `retry_of` | the failed run |
 | `write_key_run_id` | the failed run; or, if that was a retry that failed at the step it started at, the failed run's own `write_key_run_id` |
+| `ai_applied` | step id to number of applied actions: the failed run's own `ai_applied`, and over it the `applied_count` of its own agent runs; NULL if there is nothing to copy (ADR-012-A3 P16) |
 | origin, depth | a new UUIDv7, 0: a person asked for it, so a new loop count begins. The audit entry keeps the old origin |
 
 The read comes after the lock and in a statement of its own, so the second of two

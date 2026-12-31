@@ -16,6 +16,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
 )
@@ -28,6 +29,27 @@ var (
 	ErrNotFound = errors.New("workflowruns: not found")
 	// ErrClosed means the run has already ended.
 	ErrClosed = errors.New("workflowruns: the run is closed")
+)
+
+// The statements of Stop, in their order. The agents are locked in a statement
+// after the parent's, so an agent whose creation the stop waited for is seen.
+const (
+	lockOpenRunSQL = `SELECT FROM workflow_ref
+WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '` + outbox.InterpreterKind + `' AND closed_at IS NULL
+FOR UPDATE`
+	lockAgentRefsSQL = `SELECT outbox_id FROM workflow_ref
+WHERE tenant_id = $1 AND kind = '` + outbox.AgentKind + `' AND closed_at IS NULL
+  AND outbox_id IN (SELECT id FROM agent_run WHERE tenant_id = $1 AND workflow_id = $2 AND closed_at IS NULL)
+ORDER BY outbox_id
+FOR UPDATE`
+	lockAgentRunsSQL = `SELECT id FROM agent_run
+WHERE tenant_id = $1 AND workflow_id = $2 AND closed_at IS NULL
+ORDER BY id
+FOR UPDATE`
+	stopRefsSQL = `UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped'
+WHERE tenant_id = $1 AND outbox_id = ANY($2::uuid[]) AND closed_at IS NULL`
+	stopAgentRunsSQL = `UPDATE agent_run SET closed_at = now(), status = 'cancelled'
+WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND closed_at IS NULL`
 )
 
 // Run is one run as stored. It is not filtered: only what View and the State
@@ -242,25 +264,55 @@ WHERE tenant_id = $1 AND kind = '`+outbox.InterpreterKind+`' AND (retry_of = $2 
 	return retryOf, retriedBy, nil
 }
 
-// Stop closes an open run as stopped, or returns ErrClosed. From its commit on
-// the run writes nothing: ApplyStep refuses a closed run.
+// Stop closes an open run and the runs of its AI agents as stopped, or returns
+// ErrClosed. From its commit on the run writes nothing: ApplyStep refuses a
+// closed run. An agent's workflow ends by itself when it next wakes (ADR-024-E1
+// E1-6).
 //
-// The UPDATE locks the row and looks at closed_at again after a wait, so of a
-// stop and the run's own end only the first counts. closed_at has to be the
-// transaction's now(): the policy workflow_ref_update_app accepts nothing else.
-// The runs of the run's AI agents end here too once agent_run exists
-// (ADR-024-E1 E1-3, TICK-1354).
+// It locks the run's row, then its agents' workflow_ref rows, then their
+// agent_run rows (E1-3, E1-4); whoever ends a run takes them in that order. So of
+// a stop and a run's own end only the first counts. closed_at has to be the
+// transaction's now(): the policies of nava_app accept nothing else.
 func Stop(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID) error {
-	tag, err := tx.Exec(ctx, `
-UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped'
-WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '`+outbox.InterpreterKind+`' AND closed_at IS NULL`, tenant, run)
+	tag, err := tx.Exec(ctx, lockOpenRunSQL, tenant, run)
 	if err != nil {
-		return fmt.Errorf("workflowruns: stop: %w", err)
+		return fmt.Errorf("workflowruns: stop: lock the run: %w", err)
 	}
 	if tag.RowsAffected() != 1 {
 		return ErrClosed
 	}
+	workflow := workerguard.WorkflowID(tenant, outbox.InterpreterKind, run)
+	refs, err := lockIDs(ctx, tx, lockAgentRefsSQL, tenant, workflow)
+	if err != nil {
+		return err
+	}
+	agents, err := lockIDs(ctx, tx, lockAgentRunsSQL, tenant, workflow)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, stopRefsSQL, tenant, authz.UUIDTexts(append(refs, run))); err != nil {
+		return fmt.Errorf("workflowruns: stop: close the runs: %w", err)
+	}
+	if len(agents) == 0 {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, stopAgentRunsSQL, tenant, authz.UUIDTexts(agents)); err != nil {
+		return fmt.Errorf("workflowruns: stop: cancel the agents: %w", err)
+	}
 	return nil
+}
+
+// lockIDs runs one of Stop's locking statements on the agents of a workflow.
+func lockIDs(ctx context.Context, tx pgx.Tx, sql string, tenant uuid.UUID, workflow string) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, sql, tenant, workflow)
+	if err != nil {
+		return nil, fmt.Errorf("workflowruns: stop: lock the agents: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, fmt.Errorf("workflowruns: stop: lock the agents: %w", err)
+	}
+	return ids, nil
 }
 
 // load reads the versions the runs and their starters follow.
