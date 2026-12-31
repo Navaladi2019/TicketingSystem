@@ -290,6 +290,26 @@ func (h *handlers) runReader(tx pgx.Tx, p identity.Principal) *workflowruns.Read
 			}
 			return visibility.Mask{}, err
 		},
+		Read: func(ctx context.Context, entity string, argBase int) (authz.ListRead, error) {
+			_, _, err := h.currentType(ctx, tx, p, entity)
+			if err == nil {
+				var pol *authz.Policy
+				if pol, err = h.policy(ctx, tx, p, entity); err == nil {
+					pol, err = authz.ResolveUnder(ctx, tx, pol, p)
+				}
+				if err == nil {
+					return authz.ReadList(pol, p, "r", argBase), nil
+				}
+			}
+			if isNotFound(err) {
+				return authz.ListRead{CountWhere: "false"}, nil
+			}
+			return authz.ListRead{}, err
+		},
+		NothingMasked: func(ctx context.Context) (bool, error) {
+			masks, err := h.acl.ReadMasks(ctx, tx, p)
+			return err == nil && len(masks) == 0, err
+		},
 	}
 }
 
@@ -321,7 +341,7 @@ func (h *handlers) workflowRun(ctx context.Context, tx pgx.Tx, p identity.Princi
 	if err != nil {
 		return nil, err
 	}
-	title, err := h.recordTitle(ctx, tx, p, rec)
+	title, err := h.titles(ctx, tx, p, rec.EntityKey)
 	if err != nil {
 		return nil, err
 	}
@@ -361,7 +381,7 @@ func (h *handlers) workflowRun(ctx context.Context, tx pgx.Tx, p identity.Princi
 	}
 	out.Workflow.Key, out.Workflow.Name = run.Version.Key, run.Version.Name
 	out.Workflow.Version, out.Workflow.CurrentVersion = run.Version.Number, run.Version.Current
-	out.Record.Entity, out.Record.Id, out.Record.Number, out.Record.Title = rec.EntityKey, rec.ID, rec.Number, title
+	out.Record.Entity, out.Record.Id, out.Record.Number, out.Record.Title = rec.EntityKey, rec.ID, rec.Number, title(rec)
 	for i, s := range page.Steps {
 		out.Steps[i] = api.WorkflowRunStep{
 			Key: s.Key, Label: s.Label, Type: string(s.Type), Status: api.WorkflowRunStepStatus(s.Status), At: s.At.UTC(),
@@ -401,32 +421,34 @@ func utc(t *time.Time) *time.Time {
 	return &u
 }
 
-// recordTitle is the record's one-line title, found as the ticket page finds it
-// (summaryOf in console/src/shared/raise/data.ts): the first text property, in
-// the order of the schema, that has a value. It is nil if there is none, or if
-// a property before it is hidden from the caller.
-func (h *handlers) recordTitle(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record) (*string, error) {
-	pol, err := h.policy(ctx, tx, p, rec.EntityKey)
+// titles returns what gives a record of the type its one-line title, found as
+// the ticket page finds it (summaryOf in console/src/shared/raise/data.ts): the
+// first text property, in the order of the schema, that has a value. It is nil
+// if there is none, or if a property before it is hidden from the caller.
+func (h *handlers) titles(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string) (func(*pipeline.Record) *string, error) {
+	pol, err := h.policy(ctx, tx, p, entity)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := h.store.GetCurrent(ctx, tx, rec.EntityKey)
+	cur, err := h.store.GetCurrent(ctx, tx, entity)
 	if err != nil {
 		return nil, err
 	}
 	names, err := textProperties(cur.Schema)
 	if err != nil {
-		return nil, fmt.Errorf("read the schema of %s: %w", rec.EntityKey, err)
+		return nil, fmt.Errorf("read the schema of %s: %w", entity, err)
 	}
-	for _, name := range names {
-		if !authz.Readable(pol, p, name) {
-			return nil, nil //nolint:nilnil // no title
+	return func(rec *pipeline.Record) *string {
+		for _, name := range names {
+			if !authz.Readable(pol, p, name) {
+				return nil
+			}
+			if s, ok := rec.Data[name].(string); ok && s != "" {
+				return &s
+			}
 		}
-		if s, ok := rec.Data[name].(string); ok && s != "" {
-			return &s, nil
-		}
-	}
-	return nil, nil //nolint:nilnil // no title
+		return nil
+	}, nil
 }
 
 // textProperties lists the schema's plain text properties in written order:
