@@ -11,7 +11,7 @@ owner: Technical Lead
 
 # PLAN-007-A3: no more ticket sign-ins made by staff
 
-> **Changed on 2026-12-31 ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** S40 waits only for the part of S20 and S91 that the AI agent needs, in the three steps of D-7A3-8. Where this plan says that S40 waits for S20 and S91, read "for these three steps". S34 still waits for all of both.
+> **Changed on 2026-12-31 by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md) ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** S40 waits only for the part of S20 and S91 that the AI agent needs, in the three steps of D-7A3-8. Where this plan says that S40 waits for S20 and S91, read "for these three steps". S34 still waits for all of both.
 
 ## Summary
 

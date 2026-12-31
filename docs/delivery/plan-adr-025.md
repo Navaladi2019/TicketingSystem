@@ -13,7 +13,7 @@ owner: Technical Lead
 
 > **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md):** S20 starts after S85 and S81, S91 after S20 and S88, and both come before S40 (replaces D-25-5). S20 also returns whether a key's issuer is still an administrator, and S92 shows it.
 
-> **Changed on 2026-12-31 ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** the part that the AI triage agent needs comes first, in two merges and a small PR between them, before S40; the rest of S20 and S91 comes after. The task texts say which part is which. What changes here:
+> **Changed on 2026-12-31 by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md) ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** the part that the AI triage agent needs comes first, in two merges and a small PR between them, before S40; the rest of S20 and S91 comes after. The task texts say which part is which. What changes here:
 > - **D-25-2:** merge 2 lifts the block on naming apps for AI agents only. For ordinary apps all three doors stay closed until the rest of S91.
 > - **P25-19 is new** (TICK-1980, `backend-dev`): while an AI agent is installed, one administrator can't change the AI model (ADR-007-E4, E4-6). It ships before merge 2, in an earlier release.
 > - **P25-01** gains `kind`, `agent_key` and `records_ever` (from P25-07), and a read right on seven columns for `nava_worker`. The purge of expired keys moves to P25-03, the first task that issues keys.
