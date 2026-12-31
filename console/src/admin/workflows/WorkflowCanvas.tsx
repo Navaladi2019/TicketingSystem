@@ -168,11 +168,11 @@ function graph({ t, body, problems }: ViewProps): { nodes: Node[]; edges: Edge[]
 }
 
 /** How far to move a span so that it sits inside the view with the margin; 0 when it already does. */
-function shift(from: number, size: number, view: number): number {
-  if (from < MARGIN) return MARGIN - from
+function shift(from: number, size: number, view: number, near = MARGIN): number {
+  if (from < near) return near - from
   const over = from + size - (view - MARGIN)
   // Never past the near edge, for a span larger than the view.
-  return over > 0 ? -Math.min(over, from - MARGIN) : 0
+  return over > 0 ? -Math.min(over, from - near) : 0
 }
 
 const Flow = React.forwardRef<CanvasHandle, Shared>(function Flow(props, ref) {
@@ -258,6 +258,8 @@ export interface RunCanvasProps {
 
 /** Every node has room for a status line, so a step without one is laid out like any other. */
 const RUN_STEP = { width: 240, height: 104 }
+/** Room for the zoom buttons over the top of the run diagram. */
+const CONTROLS = 70
 
 const KIND: Record<MarkKind, { box: string; words: string; icon: typeof CheckIcon }> = {
   done: { box: "", words: "text-muted-foreground", icon: CheckIcon },
@@ -411,9 +413,13 @@ const RunFlow = React.forwardRef<CanvasHandle, RunCanvasProps>(function RunFlow(
     const fits = (from: number, to: number, view: number) => to - from + 2 * MARGIN <= view
     const xs = nodes.map((n) => n.position.x)
     const ys = nodes.map((n) => n.position.y)
-    if (fits(Math.min(...xs), Math.max(...xs) + RUN_STEP.width, width) && fits(Math.min(...ys), Math.max(...ys) + RUN_STEP.height, height)) return void flow.fitView(FIT)
+    const left = Math.min(...xs)
+    const right = Math.max(...xs) + RUN_STEP.width
+    const across = fits(left, right, width)
+    if (across && fits(Math.min(...ys), Math.max(...ys) + RUN_STEP.height, height)) return void flow.fitView(FIT)
     const node = nodes.find((n) => (n.data as { key: string }).key === props.current) ?? nodes[0]!
-    void flow.setCenter(node.position.x + RUN_STEP.width / 2, node.position.y + RUN_STEP.height / 2, { zoom: 1 })
+    // The whole diagram across where its width fits, so no branch is cut off; else the step.
+    void flow.setCenter(across ? (left + right) / 2 : node.position.x + RUN_STEP.width / 2, node.position.y + RUN_STEP.height / 2, { zoom: 1 })
   }, [width, height, nodes])
   const onKeyDown = (event: React.KeyboardEvent, key: string) => {
     if (!event.key.startsWith("Arrow")) return
@@ -424,7 +430,7 @@ const RunFlow = React.forwardRef<CanvasHandle, RunCanvasProps>(function RunFlow(
     box.current?.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(next)}"]`)?.focus({ preventScroll: true })
     const { x, y, zoom } = flow.getViewport()
     const dx = shift(x + node.position.x * zoom, RUN_STEP.width * zoom, width)
-    const dy = shift(y + node.position.y * zoom, RUN_STEP.height * zoom, height)
+    const dy = shift(y + node.position.y * zoom, RUN_STEP.height * zoom, height, CONTROLS)
     if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom })
   }
   return (

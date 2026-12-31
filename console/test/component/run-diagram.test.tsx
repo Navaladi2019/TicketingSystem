@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 
 import { createMockRunClient, sampleRuns, type MockRunClient } from "~/drafts/runs/mock"
+import type { RunDetail } from "~/runs/client"
 import { RunPage } from "~/runs/RunPage"
 import { axeViolations, fakeApi, renderState } from "./harness"
 
@@ -13,12 +14,20 @@ function render(ui: React.ReactElement, address = "/") {
   const router = createRouter({ routeTree: createRootRoute({ component: () => ui }), history })
   return renderState(fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api, <RouterProvider router={router as never} />).then(() => history)
 }
+async function mount(ui: React.ReactElement, address: string) {
+  const router = createRouter({ routeTree: createRootRoute({ component: () => ui }), history: createMemoryHistory({ initialEntries: [address] }) })
+  const screen = await renderState(fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api, <RouterProvider router={router as never} />)
+  return async () => void (await screen.unmount())
+}
 const open = (id: string, address = "/?view=diagram", client: MockRunClient = createMockRunClient()) => render(<RunPage client={client} runId={id} />, address)
 
 const radio = (name: string) => page.getByRole("radio", { name })
 const diagram = () => page.getByRole("region", { name: "Workflow diagram. The list view shows the same run as text." })
 const node = (key: string) => document.querySelector<HTMLElement>(`[data-step-key="${key}"]`)
 const names = () => [...document.querySelectorAll("[data-step-key]")].map((n) => n.getAttribute("aria-label"))
+const taken = () => [...document.querySelectorAll(".react-flow__edge.nava-taken")].map((e) => e.getAttribute("data-id")).sort()
+/** Every line as drawn: whether it was taken, its path, its dashes and its arrowhead. */
+const lines = () => [...document.querySelectorAll(".react-flow__edge")].map((e) => `${e.getAttribute("data-id")} ${e.getAttribute("class")} ${e.querySelector("path")!.outerHTML}`.replaceAll(/_r_\w+_|:r\w+:|«r\w+»/g, "")).sort()
 const loaded = async () => {
   await expect.element(diagram()).toBeVisible()
   await expect.poll(() => node("wait")).not.toBe(null)
@@ -53,7 +62,7 @@ describe("run page: List or Diagram", () => {
     expect(node("wait")!.getAttribute("aria-label")).toMatch(/^Wait two days, Timer, waiting until /)
     expect(node("escalate")!.getAttribute("aria-label")).toBe("Escalate to the duty manager, Update record")
     expect(node("")!.textContent).toContain("Incident created")
-    expect(document.querySelectorAll(".react-flow__edge.nava-taken").length).toBe(3)
+    expect(taken()).toEqual(["/start", "assign/next", "is_network/then"])
     expect(document.body.textContent).not.toMatch(/Not reached|Skipped|Hidden/)
     await new Promise((r) => setTimeout(r, 300))
     expect(await axeViolations()).toEqual([])
@@ -85,6 +94,45 @@ describe("run page: List or Diagram", () => {
     const shape = (key: string) => node(key)!.outerHTML.replaceAll(/data-step-key="[^"]*"|aria-label="[^"]*"|tabindex="[^"]*"|>[^<]+</g, "")
     // Neither is in the answer, hidden or not reached: the page can't tell which, and draws both alike.
     expect(shape("priority")).toBe(shape("escalate"))
+  })
+
+  it("draws a line solid only between two steps of the run, so a line into a hidden step is like any other", async () => {
+    const run = sampleRuns().find((r) => r.id === "further-hidden")!
+    let unmount = async () => {}
+    const drawn = async (steps: RunDetail["steps"]) => {
+      const client = createMockRunClient()
+      client.getRun = async () => ({ ...run, steps })
+      unmount = await mount(<RunPage client={client} runId="further-hidden" />, "/?view=diagram")
+      await loaded()
+      await expect.poll(() => lines().length).toBeGreaterThan(5)
+      const out = { taken: taken(), lines: lines() }
+      return out
+    }
+    // The API gives the way out of "assign" although the step it leads to, "wait", is hidden.
+    expect(run.steps.at(-1)).toMatchObject({ key: "assign", exit: "next" })
+    const told = await drawn(run.steps)
+    expect(told.taken).toEqual(["/start", "is_network/then"])
+    await unmount()
+    const untold = await drawn(run.steps.map((s) => (s.key === "assign" ? { ...s, exit: null } : s)))
+    expect(told.lines).toEqual(untold.lines)
+  })
+
+  it("centres the whole diagram across when its width fits", async () => {
+    await open("waiting")
+    await loaded()
+    const view = () => diagram().element().getBoundingClientRect()
+    await expect.poll(() => {
+      const boxes = [...document.querySelectorAll("[data-step-key]")].map((n) => n.getBoundingClientRect())
+      return Math.round(Math.abs(Math.min(...boxes.map((b) => b.left)) - view().left - (view().right - Math.max(...boxes.map((b) => b.right)))))
+    }).toBeLessThanOrEqual(2)
+  })
+
+  it("an arrow key leaves the focused step below the zoom buttons", async () => {
+    await open("waiting")
+    await loaded()
+    node("wait")!.focus()
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}")
+    await expect.poll(() => node("")!.getBoundingClientRect().top - diagram().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(69)
   })
 
   it("says when earlier steps were not recorded, and leaves the line from the start dashed", async () => {

@@ -50,14 +50,16 @@ function wayId(step: RunStep): string | null {
 /** A line's id: the step it starts at ("" for the trigger) and the way out. */
 export const lineId = (from: string | null, way: string) => `${from ?? ""}/${way}`
 
-/** The lines the run is known to have taken; every other line is drawn dashed. */
+/** The lines the run is known to have taken: those between two steps of its answer. Every other line is drawn dashed,
+ * also a way out the API gives into a step that is not in the answer. */
 export function takenLines(body: WorkflowBody, run: RunDetail): Set<string> {
   const taken = new Set<string>()
   if (run.steps.some((s) => s.key === body.start)) taken.add(lineId(null, "start"))
   for (const s of run.steps) {
     const step = findStep(body, s.key)
     const way = wayId(s)
-    if (step && way !== null && waysOut(step).some((w) => w.id === way)) taken.add(lineId(s.key, way))
+    const to = step && way !== null ? waysOut(step).find((w) => w.id === way)?.to : undefined
+    if (way !== null && run.steps.some((next) => next.key === to)) taken.add(lineId(s.key, way))
   }
   return taken
 }
