@@ -145,8 +145,8 @@ func TestTICK1512NobodyCreatesAnExternalPrincipal(t *testing.T) {
 		t.Errorf("nava_groupsync inserts a member of staff: %v", err)
 	}
 	if got := queryString(t, super, `SELECT string_agg(policyname || ':' || array_to_string(roles::text[], ','), ' ' ORDER BY policyname)
-		FROM pg_policies WHERE tablename = 'principals' AND cmd IN ('INSERT', 'ALL')`); got != "principals_external_insert:nava_portal principals_insert:nava_groupsync" {
-		t.Errorf("policies that let a role insert a principal = %s, want principals_external_insert:nava_portal and principals_insert:nava_groupsync", got)
+		FROM pg_policies WHERE tablename = 'principals' AND cmd IN ('INSERT', 'ALL')`); got != "principals_app_insert:nava_app principals_external_insert:nava_portal principals_insert:nava_groupsync" {
+		t.Errorf("policies that let a role insert a principal = %s, want nava_app's for apps, nava_portal's for outside users and nava_groupsync's for staff", got)
 	}
 	if got := queryString(t, super, "SELECT count(*)::text FROM principals WHERE kind = 'external'"); got != "0" {
 		t.Errorf("external principals = %s, want 0", got)

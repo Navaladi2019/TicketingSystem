@@ -180,7 +180,7 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	// external_connection (TICK-1639), tenant_adapter and tenant_secret (TICK-1664),
 	// entity_action_versions (TICK-1644).
 	const wantTriggers = "access_change_request:access_change_request_audit_commit_check:O," +
-		"acl_versions:acl_versions_audit_commit_check:O,comments:comments_audit_commit_check:O," +
+		"acl_versions:acl_versions_audit_commit_check:O,app_installation:app_installation_audit_commit_check:O,comments:comments_audit_commit_check:O," +
 		"embedding_client:embedding_client_audit_commit_check:O," +
 		"entity_action_versions:entity_action_versions_audit_commit_check:O," +
 		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +

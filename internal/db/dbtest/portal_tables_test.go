@@ -335,7 +335,8 @@ func TestTICK1534PinnedWritesOnExemptTables(t *testing.T) {
 		" nava_app:external_invitation:INSERT:created_at,customer_id,email,expires_at,id,tenant_id,used_at,withdrawn_at" +
 		" nava_app:external_invitation:UPDATE:used_at,withdrawn_at" +
 		" nava_app:external_session:DELETE nava_app:external_session:UPDATE:idle_at" +
-		" nava_app:principals:UPDATE:display_name,email,enabled"
+		" nava_app:principals:INSERT:display_name,enabled,id,kind,synced_at,tenant_id" +
+		" nava_app:principals:UPDATE:deleted_at,display_name,email,enabled"
 	if got != want {
 		t.Errorf("writes on exempt tables:\n got %s\nwant %s", got, want)
 	}
