@@ -3,6 +3,7 @@
 package interp_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -63,7 +64,9 @@ const suggestCANAt = 15
 type recordScenario struct {
 	name     string
 	workflow uuid.UUID // the id's last part, fixed so a re-record keeps the id
-	record   map[string]any
+	// fixture is the definition under testdata; "" is replay.
+	fixture string
+	record  map[string]any
 	// signals are sent right after the start: they wait on the signal
 	// channel until the workflow reads it.
 	signals []recordSignal
@@ -71,7 +74,17 @@ type recordScenario struct {
 	// states answers the tenant-state reads in order, then every read is
 	// active (tenantStates.script).
 	states []string
+	// refuse, when set, is what every write returns. The run then fails.
+	refuse error
+	// rejected: the record's rules refuse every change of a step with
+	// on_rejected, and the run goes on there.
+	rejected bool
+	// noRecord: the tenant does not have the record. The run then fails.
+	noRecord bool
 }
+
+// fails reports whether the scenario's run ends failed.
+func (s recordScenario) fails() bool { return s.refuse != nil || s.noRecord }
 
 type recordSignal struct {
 	outbox uuid.UUID
@@ -136,16 +149,41 @@ var (
 				stateSuspended, stateActive, // held again, one poll
 			},
 		},
+		{
+			// ApplyStep refused by validation: timer, condition (else), branch
+			// (default), update_record refused, run failed. Recorded before a
+			// failing run closed its workflow_ref row (TICK-1676), so it holds
+			// no close and no version marker. Never re-record it.
+			name: "failed-apply", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e86"),
+			record: map[string]any{"priority": "low"},
+			refuse: interp.ErrValidation,
+		},
+		{
+			// NextStep finds no record at the start step: run failed. Recorded
+			// before TICK-1676, as failed-apply.
+			name: "failed-next", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e87"),
+			noRecord: true,
+		},
+		{
+			// failed-apply since TICK-1676: the version marker of
+			// interp-close-on-failure, then the close with its three UUIDs.
+			name: "failed-closed", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e88"),
+			record: map[string]any{"priority": "low"},
+			refuse: interp.ErrValidation,
+		},
+		{
+			// TICK-1881 (ADR-024 D14): timer, update_record with on_rejected
+			// (kind apply), refused, so ApplyStep answers the next step and
+			// the way out; then a plain update_record, whose ApplyStep answers
+			// nothing, and end.
+			name: "refused-goes-on", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e89"),
+			fixture: "rejected", record: map[string]any{}, rejected: true,
+		},
 	}
 )
 
 func TestRecordHistories(t *testing.T) {
 	overwrite := os.Getenv("NAVA_RECORD_OVERWRITE") == "1"
-	f := loadFixture(t, filepath.Join("testdata", "replay"))
-	root := t.TempDir()
-	if err := interptest.PutDefinition(root, tenantA, recordVersion, f.def, f.ids); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.MkdirAll(historiesDir, 0o750); err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +199,11 @@ func TestRecordHistories(t *testing.T) {
 			c = can
 		}
 		t.Run(s.name, func(t *testing.T) {
+			f := loadFixture(t, filepath.Join("testdata", cmp.Or(s.fixture, "replay")))
+			root := t.TempDir()
+			if err := interptest.PutDefinition(root, tenantA, recordVersion, f.def, f.ids); err != nil {
+				t.Fatal(err)
+			}
 			if err := interptest.PutRecord(root, tenantA, recordRecord, s.record); err != nil {
 				t.Fatal(err)
 			}
@@ -217,15 +260,19 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 	}
 	w := worker.New(c, recordTaskQueue, workerguard.WorkerOptions(worker.Options{}, g))
 	interp.RegisterWorkflow(w)
+	records := interptest.FileRecords{Root: root}
+	if s.noRecord {
+		records.Root = t.TempDir()
+	}
 	(&interp.Activities{
 		Definitions: interptest.FixtureStore{Root: root},
-		Records:     interptest.FileRecords{Root: root},
-		Writer:      &interptest.FileWriter{Root: root},
+		Records:     records,
+		Writer:      &interptest.FileWriter{Root: root, Fail: s.refuse, Refuse: s.rejected},
 		Tenants:     &tenantStates{script: slices.Clone(s.states)},
 	}).Register(w)
 	// CloseWorkflowRef's real activity needs the database; the history holds
-	// only its name and no payload either way.
-	w.RegisterActivityWithOptions(func(context.Context) error { return nil },
+	// its name and, for a run that failed, its input.
+	w.RegisterActivityWithOptions(func(context.Context, *workerguard.CloseInput) error { return nil },
 		activity.RegisterOptions{Name: workerguard.CloseWorkflowRefActivity})
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
@@ -256,8 +303,8 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 			t.Fatal(err)
 		}
 	}
-	if err := run.Get(ctx, nil); err != nil {
-		t.Fatalf("run: %v", err)
+	if err := run.Get(ctx, nil); (err != nil) != s.fails() {
+		t.Fatalf("run: %v, want a failed run: %v", err, s.fails())
 	}
 
 	var out []*historypb.History
@@ -270,8 +317,15 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 		case enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_CONTINUED_AS_NEW:
 			runID = last.GetWorkflowExecutionContinuedAsNewEventAttributes().GetNewExecutionRunId()
 		case enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED:
+			if s.fails() {
+				t.Fatalf("run %d completed, want failed", len(out))
+			}
+		case enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_FAILED:
+			if !s.fails() {
+				t.Fatalf("run %d failed, want completed", len(out))
+			}
 		default:
-			t.Fatalf("run %d ended with %v, want completed or continued-as-new", len(out), last.GetEventType())
+			t.Fatalf("run %d ended with %v, want completed, failed or continued-as-new", len(out), last.GetEventType())
 		}
 	}
 	if s.can && len(out) < 2 {

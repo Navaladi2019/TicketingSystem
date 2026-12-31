@@ -1,0 +1,33 @@
+meta {
+  name: S89K.40 Check 4: a ticket with a high salary
+  type: http
+  seq: 40
+}
+
+post {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S89 {{s89k_run}} pay",
+      "flow": "salary",
+      "salary": "high"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s89k_salary', N.json().id);
+}

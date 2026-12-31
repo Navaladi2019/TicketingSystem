@@ -57,7 +57,7 @@ func (s *startSink) RecordChanged(ctx context.Context, tx pgx.Tx, ev pipeline.Ev
 			}
 			continue
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.Entry{Kind: outbox.InterpreterKind, KindVersion: 1,
+		if _, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, outbox.Entry{Kind: outbox.InterpreterKind, KindVersion: 1,
 			DedupeKey: "start:" + c.OutboxID().String(), RecordID: ev.RecordID,
 			Target: outbox.TargetStart{Kind: outbox.InterpreterKind}, Payload: startPayload(ev.RecordID)}); err != nil {
 			return err
@@ -668,18 +668,32 @@ func TestCascadeStartGuards(t *testing.T) {
 		if err != nil || !claimed {
 			return errors.Join(err, errors.New("not claimed"))
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, start(keyed, outbox.Causation{OriginID: uuid.New(), Depth: 2})); !errors.Is(err, outbox.ErrInvalidEntry) {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, start(keyed, outbox.Causation{OriginID: uuid.New(), Depth: 2})); !errors.Is(err, outbox.ErrInvalidEntry) {
 			t.Errorf("EnqueueStart with a causation the record does not hold: %v, want ErrInvalidEntry", err)
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, start(bare, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, start(bare, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
 			t.Errorf("EnqueueStart on another record: %v, want ErrInvalidEntry", err)
 		}
-		id, err := outbox.EnqueueStart(ctx, tx, c, start(keyed, outbox.Causation{}))
+		id, err := outbox.EnqueueStart(ctx, tx, c, uuid.Nil, start(keyed, outbox.Causation{}))
 		if err != nil {
 			return err
 		}
 		if id != c.OutboxID() {
 			t.Errorf("start row %s, want the claim's %s", id, c.OutboxID())
+		}
+		// TICK-1589: the run names its definition and is tracked from its
+		// first step; it has no position yet.
+		var (
+			definition *uuid.UUID
+			tracked    bool
+			step       *uuid.UUID
+		)
+		if err := tx.QueryRow(ctx, "SELECT definition_id, position_tracked, step_id FROM workflow_ref WHERE outbox_id = $1", id).
+			Scan(&definition, &tracked, &step); err != nil {
+			return err
+		}
+		if definition == nil || *definition != d || !tracked || step != nil {
+			t.Errorf("run of definition %v, tracked %v, at step %v; want %s, true, none", definition, tracked, step, d)
 		}
 		// The row's causation is the record's: TestCI10_WriteBackToTriggeringRecordCommits
 		// reads it back (nava_app may not read outbox.causation_*).
@@ -692,7 +706,7 @@ func TestCascadeStartGuards(t *testing.T) {
 		if err != nil || claimed {
 			return errors.Join(err, errors.New("repeat claimed"))
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, again, start(keyed, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
+		if _, err := outbox.EnqueueStart(ctx, tx, again, uuid.Nil, start(keyed, outbox.Causation{})); !errors.Is(err, outbox.ErrInvalidEntry) {
 			t.Errorf("EnqueueStart with a suppressed claim: %v, want ErrInvalidEntry", err)
 		}
 		return nil

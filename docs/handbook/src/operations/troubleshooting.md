@@ -20,7 +20,7 @@ Where to look first, by symptom. The acceptance guide's [troubleshooting page](.
 |---|---|---|
 | `ca.pem: no such file` | No dev certificates yet | `make dev-ca` (`task stack:up` runs it) |
 | `all predefined address pools have been fully subnetted` | Old Docker networks | `docker network prune` (removes unused networks only) |
-| A port is already in use | Another stack or program on 18080, 18081, 5080 or 9091 | Set `NAVA_CORE_PORT`, `KEYCLOAK_PORT` with `KEYCLOAK_PUBLIC_URL`, `OPENOBSERVE_PORT` or `PROMETHEUS_PORT` in `.env` |
+| A port is already in use | Another stack or program on 18080, 18081, 5080, 9091 or 9093 | Set `NAVA_CORE_PORT`, `KEYCLOAK_PORT` with `KEYCLOAK_PUBLIC_URL`, `OPENOBSERVE_PORT`, `PROMETHEUS_PORT` or `ALERTMANAGER_PORT` in `.env` |
 | Startup takes minutes | Keycloak imports its realm on first boot; one-shot jobs run first | Normal on a busy machine. `docker compose up --wait` keeps waiting |
 
 ## Calls fail
@@ -48,6 +48,7 @@ Where to look first, by symptom. The acceptance guide's [troubleshooting page](.
 |---|---|
 | One request is slow | Its trace in OpenObserve, by `request_id` ([Traces, logs and metrics](observability.md)) |
 | A workflow did not start after a write | `nava-relay` logs and its admin `/metrics`; the workflow in the Temporal UI (namespace `nava`) |
+| No workflow starts, or an outage email arrived | The runbook [`docs/operator/temporal-outage.md`](../../../operator/temporal-outage.md). Work that has waited 24 hours for Temporal is lost ([the alerts](observability.md#outage-alerts-s103)) |
 | Audit entries are not sealed | Prometheus Alerts: `AuditSealLag`, `AuditDeadLineage`, `AuditDeadLineageCheckDown` |
 | Users or groups changed in Keycloak do not show | Group sync runs every 5 minutes; run one cycle with `docker compose run --rm --no-deps nava-groupsync --once` |
 | A tenant is stuck in provisioning | [docs/operator/onboarding.md](../../../operator/onboarding.md), "Steps and recovery". If it cannot be finished: [cancel it](cancel-setup.md) (S75) |

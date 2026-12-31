@@ -143,7 +143,7 @@ export interface paths {
         put?: never;
         /**
          * Register a host app (operator token only)
-         * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` registers a host backend: a confidential client with a service account (`client_credentials`), bound to exactly one tenant (`tenant_id`, required) and to `groups`, group paths under `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry row (`kind = integration`), then the service account joins the tenant's organization and groups. This route is the only place those memberships are set: never change an integration service account's organization or groups by hand in Keycloak. A `client_id` whose service account is already a member of another tenant's organization or groups is 409 `embedding_client_exists` and adds nothing; the tenant is recorded in the audit entry. The one-time `client_secret` is returned only by the call that created the Keycloak client, with `Cache-Control: no-store`. If a later step fails (the registry insert, or a membership write answering 5xx) or the process dies after the create, the secret was never delivered: the retry answers 201 with the same body without `client_secret`, and `secret_note` says to rotate the secret in the identity provider. The principal appears after the next directory sync cycle, not right away: the route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client through `PUT /api/v1/embedding-clients/{client_id}` with `allowed_origins = []`; until then its tokens get 403 `client_not_enabled`. This route never creates that tenant row. Retire before delete or rename: set the registry row to `state = retired` before any route or runbook deletes or renames an integration client, because its service-account username is trusted only while Keycloak holds it for that client. Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
+         * @description Creates the host app's Keycloak client (public, PKCE S256, `nava-api` audience; `organization` is an optional client scope, so the host requests `organization:<alias>`, ADR-007-A1 D1-A1.1) and its registry row, and audits the registration as an operator action. The client is created or adopted in Keycloak first, then the row is inserted; a client the platform did not register is never adopted and no client is ever deleted. A retry with the same Idempotency-Key and body after a failure part way completes the registration and answers 201; an already registered `client_id` is 409 `embedding_client_exists`. `kind: integration` is always refused: 422 `invalid_embedding_client` with one entry, pointer `/kind`, rule `not_available`, whatever else the body holds, and nothing is written (ADR-007-A3). A program signs in as an app that the tenant's administrator installs. An account registered earlier is `retired`: its tokens get 403 `client_not_enabled`, and its `client_id` stays taken (409). Requires an operator token (realm role nava-operator, audience nava-operator-api); a tenant token is refused.
          */
         post: operations["registerEmbeddingClient"];
         delete?: never;
@@ -290,7 +290,7 @@ export interface paths {
         get?: never;
         /**
          * Replace a company sign-in connection (operator token only)
-         * @description The whole document, as for the POST: a member left out takes its default. The customer company never changes (422), and the issuer and the client id are fixed once someone has signed in through the connection (409 `connection_in_use`). A connection is never deleted: `enabled` false ends its sessions and stops new ones. Turning on `sso_only` ends the emailed-code sessions at that company's domains. The body names the tenant; a connection that is not its own is 404. Check order: 403, 428, 422 `invalid_external_connection`, 404, 412, 422 `shared_issuer`, 409 `connection_in_use`, `connection_exists`, `connection_already_enabled`. One audit entry; an unchanged document writes nothing.
+         * @description The whole document, as for the POST: a member left out takes its default. The customer company never changes (422), and the issuer and the client id are fixed once someone has signed in through the connection (409 `connection_in_use`). A connection is never deleted: `enabled` false ends its sessions and stops new ones. Turning on `sso_only` ends the emailed-code sessions at that company's domains. The body names the tenant; a connection that is not its own is 404. Check order: 403, 428, 422 `invalid_external_connection`, 404, 412, 422 `shared_issuer` (only when the document leaves the connection enabled), 409 `connection_in_use`, `connection_exists`, `connection_already_enabled`. One audit entry; an unchanged document writes nothing.
          */
         put: operations["putExternalConnection"];
         post?: never;
@@ -395,7 +395,7 @@ export interface paths {
         put?: never;
         /**
          * Create an entity type (tenant admin)
-         * @description Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing. A `definition.layout` answers 422 `invalid_layout` and writes nothing: a new type has no layout, and the next publish sets one. A `definition.categories` (ADR-015) is optional; `null` is the same as absent on a create. It is stored byte for byte. A breach of the categories rules answers 422 `invalid_definition` with pointers under `/definition/categories`; a field two categories define differently, or that a category shares with the type's schema, answers 422 `invalid_definition` with rule `category_field_conflict`. A secret-shaped value in `categories` answers 422 `config_secret_in_content`. While the deployment has categories switched off, a non-null `categories` answers 422 `categories_not_enabled` at `/definition/categories`, after the admin check, and writes nothing.
+         * @description Creates the entity type and its version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON, so every field rule below answers 422 `invalid_definition` to an admin and nothing to anyone else. The body is `{key, name, number_prefix, definition: {schema, fixed_columns, states}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$`, `name` is 1 to 120 characters, `number_prefix` matches `^[A-Z]{2,6}$` and never changes after create, and `definition` is the entity definition without key and number prefix. `schema` is stored as the exact request bytes. A definition that requires a property marked `x-nava-secret` or `writeOnly` (in `required` or `dependentRequired`, at the root or in any subschema that applies there) answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending entry; the marker itself is legal. A misplaced `x-nava-filterable` answers 422 `filterable_field_not_top_level` and any `x-nava-searchable` answers 422 `searchable_not_available`; each names the path in `errors[].pointer` and writes nothing. A definition that flags more than 5 fields on the type, or would pass 50 in the tenant, answers 422 `index_quota_exceeded`, with `errors[].pointer` naming the properties, and writes nothing. The numbers in `schema` and `categories`, written out digit by digit, may take 1,048,576 characters together; more answers 422 `invalid_definition` at `/definition/schema` or `/definition/categories`, whichever holds more, and writes nothing. A `definition.layout` answers 422 `invalid_layout` and writes nothing: a new type has no layout, and the next publish sets one. A `definition.categories` (ADR-015) is optional; `null` is the same as absent on a create. It is stored byte for byte. A breach of the categories rules answers 422 `invalid_definition` with pointers under `/definition/categories`; a field two categories define differently, or that a category shares with the type's schema, answers 422 `invalid_definition` with rule `category_field_conflict`. A secret-shaped value in `categories` answers 422 `config_secret_in_content`. While the deployment has categories switched off, a non-null `categories` answers 422 `categories_not_enabled` at `/definition/categories`, after the admin check, and writes nothing.
          */
         post: operations["createEntityType"];
         delete?: never;
@@ -455,7 +455,7 @@ export interface paths {
         put?: never;
         /**
          * Publish the next version of an entity type (tenant admin)
-         * @description Publishes immutable version N+1 and makes it the current version. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{definition: {schema, fixed_columns, states, layout}}`; a `number_prefix` field answers 422 `invalid_definition`, because the prefix never changes after create. The new definition is classified against the current version (D-3-5): a breaking change answers 422 `schema_breaking_change` with `errors[].pointer` naming each offending path, and adds nothing. A definition that requires a marked (`x-nava-secret` or `writeOnly`) property answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending `required` entry, and adds nothing. A definition that adds `x-nava-filterable` writes, in the same transaction, one field-index registry row (`backfilling`) and one `field_index.backfill` outbox row per new field. A definition that drops the flag from a property sets that field's registry row to `removing` and writes one `field_index.remove` outbox row per field, in the same transaction; from then on a filter on the field answers 400 `field_not_filterable`, and the index is deleted in the background. It answers 422 `index_quota_exceeded` above 5 flagged fields on the type or 50 in the tenant, 422 `filterable_field_not_top_level`, `filterable_field_type_change` or `searchable_not_available` for the ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag has an index still being removed. Each adds nothing; `errors[].pointer` names the properties. Compatible and needs-backfill changes publish. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent with or instead of `definition`; alone it changes the mode, publishes no version and answers the current version. Any other value answers 422 `invalid_definition` at `/numbering_mode`. Numbering carries on from the type's counter. `Idempotency-Key` is required.
+         * @description Publishes immutable version N+1 and makes it the current version. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is `{definition: {schema, fixed_columns, states, layout}}`; a `number_prefix` field answers 422 `invalid_definition`, because the prefix never changes after create. The new definition is classified against the current version (D-3-5): a breaking change answers 422 `schema_breaking_change` with `errors[].pointer` naming each offending path, and adds nothing. A definition that requires a marked (`x-nava-secret` or `writeOnly`) property answers 422 `definition_secret_required`, with `errors[].pointer` naming the offending `required` entry, and adds nothing. A definition that adds `x-nava-filterable` writes, in the same transaction, one field-index registry row (`backfilling`) and one `field_index.backfill` outbox row per new field. A definition that drops the flag from a property sets that field's registry row to `removing` and writes one `field_index.remove` outbox row per field, in the same transaction; from then on a filter on the field answers 400 `field_not_filterable`, and the index is deleted in the background. It answers 422 `index_quota_exceeded` above 5 flagged fields on the type or 50 in the tenant, 422 `filterable_field_not_top_level`, `filterable_field_type_change` or `searchable_not_available` for the ADR-006 D8 refusals, and 409 `field_index_busy` when a field to flag has an index still being removed. Each adds nothing; `errors[].pointer` names the properties. The numbers in `schema` and `categories` have createEntityType's limit when written out: 422 `invalid_definition`. Compatible and needs-backfill changes publish. An unknown key and another tenant's key give the same 404, byte for byte, with no `instance`. `numbering_mode` (`gaps` or `gapless`, D-3-9) may be sent with or instead of `definition`; alone it changes the mode, publishes no version and answers the current version. Any other value answers 422 `invalid_definition` at `/numbering_mode`. Numbering carries on from the type's counter. `Idempotency-Key` is required.
          *     `number_format` (ADR-005 §3.2, §3.3) pins a number-format version to the new definition version: `{id, version}`, or `null` for the default numbering. It needs `definition`. **A publish without the field keeps the pinned version**; only an explicit value changes it. The publish takes or reuses the type's numbering epoch in its own transaction: a format already used by the type reuses its epoch; a new one is checked against every earlier epoch of the type, epoch 0 included, and answers 422 `number_format_overlap` (`errors[].rule` is `overlap:<the clashing template>`) when it could render a number the type already issued. A format that is not in the tenant, and another tenant's, give the same 422 `number_format_not_found`.
          *     `definition.layout` (ADR-014) is optional and arranges the type's form, see `EntityTypeLayout`. **A publish without it keeps the current version's layout**; `null` removes it. A change to the layout alone publishes a `compatible` version and changes no record. A layout that breaks a rule answers 422 `invalid_layout` and writes nothing; `errors[].pointer` names each offending place.
          *     `definition.categories` (ADR-015) is optional. **A publish without it keeps the stored categories**; `null` removes them, which is a `schema_breaking_change` (422) on a type that has categories, and the same as absent otherwise. Refusals are as for create. Nothing is written on any refusal.
@@ -480,6 +480,56 @@ export interface paths {
          * @description Any user of the tenant. `schema` is the stored bytes, exactly as published, and `schema_sha256` is the SHA-256 of those bytes in lowercase hex. A version that does not exist, including 0 and a negative number, gives the same 404 as an unknown key.
          */
         get: operations["getEntityTypeVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{key}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The record type's published actions (tenant admin)
+         * @description Tenant admins only, own tenant only (ADR-019-A3). Returns the newest published action document as it was stored, with `ETag: W/"<version>"`. `published_by` is null for a version no principal published. 404 when the key is unknown, is another tenant's, or has no published document; the body is the same in each case.
+         */
+        get: operations["getEntityTypeActions"];
+        /**
+         * Publish the next version of the record type's actions (tenant admin)
+         * @description Publishes immutable version N+1 of the type's actions (ADR-019-A3). The body is the document itself, format `nava.actions/v1`, and is stored byte for byte. Every accepted publish makes a new version, also when the document did not change, and writes one audit entry. `If-Match` carries the `ETag` the publish is based on; the first publish uses `W/"0"`. `Idempotency-Key` is required.
+         *
+         *     Check order: authentication; a missing key or a body that is not a JSON object (400); the idempotency key (a replay, or 409 `idempotency_key_reuse` or `idempotency_in_flight` with `Retry-After: 2`); admin (403); entity type (404); `If-Match` missing (428 `if_match_required`) or stale (412 `version_conflict`, current `ETag` in the header); then the document. A document that is not accepted is 422 `invalid_actions` with `errors[].pointer` (into the document) and `rule`, never a value, at most 100 of them; over 262,144 bytes the rule is `limit_exceeded`, and so it is when the document's numbers, written out digit by digit, take more than 1,048,576 characters. A value that looks like a secret is 422 `config_secret_in_content`. A change of so many values, or with such long member names around them, that it costs too much to check and record is 422 `change_too_large`, also in a trial run; send it as several smaller publishes. A refused request writes nothing. A body with a duplicate member name or invalid UTF-8 is refused as `invalid_actions` before the key is looked up.
+         *
+         *     `warnings` holds `criterion_field_masked` once for each action whose criteria read a field that the type's current access rules hide from someone: the action is refused for a caller the field is hidden from. `report` lists the workflow versions with a step that uses an action this publish changes or removes: current versions first, then by key, newest version first, at most 200; `total` counts them all.
+         *
+         *     `dry_run=true` runs every check and answers the same body, where `version` is the number a publish would get, without an `ETag`. It writes nothing, not even the idempotency record, so the same key may be used for the real publish.
+         */
+        put: operations["putEntityTypeActions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entity-types/{key}/actions/versions/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One published version of the record type's actions (tenant admin)
+         * @description Tenant admins only, own tenant only. 404 when the type is unknown or another tenant's, or has no version `n`; `n` that is not a positive number is a 404 too.
+         */
+        get: operations["getEntityTypeActionsVersion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -514,6 +564,7 @@ export interface paths {
          *     `fields` (ADR-010-A7) limits a rule that grants `write` to those top-level schema properties; with no `fields` it grants every property. Each field a write sets or changes needs a `write` rule that matches the record and lists it (or has no `fields`), before and after the change, else the write is 422 `field_not_writable`. A `write` rule's `fields` never removes what another rule grants. Refused when the rule has no `write` (`value` at `fields`), when it is empty (`empty`), when a name repeats (`duplicate` at the second one) and when a name is not a top-level schema property (`field` at the entry).
          *
          *     The platform's limits on a format-2 document, checked on save, each a 422 with `errors[].pointer` and `rule`: a reference to a condition that does not exist (`unresolved_ref`); a reference cycle (`ref_cycle`); 1 to 16 children in an `all` or `any` (`child_count`); depth at most 8 after references expand (`depth_exceeded`); at most 128 leaves in a policy (`policy_leaves_exceeded`); at most 64 policies (`policies_exceeded`); at most 128 leaves in all policies of a document (`document_leaves_exceeded`); every group and user id belongs to the tenant, and every org unit an `under` lists is a live unit of the tenant (`foreign_id` at the id's pointer, for format 1 `not_in_tenant`); at most 4 distinct `under` start sets in a policy after references expand, where `{"of": "caller"}` is one and the same ids in any order are one (`under_sets_exceeded` at the policy's pointer); no `under` that lists a unit and one of its ancestors (`under_nested` at that `under`'s `of`); no `under` that lists the same unit twice (`under_duplicate_id` at the second occurrence); an unknown node kind (`unknown_key`); a name that is not `^[a-z][a-z0-9_]{0,62}$` or repeats (`invalid_name`, `duplicate_name`). `rules` and `masks` are each limited to the platform's configured limit, 32 KiB by default, measured on the stored form; above it the 422 is `document_too_large` at `/rules` or `/masks`, and the limit is in that error's `detail`. The accepted publish may carry `warnings` (`{pointer, code}`), for example `not_over_caller_leaf` on a `not` over a leaf that depends on the caller; a warning does not refuse the document.
+         *     A name or value that looks like a secret, such as an access token or a URL with a password, answers 422 `config_secret_in_content`. The error names the place in the request, never the value.
          *     A reused key is 409: `idempotency_key_reuse` (same key, different body) or `idempotency_in_flight` (same key while the first request is still running; `Retry-After: 60`).
          */
         put: operations["putEntityTypeAccess"];
@@ -561,7 +612,7 @@ export interface paths {
         put?: never;
         /**
          * File a widening access change for approval (tenant admin)
-         * @description Tenant admins only, and a person. The body is `{document, masks, base_acl_version}`: the access document and masks to publish, and the version they were made from. `document` may be format 1 or 2; the request stores and returns format 2, and `reasons` point into that form. It is checked as a publish is. Check order: authentication, admin (403), entity type (404), body shape (422), `base_acl_version` (412 `version_conflict` with the current `ETag`), the policy (422), then 409 `not_widening` for a change that needs no approval (it narrows, or it is the first version). Nothing is written on any refusal. The request expires after the platform's configured time, 7 days by default. A non-null `ai_run_id` is 422 until AI drafting ships. `Idempotency-Key` is required.
+         * @description Tenant admins only, and a person. The body is `{document, masks, base_acl_version}`: the access document and masks to publish, and the version they were made from. `document` may be format 1 or 2; the request stores and returns format 2, and `reasons` point into that form. It is checked as a publish is. Check order: authentication, admin (403), entity type (404), body shape (422), `base_acl_version` (412 `version_conflict` with the current `ETag`), the policy (422), then 409 `not_widening` for a change that needs no approval (it narrows, or it is the first version). Nothing is written on any refusal. A name or value that looks like a secret answers 422 `config_secret_in_content`; the error names the place in the request, never the value. The request expires after the platform's configured time, 7 days by default. A non-null `ai_run_id` is 422 until AI drafting ships. `Idempotency-Key` is required.
          */
         post: operations["createAccessChangeRequest"];
         delete?: never;
@@ -700,7 +751,7 @@ export interface paths {
         put?: never;
         /**
          * Create a number format (tenant admin)
-         * @description Creates the format and its version 1. Tenant admins only (the right that publishes an entity definition); the check runs before the body is read any further than as well-formed JSON. The body is `{key, document: {template, overflow, time_zone?}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$` and is unique per tenant (409 `number_format_exists`), and `document` is validated against the number-format JSON Schema and then compiled. A template that does not start with `{prefix}` or whose next token produces letters answers 422 `number_format_prefix_required`; any other refusal of the compiler answers 422 `number_format_invalid`; both carry `errors[].pointer` and, when the error is at a position of the template, the rule `position:<0-based byte offset>`. A format that compiles to anything but the default (`{prefix}{seq:7}`, grow) answers 422 `numbering_templates_unavailable` until the counter key has been migrated (M3). The check reads the catalog and is cached per process for 60 seconds. A refused request writes no row and no audit entry. The create writes one audit entry (`subject_type` `number_format`) in the same transaction; actor and source come from the token, never the request. The tenant comes from the token only. `Idempotency-Key` is required.
+         * @description Creates the format and its version 1. Tenant admins only (the right that publishes an entity definition); the check runs before the body is read any further than as well-formed JSON. The body is `{key, document: {template, overflow, time_zone?}}`: `key` matches `^[a-z][a-z0-9_]{1,40}$` and is unique per tenant (409 `number_format_exists`), and `document` is validated against the number-format JSON Schema and then compiled. A template that does not start with `{prefix}` or whose next token produces letters answers 422 `number_format_prefix_required`; any other refusal of the compiler answers 422 `number_format_invalid`; both carry `errors[].pointer` and, when the error is at a position of the template, the rule `position:<0-based byte offset>`. A format that compiles to anything but the default (`{prefix}{seq:7}`, grow) answers 422 `numbering_templates_unavailable` until the counter key has been migrated (M3). The check reads the catalog and is cached per process for 60 seconds. A value in `document` that looks like a secret, such as a URL with a password, answers 422 `config_secret_in_content`; the error names the place in the request, never the value. A refused request writes no row and no audit entry. The create writes one audit entry (`subject_type` `number_format`) in the same transaction; actor and source come from the token, never the request. The tenant comes from the token only. `Idempotency-Key` is required.
          */
         post: operations["createNumberFormat"];
         delete?: never;
@@ -723,7 +774,7 @@ export interface paths {
         get: operations["getNumberFormat"];
         /**
          * Publish the next version of a number format (tenant admin)
-         * @description Publishes immutable version N+1 from the body `{document}` and makes it current. Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on (`W/"<current version>"`). Check order: authentication, admin (403), the format (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422, as for create, including `numbering_templates_unavailable`). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
+         * @description Publishes immutable version N+1 from the body `{document}` and makes it current. Tenant admins only, own tenant only. `If-Match` carries the `ETag` the publish is based on (`W/"<current version>"`). Check order: authentication, admin (403), the format (404), `If-Match` missing (428 `if_match_required`), stale (412 `version_conflict`, current `ETag` in the header), then the body (422, as for create, including `numbering_templates_unavailable` and `config_secret_in_content`). A refused request writes no version and no audit entry. The publish writes one audit entry in the same transaction. `Idempotency-Key` is required.
          */
         put: operations["publishNumberFormatVersion"];
         post?: never;
@@ -753,6 +804,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/adapters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the built-in connectors with the tenant's settings (tenant admin)
+         * @description Only a tenant admin who is a person; everyone else, a host app's service account included, gets 403. Every connector of this release, sorted by `key`, not paged. A connector that the tenant never changed has `version` 0 and shows its default: `enabled` as the release sets it, the newest version that is not deprecated, and the configuration `{}`.
+         */
+        get: operations["listAdapters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/adapters/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch a connector on, off or to a version for the tenant (tenant admin)
+         * @description Sets `{enabled, adapter_version, config}`, all required, for the caller's tenant only. Only a tenant admin who is a person; everyone else gets 403 `forbidden`, and so does a person whose token comes through a host app of any kind, also when switching off. Check order: authentication, the caller (403), the body (400; any other member is `unknown_field`; a member of the wrong JSON type is refused before the caller is checked), the connector (404 `not_found`), `adapter_version` (422 `adapter_version_unsupported` when this release does not have it; a deprecated version is accepted), `config` (422 `adapter_config_invalid` when it does not match the version's `config_schema`, with `errors[].pointer` below `/config`), then `If-Match`, and last whether a value in `config` looks like a credential (the same 422, also with `errors[].pointer`). So an outdated `If-Match` together with such a value answers 412. `If-Match` is always required (428 `if_match_required`): `W/"<version>"` as the list shows it, `W/"0"` for a connector that the tenant never changed. Another version answers 412 `version_conflict` with the current `ETag`. A refused request writes nothing. Every accepted one raises `version`, also when nothing else changes, and writes one audit entry: `enable` or `disable` when that changes, otherwise `update`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `adapter_config_invalid`. `Idempotency-Key` is required.
+         */
+        put: operations["putAdapter"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/embedding-clients/{client_id}": {
         parameters: {
             query?: never;
@@ -767,7 +858,7 @@ export interface paths {
         get: operations["getEmbeddingClient"];
         /**
          * Enable, change or disable a host app for the tenant (tenant admin)
-         * @description Creates or updates the caller's tenant's row for a registered host app: `{state, allowed_origins[], rate_limit_share?}`. Tenant admins only (the right that publishes an entity definition); the tenant is the token's and nothing in the body or path changes it. Check order: authentication, admin (403), the body (400), the registry (404 `embedding_client_not_registered` for an unknown or retired client), then `If-Match`. A body member that is not one of the three, a `created_by`, `organization_alias` and `idp_hint` among them, answers 400 `unknown_field` and writes nothing. An origin is exactly `scheme://host[:port]`, lowercase, with no path, query, fragment or wildcard; the scheme is `https`, except `http://localhost[:port]` when the service runs with `NAVA_ENV=dev`; a bad entry answers 400 `validation_failed` with `errors[].pointer` `/allowed_origins/<index>`. `rate_limit_share` is above 0 and at most 1, with at most two decimals; without it a new row takes 0.50 and an existing row keeps its share. `If-Match` (`W/"<version>"`) is required to update an existing row (428 `if_match_required`, 412 `version_conflict` with the current `ETag`) and not to create one. Each write writes one audit entry in its transaction; `created_by` is the token's principal. The 200 body carries the read-only `organization_alias` and `idp_hint`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `embedding_client_invalid`. `Idempotency-Key` is required.
+         * @description Creates or updates the caller's tenant's row for a registered host app: `{state, allowed_origins[], rate_limit_share?}`. Tenant admins only (the right that publishes an entity definition); the tenant is the token's and nothing in the body or path changes it. Check order: authentication, admin (403), the body (400), the registry (404 `embedding_client_not_registered` for an unknown or retired client), then `If-Match`. A body member that is not one of the three, a `created_by`, `organization_alias` and `idp_hint` among them, answers 400 `unknown_field` and writes nothing. An origin is exactly `scheme://host[:port]`, lowercase, with no path, query, fragment or wildcard; the scheme is `https`, except `http://localhost[:port]` when the service runs with `NAVA_ENV=dev`; a bad entry answers 400 `validation_failed` with `errors[].pointer` `/allowed_origins/<index>`. `rate_limit_share` is above 0 and at most 1, with at most two decimals; without it a new row takes 0.50 and an existing row keeps its share. `If-Match` (`W/"<version>"`) is required to update an existing row (428 `if_match_required`, 412 `version_conflict` with the current `ETag`) and not to create one. Each write writes one audit entry in its transaction; `created_by` is the token's principal. The 200 body carries the read-only `organization_alias` and `idp_hint`. A body that is not strict JSON (a duplicate member name, invalid UTF-8) answers 422 `embedding_client_invalid`. An origin that looks like a secret, such as an access token, answers 422 `config_secret_in_content` with its pointer, never the value. `Idempotency-Key` is required.
          */
         put: operations["putEmbeddingClient"];
         post?: never;
@@ -815,7 +906,7 @@ export interface paths {
         get: operations["getTenantDisplayName"];
         /**
          * Set, change or clear the tenant's display name (tenant admin)
-         * @description Tenant admins only. The body is `{display_name}`: a string sets or changes the name, `null` clears it. A missing key, `{}`, an empty string or any other type is 422 on `/display_name`, never a clear. A value is NFC-normalised and trimmed; it must be 1 to 128 code points, hold no control, format, private-use or line-separator character and no `@` (also in its NFKC form). A refusal never echoes the value. Other fields are ignored. `If-Match` is required (ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag`; nothing is written or audited. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412). Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction and no outbox row. `Idempotency-Key` is required.
+         * @description Tenant admins only. The body is `{display_name}`: a string sets or changes the name, `null` clears it. A missing key, `{}`, an empty string or any other type is 422 on `/display_name`, never a clear. A value is NFC-normalised and trimmed; it must be 1 to 128 code points, hold no control, format, private-use or line-separator character and no `@` (also in its NFKC form). A name that looks like a secret, such as an access token, is 422 `config_secret_in_content` on `/display_name`. A refusal never echoes the value. Other fields are ignored. `If-Match` is required (ADR-001 I4): missing or `*` is 428 `if_match_required`, a stale one is 412 `version_conflict` with the current `ETag`; nothing is written or audited. Check order: authentication, tenant admin (403), `If-Match` (428), body (422), then the row is locked and the ETag compared (412). Setting the value the tenant already has writes nothing and answers 200. A change writes one `tenant_setting` audit entry in the same transaction and no outbox row. `Idempotency-Key` is required.
          */
         put: operations["putTenantDisplayName"];
         post?: never;
@@ -935,7 +1026,7 @@ export interface paths {
         get: operations["getExternalCustomer"];
         /**
          * Replace a customer company (tenant admin)
-         * @description Tenant admins only. The body is `{name, enabled?, domains?}` as for the POST: a domain it leaves out is removed. Removing a domain ends the sessions of everyone at it who has no personal invitation (live, or already used, and not withdrawn), and moves the active ones back to `pending`, in every registration mode; accepting it again reactivates nobody. Only a newly added domain is checked for `public_domain` and `domain_taken`. Check order: 403, 428, the body (422), 404, 412, 422 `public_domain`, 409. One audit entry, with the number of people moved. An unchanged customer writes nothing. `Idempotency-Key` is required.
+         * @description Tenant admins only. The body is `{name, enabled?, domains?}` as for the POST: a domain it leaves out is removed. Removing a domain ends the sessions of everyone at it who has no personal invitation (live, or already used, and not withdrawn), and moves the active ones back to `pending`, in every registration mode. The company's people at the domain also stop counting as the company's, unless such an invitation names the company. Accepting the domain again reactivates nobody and gives nobody the company back. Only a newly added domain is checked for `public_domain` and `domain_taken`. Check order: 403, 428, the body (422), 404, 412, 422 `public_domain`, 409. One audit entry, with the number of people moved. An unchanged customer writes nothing. `Idempotency-Key` is required.
          */
         put: operations["putExternalCustomer"];
         post?: never;
@@ -1089,6 +1180,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's workflows (tenant admin or auditor)
+         * @description The published workflows and, for a tenant admin, the keys that have only a draft: `current_version` is then 0, `published_at` is null, `name`, `entity` and `trigger` are the draft's and `enabled` is true. A draft may be unfinished: `entity` or `trigger` is null when it has none, or when one of its members is missing or malformed. An auditor may not read drafts: such keys are left out and `draft` is always null. Ordered by key, cursor-paged; `next_cursor` is absent on the last page.
+         */
+        get: operations["listWorkflowDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-definitions/{key}": {
         parameters: {
             query?: never;
@@ -1116,17 +1227,205 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the published versions of a workflow (tenant admin or auditor)
+         * @description Newest first, cursor-paged; `next_cursor` is absent on the last page. `published_by` is null for a version nobody published, such as a seeded one. An unknown key, a key with only a draft and another tenant's key give the same 404.
+         */
+        get: operations["listWorkflowDefinitionVersions"];
         put?: never;
         /**
          * Publish the next version of a workflow definition (tenant admin)
-         * @description Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. `Idempotency-Key` is required.
+         * @description Publishes immutable version N+1 and makes it current; the first publish of a key creates the definition as version 1. Tenant admins only; the check runs before the body is read any further than as well-formed JSON. The body is a workflow definition in format `nava.workflow/v1`, stored as the exact request bytes. A client never supplies a step or signal id: the server assigns them, keeps the id of every key the previous version had and draws a new one for each new key. A body that is not a valid definition, that supplies an id, names a trigger entity the tenant lacks, or sets a field the trigger entity's current schema lacks answers 422 `workflow_definition_invalid`, with `errors[].pointer` naming the step by its key and no value echoed. A second step with a key is named by its position. So does a body whose numbers, written out digit by digit, take more than 1,048,576 characters: `invalid` at the empty pointer, the whole body. Publishes to one key are serialized, so versions number 1, 2, 3 with no gap or duplicate. A key of another tenant is not visible: the tenant publishes its own definition. The new version keeps the `name` and `layout` of the previous one, and the labels of the steps and results it still has. `Idempotency-Key` is required.
          *
-         *     A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
+         *     `errors[].rule` says what is wrong, the same words as `problems[].code` of `draft:check`: `loop` at the edge that closes a loop, `unreachable` at the step, `missing_target` at the edge or `/start`, `duration_out_of_range` (a wait under 1 second or over 30 days), `duplicate_key` at the second step's `/key`, `required` at the missing property, or at `/steps/{step}/set/{field}` for a blank value the field can't hold (a text field that accepts an empty text may be blank), `unknown_entity`, `unknown_field`, `secret_field` at the place that names a field the record type marks as a secret (`/steps/{step}/set/{field}`, `/steps/{step}/field`, `/steps/{step}/cases/{n}/field` or `/trigger/when/...`), `null_comparison` at a `null` that a condition compares with, as its `value` or as an element of an `in` list (`/steps/{step}/value`, `/steps/{step}/cases/{n}/value` or `/trigger/when/.../value`, for a list with `/{i}` after it), `entity_change`, `entity_type_mismatch`, `date_field_required`, `not_available`, `key`, and `invalid` for the rest. Every check that can run runs, so one answer holds the problems of all of them.
+         *
+         *     A trigger may carry `when`, and `on: date.due` with `field` (a filterable property with `format: date`) and `offset`. Checks that fail answer 422 `workflow_definition_invalid`: `unknown_field` at `/trigger/when/...` (a leaf names a property the entity lacks), `date_field_required` at `/trigger/field`, `not_available` at `/trigger/when/...` (`linked`, which can't be used yet), `invalid` at `/trigger/on` (`include_already_due` with another trigger). At most 100 errors are reported, the same 100 for the same body.
+         *
+         *     A value that looks like a secret is refused with 422 `config_secret_in_content`, and a change too large or nested too deep (about 250 levels) to check with 422 `change_too_large`; a trial run gives the same answers. The `name`, labels and `layout` that the new version keeps are checked too, after the body. They are not in the request, so `errors[].pointer` can be a place the body doesn't have: `/name`, `/labels/{step}`, `/result_labels/{result}` or one in `/layout`. To get out of that, publish a draft with a corrected name, label or layout.
          *
          *     `dry_run=true` runs every check and the count and writes nothing, not even the idempotency record: it answers 200 `{date_trigger}` and may be sent again with the same key. `include_already_due=true` makes the first sweep of a new or changed date trigger start the records that are already due; without it only dates due after today start. It is part of the request fingerprint, so the same key with another value is 409, and `include_already_due=false` and leaving the parameter out are hashed differently (the query string is hashed as sent). A republish with the same `field` and `offset` leaves the sweep state alone and `include_already_due` has no effect. Both answers carry `date_trigger`: for a date trigger `already_due` (the records due today or earlier that have not fired for this definition, whether or not `when` holds, counted up to 10,000, `null` while the field's index is not readable, or the field is masked from the caller) and `included` (true only if this publish really set the state to include them); null for another trigger.
          */
         post: operations["publishWorkflowDefinitionVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/versions/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One published version of a workflow (tenant admin or auditor)
+         * @description The members of `getWorkflowDefinition` and what the builder shows: `name`, `labels`, `result_labels` and `layout`. `body` and `layout` are the stored bytes. A version that does not exist, including 0 and a negative number, gives the same 404 as an unknown key.
+         */
+        get: operations["getWorkflowDefinitionVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The saved draft of a workflow (tenant admin)
+         * @description A workflow has at most one draft, shared by all tenant admins. `body` and `layout` are the bytes that were saved; the body may be an invalid definition. Without a draft the answer is 404, the same as for an unknown key and for another tenant's.
+         */
+        get: operations["getWorkflowDefinitionDraft"];
+        /**
+         * Save the draft of a workflow (tenant admin)
+         * @description Creates the draft with `If-None-Match: *` or replaces it with `If-Match`; with neither the answer is 428 `if_match_required`. The admin check comes before the body is read. `body` is an embedded JSON object, stored as the bytes sent and not checked as a definition; anything else is 400 `validation_failed`, and so is a wrong type in another member. A member that is not listed is 400 `unknown_field`. A member left out is empty: a save replaces the whole draft. A body that is not strict JSON (a duplicate member name, invalid UTF-8) is 422 `workflow_definition_invalid`, and so are a malformed key and a `base_version` that is neither 0 nor a published version (`invalid` at `/base_version`). A `body` over 1,048,576 bytes, a `layout` over 262,144, `labels` or `result_labels` over 65,536 or a `name` over 200 characters is 422 `draft_too_large`; a request over 1,048,576 bytes is 400 `validation_failed` (`max_size`) before that. Creating a draft when the tenant has 500 is 422 `too_many_drafts`. `If-Match` on a draft that is gone is 404. No audit entry is written: a draft changes nothing that runs. `Idempotency-Key` is required.
+         */
+        put: operations["putWorkflowDefinitionDraft"];
+        post?: never;
+        /**
+         * Discard the draft of a workflow (tenant admin)
+         * @description Deletes the draft that `If-Match` names; without the header the answer is 428 `if_match_required`. Published versions stay. The key of a workflow that was never published is free again. No audit entry is written. `Idempotency-Key` is required; `If-Match` is part of the request it stands for, so the same key with another one is 409.
+         */
+        delete: operations["deleteWorkflowDefinitionDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/draft:check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What publishing the draft would say (tenant admin)
+         * @description Runs every check of a publish on the saved draft and **writes nothing**. A draft with problems, or whose body is no workflow at all, is still a 200. `problems[].code` is the `errors[].rule` of `publishWorkflowDefinitionVersion`, at most 100, and the same for the same draft. `date_trigger` is what a trial publish answers; it is null for another trigger and while there are problems. When `base_version` and `current_version` differ, publishing would answer 409 `version_changed`.
+         *
+         *     What a publish refuses for another reason than such a problem is refused here too, with the same 422: `config_secret_in_content` for a value that looks like a secret, and `change_too_large` for one that is too large or nested too deep (about 250 levels) to check. The draft's `name`, labels and `layout` are checked like its body; `errors[].pointer` is then `/name`, `/labels/{step}`, `/result_labels/{result}` or a place in `/layout`. All this is checked only when there are no problems and the draft's `base_version` is current, since a publish stops there first.
+         *
+         *     `open_runs` counts the open runs of this workflow by version, newest first, of at most 1,000 runs: with more, `open_runs_capped` is true and the counts are those of the runs read. Runs on records the caller can't read are counted too. A run is counted from its start. Only one that started before this release can still have no version, and is left out.
+         *
+         *     `warnings` never block a publish. `result_hidden_for_some`: a field mask of the record type's current access policy hides from somebody the `result` of this `end` step. There is one for each such step. They are worked out only when there are no problems.
+         *
+         *     Without a draft the answer is 404. **Idempotency does not apply:** the request writes nothing, so it takes no `Idempotency-Key`, ignores one that is sent, and is safe to repeat.
+         */
+        post: operations["checkWorkflowDefinitionDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/draft:publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the draft of a workflow (tenant admin)
+         * @description Publishes the draft that `If-Match` names as the next version, with its `name`, `layout` and labels, and deletes the draft in the same transaction. Labels of steps and results the body does not have are left out. The version, its checks and its audit entry are those of `publishWorkflowDefinitionVersion`; `include_already_due` is its query parameter.
+         *
+         *     Check order: admin (403), key (422), body (400), `If-Match` missing (428 `if_match_required`), draft (404), old `If-Match` (412), the checks (422 `workflow_definition_invalid`), then 409 `version_changed`: another version than the draft's `base_version` is current, or `base_version` is 0 and the workflow exists. The problem says which version, who published it, and when. Last, 422 `config_secret_in_content` or `change_too_large`, for the body, the `name`, the labels and the `layout`. After any refusal the draft is as it was. Save the draft with the current version as its `base_version` to publish it all the same. `Idempotency-Key` is required; `If-Match` is part of the request it stands for, so the same key with another one is 409.
+         */
+        post: operations["publishWorkflowDefinitionDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-definitions/{key}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Switch a workflow on or off (tenant admin)
+         * @description A workflow that is off starts nothing new, from a save or from a due date; its open runs go on, and it can still be read and published, and stays off. A change writes one audit entry (`enable` or `disable`) in the same transaction; asking for the state it has writes nothing. A `date.due` workflow that is switched on again does not start the records that came due while it was off, unless it was switched off earlier the same day in the tenant's time zone, or a publish with `include_already_due` has not been swept yet. A key that was never published, an unknown key and another tenant's key are the same 404; a malformed key is 422. `Idempotency-Key` is required.
+         */
+        put: operations["putWorkflowDefinitionState"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One workflow run and the steps it took (tenant admin or auditor)
+         * @description For a tenant admin or an auditor who may read the run's record. What the caller's field masks hide is left out: a step after a choice that depends on a hidden field isn't in `steps`, and `further_steps_hidden` is true. From the moment the run reaches such a choice, the answer stays the same until the run ends, and neither the way out nor the time of leaving is given. A failed run doesn't show the choice either, nor the steps it took on the way there from the last step it stopped at.
+         *
+         *     The 404 is the same, byte for byte, for an unknown run, another tenant's, one hidden from the caller, one on a record the caller may not read, and for staff who are neither tenant admin nor auditor.
+         */
+        get: operations["getWorkflowRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{id}:stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop an open workflow run (tenant admin, a person)
+         * @description From then on the run writes nothing. Changes it already made stay, and a stopped run can't be resumed or retried. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run that has already ended is 409 `run_closed`, and nothing changes. The stop writes one audit entry, `stop` on `workflow_run`, with the person, the run and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and writes nothing more.
+         */
+        post: operations["stopWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-step-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The step types a workflow can have (tenant admin or auditor)
+         * @description What the builder needs to know about each step type that can be published, in the order it shows them: the texts of its menu, the JSON Schema of a step, what a new step starts with, its ways out and its form. A client that meets a control, or a member in `read_only_if`, that it does not know shows the step read-only and keeps it as it is.
+         */
+        get: operations["listWorkflowStepTypes"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1248,7 +1547,7 @@ export interface paths {
         put?: never;
         /**
          * Create a record of an entity type
-         * @description Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. An outside user may create 10 records in any hour; the next is 429 `rate_limited` with `Retry-After`, and writes nothing. A guest, an outside user who gave no email address, may create one record in all. With another key, any later create of a type they can see is 409 `guest_ticket_exists`, before the body's fields are checked, and writes nothing and uses no number. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
+         * @description Check order: authentication, then the entity type (an unknown key is a 404), then the body, then the authorizer. The body is `{data}`; `data` is validated against the current schema version, defaults applied, and the write goes through the record write pipeline with source `user` and the caller as actor. The entity type's published ACL must let the caller write the new record, or the answer is 403 `forbidden`; with no published ACL nobody may (fail closed). `Idempotency-Key` is required: a retry with the same key returns the stored response and creates nothing. A request whose key another request is still creating with waits for that request, at most 2 seconds: it then returns the stored response, or creates the record if the other request failed. Past the wait it answers 409 `idempotency_in_flight` with `Retry-After: 2`, and creates nothing. A create that fails stores nothing against its key, so a retry with the key runs the create again; its 503 `retry_later` also advises `Retry-After: 2`. Other write routes advise the 60-second key lease. A field that fails the schema, or a reference to a principal that does not exist in the tenant, answers 422 `record_invalid` with `errors[].pointer` under `/data`; the same body for a random UUID and for another tenant's principal. An assignment group that is not a live group of the tenant (removed, another tenant's group, live or removed, or a random UUID) answers 422 `assignment_group_removed` with the pointer of the group property, one body for every case, and writes nothing. An unknown entity type gives the 404 of getRecord, byte for byte, with no `instance`. An outside user may create 10 records in any hour; the next is 429 `rate_limited` with `Retry-After`, and writes nothing. A guest, an outside user who gave no email address, may create one record in all. With another key, any later create of a type they can see is 409 `guest_ticket_exists`, before the body's fields are checked, and writes nothing and uses no number. Sending a property the ACL's field masks do not let the caller write, or one no `write` rule that matches the new record lists in its `fields` (the caller's own id as requester and the initial state included), answers 422 `field_not_writable` with `errors[].pointer` under `/data` and writes nothing; a default the server applies is not the caller's write. A unique value another record already holds is a 409 `unique_violation` naming the property only, never that record. A type whose number format refuses overflow answers 409 `number_space_exhausted` once the counter of the create's numbering scope has outgrown the format's width (ADR-005 §3.5): one error, pointer `/entity`, rule `scope:<scope key>` (for example `scope:e1|d:202611`). Nothing is created; a retry fails the same way until the scope changes or a wider format is published. A record with very long property names around very many values, or nested more than about 250 levels deep, costs too much to check for secrets: it answers 422 `change_too_large`, and writes nothing. The numbers in `data`, written out digit by digit, may take 1,048,576 characters together; `1e131071` takes 131,072. More answers 422 `record_invalid`, rule `numbers_too_long`, at the sent property with the longest numbers, and writes nothing. A default the server applies is not counted. The 201 body is shaped by the caller's field masks as getRecord's is. In it a top-level property the entity type's published ACL masks from the caller is absent from `data`; if it is the state property `state` is `""`, and if it is the assignment group property `assignment_group` is absent. A mask names groups and users only.
          */
         post: operations["createRecord"];
         delete?: never;
@@ -1276,7 +1575,7 @@ export interface paths {
         head?: never;
         /**
          * Update a record with a JSON Merge Patch
-         * @description Body `application/merge-patch+json`: `{data, state}`, both optional but at least one. `data` is a JSON Merge Patch (RFC 7396) applied inside the record write pipeline: `null` removes a key (a required property with a default is refilled, one without is a 422 at its path), objects merge, arrays and scalars replace. `state` is the state property's new value and wins over the same property inside `data`. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404: a record the caller cannot read is a missing one), `If-Match` missing (428), stale (412), then the body (422) and the write authorizer (403 `forbidden`: the caller must be allowed to write the record both before and after the patch, so a patch cannot move a record out of the caller's write scope). A missing or unreadable record never answers 428 or 412. A 412 carries the current `ETag` in the header and in `detail`, and no record data. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included. A patch that changes the assignment group to one that is not a live group of the tenant answers the 422 `assignment_group_removed` of createRecord, the same body, and changes nothing. A patch that leaves a removed group unchanged succeeds. A patch that sets, changes or removes a property the ACL's field masks do not let the caller write answers 422 `field_not_writable` and changes nothing, and so does one that no `write` rule matching the record lists in its `fields`; that second check runs after the 403 check, and sending the stored value back is no write. A property the caller cannot read counts as written whatever its value, so its stored value, a wrong guess and `null` get the same answer; this check runs before the body's schema and state checks and the 403 check, so a masked `state` never answers `illegal_transition`. A patch that changes or removes (`null`) the stored value of a property the entity type marks `x-nava-immutable` answers 422 `field_immutable`, one `errors[]` entry per such property (pointer under `/data`, rule `immutable`, never a value), and changes nothing. A property the record does not hold yet, or holds as `null`, may be set once. This check runs after the field-mask check and before the schema and state checks. The 200 body is shaped by the caller's field masks as getRecord's is.
+         * @description Body `application/merge-patch+json`: `{data, state}`, both optional but at least one. `data` is a JSON Merge Patch (RFC 7396) applied inside the record write pipeline: `null` removes a key (a required property with a default is refilled, one without is a 422 at its path), objects merge, arrays and scalars replace. `state` is the state property's new value and wins over the same property inside `data`. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, entity type, record and read permission (the one 404: a record the caller cannot read is a missing one), `If-Match` missing (428), stale (412), then the body (422) and the write authorizer (403 `forbidden`: the caller must be allowed to write the record both before and after the patch, so a patch cannot move a record out of the caller's write scope). A missing or unreadable record never answers 428 or 412. A 412 carries the current `ETag` in the header and in `detail`, and no record data. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included. A patch that changes the assignment group to one that is not a live group of the tenant answers the 422 `assignment_group_removed` of createRecord, the same body, and changes nothing. A patch that leaves a removed group unchanged succeeds. A patch that sets, changes or removes a property the ACL's field masks do not let the caller write answers 422 `field_not_writable` and changes nothing, and so does one that no `write` rule matching the record lists in its `fields`; that second check runs after the 403 check, and sending the stored value back is no write. A property the caller cannot read counts as written whatever its value, so its stored value, a wrong guess and `null` get the same answer; this check runs before the body's schema and state checks and the 403 check, so a masked `state` never answers `illegal_transition`. A patch that leaves the numbers in `data` longer than 1,048,576 characters, written out digit by digit, and longer than they were, answers 422 `record_invalid`, rule `numbers_too_long`, at the sent property with the longest numbers, and changes nothing. Values set aside when the category changes have the same limit of their own; if no sent property holds a number, the pointer is the category property, and sending `null` for a large property leaves its value out. A property the caller cannot read counts only with the numbers sent in it. A patch that changes or removes (`null`) the stored value of a property the entity type marks `x-nava-immutable` answers 422 `field_immutable`, one `errors[]` entry per such property (pointer under `/data`, rule `immutable`, never a value), and changes nothing. A property the record does not hold yet, or holds as `null`, may be set once. This check runs after the field-mask check and before the schema and state checks. A patch that changes more than 200,000 values answers 422 `change_too_large` and changes nothing; send it as several smaller patches. Each list item that is changed, added or removed is one value; a whole property that is added or removed is one, whatever it holds. So does a patch whose audit entry would pass 32 MiB, or cost too much to check for secrets. The entry holds the whole path of every changed value, so only very long property names around very many values reach those two limits. A new value nested more than about 250 levels deep is refused the same way. The 200 body is shaped by the caller's field masks as getRecord's is.
          */
         patch: operations["patchRecord"];
         trace?: never;
@@ -1319,6 +1618,46 @@ export interface paths {
          * @description Check order: authentication, then the entity type, then the record, then read authorization (an unknown entity type, a missing record, another tenant's record and a record the caller cannot read are the one 404 of getRecord, byte for byte, with no `instance`), then the op, then the body. A `public` comment needs `read` on the record, so a requester can reply on their own ticket. An `internal` comment (a work note) needs the ACL op `internal`; a caller who reads the record but does not hold it gets 403 `forbidden`, and with no rule granting `internal` nobody may (fail closed). An empty body, a body over 65,536 characters and an unknown `visibility` are 422 `record_invalid`, with `errors[].pointer` `/body` or `/visibility`. A comment does not change the record: no version bump, no `If-Match`, no `record.changed` event. It writes one audit entry (domain `record`, action `create`, subject type `comment`). `Idempotency-Key` is required: a retry with the same key returns the stored response and adds one comment. There is no edit and no delete (D-3-25).
          */
         post: operations["addRecordComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{entity}/{id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The actions that ran on a record, and their inputs
+         * @description A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404, byte for byte, with no `instance`. One item for each `action_run` audit entry of the record (ADR-019 D12), newest first, cursor-paged. The cursor is bound to the tenant, the principal, the route and the record. An empty list means that no action ran. An input is hidden, as `{"name": ..., "hidden": true}` without `value`, when the caller may not read one of the record's fields that it sets, when it sets no field, or when the type's current version no longer has the field or marks it as a secret. The caller's current access rules decide, and tenant administrators are no exception. No other route shows an input: the audit list and the export give `{"redacted":"diff"}` for these entries.
+         */
+        get: operations["listRecordDecisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/records/{entity}/{id}/actions/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a named action on a record
+         * @description Runs one action of the newest version of the record type's action document (ADR-019-A3): checks the inputs and the action's criteria, applies its edits in one save, writes an `action_run` audit entry beside the save's own, and starts the workflows it names, all in one transaction. A named workflow that is switched off does not start; the action still succeeds. Body `{"inputs": {...}}`; no body, or one without `inputs`, means that none are given, and any other member is 400 `unknown_field`. The caller's `ETag` is required in `If-Match`; `*` counts as missing. Check order: authentication, body, record and read permission and the action itself (the one 404 of getRecord: another tenant's record, a type with no document and an unknown action are not told apart), `If-Match` missing (428), stale (412), then 403 `forbidden` unless the caller may write the record and every field that the action edits, whether or not its input is given and also when the field is hidden. Then 422 `action_inputs_invalid`, with a pointer under `/inputs` and a rule for each refused input, never its value; when the JSON pointers of all given values are over 65,536 bytes long together, the one problem is `limit_exceeded` at `/inputs`, and a number of more than 32 characters or with an exponent outside -32 to 32 is `range`; an id of a team or a person that is unknown, removed or another tenant's is `unknown_reference`. Then 422 `action_criteria_failed` when the criteria do not hold, or name a field the caller may not read, whatever that field holds: one body for every reason, without `errors`. Last come the refusals of patchRecord, except that a caller who may not write the record as the action would leave it gets 403. A refusal writes nothing. An action with only side effects saves the record too: its version goes up by one. The 200 body never holds the record: the caller may no longer read it. `Idempotency-Key` is required: a retry with the same key returns the stored response, `ETag` included, before any other check; the same key with another request is 409 `idempotency_key_reuse`.
+         */
+        post: operations["runRecordAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1373,6 +1712,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/records/{entity}/{id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The workflow runs of a record
+         * @description For staff who may read the record; anyone else gets getRecord's 404. The person who raised the record gets 403 `forbidden`, unless they are a tenant admin or an auditor. Newest first, cursor-paged; the cursor is bound to the tenant, the principal and the route. A run hidden from the caller by a field mask is left out without a trace: a page is full while there are more visible runs, and `next_cursor` is present only when another visible run follows.
+         */
+        get: operations["listRecordRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1399,6 +1758,17 @@ export interface components {
             code: string;
             detail: string;
         };
+        /**
+         * @description `ended`: the run is over and how it ended was not recorded. `needs_attention`, for tenant admins and auditors only: the engine keeps failing to continue the run. `unknown`: open, and where it is can't be told. A run is `running` instead of `waiting` when waiting would tell the caller something they may not see.
+         * @enum {string}
+         */
+        WorkflowRunState: "running" | "waiting" | "finished" | "failed" | "stopped" | "unknown" | "needs_attention" | "ended";
+        /** @description The business result of the step the run ended at. Null when there is none, and also when it is hidden from the caller: the two look the same. */
+        WorkflowRunResult: {
+            key: string;
+            /** @description Null when the version gives it none; show the key. */
+            label: string | null;
+        } | null;
         /** @description A Problem that, on `second_approval_required`, says why the change widens access. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
         SecondApprovalProblem: {
             /** @description A URN naming the problem type, `urn:nava:problem:<code>`. */
@@ -1515,6 +1885,45 @@ export interface components {
                 code: string;
                 pointer: string;
             }[];
+        };
+        /** @description `{enabled, adapter_version, config}`, all required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        PutAdapterRequest: {
+            enabled?: boolean;
+            /** @description A version from the connector's `versions`. */
+            adapter_version?: number;
+            /** @description The configuration, valid against the version's `config_schema`. It never holds a secret. */
+            config?: Record<string, never>;
+        };
+        AdapterVersion: {
+            version: number;
+            features: string[];
+            /** @description The JSON Schema 2020-12 of this version's `config`. */
+            config_schema: Record<string, never>;
+            /** @description Still works; a newer version replaces it. */
+            deprecated: boolean;
+        };
+        Adapter: {
+            key: string;
+            /** @description English, at most 60 characters. */
+            name: string;
+            /** @description English, at most 200 characters. */
+            description: string;
+            /** @description The connector's type, for example `inbound.webhook`. */
+            port: string;
+            /** @description The versions of this release, the oldest first. */
+            versions: components["schemas"]["AdapterVersion"][];
+            enabled: boolean;
+            /** @description The connector version the tenant uses. */
+            adapter_version: number;
+            config: Record<string, never>;
+            /**
+             * Format: int64
+             * @description The version of the tenant's settings, for `If-Match`; 0 when the tenant never changed them.
+             */
+            version: number;
+        };
+        AdapterList: {
+            items: components["schemas"]["Adapter"][];
         };
         ChainReseed: {
             /**
@@ -1692,6 +2101,43 @@ export interface components {
         AccessHiddenCount: {
             /** @description Users who may not read (or write) the field. */
             hidden_from: number;
+        };
+        /** @description An action document, format `nava.actions/v1`. Deliberately unconstrained here: the server checks it after the admin check, and stores the request bytes. */
+        PutEntityTypeActionsRequest: Record<string, never>;
+        EntityTypeActions: {
+            version: number;
+            /** @description The action document, format `nava.actions/v1`, as stored. */
+            document: Record<string, never>;
+            /**
+             * Format: uuid
+             * @description The principal that published the version; null when none did.
+             */
+            published_by: string | null;
+            /** Format: date-time */
+            published_at: string;
+        };
+        EntityTypeActionsPublished: {
+            version: number;
+            report: {
+                workflows: {
+                    /** @description The workflow's key. */
+                    key: string;
+                    version: number;
+                    /** @description Whether this is the workflow's current version. */
+                    current: boolean;
+                    /** @description The version of the actions the workflow version was published with. */
+                    action_version: number;
+                    /** @description The keys of the steps that use a changed or removed action. */
+                    steps: string[];
+                }[];
+                /** @description How many workflow versions there are, listed or not. */
+                total: number;
+            };
+            warnings: {
+                /** @description JSON pointer into the document. */
+                pointer: string;
+                rule: string;
+            }[];
         };
         AccessPolicy: {
             version: number;
@@ -2255,18 +2701,22 @@ export interface components {
             /** @description A neutral product label for the host app. Every tenant can read it, so it must not name a customer or a tenant: a value that is a UUID or contains `t-<uuid>` or `idp-<uuid>` is 422 invalid_embedding_client. Free-text tenant names are not checked; the ban on them is this rule. */
             display_name: string;
             /**
-             * @description `integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty.
+             * @description `integration` is always refused with 422 `invalid_embedding_client` at `/kind` (ADR-007-A3).
              * @enum {string}
              */
             kind: "browser" | "integration";
             /**
              * Format: uuid
-             * @description Required for `integration`: the one tenant the service account is bound to. Refused for `browser`.
+             * @deprecated
+             * @description Do not send. Refused for `browser`: 400, pointer `/tenant_id`, rule `integration_only`.
              */
             tenant_id?: string;
-            /** @description `integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400. */
+            /**
+             * @deprecated
+             * @description Do not send. Refused for `browser`: 400, pointer `/tenant_id`, rule `integration_only`.
+             */
             groups?: string[];
-            /** @description At least one for `browser`; empty for `integration`. */
+            /** @description At least one. */
             redirect_uris: string[];
             web_origins: string[];
         };
@@ -2277,15 +2727,6 @@ export interface components {
             kind: "browser" | "integration";
             /** @enum {string} */
             state: "active" | "retired";
-            /**
-             * Format: uuid
-             * @description The tenant an `integration` client is bound to.
-             */
-            tenant_id?: string;
-            /** @description One-time secret of an `integration` client, present only on the first 201. Never stored or logged. */
-            client_secret?: string;
-            /** @description Present on a replay of an `integration` registration; says the secret is not repeated and must be rotated. */
-            secret_note?: string;
         };
         SetTenantLimitsRequest: {
             /** @description The most filterable fields one entity type of the tenant may flag. */
@@ -2336,6 +2777,24 @@ export interface components {
             kind: "user" | "group" | "external";
             /** @description For a user, the name from the identity provider, or null; never an email or a username. For a group, its path relative to the tenant root. */
             display_name: string | null;
+        };
+        RecordRunList: {
+            items: components["schemas"]["RecordRun"][];
+            /** @description Opaque; absent on the last page. */
+            next_cursor?: string;
+        };
+        RecordRun: {
+            /** Format: uuid */
+            id: string;
+            workflow: {
+                key: string;
+                /** @description Null when the version has no name; show the key. */
+                name: string | null;
+            };
+            state: components["schemas"]["WorkflowRunState"];
+            result: components["schemas"]["WorkflowRunResult"];
+            /** @description Whether the caller may open the run with `getWorkflowRun`. */
+            can_open: boolean;
         };
         /** @description Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`. */
         CreateRecordRequest: {
@@ -2403,6 +2862,27 @@ export interface components {
             /** @description An optional public comment, 1 to 65,536 characters. */
             comment?: unknown;
         };
+        /** @description Deliberately unconstrained here: the server answers 400 `unknown_field` for a member other than `inputs`, and checks the inputs against the action's own schema once the record, `If-Match` and the caller's rights are settled (422 `action_inputs_invalid`). */
+        RunRecordActionRequest: {
+            /** @description An object with the action's inputs by name. */
+            inputs?: unknown;
+        };
+        RecordActionRun: {
+            /** Format: uuid */
+            record_id: string;
+            /** @description The key of the action that ran. */
+            action: string;
+            /**
+             * Format: int32
+             * @description The version of the action document it ran from.
+             */
+            document_version: number;
+            /**
+             * Format: int64
+             * @description The record's new version.
+             */
+            version: number;
+        };
         RecordTransition: {
             /** @description The target state. */
             to: string;
@@ -2446,6 +2926,45 @@ export interface components {
             after: {
                 [key: string]: unknown;
             };
+        };
+        RecordDecisions: {
+            items: components["schemas"]["RecordDecision"][];
+            next_cursor?: string;
+        };
+        RecordDecision: {
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: uuid
+             * @description Who ran the action; null when a system writer did.
+             */
+            actor_id: string | null;
+            source: string;
+            /** @description The action's key; null when the audit entry was erased. */
+            action: string | null;
+            /**
+             * Format: int32
+             * @description The version of the type's action document that ran; null when the audit entry was erased.
+             */
+            document_version: number | null;
+            /**
+             * Format: int64
+             * @description The record's version after the action's save.
+             */
+            record_version: number;
+            /** @description `ran`; null when the audit entry was erased. More values may follow. */
+            outcome: string | null;
+            /** @description The inputs that were given, by name. */
+            inputs: components["schemas"]["RecordDecisionInput"][];
+            /** @description True when inputs may be missing: the audit log cut the entry at 64 KiB, or the entry was erased. */
+            inputs_truncated: boolean;
+        };
+        RecordDecisionInput: {
+            name: string;
+            /** @description The value as it was given. Absent when `hidden` is true. */
+            value?: unknown;
+            /** @description True when the caller may not see the value; absent otherwise. */
+            hidden?: boolean;
         };
         AddCommentRequest: {
             /** @description `public` or `internal`; `internal` is a work note and needs the ACL op `internal`. Any other value is 422 `record_invalid`. */
@@ -2666,6 +3185,306 @@ export interface components {
             /** Format: date-time */
             published_at: string;
         };
+        /** @description WorkflowDefinitionVersion with what the builder shows. Its members are repeated, not composed with allOf, which the compatibility check does not read. */
+        WorkflowDefinitionVersionDetail: {
+            key: string;
+            /** @description The key of the trigger entity type. */
+            entity: string;
+            version: number;
+            current: boolean;
+            /**
+             * Format: uuid
+             * @description The id a workflow is pinned to.
+             */
+            version_id: string;
+            /** @description The published definition, the stored bytes. */
+            body: Record<string, never>;
+            body_sha256: string;
+            step_ids: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            published_at: string;
+            name: string | null;
+            /** @description A label per step key; empty without labels. */
+            labels: {
+                [key: string]: string;
+            };
+            /** @description A label per result key; empty without labels. */
+            result_labels: {
+                [key: string]: string;
+            };
+            /** @description The builder's layout, the stored bytes. */
+            layout: Record<string, never> | null;
+        };
+        WorkflowDefinitionList: {
+            items: components["schemas"]["WorkflowDefinitionSummary"][];
+            next_cursor?: string;
+        };
+        WorkflowDefinitionSummary: {
+            key: string;
+            name: string | null;
+            /** @description The key of the trigger entity type. A draft may name one that does not exist. */
+            entity: string | null;
+            enabled: boolean;
+            /** @description 0 for a key that has only a draft. */
+            current_version: number;
+            /**
+             * Format: date-time
+             * @description When the current version was published.
+             */
+            published_at: string | null;
+            trigger: {
+                on: string;
+                /** @description Only with `date.due`. */
+                field?: string;
+                /** @description Only with `date.due`. */
+                offset?: string;
+            } | null;
+            draft: {
+                base_version: number;
+                /** Format: date-time */
+                updated_at: string;
+            } | null;
+        };
+        WorkflowDefinitionPerson: {
+            /** Format: uuid */
+            id: string;
+            display_name: string | null;
+        };
+        WorkflowDefinitionVersionList: {
+            items: components["schemas"]["WorkflowDefinitionVersionSummary"][];
+            next_cursor?: string;
+        };
+        WorkflowDefinitionVersionSummary: {
+            version: number;
+            current: boolean;
+            name: string | null;
+            /** Format: date-time */
+            published_at: string;
+            published_by: {
+                /** Format: uuid */
+                id: string;
+                display_name: string | null;
+            } | null;
+        };
+        WorkflowDefinitionDraft: {
+            key: string;
+            /** @description The saved bytes; it may be an invalid definition. */
+            body: Record<string, never>;
+            name: string | null;
+            /** @description A label per step key; empty without labels. */
+            labels: {
+                [key: string]: string;
+            };
+            /** @description A label per result key; empty without labels. */
+            result_labels: {
+                [key: string]: string;
+            };
+            /** @description The builder's layout, the stored bytes. */
+            layout: Record<string, never> | null;
+            /** @description The published version the draft was made from; 0 if there was none. */
+            base_version: number;
+            /**
+             * Format: int64
+             * @description Goes up by one with every save.
+             */
+            version: number;
+            updated_by: components["schemas"]["WorkflowDefinitionPerson"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description `{body, base_version, layout?, name?, labels?, result_labels?}`, each as in WorkflowDefinitionDraft. Deliberately unconstrained here: the server checks every member after the admin check, and keeps the bytes of `body` and `layout`. */
+        PutWorkflowDefinitionDraftRequest: Record<string, never>;
+        /** @description `{enabled: boolean}`. Deliberately unconstrained here: the server checks it after the admin check. */
+        PutWorkflowDefinitionStateRequest: Record<string, never>;
+        WorkflowDefinitionState: {
+            key: string;
+            enabled: boolean;
+        };
+        /** @description A Problem (`version_conflict`) that says who saved the current draft, and when. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
+        WorkflowDraftConflictProblem: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+            instance: string;
+            updated_by: components["schemas"]["WorkflowDefinitionPerson"];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description `{include_already_due?: boolean}`, false when it is left out. Deliberately unconstrained here: the server checks it after the admin check. */
+        PublishWorkflowDefinitionDraftRequest: Record<string, never>;
+        /** @description A Problem (`version_changed`) that says which version is current, who published it (null for one nobody published), and when. It repeats Problem's members rather than composing them with allOf, which the compatibility check does not read. */
+        WorkflowVersionChangedProblem: {
+            type: string;
+            title: string;
+            status: number;
+            code: string;
+            detail: string;
+            instance: string;
+            current_version?: number;
+            published_by?: {
+                /** Format: uuid */
+                id: string;
+                display_name: string | null;
+            } | null;
+            /** Format: date-time */
+            published_at?: string | null;
+        };
+        WorkflowDraftCheck: {
+            problems: {
+                /** @description The key of the step it is in; null outside a step, and for a step without a valid key. */
+                step: string | null;
+                /** @description A JSON Pointer into the body that names a step by its key, or by its position when it has no valid key or an earlier step has the same one. */
+                pointer: string;
+                code: string;
+            }[];
+            /** @description What the author should know; it doesn't stop a publish. */
+            warnings: {
+                /** @description The key of the step it is about. */
+                step: string;
+                /** @description A JSON Pointer into the body, as in `problems`. */
+                pointer: string;
+                /** @description `result_hidden_for_some`. */
+                code: string;
+            }[];
+            date_trigger: components["schemas"]["DateTriggerOutcome"];
+            /** @description The published version the draft was made from; 0 if there was none. */
+            base_version: number;
+            /** @description 0 for a workflow that was never published. */
+            current_version: number;
+            open_runs: {
+                version: number;
+                count: number;
+            }[];
+            open_runs_capped: boolean;
+        };
+        WorkflowRun: {
+            /** Format: uuid */
+            id: string;
+            workflow: {
+                key: string;
+                /** @description Null when the version has no name; show the key. */
+                name: string | null;
+                /** @description The version this run follows. */
+                version: number;
+                current_version: number;
+            };
+            record: {
+                /** @description The entity type key. */
+                entity: string;
+                /** Format: uuid */
+                id: string;
+                number: string;
+                /** @description Null when the caller may not read it. */
+                title: string | null;
+            };
+            state: components["schemas"]["WorkflowRunState"];
+            result: components["schemas"]["WorkflowRunResult"];
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description Null while the run is open, and when it is hidden from the caller.
+             */
+            ended_at: string | null;
+            /**
+             * @description What started the run; `workflow` for another workflow's step.
+             * @enum {string}
+             */
+            started_by: "record.created" | "record.updated" | "date.due" | "workflow";
+            /** @description True while the organization is suspended. */
+            on_hold: boolean;
+            /** @description True for a person who is a tenant admin, while the run is open. */
+            can_stop: boolean;
+            /** @description The steps the caller may see, in the order the run took them. */
+            steps: components["schemas"]["WorkflowRunStep"][];
+            /** @description True when the run began before its steps were recorded. */
+            earlier_steps_missing: boolean;
+            /** @description True when further steps depend on something the caller may not see. */
+            further_steps_hidden: boolean;
+            /** @description Why the run failed. Null for a run that didn't fail; with `state` `failed`, null means that the failed step is hidden from the caller, or that the run may have failed at a hidden step or at a choice that depends on something hidden from them. Then `further_steps_hidden` is true. */
+            failure: {
+                /** @description A fixed word, never a value. A client shows one it doesn't know as `other`. */
+                code: string;
+                /** @description The key of a step in `steps`. */
+                step: string;
+                /** @description False when the run failed at this step or after it. */
+                exact: boolean;
+            } | null;
+        };
+        WorkflowRunStep: {
+            key: string;
+            label: string | null;
+            /** @description A step type of `listWorkflowStepTypes`. */
+            type: string;
+            /** @enum {string} */
+            status: "done" | "current" | "failed" | "stopped";
+            /**
+             * Format: date-time
+             * @description When the run reached the step.
+             */
+            at: string;
+            /** @description The way out the run took, a word of the step type's `ways_out[].exit`; null if it is not known or not shown. */
+            exit: string | null;
+            exit_label: string | null;
+            /** Format: date-time */
+            waiting_until: string | null;
+        };
+        WorkflowStepTypeList: {
+            step_types: components["schemas"]["WorkflowStepType"][];
+        };
+        WorkflowStepType: {
+            type: string;
+            label: string;
+            description: string;
+            /** @description The JSON Schema (2020-12) of a step of this type. */
+            schema: Record<string, never>;
+            /** @description What a new step starts with. */
+            defaults: Record<string, never>;
+            ways_out: {
+                /** @description The pointer of the edge in the step, with `*` for every item of a list. */
+                path: string;
+                /** @description The word a run view uses for this way out. */
+                exit: string;
+                label: string;
+                required?: boolean;
+            }[];
+            form: components["schemas"]["WorkflowStepFormControl"][];
+            /** @description Pointers into the step. A step that has one of them is shown read-only and kept as it is. */
+            read_only_if: string[];
+        };
+        /** @description One control of a step's form. Which of the optional members it has depends on `control`. */
+        WorkflowStepFormControl: {
+            /** @description `record_field`, `record_value`, `field_values`, `choice`, `duration`, `key`, `result`, `step` or `list`; more may follow. */
+            control: string;
+            /** @description A JSON Pointer into the step or, in `items`, into the item. */
+            path: string;
+            label: string;
+            help?: string;
+            required?: boolean;
+            options?: {
+                value: string;
+                label: string;
+            }[];
+            /** @description Where the step names the field whose value this control edits. */
+            field_path?: string;
+            /** @description The control edits a list of values while the value at `path` equals `equals`. */
+            many_if?: {
+                path: string;
+                equals: string;
+            };
+            pattern?: string;
+            min_seconds?: number;
+            max_seconds?: number;
+            item_label?: string;
+            add_label?: string;
+            min?: number;
+            max?: number;
+            items?: components["schemas"]["WorkflowStepFormControl"][];
+        };
         DateSweepRestart: {
             /**
              * Format: uuid
@@ -2716,6 +3535,8 @@ export interface components {
         Entity: string;
         /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
         WorkflowDefinitionKey: string;
+        /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+        WorkflowRunID: string;
     };
     requestBodies: never;
     headers: never;
@@ -3727,6 +4548,125 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getEntityTypeActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest version. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTypeActions"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putEntityTypeActions: {
+        parameters: {
+            query?: {
+                /** @description `true` checks and reports, and writes nothing; default `false`. */
+                dry_run?: boolean;
+            };
+            header: {
+                /** @description The `ETag` of the version the publish is based on. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutEntityTypeActionsRequest"];
+            };
+        };
+        responses: {
+            /** @description The published version, or with `dry_run=true` what a publish would answer. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. Not sent for a trial run. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTypeActionsPublished"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description `version_conflict`: `If-Match` is not the current version. */
+            412: {
+                headers: {
+                    /** @description Weak ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getEntityTypeActionsVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                key: components["parameters"]["Key"];
+                /** @description The version number. */
+                n: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityTypeActions"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getEntityTypeAccess: {
         parameters: {
             query?: never;
@@ -4323,6 +5263,83 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listAdapters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connectors. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdapterList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putAdapter: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `version` the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The connector's key, for example `webhook.generic`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAdapterRequest"];
+            };
+        };
+        responses: {
+            /** @description The connector with the tenant's settings after the write. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Adapter"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -5185,6 +6202,35 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    listWorkflowDefinitions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of workflows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getWorkflowDefinition: {
         parameters: {
             query?: never;
@@ -5206,6 +6252,39 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowDefinitionVersion"];
                 };
             };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listWorkflowDefinitionVersions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionVersionList"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
@@ -5260,6 +6339,380 @@ export interface operations {
             403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getWorkflowDefinitionVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionVersionDetail"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    /** @description Opaque; it names this draft at this version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionDraft"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the draft to replace. Without it and `If-None-Match` the answer is the registered 428. */
+                "If-Match"?: string;
+                /** @description `*` creates the draft, and is 412 if there is one. Any other value counts as absent. */
+                "If-None-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutWorkflowDefinitionDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft as saved. */
+            200: {
+                headers: {
+                    /** @description Opaque; it names this draft at this version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionDraft"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowDraftConflictProblem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    deleteWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The draft is not the one `If-Match` names, or `If-None-Match: *` found one. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowDraftConflictProblem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    checkWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft's problems, and what publishing it would meet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDraftCheck"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    publishWorkflowDefinitionDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` of the draft. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishWorkflowDefinitionDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version, now current. The draft is gone. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedWorkflowDefinitionVersion"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            /** @description `version_changed`: another version was published since the draft was made; the problem says which, by whom and when. Or a 409 of the `Idempotency-Key`, without those members. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowVersionChangedProblem"];
+                };
+            };
+            /** @description The draft is not the one `If-Match` names. The current `ETag` is in the header; the problem says who saved the current draft, and when. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["WorkflowDraftConflictProblem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putWorkflowDefinitionState: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutWorkflowDefinitionStateRequest"];
+            };
+        };
+        responses: {
+            /** @description The state it is in now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowDefinitionState"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getWorkflowRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: components["parameters"]["WorkflowRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    stopWorkflowRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: components["parameters"]["WorkflowRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run, now stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listWorkflowStepTypes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The step types. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowStepTypeList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
@@ -5333,7 +6786,7 @@ export interface operations {
                 /** @description Entries before this time (`occurred_at`). */
                 to?: string;
                 domain?: "record" | "config" | "audit";
-                subject_type?: "record" | "cascade_key" | "entity_definition" | "acl_policy" | "audit_export" | "audit_chain" | "erasure_request";
+                subject_type?: "record" | "cascade_key" | "entity_definition" | "acl_policy" | "audit_export" | "audit_chain" | "erasure_request" | "action_run" | "entity_actions" | "workflow_run";
                 subject_id?: string;
                 /** @description Only sealed entries whose chain `seq` is above this. */
                 after_seq?: number;
@@ -5371,7 +6824,7 @@ export interface operations {
                 /** @description Entries before this time (`occurred_at`). */
                 to?: string;
                 domain?: "record" | "config" | "audit";
-                subject_type?: "record" | "cascade_key" | "entity_definition" | "audit_export" | "audit_chain" | "erasure_request";
+                subject_type?: "record" | "cascade_key" | "entity_definition" | "audit_export" | "audit_chain" | "erasure_request" | "action_run" | "entity_actions" | "workflow_run";
                 subject_id?: string;
                 change_set_id?: string;
                 /** @description Incremental export. The range starts at `after_seq + 1`, anchored on `after_seq`. */
@@ -5771,6 +7224,110 @@ export interface operations {
             };
         };
     };
+    listRecordDecisions: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of actions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordDecisions"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    runRecordAction: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The `ETag` the caller decided on. Optional in the contract only so that its absence is the registered 428 and not a generic 400. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+                /** @description The action's key in the document. One that cannot exist is a 404. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RunRecordActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The action ran. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the new version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordActionRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The record is not at the version of `If-Match`. */
+            412: {
+                headers: {
+                    /** @description Weak ETag of the current version. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+            /** @description retry_later. The write changed nothing; retry after the Retry-After interval. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listRecordTransitions: {
         parameters: {
             query?: never;
@@ -5953,6 +7510,41 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    listRecordRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The entity type key. Its shape is not checked here, a key that cannot exist is a 404. */
+                entity: components["parameters"]["Entity"];
+                /** @description The record id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordRunList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
         };
     };
 }

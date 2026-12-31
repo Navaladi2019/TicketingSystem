@@ -1,0 +1,36 @@
+meta {
+  name: S89K.28 Check 2: the failed run: its steps, their times, the failed step and its reason
+  type: http
+  seq: 28
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_failed_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['pause', 'done'], ['close', 'failed']]));
+  test('failed at close, for a refused change', () => {
+    expect(b.state).to.eql('failed');
+    expect(b.failure).to.eql({ code: 'illegal_transition', step: 'close', exact: true });
+    expect(b.steps[0].exit).to.eql('next');
+  });
+  test('the times rise from the start to the end', () => {
+    const t = [b.started_at, ...b.steps.map(s => s.at), b.ended_at].map(x => Date.parse(x));
+    t.forEach((x, i) => { expect(x).to.be.a('number').and.not.NaN; if (i) expect(x).to.be.at.least(t[i - 1]); });
+  });
+  test('nothing is missing or hidden, and it can no longer be stopped', () => {
+    expect([b.earlier_steps_missing, b.further_steps_hidden, b.can_stop]).to.eql([false, false, false]);
+    expect(b.started_by).to.eql('record.updated');
+    expect(b.record.id).to.eql(bru.getVar('s89k_three'));
+  });
+}

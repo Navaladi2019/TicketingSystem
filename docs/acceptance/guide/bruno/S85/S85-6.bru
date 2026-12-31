@@ -1,0 +1,36 @@
+meta {
+  name: S85.6 putAdapter 200: switch it on
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{core_url}}/api/v1/adapters/webhook.generic
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s85_version}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"enabled": true, "adapter_version": 1, "config": {}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s85_version', String(N.json().version));
+  test('on, with the new version in the ETag', () => {
+    expect(N.json().enabled).to.eql(true);
+    expect(res.getHeader('etag')).to.eql('W/"' + N.json().version + '"');
+  });
+}
+
+docs {
+  `If-Match` is the version the list showed, `W/"0"` for the first change.
+}

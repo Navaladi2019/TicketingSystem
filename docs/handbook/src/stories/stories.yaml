@@ -1,8 +1,8 @@
 # Story manifest (contract C-HB-1, schema extended by TICK-725).
 #
 # stories: one entry per story.
-#   id, issue (TICK-nn), title, status (delivered | in-progress | planned)
-#   verdict + date (ISO): required when delivered. verdict normalised to READY
+#   id, issue (TICK-nn), title, status (delivered | withdrawn | in-progress | planned)
+#   verdict + date (ISO): required when delivered or withdrawn. verdict normalised to READY
 #     from the kit's result or the story's ACCEPTED comment; date from the kit's
 #     verified line, else the commit that recorded the run. verdict_comment is
 #     link text only.
@@ -14,7 +14,8 @@
 #
 # Status was re-checked on 2026-11-12 against the issue and origin/main:
 # delivered = issue done and its story branch merged to main; in-progress =
-# story branch exists and is not on main; planned = no branch yet.
+# story branch exists and is not on main; planned = no branch yet; withdrawn =
+# delivered once and removed since (its page says by what).
 stories:
   - id: S1
     issue: TICK-43
@@ -307,8 +308,8 @@ stories:
       - docs/acceptance/S23/evidence/verify.txt
   - id: S24
     issue: TICK-804
-    title: A host backend reads and writes as its own integration principal
-    status: delivered
+    title: "A host backend reads and writes as its own integration principal (superseded by ADR-007-A3, replaced by S91)"
+    status: withdrawn
     verdict: ACCEPTED
     date: 2026-12-05
     verdict_comment: "TICK-804 VERDICT: ACCEPTED; story PR #1124 into main"
@@ -433,6 +434,16 @@ stories:
     evidence:
       - docs/acceptance/S33/README.md
       - docs/acceptance/S33/fresh-stack-run.txt
+  - id: S36
+    issue: TICK-1329
+    title: Running workflows number their signals and save their position
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1329 VERDICT: ACCEPTED; fresh-stack run 52210816215"
+    evidence:
+      - docs/acceptance/S36/README.md
+      - docs/acceptance/S36/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"
@@ -708,6 +719,71 @@ stories:
     evidence:
       - docs/acceptance/S78/README.md
       - docs/acceptance/S78/fresh-stack-run.txt
+  - id: S80
+    issue: TICK-1569
+    title: Named actions on a record type, and why a record changed
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1569 VERDICT: ACCEPTED; fresh-stack run acceptance-s80 on the story PR"
+    bruno: S80
+    evidence:
+      - docs/acceptance/S80/README.md
+      - docs/acceptance/S80/fresh-stack-run.txt
+      - docs/acceptance/S80/bruno-run.txt
+  - id: S85
+    issue: TICK-1661
+    title: "A safe place for other systems' keys, and connectors a customer can switch on"
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-29
+    verdict_comment: "TICK-1661 VERDICT: ACCEPTED; fresh-stack run 52496087811"
+    bruno: S85
+    evidence:
+      - docs/acceptance/S85/README.md
+      - docs/acceptance/S85/fresh-stack-run.txt
+  - id: S87
+    issue: TICK-1679
+    title: Draw a workflow on a screen, or build it by keyboard
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1679 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s87 on the story PR into main"
+    evidence:
+      - docs/acceptance/S87/README.md
+      - docs/acceptance/S87/fresh-stack-run.txt
+  - id: S89
+    issue: TICK-1677
+    title: See a ticket's workflows, open a run, and stop it
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-31
+    verdict_comment: "TICK-1677 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s89 on the story PR into main"
+    bruno: [S89, S89-kit]
+    evidence:
+      - docs/acceptance/S89/README.md
+      - docs/acceptance/S89/fresh-stack-run.txt
+  - id: S90
+    issue: TICK-1678
+    title: Draft, check, publish and switch off a workflow through the API
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-30
+    verdict_comment: "TICK-1678 VERDICT: ACCEPTED; fresh-stack run acceptance-s90 on the story PR"
+    bruno: [S90, S90-kit]
+    evidence:
+      - docs/acceptance/S90/README.md
+      - docs/acceptance/S90/fresh-stack-run.txt
+  - id: S103
+    issue: TICK-1801
+    title: Two people get an email within minutes when our workflow engine stops
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-28
+    verdict_comment: "TICK-1801 VERDICT: ACCEPTED; fresh-stack run on main at 9083fe66"
+    evidence:
+      - docs/acceptance/S103/README.md
+      - docs/acceptance/S103/fresh-stack-run.txt
 unassigned:
   - path: docs/acceptance/guide/bruno/X1
     reason: API suite for getMe, spans S2 to S6; not one story

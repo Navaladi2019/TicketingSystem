@@ -143,18 +143,18 @@ func compileDefinition(d Definition) (_ *Compiled, clashes []string, _ error) {
 		return nil, nil, bad.err()
 	}
 
-	c := newSchemaCompiler()
-	if err := c.AddResource(schemaURL, doc); err != nil {
+	c, err := newDocumentCompiler(doc)
+	if err != nil {
 		bad.add("schema")
 		return nil, nil, bad.err()
 	}
-	sch, err := c.Compile(schemaURL)
+	sch, err := c.compile("")
 	if err != nil {
 		schemaErrorPaths(err, &bad)
 		return nil, nil, bad.err()
 	}
 
-	defaults := checkDefaults(c, props, &bad)
+	defaults, heavyDefault := checkDefaults(c, props, &bad)
 	checkFixedColumns(d, props, &bad)
 	if len(bad) > 0 {
 		return nil, nil, bad.err()
@@ -187,13 +187,14 @@ func compileDefinition(d Definition) (_ *Compiled, clashes []string, _ error) {
 			States:      slices.Clone(d.States.States),
 			Transitions: cloneTransitions(d.States.Transitions),
 		},
-		schema:     sch,
-		doc:        doc,
-		defaults:   defaults,
-		unique:     unique,
-		immutable:  immutable,
-		filterable: filterable,
-		categories: categories,
+		schema:       sch,
+		doc:          doc,
+		defaults:     defaults,
+		heavyDefault: heavyDefault,
+		unique:       unique,
+		immutable:    immutable,
+		filterable:   filterable,
+		categories:   categories,
 	}, clashes, nil
 }
 
@@ -204,7 +205,9 @@ func compileDefinition(d Definition) (_ *Compiled, clashes []string, _ error) {
 // does not refuse it, so a stored version that already has the pair still
 // compiles when it is read (D15 lists such types; the rollout skips them).
 // It also compiles every category's merged schema (ADR-015 D1) and checks
-// d.Layout (ADR-014 L2), refusing it with *ErrInvalidLayout.
+// d.Layout (ADR-014 L2), refusing it with *ErrInvalidLayout. And it refuses
+// defaults that take more than maxWork to check (TICK-1954): Compile reads such
+// a type without checking them.
 func CompileNew(d Definition) (*Compiled, error) {
 	c, clashes, err := compileDefinition(d)
 	if err != nil {
@@ -215,6 +218,9 @@ func CompileNew(d Definition) (*Compiled, error) {
 		if err := c.categories.checkMerged(c.doc, &bad); err != nil {
 			return nil, err
 		}
+	}
+	if c.heavyDefault != "" {
+		bad = append(bad, c.heavyDefault)
 	}
 	for _, name := range c.unique {
 		if _, ok := c.defaults[name]; ok {
@@ -642,15 +648,29 @@ func schemaErrorPaths(err error, bad *problems) {
 // schema (TICK-360 (a)) and returns each default as JSON. The property
 // subschema is compiled by the same per-call compiler, so local $refs
 // resolve against this document only.
-func checkDefaults(c *jsonschema.Compiler, props map[string]map[string]any, bad *problems) map[string]json.RawMessage {
-	defaults := map[string]json.RawMessage{}
-	for name, p := range props {
-		v, ok := p["default"]
+//
+// All defaults together may take maxWork to check. heavy is the pointer of the
+// one that goes over, "" when none does. It and those after it, in the order of
+// their names, are not checked.
+func checkDefaults(c *documentCompiler, props map[string]map[string]any, bad *problems) (defaults map[string]json.RawMessage, heavy string) {
+	defaults = map[string]json.RawMessage{}
+	left := int64(maxWork)
+	for _, name := range slices.Sorted(maps.Keys(props)) {
+		v, ok := props[name]["default"]
 		if !ok {
 			continue
 		}
-		sub, err := c.Compile(schemaURL + "#" + fragment("properties", name))
-		if err != nil || sub.Validate(v) != nil {
+		sub, err := c.compile("#" + fragment("properties", name))
+		if err != nil {
+			bad.add("schema", "properties", name, "default")
+			continue
+		}
+		if heavy == "" {
+			if left -= sub.work(v, left); left < 0 {
+				heavy = pointer("schema", "properties", name, "default")
+			}
+		}
+		if heavy == "" && sub.validate(v) != nil {
 			bad.add("schema", "properties", name, "default")
 			continue
 		}
@@ -661,7 +681,7 @@ func checkDefaults(c *jsonschema.Compiler, props map[string]map[string]any, bad 
 		}
 		defaults[name] = raw
 	}
-	return defaults
+	return defaults, heavy
 }
 
 // fragment builds a URL fragment holding a JSON pointer, escaped the way the

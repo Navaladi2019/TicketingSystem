@@ -3,6 +3,7 @@ package pipeline
 import (
 	"errors"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 )
@@ -21,6 +22,7 @@ const (
 	CodeAssignmentGroupRemoved = "assignment_group_removed"
 	CodeForbidden              = "forbidden"
 	CodeCascadeTooDeep         = "cascade_too_deep"
+	CodeChangeTooLarge         = "change_too_large"
 	CodeRetryable              = "retryable"
 	CodeDatabaseError          = "database_error"
 )
@@ -63,6 +65,8 @@ func ErrorCode(err error) string {
 		return CodeForbidden
 	case errors.Is(err, outbox.ErrCascadeTooDeep):
 		return CodeCascadeTooDeep
+	case errors.Is(err, jsondiff.ErrTooLarge):
+		return CodeChangeTooLarge
 	}
 	return CodeDatabaseError
 }

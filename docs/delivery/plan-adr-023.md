@@ -11,6 +11,8 @@ owner: Technical Lead
 
 # PLAN-023: connectors and stored secrets
 
+> **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): S85 stays open beside S36 and S80; S72 is paused. S86 follows S38, before S40.
+
 ## Summary
 
 **What ships, in order.** One library lands on `main` now. Then story **S85**: the encrypted store, the key command `nava-secrets`, and the connector registry. S85 is what S34 (webhooks) has been waiting for. Then story **S86**: customers use their own AI model with its key.
@@ -103,7 +105,7 @@ The exact text is in the task that produces it; this table says who relies on it
 | **C2** | Tables, columns, role, grants | TICK-1664 | P23-03, P23-05, P23-08, S34, S64 |
 | **C3** | `Put`, `Replace`, `Delete`, `Load` and their errors; the commands and exit codes of `nava-secrets` | TICK-1665 | P23-06, P23-09, P23-10, S34, S41, S43 |
 | **C4** | Key and pepper settings; `idempotency.SecretRoutes`; `x-nava-secret` | TICK-1666 | P23-09, S34, S41 |
-| **C5** | `adapter.Enabled`, `EnsurePinned`, `Descriptor`, the webhook port and its suite, the two routes | TICK-1667 | P23-09, P23-10, S34, S43 |
+| **C5** | `catalog.Enabled`, `catalog.EnsurePinned`, `adapter.Descriptor`, the webhook port and its suite, the two routes | TICK-1667 | P23-09, P23-10, S34, S43 |
 | **C6** | `ai_model_config` link, `deleted` state, worker rights | TICK-1670 | P23-09, P23-10 |
 | **C7** | `adapter.Invoke`; `ChatRequest.Credential` | TICK-1672 | S41, S44, TICK-704 |
 
@@ -129,18 +131,35 @@ The exact text is in the task that produces it; this table says who relies on it
 |---|---|
 | **D-23-1** | **Two stories, split by who can try them:** S85 by an operator and an admin, S86 by an admin with a model. The store and the registry share one story, because both change the same database and API files and S34 needs both. Two stories would run one after the other, with a second kit and handbook round. |
 | **D-23-2** | **P23-01 starts now, outside any story,** as TICK-1316 did (branching exception "task with no parent story"). It is pure code in a new package, and an error there is the hardest to repair later. |
-| **D-23-3** | **Replaced 2026-12-26** (vknavaladi, up to three open stories, `branching-strategy.md`): S85 starts after S71 is merged, beside S72 and S36, under the conditions in "S85 beside S72 and S36" below. It no longer waits for S80. Before: **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). |
+| **D-23-3** | **Replaced 2026-12-26** (vknavaladi, up to three open stories, `branching-strategy.md`): S85 starts after S71 is merged, beside S72 and S36, under the conditions in "S85 beside S72 and S36" below. It no longer waits for S80. Before: **S85 starts when S71 and S80 are merged, and is never open together with S36, S37 or S64.** They share migrations, grants, `api/` and `internal/server`. Whichever is ready first goes first; if S85 and S37 are ready together, S37 goes first, because the owner released it (D-13-14). If S37 then stops to wait for its CPU slot (SP-1), the Technical Lead raises the clash with the CTO. **2026-12-26:** SP-1 no longer needs a slot (PLAN-013 D-13-17). **2026-12-27:** S80 takes S72's place beside S85 ([decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)). |
 | **D-23-4** | **S86 waits for S38,** although ADR-023 says that customer keys need only the store. Before S38 no workflow step calls a model, so nobody could see the key work. S86 is a new story, not part of S37, so milestone 1 doesn't wait for S85. **Changed 2026-12-26** (vknavaladi, cloud models first; PLAN-013 D-13-17): S86 now comes before S40, so milestone 1 does wait for S85 and S86. |
 | **D-23-5** | **`tenant_adapter` gets an `id` column** that RFC-049 §5 doesn't list. The audit check at commit needs a uuid that names the row. The key stays `(tenant_id, adapter_key)`. |
 | **D-23-6** | **`webhook.generic` is built in S85, not in TICK-1319.** The suite needs a real adapter, and the kit something to switch on. The start-up rule of D15a sits in the registry, with its unit test there; CI-D9 stays S34's, run against `nava-inbound` in TICK-1319. |
 | **D-23-7** | **S86 adds `DELETE /api/v1/ai/models/{id}`.** D4 says that deleting an owner deletes its secrets, and S37 has no way to delete one. The rows stay, marked `deleted`, because runs refer to them; the secrets go. Setting `credential: null` makes a version without a key, and older versions keep theirs for runs pinned to them (D5). |
 | **D-23-8** | **S64 and S85 can be built in either order. Whichever comes second** adds the three tables to `db/tenant-tables.yaml` (`delete: rows`; the secret tables `export: none`), gives `nava_offboard` its rights and policies, and orders the delete: owners, wraps, secrets. The same holds for `nava_rekey`, which doesn't take S64's fence. |
 | **D-23-9** | **Q1 can't be missed: three stops.** Outside development, `nava-secrets keygen` refuses to run without two different holder names. It is the first entry of the new `docs/operator/go-live.md`. And TICK-1675 stays open under Epic 17 until the names are there. Building doesn't wait. |
-| **D-23-10** | **Cut: screens** for connectors and AI model keys. ADR-023 defines only the API. Trigger: the first admin story for integrations or AI models. It starts with the UX Design Lead's Stitch design. Owner: Technical Lead. |
+| **D-23-10** | **Cut: screens** for connectors and AI model keys. ADR-023 defines only the API. Trigger: the first admin story for integrations or AI models. It starts with the UX Design Lead's Stitch design. Owner: Technical Lead. **2026-12-27:** the screens are now TICK-1872, in `backlog` and not planned yet. |
 | **D-23-11** | **`Invoke` ships in S86,** with its first caller. In S85 it would have none. A model call has no idempotency key, so `Invoke` never retries it. The activity's attempts stay as ADR-012 set them. |
 | **D-23-12** | **Rights are granted with the role or caller that needs them:** `nava_inbound`'s in S34, where the role is created; `nava_worker`'s in S86, so S85 leaves no running service able to unlock anything. |
 | **D-23-13** | **The pepper is a file** (`NAVA_INBOUND_FINGERPRINT_PEPPER_FILE`), as RFC-049 §4 says. TICK-1318 had an environment variable. It arrives in S85, because D7 needs it first. |
 | **D-23-14** | **No grooming meeting** (as D-12-9, D-22-8): three reviewers checked the design and its tests twice. The comprehension check ran on both stories (no blockers; unclear terms are now explained). The readiness check ran on P23-01 and found three blockers, all answered in its body. The other tasks get theirs before their story is released. |
+
+### Where S85 differs from RFC-049
+
+Noted on 2026-12-29, when S85 was built (TICK-1665, PR #1527). RFC-049 stays as it is.
+
+| RFC-049 | The code | Why |
+|---|---|---|
+| §5: a secret's id is a random uuid | It is a UUIDv7 | The lint rule `tools/navalint/uuidv7` (TICK-963) refuses random UUIDs outside tests. ADR-001 itself doesn't require UUIDv7 here. An id gives no access. The routes of the owning resource never return it (D4); the tenant's own audit log shows it |
+| §3 lists no such error | **Contract C3 gains `ErrNoActor`:** a write without a principal in the context is refused | Its audit entry must name one. `catalog.EnsurePinned` (C5) does the same, with `catalog.ErrNoActor` |
+| §3: `ErrNotFound` means unknown, another tenant's or the wrong kind | `Load` also returns it for a secret without a wrap that the role can see, and counts it in `nava.secrets.no_wrap` | There is nothing to open. **S34 and S86:** the alert on `ErrKeyUnavailable` doesn't fire for deleted wraps, so export this metric and alert on it too |
+| §4: `status` counts a secret without any wrap under `no_expected_wrap` too | It counts it only under `no_wrap` | `rekey` can't repair such a secret. `status` still exits with 4 |
+
+### No database connection is left after S85
+
+`nava_rekey` takes the last 2 of the 247 connections (`docs/budgets.md`, "Connection sizing"). **S34 (TICK-1317, the role `nava_inbound`) and any other story that adds a pool must make room first:** raise `max_connections` or shrink another pool, in the same PR that adds the pool. `TestConnectionBudgetFits` fails otherwise. ADR-016-A1 already decides 300. Whichever story comes first makes that change; PostgreSQL must restart for it.
+
+**Open point, for the first task that removes a whole connector** (review of TICK-1667): `nava-db precheck` tells the operator to move each tenant to another version. When the connector itself is gone, there is no such version, and no route deletes the `tenant_adapter` row. That task has to answer how the rows go.
 
 ## Files
 
@@ -156,7 +175,7 @@ Compared on 2026-12-26 from the task texts, `main` and S71's branch. S72 is gues
 
 | Files | Changed by | How it is settled |
 |---|---|---|
-| `internal/platform/config/`, `cmd/nava-core/`, `compose.yaml`, `.env.example` | S72 (P17-17d: `nava-core` reads the guest code key), S85 (P23-04: key files; P23-06: mounts) | P17-17d's settings part goes into `main` first, as TICK-1726 PR 1. After that S72 doesn't touch these files |
+| `internal/platform/config/`, `cmd/nava-core/`, `compose.yaml`, `.env.example` | S72 (P17-17d: `nava-core` reads the guest code key), S85 (P23-04: key files; P23-06: mounts; P23-02: the password of `nava_rekey` in the `db-roles` service of `compose.yaml`) | P17-17d's settings part goes into `main` first, as TICK-1726 PR 1. After that S72 doesn't touch these files |
 | `internal/server/api.go`, outside route registration | S72 (P17-17d: the claim limit), S85 (P23-04: the idempotency middleware) | P23-04 goes into `main` as a standalone PR, before P17-17d's second PR starts. After that S85 only registers routes there |
 | `internal/records/pipeline/pipeline.go` | S72 (P17-17b: `rowOf`), S36 (P24-01: `AfterLock`) | `AfterLock` goes into `main` first, as TICK-1676 PR 1, before P17-17b starts |
 | `internal/db/catalog/policy.go` | S85 adds four entries for `nava_rekey`; S36 (TICK-1589) **changes three existing ones**: `outbox_purge`, `outbox_purge_select`, `workflow_ref_purge_select` | Allowed by the CTO (2026-12-26, TICK-1661), on the conditions below |

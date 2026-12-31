@@ -17,6 +17,12 @@ owner: Technical Lead
 
 > **Order, 2026-12-25 ([PLAN-024](plan-adr-024.md), D-24-1):** the run view (S89, TICK-1677) goes between S80 and S81, after the secret store (S85, TICK-1661, PLAN-023). Whichever of S89 and S81 comes second joins the two up (D-24-5).
 
+> **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): S80 started that day, in S72's place, beside S36 and S85. S81 and S82 follow once S80 is merged. This replaces the order in D-19-3 and in the note above.
+>
+> **Order, 2026-12-27, second change** ([PLAN-024](plan-adr-024.md), D-24-12): S80 pauses after TICK-1644 until S36 is merged. S81 waits for S80, S90 and S89; S82 follows S81 and S87. S90 already builds the `apply` instruction and the stored way out of a step.
+>
+> **Order, 2026-12-30** ([decision](decisions/2026-12-30-s88-before-s81.md)): the owner's hold on S81 has ended. S88 (TICK-1680, board and Retry) goes first, and S81 starts when it is in `main`. P19-19 then also builds retry, the board and the run page for the two steps.
+
 ## Summary
 
 **What ships:** five stories under the feature TICK-1565. S77 and S78 are done: a workflow can start on a date, and only when a condition is true. S80 lets people run named actions, and S81 and S82 route tickets by a table of rules. S83 and S84 (typed links) are postponed (D-19-11). S80 to S82 name their tasks here; those are written in full just before each story starts (D-19-4).
@@ -26,8 +32,8 @@ owner: Technical Lead
 | 1 | P19-01, S77, S78 | TICK-1574, 1566, 1567 | **Done.** Publish a workflow that starts "30 days before the end date" | — |
 | — | SP-2 | TICK-1583 | **Reported.** Two misses for `least_open`, accepted by the owner. Only a measurement of the date sweep is left, and nothing here waits for it | — |
 | 2 | S79 | TICK-1568 | **Merged into S80** (D-19-12) | — |
-| 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | the hold is lifted, then D-19-3 |
-| 3 | S81 | TICK-1570 | Say who is available for work. The engine learns the two new steps, but publish refuses them | S80 |
+| 2 | S80 | TICK-1569 | Describe the actions of a record type, run one, and see why a record changed | **Done** 2026-12-30 |
+| 3 | S81 | TICK-1570 | Say who is available for work. The engine learns the two new steps, but publish refuses them | S88 in `main` |
 | 3 | S82 | TICK-1571 | Tickets go to people by a table of rules | S81 **deployed** (D-19-1) |
 | 4 | S83, **postponed** | TICK-1572 | Nothing yet: the database and services learn typed links | D-19-11's trigger, S82 |
 | 4 | S84, **postponed** | TICK-1573 | Define link types; use them in actions and rules | S83 **deployed** |
@@ -49,23 +55,26 @@ owner: Technical Lead
 
 **Phase 2 and 3 tasks.** Each story's issue has the detail.
 
+**Issues of S80** (TICK-1569): P19-11 TICK-1644, P19-12 TICK-1643, P19-13 TICK-1645, P19-15 TICK-1646, P19-16 and P19-14 together TICK-1647, P19-17 TICK-1649. TICK-1648, first opened for P19-14, is cancelled.
+
 | Task | Story | Role | What | Depends on |
 |---|---|---|---|---|
 | P19-11 | S80 | `postgres-dev` | `entity_action_versions`, the empty pin column and its key, the audit values | — |
-| P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team" | P19-11 |
-| P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-12 |
+| P19-12 | S80 | `core-dev` | `internal/entityactions`: read and check the document; criteria, hidden fields, "is in the chosen team". Went straight into `main` (PR #1452) | — |
+| P19-13 | S80 | `backend-dev` | `GET`, `PUT`, trial run and old versions of the document; report and warnings | P19-11, P19-12 |
 | P19-14 | S80 | `backend-dev` | Two ready-made actions: onboarding, the operator command; the S80 kit | P19-13, P19-15, P19-16 |
-| P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-12 |
+| P19-15 | S80 | `core-dev` | Run an action in one pass of the write pipeline; its `action_run` entry | P19-11, P19-12 |
 | P19-16 | S80 | `backend-dev` | `decisions`, and masks in the audit list, export and history | P19-15 |
 | P19-17 | S80 | Technical Lead | Handbook, S80 | P19-11 to P19-16 |
-| P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, stored way out of a step, worker rights | — |
-| P19-19 | S81 | `core-dev` | Both steps, `ApplyStep`, the three strategies; load from the two state lists | P19-18 |
+| P19-18 | S81 | `postgres-dev` | Turn cursor, availability, kept counts and their trigger and fill, worker rights (the stored way out of a step comes with S90, P24-11) | — |
+| P19-19 | S81 | `core-dev` | Both steps, as step packages (P24-10) that can't be published yet; `ApplyStep`, the three strategies; load from the two state lists. An `action` step's `Reads` names the fields of its criteria, also without `on_rejected` (ADR-012-A3, D8-a). Retry at both steps, and hiding on the board and the run page, because S88 goes first (D-24-14 in PLAN-024) | P19-18 |
 | P19-20 | S81 | `backend-dev` | Availability and skipped-dates routes; rule sets and the two state lists are read but refused at publish; S81 kit | P19-18, P19-19 |
 | P19-21 | S81 | Technical Lead | Handbook, S81 | P19-18 to P19-20 |
 | P19-22 | S82 | `backend-dev` | The document accepts rule sets, `finished_states` and `paused_states`; first fill of the counts | — |
-| P19-31 | S82 | `core-dev` | Workflow publish accepts both steps and sets the pin, under the lock; real workflows in the report | P19-22 |
-| P19-23 | S82 | `qa` | Whole-path tests, S82 kit | P19-31 |
-| P19-24 | S82 | Technical Lead | Handbook, S82 | P19-22, P19-23, P19-31 |
+| P19-31 | S82 | `core-dev` | Workflow publish accepts both steps and sets the pin, under the lock; real workflows in the report; `actions_changed`, `action_version` and the warnings about actions in `draft:check` and `draft:publish` (ADR-024 D5) | P19-22 |
+| P19-32 | S82 | `frontend-dev` | Forms of both steps in the workflow builder, and its message "Actions changed" | P19-31 |
+| P19-23 | S82 | `qa` | Whole-path tests, S82 kit | P19-31, P19-32 |
+| P19-24 | S82 | Technical Lead | Handbook, S82 | P19-22, P19-23, P19-31, P19-32 |
 
 P19-14 was S79's handbook task. No issue existed for it, so the number is used again.
 
@@ -73,9 +82,9 @@ P19-14 was S79's handbook task. No issue existed for it, so the number is used a
 
 ```mermaid
 flowchart LR
-  P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions"]
+  P1["S77, S78<br/>done"] --> S80["S80<br/>describe and<br/>run actions<br/>done"]
   HOLD["owner lifts<br/>the hold"] --> S80
-  S80 --> S81["S81<br/>rule engine"] -->|deployed| S82["S82<br/>rule tables"]
+  S80 --> S88["S88<br/>board, Retry"] --> S81["S81<br/>rule engine"] -->|deployed| S82["S82<br/>rule tables"]
   S82 -.-> S83["S83<br/>links engine<br/>(postponed)"] -.->|deployed| S84["S84<br/>link types<br/>(postponed)"]
   S80 --> AI["S40, S42<br/>AI proposes"]
   GO["owner's<br/>go-ahead"] --> AI
@@ -106,7 +115,7 @@ gantt
   P19-24 and acceptance :o, after n, 1d
 ```
 
-**Estimate:** 34 to 46 agent-days for S80 to S82, counting one review round per task. A guess: the chart adds up to 34 without a surprise, and P19-19 is the widest. Critical path: P19-11, P19-12, P19-15, P19-16, P19-14, then every task of S81 and S82 in a row. Only P19-13 runs beside another task.
+**Estimate:** 34 to 46 agent-days for S80 to S82, counting one review round per task. A guess: the chart adds up to 34 without a surprise, and P19-19 is the widest. Critical path: P19-11, P19-12, P19-15, P19-16, P19-14, then every task of S81 and S82 in a row. Only P19-13 runs beside another task. The chart and the critical path show the plan as approved. In fact P19-12 didn't wait for P19-11.
 
 ## Decisions this plan makes
 
@@ -114,7 +123,7 @@ gantt
 |---|---|
 | **D-19-1** | **Every new step or trigger is two stories** (D14): one that reads it and refuses to publish it, one that publishes it. The second one's PR into `main` waits until the first is deployed. **Exception while no installation exists** (ruling on TICK-1567): D14 protects a rollback, and with no installation there is no older release to go back to and nothing stored, so the second story may merge without the first being deployed. This covers S78 and S81 to S82, and ends when the first installation exists. S81 and S82 stay two stories either way. Until their story, publish of a record type's document refuses rule sets, `finished_states`, `paused_states`, links and any side effect but `start_workflow` with `not_available` (A3-4). |
 | **D-19-2** | **P19-01 goes straight into `main`.** It carries the Temporal server's list of allowed workflow types, which must be deployed before S77. No open story touches its files. |
-| **D-19-3** | **Phase 1 goes right after S53 and before S63.** S77 and S78 have high priority on the board, S63 has medium. The cost: the stories from S63 on, including outside users (S70), start 15 to 21 days later. vknavaladi can turn this around any time before S53 merges, without a change to this plan. **Phases 2 to 4 have medium priority and follow S75.** |
+| **D-19-3** | **Phase 1 goes right after S53 and before S63.** S77 and S78 have high priority on the board, S63 has medium. The cost: the stories from S63 on, including outside users (S70), start 15 to 21 days later. vknavaladi can turn this around any time before S53 merges, without a change to this plan. **Phases 2 to 4 have medium priority and follow S75.** **Replaced 2026-12-27** for S80 to S82: [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md). |
 | **D-19-4** | **Tasks of S80 to S84 are written just before each story starts.** Their bodies would be stale by then, and other stories change the same files first (D-19-3). The same goes for the tasks' fresh-reader checks; the stories' own check is done now. Each story already names its tasks, roles and tests. |
 | **D-19-5** | **Q3: S38 doesn't wait for actions; S40 and S42 wait for S80.** S38 only reads the names in `apply.actions` and refuses to publish. S40 and S42 run actions, so they need S80. They need neither S81 nor S82. All three stay parked until vknavaladi releases the AI work on TICK-1327. No release accepts `apply.fields`: a test in TICK-1354 and one in TICK-1360 prove it. |
 | **D-19-6** | **Q4: the first side effect is `start_workflow`,** and the only one in phase 2. It needs nothing new, and the loop test (CI-12) needs it. Next: notifications, once there is mail. Last: webhooks, which need stored secrets. |

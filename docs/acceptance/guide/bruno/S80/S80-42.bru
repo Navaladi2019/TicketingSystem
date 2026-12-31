@@ -1,0 +1,31 @@
+meta {
+  name: S80.42 Setup: the admin sets the note Alice can't read
+  type: http
+  seq: 42
+}
+
+post {
+  url: {{core_url}}/api/v1/records/{{s80_type}}/{{s80_record}}/actions/s80_remark
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s80-{{s80_run}}-remark
+  If-Match: W/"2"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "inputs": {
+      "text": "call the supplier"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

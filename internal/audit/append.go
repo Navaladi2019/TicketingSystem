@@ -47,7 +47,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 //   - e is validated; a wrong entry returns ErrInvalidEntry before tx is used;
 //   - the full diff is walked and checked for secrets (R5, R6); a secret
 //     returns *ErrSecretInDiff, even when it sits in an op the 64 KB cut
-//     would drop;
+//     would drop, and a diff that costs too much to check
+//     jsondiff.ErrTooLarge;
 //   - an audit/erase diff must list 1 to MaxErasedIDs ids and is never cut
 //     (ADR-004-E1);
 //   - past MaxDiffBytes the diff keeps whole ops only and diff_truncated is
@@ -97,14 +98,26 @@ func QueueAppend(ctx context.Context, tx pgx.Tx, b *pgx.Batch, e Entry) (uuid.UU
 	return id, nil
 }
 
+// Check makes the checks Append makes of e itself, in the same order, and
+// writes nothing: a trial run refuses with it what Append would refuse, a
+// secret and a diff too large to check included.
+func Check(ctx context.Context, e Entry) error {
+	_, _, err := check(ctx, e)
+	return err
+}
+
+// check is Check. It returns the diff to store and whether it was cut.
+func check(ctx context.Context, e Entry) (stored []byte, truncated bool, err error) {
+	if err := e.validate(viaClientID(ctx)); err != nil {
+		return nil, false, err
+	}
+	return prepareDiff(e)
+}
+
 // prepare makes every check of Append before the INSERT, in Append's order,
 // and returns the entry's id and the INSERT's arguments.
 func prepare(ctx context.Context, tx pgx.Tx, e Entry) (uuid.UUID, []any, error) {
-	via := viaClientID(ctx)
-	if err := e.validate(via); err != nil {
-		return uuid.Nil, nil, err
-	}
-	stored, truncated, err := prepareDiff(e)
+	stored, truncated, err := check(ctx, e)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}
@@ -143,7 +156,7 @@ func prepare(ctx context.Context, tx pgx.Tx, e Entry) (uuid.UUID, []any, error) 
 		tenant, e.ID, string(e.Domain), string(e.Action), string(e.SubjectType), e.SubjectID, e.EntityDefinitionID,
 		e.VersionBefore, e.VersionAfter, e.Actor.PrincipalID, e.Actor.System, string(e.Source), e.SourceRef,
 		e.ChangeSetID, e.CausationID, e.CausationDepth, e.RequestID, content, diffSHA,
-		truncated, diffText, salt, e.DiffNULEscaped, chain.EnvelopeV2, via,
+		truncated, diffText, salt, e.DiffNULEscaped, chain.EnvelopeV2, viaClientID(ctx),
 	}, nil
 }
 

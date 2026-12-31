@@ -1,0 +1,28 @@
+meta {
+  name: S90K.67 Check 6: Alice switches the workflow off: 403
+  type: http
+  seq: 67
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

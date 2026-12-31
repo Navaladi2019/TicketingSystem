@@ -24,6 +24,9 @@ Terms used across the handbook, including every term that appears in a vision-se
 
 - **Database role and least privilege.** One narrow database account per system actor; none is a superuser, owns objects or bypasses RLS. [I3](../vision/least-privilege-roles.md).
 - **Grant manifest.** The single file listing every permission of every role; CI compares the live database with it. [I3](../vision/least-privilege-roles.md).
+- **Master key pair.** Two key files: the public one can only lock, the private one can unlock. They protect customers' stored secrets. [Stored secrets](../security/15-stored-secrets.md).
+- **Wrap.** A secret's own key, locked with a master key. [Stored secrets](../security/15-stored-secrets.md).
+- **Connector.** Built-in code that links the platform to one kind of outside system; each tenant switches it on for itself. In the code: adapter. [Connectors](../system/connectors.md).
 - **Migrator.** The one-shot job that owns the schema and runs migrations. [Database](../database/migrations.md).
 
 ## Records and writes
@@ -51,6 +54,7 @@ Terms used across the handbook, including every term that appears in a vision-se
 - **Relay.** The process that reads outbox rows and starts or signals workflows. [I6](../vision/durable-path-outbox.md).
 - **Temporal and workflow.** The workflow engine and a durable process it runs. Workflow code is deterministic; side effects run in activities. [I6](../vision/durable-path-outbox.md).
 - **Causation and cascade.** The origin event id and depth carried by every write and outbox row; a cascade is a write that triggers further writes, bounded by a depth limit. [I9](../vision/bounded-cascades.md).
+- **Named action.** A change with a name, inputs and conditions that an administrator defines for a record type and people run on one record in one step. It gives nobody new rights. [Named actions](../workflows/named-actions.md).
 
 ## Process words
 

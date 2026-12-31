@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -111,6 +112,18 @@ func TestResolveCauseOnlyFromTheRunsOwnRow(t *testing.T) {
 	}
 }
 
+// waitAt is the position of a walk that waits on signal, always of one and
+// the same step.
+func waitAt(signal *uuid.UUID, version int64) Position {
+	step := uuid.MustParse("aaaaaaaa-0000-4000-8000-000000000001")
+	return Position{
+		Directive:     Directive{Kind: KindWaitSignal, Step: step, WaitSeconds: 60},
+		RecordChanged: signal, RecordVersion: version, Cause: step, Version: step,
+		Steps: []uuid.UUID{step},
+		Walk:  Walk{Step: step, ScheduledAt: time.Unix(1_800_000_000, 0), Attempt: 1},
+	}
+}
+
 func waitOf(t *testing.T, conn *pgx.Conn, tenant, ref uuid.UUID) *uuid.UUID {
 	t.Helper()
 	var s *uuid.UUID
@@ -142,7 +155,7 @@ func TestWaitTrackerSetsAndClearsOnlyTheRunsRow(t *testing.T) {
 	// The version seedRef's record has: read, not assumed.
 	ver := recordVersion(t, conn, tenantA, rec(x))
 
-	if err := w.setWait(ctx, xID, tenantA, rec(x), &sig, ver); err != nil {
+	if err := w.save(ctx, xID, tenantA, rec(x), waitAt(&sig, ver)); err != nil {
 		t.Fatalf("set: %v", err)
 	}
 	if got := waitOf(t, conn, tenantA, x); got == nil || *got != sig {
@@ -151,7 +164,7 @@ func TestWaitTrackerSetsAndClearsOnlyTheRunsRow(t *testing.T) {
 	if got := waitOf(t, conn, tenantA, y); got != nil {
 		t.Errorf("another run's wait was set: %v", got)
 	}
-	if err := w.setWait(ctx, xID, tenantA, rec(x), nil, 0); err != nil {
+	if err := w.save(ctx, xID, tenantA, rec(x), waitAt(nil, 0)); err != nil {
 		t.Fatalf("clear: %v", err)
 	}
 	if got := waitOf(t, conn, tenantA, x); got != nil {
@@ -165,14 +178,14 @@ func TestWaitTrackerSetsAndClearsOnlyTheRunsRow(t *testing.T) {
 			t.Errorf("%s: %v, want a non-retryable ApplicationError", name, err)
 		}
 	}
-	wantNonRetryable("header tenant differs", w.setWait(ctx, xID, tenantB, rec(x), &sig, ver))
+	wantNonRetryable("header tenant differs", w.save(ctx, xID, tenantB, rec(x), waitAt(&sig, ver)))
 	approvalID, approval := seedRef(t, conn, tenantA, "approval")
-	wantNonRetryable("not an interpreter run", w.setWait(ctx, approvalID, tenantA, rec(approval), &sig, recordVersion(t, conn, tenantA, rec(approval))))
+	wantNonRetryable("not an interpreter run", w.save(ctx, approvalID, tenantA, rec(approval), waitAt(&sig, recordVersion(t, conn, tenantA, rec(approval)))))
 	if got := waitOf(t, conn, tenantA, approval); got != nil {
 		t.Errorf("a non-interpreter run's wait was set: %v", got)
 	}
 	mustExec(t, conn, `UPDATE workflow_ref SET closed_at = now() WHERE tenant_id = $1 AND outbox_id = $2`, tenantA, x)
-	wantNonRetryable("closed run", w.setWait(ctx, xID, tenantA, rec(x), &sig, ver))
+	wantNonRetryable("closed run", w.save(ctx, xID, tenantA, rec(x), waitAt(&sig, ver)))
 	if got := waitOf(t, conn, tenantA, x); got != nil {
 		t.Errorf("a closed run's wait was set: %v", got)
 	}
@@ -197,7 +210,7 @@ func TestWaitTrackerRefusesAMovedRecord(t *testing.T) {
 		version int64
 	}{"lower version": {rec, ver - 1}, "higher version": {rec, ver + 1}, "no such record": {uuid.New(), ver}} {
 		mustExec(t, conn, `UPDATE workflow_ref SET record_changed_signal_id = NULL WHERE tenant_id = $1 AND outbox_id = $2`, tenantA, x)
-		err := w.setWait(ctx, xID, tenantA, c.record, &sig, c.version)
+		err := w.save(ctx, xID, tenantA, c.record, waitAt(&sig, c.version))
 		if !errors.Is(err, ErrRecordMoved) {
 			t.Errorf("%s: %v, want ErrRecordMoved", name, err)
 		}
@@ -210,7 +223,7 @@ func TestWaitTrackerRefusesAMovedRecord(t *testing.T) {
 		}
 	}
 	// And the version itself is accepted.
-	if err := w.setWait(ctx, xID, tenantA, rec, &sig, ver); err != nil {
+	if err := w.save(ctx, xID, tenantA, rec, waitAt(&sig, ver)); err != nil {
 		t.Errorf("the current version: %v", err)
 	}
 }

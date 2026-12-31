@@ -321,6 +321,10 @@ func parseSource(name string, cells []string) (source, error) {
 		return src, fmt.Errorf("image sources row %s: %q is not a sha256 digest", name, src.digest)
 	}
 	for _, m := range codeRe.FindAllStringSubmatch(cells[2], -1) {
+		// One digest per row: a source can't have a tag or digest of its own.
+		if _, tag := splitImage(m[1]); tag != "" || strings.Contains(m[1], "@") {
+			return src, fmt.Errorf("image sources row %s: %q is not a repository", name, m[1])
+		}
 		src.repos = append(src.repos, m[1])
 	}
 	if len(src.repos) == 0 {
@@ -329,11 +333,24 @@ func parseSource(name string, cells []string) (source, error) {
 	return src, nil
 }
 
+// ecrPublic is the registry whose images need a second source.
+const ecrPublic = "public.ecr.aws/"
+
 // checkSources reports an Image sources row whose image:tag the Images table
-// does not pin, so a bump of one table without the other fails.
+// does not pin, so a bump of one table without the other fails, and one that
+// only ECR Public serves: it refuses downloads per IP address (TICK-1854).
 func checkSources(p *pins) []string {
 	var problems []string
-	for ref := range p.sources {
+	for ref, src := range p.sources {
+		ecr := 0
+		for _, repo := range src.repos {
+			if strings.HasPrefix(repo, ecrPublic) {
+				ecr++
+			}
+		}
+		if ecr > 0 && ecr == len(src.repos) {
+			problems = append(problems, fmt.Sprintf("docs/pins.md: image sources row %s: public.ecr.aws needs a second source", ref))
+		}
 		name, tag := splitImage(ref)
 		if !slices.Contains(tokenRe.FindAllString(noteRe.ReplaceAllString(p.images[name], " "), -1), tag) {
 			problems = append(problems, fmt.Sprintf("docs/pins.md: image sources row %s, but the Images table pins %q", ref, strings.TrimSpace(p.images[name])))
@@ -366,6 +383,9 @@ func fromSource(ref string, p *pins) (name, problem string) {
 	}
 	if copyOf != "" {
 		return copyOf, fmt.Sprintf("image %s: docs/pins.md Image sources has no row for %s:%s", ref, copyOf, tag)
+	}
+	if strings.HasPrefix(name, ecrPublic) {
+		return name, fmt.Sprintf("image %s has no Image sources row in docs/pins.md, so no second source", ref)
 	}
 	return name, ""
 }

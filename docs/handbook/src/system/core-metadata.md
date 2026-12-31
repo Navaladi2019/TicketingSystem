@@ -3,14 +3,14 @@ title: "Core: metadata engine (entity definitions and versions)"
 section: system
 status: delivered
 normative: docs/architecture/metadata-engine.md
-sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go, internal/metadata/categories.go, internal/metadata/filterable.go, internal/metadata/formschema.go, internal/entitytypes/externalaccess.go, internal/externalaccess/externalaccess.go]
+sources: [docs/architecture/metadata-engine.md, internal/metadata/compile.go, internal/metadata/classify.go, internal/metadata/layout.go, internal/metadata/validate.go, internal/metadata/worklimit.go, internal/metadata/metadata.go, internal/entitytypes/entitytypes.go, internal/entitytypes/audit.go, internal/entitytypes/secretrequired.go, internal/server/entitytypes.go, internal/entitytypes/backfill.go, internal/entitytypes/fieldindex.go, internal/tenantlimits/tenantlimits.go, internal/entitytypes/numbering.go, internal/metadata/categories.go, internal/metadata/filterable.go, internal/metadata/formschema.go, internal/entitytypes/externalaccess.go, internal/externalaccess/externalaccess.go]
 packages: [internal/metadata, internal/entitytypes]
 adrs: [ADR-001, ADR-004-E5, ADR-006, ADR-009, ADR-014, ADR-015, ADR-017]
 stories: [S21, S22, S29, S19, S54, S59, S78, S69]
 invariants: [I4, I8]
 operations: [createEntityType, publishEntityTypeVersion, getEntityType, getEntityTypeVersion, listEntityTypes, listEntityTypeBackfillFailures]
 tables: [entity_definitions, entity_definition_versions, schema_backfills, tenant_limits]
-tests: [TestCheckTriggerReferences, TestEntityTypeProtectsTheDateTriggerField, TestDateFilterable, TestDateTriggerPublishRacesAnUnflag, TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked, TestLayoutRefused, TestLayoutAccepted, TestLayoutRequiredExemptions, TestLayoutErrorsAreCapped, TestLayoutRoundTrips, TestClassifyIgnoresTheLayout, TestLayoutStaysValidWhenAPropertyIsAdded, TestPublishReportsABreakingChangeBeforeAKeptLayout, TestKeptLayoutDoesNotHideABreakingChange, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestLayoutRefusalsNameThePointerAndWriteNothing, TestPublishWithoutALayoutKeepsItAndNullRemovesIt, TestRepublishLinkedKeepsTheLayout, TestCreateWithALayoutIsRefusedAndWritesNothing, TestCategoriesAccepted, TestCategoriesRefused, TestCategoryFieldConflict, TestClassifyCategories, TestFormSchema, TestCompileCacheSeparatesCategories, TestCompileKeyCoversEveryDefinitionField, TestCategoriesSearchQuota, TestCategoriesAreStoredReadAndAbsentWithoutThem, TestCategoriesPublishKeepsClearsAndRefuses, TestCategoriesSwitchOffRefusesAndWritesNothing, TestCategoriesAccessMaskCapabilitiesAndNoComputedMask, TestPublishRefusesAnExposedWritableUniqueFieldEvenWhileAccessIsOff, TestPublishRefusesAListedTypeWithNoRequesterColumn, TestCreateRefusesAListedTypeWithAWritableUniqueField, TestCreateRefusesAListedTypeWithNoRequesterColumn]
+tests: [TestCheckTriggerReferences, TestEntityTypeProtectsTheDateTriggerField, TestDateFilterable, TestDateTriggerPublishRacesAnUnflag, TestCompileRefusesExternalRefs, TestCompilerLoaderDeniesEverything, TestSharedCompilerWouldLeak, TestNoDatabaseOrNetworkImports, TestCompileCapsAreInclusive, TestClassify, TestCheckSchemaSecretRequired, TestPublishRefusalsAndFailures, TestCreateRefusals, TestValidateReportsEachKindOfFailure, TestApplyDefaults, TestUpdateUnderNewVersionFillsDefaults, TestClassifyRequiredWithExistingDefault, TestCompileNewRefusesDefaultWithUnique, TestPublishAddingADefaultWritesOneJobAndOneOutboxRow, TestPublishAddingNoDefaultWritesNoJob, TestPublishDefaultWithUniqueIsRefusedAndWritesNothing, TestRolledBackPublishAfterJobInsertWritesNoJobAndNoOutboxRow, TestPublishReplayWithADefaultKeepsOneVersionOneJobOneOutboxRow, TestStoredDefaultWithUniqueStillReadsAndWritesButPublishIsRefused, TestPublishUnflagFlipsToRemoving, TestPublishReflagWhileRemovingIsBusyThenBackfills, TestPublishHonoursTheTenantsRaisedLimit, TestGetEntityTypeCarriesTheNewestBackfillJob, TestGetEntityTypeBackfillRemainingIsCappedAt1001, TestListBackfillFailuresPagesThroughEveryFailureOnce, TestBackfillRoutesDoNotSayWhetherATypeExists, TestListBackfillFailuresRefusesABadLimitAndWritesNothing, TestImmutableKeywordCompiles, TestImmutableKeywordMisplaced, TestClassifyImmutableKeyword, TestRequiredPropertiesAndPropertyEnum, TestFieldTokenPublishRules, TestFieldTokenKeptLinkIsRechecked, TestLayoutRefused, TestLayoutAccepted, TestLayoutRequiredExemptions, TestLayoutErrorsAreCapped, TestLayoutRoundTrips, TestClassifyIgnoresTheLayout, TestLayoutStaysValidWhenAPropertyIsAdded, TestPublishReportsABreakingChangeBeforeAKeptLayout, TestKeptLayoutDoesNotHideABreakingChange, TestLayoutOnlyPublishIsCompatibleAndTouchesNoRecord, TestLayoutRefusalsNameThePointerAndWriteNothing, TestPublishWithoutALayoutKeepsItAndNullRemovesIt, TestRepublishLinkedKeepsTheLayout, TestCreateWithALayoutIsRefusedAndWritesNothing, TestCategoriesAccepted, TestCategoriesRefused, TestCategoryFieldConflict, TestClassifyCategories, TestFormSchema, TestCompileCacheSeparatesCategories, TestCompileKeyCoversEveryDefinitionField, TestCategoriesSearchQuota, TestCategoriesAreStoredReadAndAbsentWithoutThem, TestCategoriesPublishKeepsClearsAndRefuses, TestCategoriesSwitchOffRefusesAndWritesNothing, TestCategoriesAccessMaskCapabilitiesAndNoComputedMask, TestPublishRefusesAnExposedWritableUniqueFieldEvenWhileAccessIsOff, TestPublishRefusesAListedTypeWithNoRequesterColumn, TestCreateRefusesAListedTypeWithAWritableUniqueField, TestCreateRefusesAListedTypeWithNoRequesterColumn, TestRecordOverTheWorkLimitIsRefused, TestSlowRecordsAreCountedAsSlow, TestValidateKeepsTheFirstProblems, TestCategoryProblemsAreLimited, TestDefaultsOverTheWorkLimit]
 ---
 
 ## Purpose
@@ -96,6 +96,28 @@ take). See [core-tenancy](core-tenancy.md).
 
 The mapping is in `internal/server/entitytypes.go`; codes and statuses are in
 `api/errors.yaml`.
+
+## Limits on checking one record
+
+A small record can be slow to check against a type with many rules. Two limits
+in `Compiled.Validate` keep one check short:
+
+- **Work.** The work is counted before the check starts. A record over the limit
+  is refused with one problem: path `""`, code `schema`. The count uses steps,
+  not time, so every server gives the same answer
+  (`TestRecordOverTheWorkLimitIsRefused`, `TestSlowRecordsAreCountedAsSlow`).
+- **Problems.** A refusal lists at most 100 problems: the first by path, then by
+  code. This includes the problems the write pipeline adds for categories
+  (`TestValidateKeepsTheFirstProblems`, `TestCategoryProblemsAreLimited`).
+
+The default values of a type have the same work limit. Creating or publishing a
+type over it is refused at the path of that default. A type that is already
+published still loads (`TestDefaultsOverTheWorkLimit`).
+
+The target is 2 s for one check. The slowest kind of record just under the limit
+took 1.96 s on the server used for the timing; a slower server needs longer. The
+costs and all times are in
+[metadata-engine.md](../../../architecture/metadata-engine.md#limits-on-one-validation).
 
 ## Compatibility classes
 

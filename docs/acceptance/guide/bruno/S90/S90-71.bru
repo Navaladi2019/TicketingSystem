@@ -1,0 +1,22 @@
+meta {
+  name: S90.71 Discard it: 204
+  type: http
+  seq: 71
+}
+
+delete {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-c2
+  If-Match: {{s90_etag}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(204);
+}

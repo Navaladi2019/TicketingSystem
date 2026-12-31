@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/adapter/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/consolebundle"
@@ -55,6 +56,13 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	if err != nil {
 		return err
 	}
+	keys, err := loadSecrets(cfg.Secrets)
+	if err != nil {
+		return err
+	}
+	if err := catalog.Validate(); err != nil {
+		return fmt.Errorf("connector catalogue: %w", err)
+	}
 	log := logging.New(stdout, cfg.Log)
 	telemetry.RouteErrors(log)
 
@@ -66,6 +74,10 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	// Unset, log is unchanged.
 	log = logging.WithExport(log, tel.LogHandler("nava-core"), cfg.Log.Level)
 	if err := authz.RegisterMetrics(tel.MeterProvider); err != nil {
+		_ = tel.Shutdown(context.WithoutCancel(ctx))
+		return err
+	}
+	if err := registerSealingKeys(ctx, tel.MeterProvider, keys.sealingKeys); err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err
 	}
@@ -128,7 +140,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	public, err := server.NewHandler(log, tel, resolver, paths, append(opts, server.WithRateLimit(cfg.RateLimit), server.WithPool(pool),
 		server.WithAllocatorPool(allocPool), server.WithCountPool(countPool), server.WithAuditReader(auditPool), server.WithCursors(cursors), server.WithACLMaxDocumentBytes(cfg.ACL.MaxDocumentBytes), server.WithChangeRequestTTL(cfg.ACL.ChangeRequestTTL), server.WithDevOrigins(cfg.Dev), server.WithCategoriesEnabled(cfg.CategoriesEnabled), server.WithPortalNewCodesPerDay(cfg.PortalNewCodesPerDay),
-		server.WithFirstPartyClients(cfg.FirstPartyClients), server.WithPortal(portalsession.Config(cfg.Portal)))...)
+		server.WithFirstPartyClients(cfg.FirstPartyClients), server.WithPortal(portalsession.Config(cfg.Portal)), server.WithFingerprintPepper(keys.pepper))...)
 	if err != nil {
 		_ = tel.Shutdown(context.WithoutCancel(ctx))
 		return err

@@ -1,0 +1,32 @@
+meta {
+  name: S90K.38 Check 4: the first workflow ran
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_approved}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s90k_ticket_{{s90k_run}}/{{s90k_approved}}', b => b.data.outcome);
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('what the workflow wrote', () => expect(N.json().data.outcome).to.eql('approved by the workflow'));
+  test('the ticket is open', () => expect(N.json().state).to.eql('open'));
+}
+
+docs {
+  That it is recorded as completed, at the step with the result `approved`, no request shows before S89: `scripts/acceptance/s90.sh` reads it from the database.
+}

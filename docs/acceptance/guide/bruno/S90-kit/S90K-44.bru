@@ -1,0 +1,31 @@
+meta {
+  name: S90K.44 Check 5: and waits for a save
+  type: http
+  seq: 44
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_open}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s90k_ticket_{{s90k_run}}/{{s90k_open}}/runs', b => b.items.some(i => i.state === 'waiting'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('one run, and it is waiting', () => expect(N.json().items.map(i => i.state)).to.eql(['waiting']));
+}
+
+docs {
+  A run counts as open from its start, but a save wakes only a run that has reached its wait.
+}

@@ -2,13 +2,13 @@
 title: "nava-onboard"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md, internal/consolebundle/consolebundle.go, internal/consolebundle/operatorbundle/operatorbundle.go, operator-console/src, internal/server/operator_abandon.go, internal/onboard/abandon.go, internal/onboard/onboard.go, internal/operatorcli/tenantabandon.go, internal/server/operator_portal_addresses.go, internal/portaladdress/portaladdress.go, internal/server/operator_external_connections.go, docs/operator/company-connections.md]
-adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-013, ADR-016, ADR-018, ADR-018-E1, ADR-017, ADR-017-E3]
-stories: [S62, S63, S53, S67, S65, S75, S70, S71]
+sources: [compose.yaml, cmd/nava-onboard/main.go, db/grants.yaml, api/paths/operator.yaml, internal/server/operator_fieldindex.go, internal/fieldindex/promote/promote.go, internal/onboard/store.go, internal/onboard/idp.go, docs/operator/onboarding.md, internal/operatorcli/run.go, internal/onboard/acl.go, internal/authz/upgrade.go, cmd/nava-onboard/twoperson.go, internal/onboard/twoperson.go, db/migrations/20261217100000_access_two_person_operator.sql, internal/server/operator_tenants.go, internal/operatorcli/tenants.go, internal/platform/config/onboard.go, internal/server/operator_tenant_state.go, internal/audit/platform/tenantentries.go, internal/operatorcli/tenantstate.go, docs/operator/operators-realm.md, internal/consolebundle/consolebundle.go, internal/consolebundle/operatorbundle/operatorbundle.go, operator-console/src, internal/server/operator_abandon.go, internal/onboard/abandon.go, internal/onboard/onboard.go, internal/operatorcli/tenantabandon.go, internal/server/operator_portal_addresses.go, internal/portaladdress/portaladdress.go, internal/server/operator_external_connections.go, docs/operator/company-connections.md, internal/onboard/actions.go]
+adrs: [ADR-001, ADR-001-E3, ADR-004-A3, ADR-006, ADR-006-A3, ADR-010, ADR-010-A6, ADR-010-A7, ADR-012-A1, ADR-013, ADR-016, ADR-018, ADR-018-E1, ADR-017, ADR-017-E3, ADR-019, ADR-019-A3]
+stories: [S62, S63, S53, S67, S65, S75, S70, S71, S80]
 operations: [listTenants, getTenant, setTenantState, listTenantAudit, abandonTenant, listPortalAddresses, createPortalAddress, retirePortalAddress, listOperatorExternalConnections, createExternalConnection, putExternalConnection]
 packages: [cmd/nava-onboard, internal/onboard, cmd/nava-operator, internal/operatorcli, internal/consolebundle, internal/portaladdress, internal/sharedissuer]
 invariants: [I2]
-tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorWebSharesTheListenerWithTheAPI, TestOperatorWebNeedsOneIssuer, TestOnlyNavaOnboardEmbedsTheOperatorWeb, TestServesThePlaceholderWithTheExactCSP, TestOperatorEdgeNetwork, TestAbandonTenantOrderOfRefusals, TestAbandonTenantRepeatWritesNothing, TestAbandonTenantIncompleteThenRepeat, TestOnboardOldKeyOfAbandonedTenantIs409, TestSetTenantStateAbandoned, TestTick1524LostLockStopsTheSetup, TestTick1524CancelOverlappingBindLeavesNoBinding, TestCI8OrganizationWithoutItsDomainLive, TestOnboardCheck4, TestOnboardDomainLinkedLogsTheHolder, TestPortalAddressLifeCycle, TestPortalAddressRefusals, TestPortalAddressesOffAndBroken, TestExternalConnectionLifeCycle, TestExternalConnectionRefusals, TestExternalConnectionConcurrent, TestExternalConnectionLooksUpOutsideTheTransaction, TestExternalConnectionsOffAndBroken]
+tests: [TestOnboardIgnoresSuppliedTenantID, TestOnboardDeploymentSeparation, TestForgedIssuerTokenRejectedByOnboard, TestPromoteFieldAssignsTheLowestFreeSlot, TestPromoteFieldTenantQuotaAndNotPromotable, TestPromoteFieldRefusalsWriteNothing, TestPromoteFieldReplayWritesOnce, TestPromoteFieldCrossTenantAndNonOperator, TestDemoteField, TestGetFieldIndexShowsThePromotionState, TestPlainHTTPRefusedUnlessLoopback, TestRedirectNotFollowed, TestNoSecretInOutputOnAnyPath, TestServerErrorThenResumeWithSameKey, TestDefaultIncidentRulesAreTheContractsDefault, TestReconcileDefaultACLsCountsTheUpgrade, TestReconcileLimitsTheRequesterOnOnboardingsOwnDefault, TestReconcileLeavesEveryOtherVersionAlone, TestReconcileListsOnlyTheFieldsTheSchemaHas, TestReconcileWaitsForAnAdminsPublish, TestTick1422OperatorOverride, TestTick1422OnboardRoleOnTenants, TestTick1422OnboardCannotCarryStateWithTheOverride, TestParseTwoPersonOff, TestChooseOperator, TestDisableTwoPersonRefusesBadInput, TestListTenantsPagesWithoutGapOrRepeat, TestListTenantsFilters, TestTenantListRoutesRefuseNonOperators, TestGetTenant, TestTenantListAnswersOnlyTheListedFieldsAndWritesNothing, TestTenantListLogsTheOperatorNotTheTenant, TestTenantListPoolIsReadOnly, TestTenantListControlCharactersInNames, TestSetTenantStateRefusals, TestSetTenantStateRetryWritesNothing, TestSetTenantStateTwoAtOnce, TestTenantStateRoutesRefuseNonOperators, TestListTenantAudit, TestOnboardReplayOfASuspendedTenantIsRefused, TestEachRealmsTokenIsRefusedAtTheOtherService, TestOperatorWebSharesTheListenerWithTheAPI, TestOperatorWebNeedsOneIssuer, TestOnlyNavaOnboardEmbedsTheOperatorWeb, TestServesThePlaceholderWithTheExactCSP, TestOperatorEdgeNetwork, TestAbandonTenantOrderOfRefusals, TestAbandonTenantRepeatWritesNothing, TestAbandonTenantIncompleteThenRepeat, TestOnboardOldKeyOfAbandonedTenantIs409, TestSetTenantStateAbandoned, TestTick1524LostLockStopsTheSetup, TestTick1524CancelOverlappingBindLeavesNoBinding, TestCI8OrganizationWithoutItsDomainLive, TestOnboardCheck4, TestOnboardDomainLinkedLogsTheHolder, TestPortalAddressLifeCycle, TestPortalAddressRefusals, TestPortalAddressesOffAndBroken, TestExternalConnectionLifeCycle, TestExternalConnectionRefusals, TestExternalConnectionConcurrent, TestExternalConnectionLooksUpOutsideTheTransaction, TestExternalConnectionsOffAndBroken, TestDefaultActionsAreWrittenOnce, TestDefaultActionsLeaveADocumentAlone, TestDefaultActionsUseTheTypesOwnFields, TestDefaultActionsAssign, TestOnboardPublishesTheDefaultActionsBeforeActivation]
 ---
 
 The operator onboarding API, `POST /api/v1/operator/tenants`, in its own process. It also lists, suspends and reactivates tenants, cancels failed setups (S75), and since S65 serves the operators' web app on the same listener. It is the only process that holds the onboarding service account's secret and the `nava_onboard` and `nava_tenant_list` database URLs.
@@ -251,7 +251,7 @@ nothing is saved.
 | Provider | Required settings |
 |---|---|
 | `oidc` | `clientId`, `authorizationUrl`, `tokenUrl`, `jwksUrl` |
-| `saml` | `entityId`, `singleSignOnServiceUrl`, `signingCertificate` |
+| `saml` | `entityId`, `idpEntityId`, `singleSignOnServiceUrl`, `signingCertificate` |
 
 The platform itself sets `validateSignature=true`, `syncMode=IMPORT` and, for
 `oidc`, `useJwksUrl=true`, whatever the request says.
@@ -322,8 +322,7 @@ carries it as `TenantDetail.display_name`. See
 
 Since S46 (PR #1173) `nava-onboard` **refuses to start without
 `NAVA_FIRST_PARTY_CLIENTS`**. It uses the list to refuse registering a host
-app or an integration client under a platform client's id (`409
-embedding_client_exists`). The value must be **identical** on `nava-core` and
+app under a platform client's id (`409 embedding_client_exists`). The value must be **identical** on `nava-core` and
 `nava-onboard`: they read it separately, so an id missing from
 `nava-onboard`'s list could be registered as a host app and would then pass
 `nava-core`'s first-party gate with no tenant opt-in. See
@@ -370,6 +369,26 @@ counted as `unchanged`.
 **Upgrade every `nava-core` first.** An older binary cannot read a document
 with `fields` and refuses every incident request. Incidents whose requester
 already chose the routing are not repaired (AR-TICK-1546-01).
+
+## Ready-made actions and `reconcile-default-actions` (S80)
+
+[S80](../stories/s80.md) ([ADR-019-A3](../adr/adr-019-a3.md) A3-11, TICK-1647). Incident, request and change come with the actions ["Assign to team" and "Assign to person"](../workflows/named-actions.md#the-two-ready-made-actions).
+
+- **New tenants** get them during onboarding, before the tenant becomes active. If they can't be written, the setup fails and can be repeated (`TestOnboardPublishesTheDefaultActionsBeforeActivation`).
+- **Existing tenants** get them from a command, run once after the release that ships S80:
+
+```sh
+docker compose exec -T nava-onboard nava-onboard reconcile-default-actions <tenant-id> [<tenant-id>...]
+```
+
+| A record type that | Result | Counted as |
+|---|---|---|
+| has no action document | Both actions are published as version 1 | `published` |
+| has one, even an empty one | Never changed, so repeating the command is safe (`TestDefaultActionsLeaveADocumentAlone`) | `unchanged` |
+| has no team field or no person field, or doesn't exist in this tenant | Skipped, with a warning in the log | `skipped` |
+| fails | Logged with the tenant and the type. The rest still run, and the command exits non-zero | `failed` |
+
+The last log line counts record types, not tenants. A suspended tenant gets the actions too. The audit entry names the writer: `onboarding` or `reconcile-default-actions`. Operator guide: [onboarding.md](../../../operator/onboarding.md).
 
 ## Turning the two-person rule off for a one-admin tenant (S53)
 

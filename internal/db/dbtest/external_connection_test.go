@@ -10,8 +10,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
-
-	"github.com/Navaladi2019/TicketingSystem/db"
 )
 
 // TICK-1639 (P17-14a; ADR-017 D11, D13; E3-2, E3-5, E3-6, E3-8): company
@@ -247,7 +245,10 @@ func TestTICK1639Down(t *testing.T) {
 	}
 	super := superNava(t)
 	old := schema(super)
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// Only through TICK-1639's own migrations: a later one would be rolled back
+	// before the refusal, and change the schema.
+	const last = 20261225100100
+	if _, err := migrateFS(t, m, migrationsThrough(t, "20261225100100_external_connection_validate.sql")); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	upgraded := schema(super)
@@ -280,7 +281,7 @@ func TestTICK1639Down(t *testing.T) {
 	if got := strings.ReplaceAll(schema(super), " NOT VALID", ""); got != old {
 		t.Errorf("schema after down:\n%s\nwant\n%s", got, old)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	if _, err := p.UpTo(t.Context(), last); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(super); got != upgraded {

@@ -1,0 +1,31 @@
+meta {
+  name: S89K.27 Check 1: Alice's list: the same, and nothing more
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_three}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  const key = (f) => `s89k_${f}_${N.v('s89k_run')}`;
+  test('three runs, newest first, with Finished: Approved last', () => expect(items.map(({ id, ...i }) => i)).to.eql([
+    { workflow: { key: key('runs'), name: null }, state: 'waiting', result: null, can_open: false },
+    { workflow: { key: key('fails'), name: null }, state: 'failed', result: null, can_open: false },
+    { workflow: { key: key('approves'), name: 'Approval' }, state: 'finished', result: { key: 'approved', label: 'Approved' }, can_open: false },
+  ]));
+}
+
+docs {
+  The comparison is of every member, so a step, a time or a reason in the answer fails it.
+}

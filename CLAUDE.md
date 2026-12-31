@@ -66,6 +66,8 @@ typing raw `go` / `golangci-lint` commands.
 | `task lint`       | Run golangci-lint (config in `.golangci.yml`)                 |
 
 Before calling a change done, run `task test` and `task lint`.
+Agents run lint and race tests on the shared InstaBox machine: see
+`docs/quality/instabox-lint-race.md`.
 
 **Agents never run the CI pipeline locally.** Do not run `make ci`,
 `make ci-isolated`, `make ci-changed`, `make ci-stack` or `make stack-*` to

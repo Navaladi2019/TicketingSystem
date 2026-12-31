@@ -1,8 +1,10 @@
 {
   "format": "nava.workflow/v1",
   "trigger": { "on": "record.created", "entity": "request" },
-  "start": "done",
+  "start": "is_urgent",
   "steps": [
+    { "key": "is_urgent", "type": "condition", "field": "/priority", "op": "eq", "value": 1, "then": "approved", "else": "done" },
+    { "key": "approved", "type": "end", "result": "approved" },
     { "key": "done", "type": "end" }
   ]
 }

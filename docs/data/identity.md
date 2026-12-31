@@ -123,6 +123,7 @@ predicate above.
 | `principals_external_select` | SELECT, `nava_portal` | `T AND kind = 'external'` |
 | `principals_external_insert` | INSERT, `nava_portal` | check `T AND kind = 'external'` |
 | `principals_external_update` | UPDATE (`enabled`, `email`, `display_name`), `nava_app` | using and check `T AND kind = 'external'` |
+| `principals_external_address_update` (TICK-1836) | UPDATE (`email`), `nava_portal` | using and check `T AND kind = 'external'`, and an `external_identity` of theirs has `method = 'oidc'` |
 
 All but the first are pinned in `internal/db/catalog/policy.go`. The
 `principals_external_*` policies came with the [portal tables](#portal-tables-tick-1534).
@@ -872,7 +873,7 @@ Two sets of policies cross tenants, both allow-listed:
 | `portal_address` | SELECT `host`, `tenant_id` of every live host (`portal_address_lookup`) | SELECT | `nava_onboard`: SELECT, INSERT, UPDATE `retired_at` |
 | `external_customer` | SELECT | SELECT, INSERT, UPDATE `name`, `enabled`, `version` | |
 | `external_customer_domain` | SELECT | SELECT, INSERT, DELETE | |
-| `external_identity` | SELECT, INSERT | SELECT, UPDATE `state`, `subject` | `nava_worker`: SELECT `tenant_id`, `principal_id`, `method`; `nava_erasure`: DELETE |
+| `external_identity` | SELECT, INSERT, UPDATE `email_domain` where `method = 'oidc'` (`external_identity_address_update`) | SELECT, UPDATE `state`, `customer_id`, `subject` | `nava_worker`: SELECT `tenant_id`, `principal_id`, `method`; `nava_erasure`: DELETE |
 | `external_invitation` | SELECT, UPDATE `used_at` | SELECT, INSERT, UPDATE `used_at`, `withdrawn_at` | `nava_erasure`: DELETE |
 | `external_challenge` | SELECT, INSERT (not `created_at`), UPDATE `attempts`, `used_at` | | `nava_purge`: DELETE |
 | `external_code_day` | SELECT, INSERT, UPDATE `new_codes`, `all_codes` | | |
@@ -885,7 +886,10 @@ Two sets of policies cross tenants, both allow-listed:
 `nava_onboard` also reads `tenant_id` and `connection_id` of
 `external_identity`: a connection someone has signed in through keeps its issuer
 and client id. `nava_portal` also reads its tenant's `id`, `state` and `display_name`, its
-`external_access_settings`, and reads and creates external `principals`.
+`external_access_settings`, and reads and creates external `principals`. At a
+company sign-in it replaces `principals.email` and `email_domain` when the
+address changed (ADR-017-E5 E5-1, `internal/portal/company_store.go`); each
+update must change exactly one row, or the sign-in fails with 500.
 `TestTICK1534GrantsAreExactlyThese` holds the whole list, column by column.
 
 - **Sign-in methods without a session (TICK-1724).** `nava_worker` reads how an
@@ -893,7 +897,7 @@ and client id. `nava_portal` also reads its tenant's `id`, `state` and `display_
   to their own floor ([record ACL](../architecture/record-acl.md)). It never reads
   `subject`, which holds the hash of a guest's code. `nava_app` updates
   `subject` to replace that code. The policy came with
-  `db/migrations/20261227030000_external_identity_worker_select.sql`; tests
+  `db/migrations/20261230040000_external_identity_worker_select.sql`; tests
   `internal/db/dbtest/identity_method_test.go`.
 - **Bot proofs are insert-only.** A replay is `INSERT ... ON CONFLICT DO
   NOTHING` with no conflict target and no `RETURNING`, and 0 affected rows.
@@ -902,7 +906,18 @@ and client id. `nava_portal` also reads its tenant's `id`, `state` and `display_
   `external_customer` entry, and a new or retired `portal_address` a platform
   entry for its tenant, both checked at COMMIT. The other tables are exempt in
   `db/audited-tables.yaml`; `nava-core`'s routes write `external_user` and
-  `external_invitation` entries themselves.
+  `external_invitation` entries themselves. A domain removal counts the people
+  it touches in the company's `external_customer` entry.
+- **Removed domain (TICK-1918, ADR-017-A1).** Removing a domain from a company
+  also sets `customer_id` to NULL for the company's people at it, unless a
+  personal invitation names that company
+  (`internal/externalaccess/customers.go`).
+  `20261228141500_external_identity_removed_domain.sql` did the same once for
+  domains removed earlier. It takes `ACCESS EXCLUSIVE` on
+  `external_identity`, `principals`, `external_invitation` and
+  `external_customer_domain`, in that order, and holds them until it commits.
+  `lock_timeout` is 200 ms, so it gives up before a deadlock and is tried again
+  (`TestTICK1918NeverDeadlocksWithRequests`). Its Down changes no data.
 - **Clean-up.** `nava-purge` deletes challenges 24 hours after `created_at`,
   and bot proofs, sessions and sign-ins under way at `expires_at`. Each has a plain index on that
   column (`external_challenge_purge_created`, `external_bot_proof_purge_expires`,
@@ -928,6 +943,10 @@ sign-in tables come off first; that Down refuses once any connection was made,
 because its audit entry stays.
 
 ## Integration principals (TICK-821)
+
+**Closed by ADR-007-A3 (TICK-1898).** No integration client can be active any
+more, so sync refuses every registered service account and closes the rows it
+recorded earlier. The rules below still run and are what refuses them.
 
 ADR-007 D4: a host backend calls the API with `client_credentials` on a
 confidential client. Its Keycloak service-account user is recorded as a

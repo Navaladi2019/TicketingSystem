@@ -105,6 +105,28 @@ const (
 	// ADR-017-E2 E2-2; domain config): subject_id is the connection id,
 	// version_before and version_after are its version.
 	ExternalConnection Type = "external_connection"
+	// TenantSecret is one stored secret, tenant_secret (S85, TICK-1664,
+	// ADR-023 D8; domain config): subject_id is the secret id, version_before
+	// and version_after are its version. The entry holds kind and version only.
+	TenantSecret Type = "tenant_secret"
+	// TenantAdapter is a tenant's setting of one built-in connector,
+	// tenant_adapter (S85, TICK-1664, ADR-023 D16; domain config): subject_id is
+	// the row's id, version_before and version_after are its version.
+	TenantAdapter Type = "tenant_adapter"
+	// EntityActions is an entity type's action document and its published
+	// versions, entity_action_versions (S80, TICK-1644, ADR-019-A3; domain
+	// config): subject_id is the entity definition id, version_before and
+	// version_after are versions of the document. Its own subject, as
+	// ACLPolicy.
+	EntityActions Type = "entity_actions"
+	// ActionRun is one run of an action on a record (S80, TICK-1644, ADR-019
+	// D12; domain record): subject_id is the record id, so erasing a record
+	// finds its actions too.
+	ActionRun Type = "action_run"
+	// WorkflowRun is one run of a workflow on a record (S89, TICK-1958, ADR-024
+	// D11; domain record): subject_id is the run's id, workflow_ref.outbox_id.
+	// The entry names the record, and neither the workflow nor a step.
+	WorkflowRun Type = "workflow_run"
 )
 
 // All returns every registered subject type, sorted.
@@ -131,6 +153,11 @@ func All() []Type {
 		ExternalUser,
 		ExternalInvitation,
 		ExternalConnection,
+		TenantSecret,
+		TenantAdapter,
+		EntityActions,
+		ActionRun,
+		WorkflowRun,
 	}
 	slices.Sort(out)
 	return out

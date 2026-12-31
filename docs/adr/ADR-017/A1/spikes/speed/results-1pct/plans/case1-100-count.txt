@@ -1,0 +1,34 @@
+Aggregate  (cost=13.15..13.16 rows=1 width=8) (actual time=0.057..0.059 rows=1 loops=1)
+  Buffers: shared hit=8
+  ->  Limit  (cost=0.41..13.06 rows=7 width=4) (actual time=0.020..0.054 rows=26 loops=1)
+        Buffers: shared hit=8
+        ->  Result  (cost=0.41..13.06 rows=7 width=4) (actual time=0.019..0.050 rows=26 loops=1)
+              Buffers: shared hit=8
+              ->  Append  (cost=0.41..12.99 rows=7 width=0) (actual time=0.019..0.046 rows=26 loops=1)
+                    Buffers: shared hit=8
+                    ->  Subquery Scan on "*SELECT* 1"  (cost=0.41..4.64 rows=6 width=0) (actual time=0.018..0.031 rows=25 loops=1)
+                          Buffers: shared hit=5
+                          ->  Limit  (cost=0.41..4.58 rows=6 width=4) (actual time=0.017..0.028 rows=25 loops=1)
+                                Buffers: shared hit=5
+                                ->  Result  (cost=0.41..4.58 rows=6 width=4) (actual time=0.017..0.025 rows=25 loops=1)
+                                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                      Buffers: shared hit=5
+                                      ->  Index Only Scan using records_list_requester on records r  (cost=0.41..4.58 rows=6 width=0) (actual time=0.012..0.017 rows=25 loops=1)
+                                            Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c1ca-6f78-7e81-99fd-2a1c71dabefd'::uuid) AND (requester_id IS NOT NULL) AND (requester_id IS NOT NULL) AND (requester_id = '24fa2960-10a2-8712-712f-2177580cbc34'::uuid))
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=5
+                    ->  Subquery Scan on "*SELECT* 2"  (cost=0.28..8.32 rows=1 width=0) (actual time=0.010..0.011 rows=1 loops=1)
+                          Buffers: shared hit=3
+                          ->  Limit  (cost=0.28..8.31 rows=1 width=4) (actual time=0.009..0.010 rows=1 loops=1)
+                                Buffers: shared hit=3
+                                ->  Result  (cost=0.28..8.31 rows=1 width=4) (actual time=0.009..0.010 rows=1 loops=1)
+                                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                      Buffers: shared hit=3
+                                      ->  Index Scan using records_list_shared_customer_state on records r_1  (cost=0.28..8.31 rows=1 width=0) (actual time=0.008..0.009 rows=1 loops=1)
+                                            Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c1ca-6f78-7e81-99fd-2a1c71dabefd'::uuid) AND (shared_customer_id = '06832e61-d190-66d3-dc01-9bf445fbd847'::uuid))
+                                            Filter: ((requester_id IS NULL) OR (requester_id <> '24fa2960-10a2-8712-712f-2177580cbc34'::uuid) OR (requester_id IS NULL) OR (requester_id <> '24fa2960-10a2-8712-712f-2177580cbc34'::uuid))
+                                            Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=22
+Planning Time: 0.465 ms
+Execution Time: 0.095 ms

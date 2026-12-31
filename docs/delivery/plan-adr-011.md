@@ -12,11 +12,15 @@ owner: Technical Lead
 
 # PLAN-012: ADR-011 inbound caller identity
 
+> **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md)** ([ADR-007-A3](../adr/ADR-007-A3-operators-create-no-ticket-sign-in.md) A3-9): a webhook address acts as an enabled installed app of its tenant, not as an S24 integration account. S34 now also waits for S20 (TICK-684) and S91 (TICK-1682). Its tasks are updated; CI-N8 is in TICK-1318, TICK-1319 and TICK-1321.
+
 > **Updated 2026-12-17 for ADR-011-A1.** Every webhook and mailbox address now contains a permanent random name for the customer, its *label*. No new task, no new order: the tasks below absorb it. See [What ADR-011-A1 changes](#what-adr-011-a1-changes). Its erratum [ADR-011-E2](../adr/ADR-011-E2-suspended-tenant-state.md) settles what happens to a suspended tenant's messages (D-12-14).
 
 > **Updated 2026-12-25 for ADR-011-A2** (TICK-1653). Some callers only ring: they tell us that something changed, and we fetch the result ourselves. What such a call contains is never stored. No new task, no new order. See [What ADR-011-A2 changes](#what-adr-011-a2-changes).
 
 > **Updated 2026-12-25 for ADR-023** (TICK-1658). The secret store and the connector registry that S34 waits for now have a design and a story: **S85** (TICK-1661), planned in [PLAN-023](plan-adr-023.md). Where this plan says "Epic 17", read S85. Contracts C1 and C3 and D-12-15 changed.
+
+> **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): workflows, AI, S85 and the connectors come first. S34 and S35 are not in that order, so they stay parked, also after S85 is merged.
 
 ## Summary
 
@@ -99,7 +103,7 @@ gantt
 **C1 · consumed from S85** (as decided by ADR-023; exact code in TICK-1663, TICK-1665, TICK-1667):
 - **Secret store, `nava-core`:** `(*Sealer).Put(ctx, tx, kind, value) (Ref, error)` and `Delete(ctx, tx, ref) error`, in the endpoint's own transaction. The tenant comes from the transaction. The kind is `inbound_hmac`. A webhook rotates with `Put` into `current`, never `Replace`; the secret pushed out of `previous` is deleted in the same transaction. `Ref` is a uuid with a foreign key. Without a key file: `ErrNoSealingKey`, answered `422 secret_store_not_available`.
 - **Secret store, `nava-inbound`:** `Load(ctx, tx, KindInboundHMAC, refs...) ([]Sealed, error)` in tx1, both slots in one statement; then `(*Opener).Open(ctx, sealed) (Value, error)` with no connection held, `previous` only if `current` doesn't verify. The bytes come out only through `Value.Expose`. A foreign, an unknown and a wrong-kind ref all give `ErrNotFound`. `ErrKeyUnavailable` gives the uniform 401 and an alert. It holds the inbound private key only.
-- **Adapter registry:** `adapter.Enabled(ctx, tx, key) (Pin, bool, error)` under the tenant's RLS, `Pin{Version int, Config}`, readable by `nava-core` and `nava-inbound`. An error is never read as "disabled". `adapter.EnsurePinned(ctx, tx, key)` in `nava-core` when an endpoint is created. The connector's key is `webhook.generic`.
+- **Adapter registry:** `catalog.Enabled(ctx, tx, key) (adapter.Pin, bool, error)` (package `internal/adapter/catalog`) under the tenant's RLS, `Pin{Version int, Config}`, readable by `nava-core` and `nava-inbound`. An error is never read as "disabled". `catalog.EnsurePinned(ctx, tx, key)` in `nava-core` when an endpoint is created. The connector's key is `webhook.generic`.
 - **Inbound adapter declaration** (an extension of the Epic 17 adapter declaration): `Schemes() []Scheme`; `Window() time.Duration` (0 = 300 s, capped 900 s); `RetryHorizon() time.Duration`; `DiscriminatorClaim() string` and canonical-form validators for `iss`/`aud`/discriminator (used by Epic 21 only); **`DoorbellOnly() bool`** (ADR-011-A2-1: the adapter's content is never used, so no part of the body is stored or logged); `Parse(headers, body) ([]Event, error)` pure; per-event JSON Schemas.
 - **Registry rule (ADR-011-A2-3):** at start-up, the registry refuses an adapter whose `Schemes()` contains `a2a-bearer` while `DoorbellOnly()` is false.
 - **Conformance suite:** `webhook.Conformance`, run for every catalogue entry. `webhook.generic` and the registry rule are built in S85 (TICK-1667); CI-D9 against `nava-inbound` stays in TICK-1319.

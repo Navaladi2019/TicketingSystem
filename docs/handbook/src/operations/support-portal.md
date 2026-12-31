@@ -3,10 +3,10 @@ title: "Run the support page"
 section: operations
 status: in-progress
 sources: [docs/operator/support-portal.md, docs/operator/portal-addresses.md, deploy/compose/compose.portal.yaml, .env.example, internal/platform/config/portal.go, internal/platform/config/portal_service.go, api/paths/operator.yaml, docs/operator/company-connections.md, internal/platform/portalsession/store.go]
-adrs: [ADR-017, ADR-017-E2, ADR-017-E3]
+adrs: [ADR-017, ADR-017-E2, ADR-017-E3, ADR-017-E5]
 stories: [S70, S71]
 operations: [createPortalAddress, listPortalAddresses, retirePortalAddress, putExternalAccessSettings, createExternalInvitation, createExternalConnection, putExternalConnection, listOperatorExternalConnections, putExternalCustomer]
-tests: [TestLoadPortalRefusals, TestPortalOverlayGivesBothServicesOneSetting, TestPortalPoolSizing, TestCustomerOffCutsOffEveryoneAtItsDomains, TestSecretOfAnotherTenant, TestRunRefusesABadSecretsDirectory]
+tests: [TestLoadPortalRefusals, TestPortalOverlayGivesBothServicesOneSetting, TestPortalPoolSizing, TestCustomerOffCutsOffEveryoneAtItsDomains, TestCompanyOffEndsItsSignInSessionsAfterADomainRemoval, TestSecretOfAnotherTenant, TestCurrentDomainDecides, TestExternalConnectionIssuerListedLater, TestRunRefusesABadSecretsDirectory]
 ---
 
 What an operator sets up so that a tenant's customers can [sign in](../stories/s70.md). Full steps, an nginx example and every setting: [`docs/operator/support-portal.md`](../../../operator/support-portal.md) for `nava-portal` and [`docs/operator/portal-addresses.md`](../../../operator/portal-addresses.md) for `nava-core`. Upgrading an installation? Read [the release order](outside-users-upgrade.md) first.
@@ -60,13 +60,13 @@ With a connection, people at one company sign in with their work account instead
 |---|---|
 | Connection `enabled` false | Everyone who signed in through it. If it was `sso_only`, that company's people can use emailed codes again |
 | Connection `sso_only` true | Everyone at the company's domains who used an emailed code. Company sign-ins stay |
-| Customer company switched off | Everyone at its domains and everyone stored under it (below) |
+| Customer company switched off | Everyone at its domains, everyone who signed in through its connection, and everyone stored under it (below) |
 
 ## Switching a customer company off
 
-**While a customer company is switched off, nobody whose email domain belongs to it can sign in or keep a session,** whoever invited them. People stored under that company are refused too, whatever their address.
+**While a customer company is switched off, nobody whose email domain belongs to it can sign in or keep a session,** whoever invited them. People stored under that company are refused too, whatever their address. So is everyone who signs in through its connection.
 
-- **Removing a domain to let one person through lets others in as well:** everyone at that domain with a personal invitation and, **if registration is open, any new person there**. Change registration to approval or invite-only first. People stored under the company are still refused.
+- **Removing a domain to let one person through lets others in as well:** everyone at that domain whose personal invitation names another company, or none, and, **if registration is open, any new person there**. Change registration to approval or invite-only first. The company's people there who have no personal invitation go back to waiting for approval and no longer count as the company's. **Still refused:** anyone with a personal invitation that names the company, and anyone who signs in through its connection. Adding the domain again gives nobody the company back, and nothing else can do that yet.
 - **Public mail domains:** if one such as `gmail.com` is accepted for a company, switching that company off cuts off everyone with such an address.
 
 ## Changing a key
@@ -103,5 +103,5 @@ The overlay adds a proxy and a mail catcher, and lets `nava-portal` reach the st
 ## Turning it off
 
 - **One tenant:** the administrator sets `enabled` to false. Every session is refused from the next request, and the page says it isn't available. Sessions are not deleted: if access goes back on within 12 hours of a session's last use, that session works again. The same holds for a customer company, a sign-in method, and a connection's `enabled` and `sso_only`.
-- **After a suspected break-in, disable the affected people first.** Switches only pause sessions, so an attacker's session would work again when the switch goes back on. Disabling a person or blocking a domain deletes their sessions. To sign everyone out for good, change the session key; this affects all tenants.
+- **After a suspected break-in, disable the affected people first.** Switches only pause sessions, so an attacker's session would work again when the switch goes back on. Disabling a person or blocking a domain deletes their sessions. To keep one person out, disable the person: someone whose address changes can leave a blocked domain ([E5](../adr/adr-017-e5.md)). To sign everyone out for good, change the session key; this affects all tenants.
 - **Everyone:** unset `NAVA_PORTAL_DOMAIN` on `nava-core` and stop `nava-portal`.

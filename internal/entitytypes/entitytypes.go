@@ -1015,7 +1015,9 @@ func compileKey(v *Version) ([sha256.Size]byte, bool) {
 
 // checkTriggerReferences refuses next when a field that a current date.due
 // version of a workflow on this entity type names is not a filterable
-// format: date property of it (*TriggerReferenceError).
+// format: date property of it (*TriggerReferenceError). A workflow that is
+// switched off counts too, deliberately: switching it on again checks nothing
+// (ADR-024 D5).
 func checkTriggerReferences(ctx context.Context, tx pgx.Tx, tenantID, defID uuid.UUID, next *metadata.Compiled) error {
 	rows, err := tx.Query(ctx, `
 SELECT d.key, v.body->'trigger'->>'field'

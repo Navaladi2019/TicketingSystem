@@ -13,6 +13,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
@@ -26,21 +27,25 @@ func TestSignalNameIsTheOutboxInterpreterSignalKind(t *testing.T) {
 	}
 }
 
-// waits records every SetRecordChangedWait call.
+// waits records every SavePosition call: calls is the record_changed signal
+// each one named.
 type waits struct {
 	mu    sync.Mutex
 	calls []*uuid.UUID
 	// versions and records are the record version and id each call named.
 	versions []int64
 	records  []uuid.UUID
-	err      error
+	// positions is the whole of each call.
+	positions []workerguard.Position
+	err       error
 }
 
-func (w *waits) SetRecordChangedWait(_ context.Context, _, record uuid.UUID, signal *uuid.UUID, version int64) error {
+func (w *waits) SavePosition(_ context.Context, _, record uuid.UUID, p workerguard.Position) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.calls = append(w.calls, signal)
-	w.versions = append(w.versions, version)
+	w.calls = append(w.calls, p.RecordChanged)
+	w.positions = append(w.positions, p)
+	w.versions = append(w.versions, p.RecordVersion)
 	w.records = append(w.records, record)
 	return w.err
 }
@@ -88,7 +93,7 @@ func TestNextStepRecordsTheRecordChangedWait(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(w.calls) != 1 {
-				t.Fatalf("%d SetRecordChangedWait calls, want 1", len(w.calls))
+				t.Fatalf("%d SavePosition calls, want 1", len(w.calls))
 			}
 			// The wait is conditional on the version the walk read (staticRecords
 			// reads version 1), on the record the run is about.
@@ -135,7 +140,17 @@ func TestApplyStepPassesTheCauseToTheWriter(t *testing.T) {
 	}
 }
 
-type causeWriter struct{ cause uuid.UUID }
+type causeWriter struct {
+	onlyWrites
+	cause uuid.UUID
+}
+
+// onlyWrites is the Apply of a fake whose test has no step with on_rejected.
+type onlyWrites struct{}
+
+func (onlyWrites) Apply(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, string, map[string]any) (workerguard.Exit, error) {
+	return "", errors.New("Apply was called for a step without on_rejected")
+}
 
 func (w *causeWriter) Write(_ context.Context, _, _, _, cause uuid.UUID, _ string, _ map[string]any) error {
 	w.cause = cause

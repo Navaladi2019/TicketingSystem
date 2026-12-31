@@ -47,7 +47,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    A[read zone, today, current date.due definitions] --> B[window per definition]
+    A[read zone, today, current date.due definitions that are on] --> B[window per definition]
     B --> C{records left in the run limit, 20,000?}
     C -- no --> F
     C -- yes --> D[each active definition: one page, an even share, at most 500]
@@ -67,7 +67,7 @@ flowchart TD
   except within one date on slot storage, which is read whole and sorted.
   `CountDue` (`count.go`) counts the same query for the publish answer.
 - **Per record.** A READ COMMITTED transaction locks the record, checks the
-  definition is still current, recomputes the due date under the current
+  definition is still current and switched on, recomputes the due date under the current
   schema and fires through `cascade.ClaimRootStart` (a new UUIDv7 origin at
   depth 0). An architecture test allows only `sweep.go` to call it.
 - **Ports.** `datesweep` does not import the records pipeline (D-3-6). It
@@ -80,12 +80,17 @@ flowchart TD
   `(date, record id)` (`TestPageSQLSelectsOnlyDateAndRecordID`).
 - **Stops.** A definition stops for the run when its field index is not
   `ready`, `promoting` or `demoting`, the index storage changed since the
-  run began, the version changed, or 1,000 records failed. A failed record
+  run began, the version changed, the workflow was switched off, or 1,000 records
+  failed. A failed record
   is logged (step and SQLSTATE only) and counted; it does not fail the run.
 - **Finish.** `swept_through` moves only for a definition read to the end
   with no failure and no stop, and only if `sweep_from`, `swept_through` and
-  `last_completed_at` are still what the run read. A publish during the
-  sweep therefore keeps its reset.
+  `last_completed_at` are still what the run read. A publish or a switch-on
+  during the sweep therefore keeps its reset.
+- **Off and on.** A workflow that is off is not swept, and the chain ends when
+  no `date.due` workflow is on. Switching one on again starts the chain and may
+  reset the state: see
+  [workflow-definition.md](workflow-definition.md#on-and-off-adr-024-d5).
 
 ## The due-date bound is an index condition (P19-02 note)
 
@@ -101,7 +106,7 @@ No metric has a tenant label.
 
 | Metric | Meaning |
 | --- | --- |
-| `date_sweep_oldest_completed_seconds` | Age of the oldest `last_completed_at` among swept definitions. Withdrawn when a sample fails. |
+| `date_sweep_oldest_completed_seconds` | Age of the oldest `last_completed_at` among the swept definitions that are on. Withdrawn when a sample fails. |
 | `date_sweep_fired_total{outcome}` | Records settled: `started`, `skipped`, `refused`. |
 | `date_sweep_record_failures_total` | Records that failed. |
 

@@ -4,8 +4,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/google/uuid"
-
 	"github.com/Navaladi2019/TicketingSystem/api"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 )
@@ -49,25 +47,14 @@ func TestValidateRegistrationCountRules(t *testing.T) {
 }
 
 // ADR-017 D16 (TICK-1515): the portal's reserved client id is never
-// registered as an embedding client, of either kind: 422 invalid_embedding_client
-// at /client_id, before anything is written.
+// registered as an embedding client: 422 invalid_embedding_client at
+// /client_id, before anything is written.
 func TestValidateRegistrationRefusesThePortalClientID(t *testing.T) {
-	for _, kind := range []string{"browser", "integration"} {
-		tenant := uuid.New()
-		b := api.RegisterEmbeddingClientRequest{
-			ClientId: identity.PortalClientID, DisplayName: "Sample host app", Kind: api.RegisterEmbeddingClientRequestKind(kind),
-			RedirectUris: uris(1), WebOrigins: []string{"https://host.example"},
-		}
-		if kind == "integration" {
-			b.RedirectUris, b.WebOrigins, b.TenantId = nil, nil, &tenant
-		}
-		_, refused := validateRegistration(b)
-		found := false
-		for _, f := range refused {
-			found = found || f.Pointer == "/client_id"
-		}
-		if !found {
-			t.Errorf("%s: refused = %v, want a refusal at /client_id", kind, refused)
-		}
+	_, refused := validateRegistration(api.RegisterEmbeddingClientRequest{
+		ClientId: identity.PortalClientID, DisplayName: "Sample host app", Kind: "browser",
+		RedirectUris: uris(1), WebOrigins: []string{"https://host.example"},
+	})
+	if len(refused) != 1 || refused[0].Pointer != "/client_id" {
+		t.Errorf("refused = %v, want one refusal at /client_id", refused)
 	}
 }

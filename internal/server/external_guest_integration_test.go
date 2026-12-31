@@ -30,7 +30,6 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
 	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
-	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/portal"
 	"github.com/Navaladi2019/TicketingSystem/internal/portalcookie"
@@ -43,13 +42,8 @@ const (
 	aTicket = `{"data": {"short_description": "the lift is stuck"}}`
 )
 
-// noCompanies and noMail are what nava-portal needs and guests never use.
-type (
-	noCompanies struct{ portal.Companies }
-	noMail      struct{}
-)
-
-func (noMail) Enqueue(context.Context, mail.Message) bool { return false }
+// noCompanies is what nava-portal needs and guests never use.
+type noCompanies struct{ portal.Companies }
 
 type guestEnv struct {
 	*sessionEnv

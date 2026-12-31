@@ -1,0 +1,23 @@
+meta {
+  name: S89K.58 Check 5: the run still waits
+  type: http
+  seq: 58
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_raised_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'current']]));
+  test('waiting', () => expect(b.state).to.eql('waiting'));
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
@@ -16,22 +17,24 @@ import (
 // requires and moves values when a record changes category.
 
 // changeCategory makes D5's moves in merged, the caller's write, when it
-// changes the record's category, and returns the dormant_data to store. nil:
-// the category is the same, and dormant_data is neither read nor written.
-func (w *write) changeCategory(ctx context.Context, rec *store.Record, before, merged, patch map[string]any) (store.Dormant, error) {
+// changes the record's category, and returns the stored dormant_data and the
+// one to store. next is nil when the category is the same: dormant_data is then
+// neither read nor written.
+func (w *write) changeCategory(ctx context.Context, rec *store.Record, before, merged, patch map[string]any) (stored, next store.Dormant, err error) {
 	from, to := w.def.CategoryOf(before), w.def.CategoryOf(merged)
 	if from == to {
-		return nil, nil //nolint:nilnil // nil is the answer "no change"
+		return nil, nil, nil
 	}
-	dormant, err := store.ReadDormant(ctx, w.tx, w.tenant, rec.ID, rec.Version)
+	stored, err = store.ReadDormant(ctx, w.tx, w.tenant, rec.ID, rec.Version)
 	if errors.Is(err, store.ErrStale) {
-		return nil, ErrVersionConflict
+		return nil, nil, ErrVersionConflict
 	}
 	if err != nil {
-		return nil, fmt.Errorf("pipeline: %w", err)
+		return nil, nil, fmt.Errorf("pipeline: %w", err)
 	}
-	moveFields(w.def, from, to, merged, patch, dormant)
-	return dormant, nil
+	next = maps.Clone(stored) // moveFields replaces its members, never changes one
+	moveFields(w.def, from, to, merged, patch, next)
+	return stored, next, nil
 }
 
 // moveFields moves a record's values from category from to category to. data
@@ -65,6 +68,12 @@ func moveFields(def *metadata.Compiled, from, to string, data, patch map[string]
 	delete(dormant, to)
 }
 
+// validate checks a payload about to be stored: against the schema, and for
+// values that the data column can't hold.
+func validate(def *metadata.Compiled, after map[string]any) []metadata.FieldError {
+	return metadata.AddUnstorable(def.Validate(after), after)
+}
+
 // categoryErrors validates an update's after, with D4's and D8's errors.
 // changed is whether the write changes the record's category.
 func (w *write) categoryErrors(ctx context.Context, changed bool, before, after, patch map[string]any) ([]metadata.FieldError, error) {
@@ -82,9 +91,9 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 				delete(after, f)
 			}
 		}
-		return entryErrors(w.def, after, w.def.Validate(after)), nil
+		return entryErrors(w.def, after, validate(w.def, after)), nil
 	}
-	fe := w.def.Validate(after)
+	fe := validate(w.def, after)
 	// A record that already lacks a required field may be edited (D4): only a
 	// field this write removes is an error, and one the caller may not read
 	// and sends as null, which must not tell whether it had a value (D8).
@@ -95,7 +104,7 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 		}
 		_, had := before[f]
 		if had {
-			fe = appendField(fe, missing(f))
+			fe = metadata.AddFieldError(fe, missing(f))
 		} else if _, sent := patch[f]; sent {
 			nulled = append(nulled, f)
 		}
@@ -105,7 +114,7 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 		return nil, err
 	}
 	for _, f := range hidden {
-		fe = appendField(fe, missing(f))
+		fe = metadata.AddFieldError(fe, missing(f))
 	}
 	return fe, nil
 }
@@ -116,11 +125,11 @@ func (w *write) categoryErrors(ctx context.Context, changed bool, before, after,
 func entryErrors(def *metadata.Compiled, after map[string]any, fe []metadata.FieldError) []metadata.FieldError {
 	category := def.CategoryOf(after)
 	if def.Retired(category) {
-		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(def.Selector()), Code: "category_retired"})
+		fe = metadata.AddFieldError(fe, metadata.FieldError{Path: "/" + escape(def.Selector()), Code: "category_retired"})
 	}
 	for _, f := range def.RequiredIn(category) {
 		if _, has := after[f]; !has {
-			fe = appendField(fe, missing(f))
+			fe = metadata.AddFieldError(fe, missing(f))
 		}
 	}
 	return fe

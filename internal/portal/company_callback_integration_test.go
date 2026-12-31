@@ -57,14 +57,14 @@ func TestCompanySignIn(t *testing.T) {
 		t.Errorf("identity = %s", row)
 	}
 
-	// The same person comes back, with another address at the company. The
-	// stored one stays.
+	// The same person comes back, with another address at the company, which
+	// replaces the stored one (ADR-017-E5 E5-1).
 	wantRedirect(t, "second sign-in", e.throughCompany(t, &browser{}, hostA, id, c, anaClaims(map[string]any{"email": "ANA.NEW@acme.example"})), pageDone)
 	if n, s := e.count(t, "external_identity", e.a), e.count(t, "external_session", e.a); n != 1 || s != 2 {
 		t.Errorf("%d people and %d sessions, want 1 and 2", n, s)
 	}
-	if got := scalar[string](t, e, "SELECT email FROM principals WHERE tenant_id = $1 AND kind = 'external'", e.a); got != email {
-		t.Errorf("stored address = %s", got)
+	if got := scalar[string](t, e, "SELECT email FROM principals WHERE tenant_id = $1 AND kind = 'external'", e.a); got != "ana.new@acme.example" {
+		t.Errorf("stored address = %s, want the one in use now", got)
 	}
 }
 

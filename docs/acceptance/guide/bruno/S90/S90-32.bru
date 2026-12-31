@@ -1,0 +1,33 @@
+meta {
+  name: S90.32 Switch it off: 200
+  type: http
+  seq: 32
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90_flow/state
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-s2
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": false
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('off', () => expect(N.json()).to.eql({ key: 's90_flow', enabled: false }));
+}
+
+docs {
+  It starts nothing from here on; the folder leaves it off.
+}

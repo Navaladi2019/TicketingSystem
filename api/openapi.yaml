@@ -78,6 +78,10 @@ paths:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions"
   /api/v1/entity-types/{key}/versions/{n}:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1versions~1{n}"
+  /api/v1/entity-types/{key}/actions:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1actions"
+  /api/v1/entity-types/{key}/actions/versions/{n}:
+    $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1actions~1versions~1{n}"
   /api/v1/entity-types/{key}/access:
     $ref: "paths/entity-types.yaml#/paths/~1api~1v1~1entity-types~1{key}~1access"
   /api/v1/entity-types/{key}/access:evaluate:
@@ -102,6 +106,10 @@ paths:
     $ref: "paths/number-formats.yaml#/paths/~1api~1v1~1number-formats~1{id}"
   /api/v1/number-formats/{id}/republish-linked:
     $ref: "paths/number-formats.yaml#/paths/~1api~1v1~1number-formats~1{id}~1republish-linked"
+  /api/v1/adapters:
+    $ref: "paths/adapters.yaml#/paths/~1api~1v1~1adapters"
+  /api/v1/adapters/{key}:
+    $ref: "paths/adapters.yaml#/paths/~1api~1v1~1adapters~1{key}"
   /api/v1/embedding-clients/{client_id}:
     $ref: "paths/embedding-clients.yaml#/paths/~1api~1v1~1embedding-clients~1{client_id}"
   /api/v1/tenant/settings/time-zone:
@@ -132,10 +140,28 @@ paths:
     $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:disable"
   /api/v1/external-users/{id}:enable:
     $ref: "paths/external-users.yaml#/paths/~1api~1v1~1external-users~1{id}:enable"
+  /api/v1/workflow-definitions:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions"
   /api/v1/workflow-definitions/{key}:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}"
   /api/v1/workflow-definitions/{key}/versions:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1versions"
+  /api/v1/workflow-definitions/{key}/versions/{n}:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1versions~1{n}"
+  /api/v1/workflow-definitions/{key}/draft:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft"
+  /api/v1/workflow-definitions/{key}/draft:check:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:check"
+  /api/v1/workflow-definitions/{key}/draft:publish:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:publish"
+  /api/v1/workflow-definitions/{key}/state:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1state"
+  /api/v1/workflow-runs/{id}:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}"
+  /api/v1/workflow-runs/{id}:stop:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:stop"
+  /api/v1/workflow-step-types:
+    $ref: "paths/workflow-step-types.yaml#/paths/~1api~1v1~1workflow-step-types"
   /api/v1/workflows/date-sweep:restart:
     $ref: "paths/workflows.yaml#/paths/~1api~1v1~1workflows~1date-sweep:restart"
   /api/v1/access/explain:
@@ -154,10 +180,16 @@ paths:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1history"
   /api/v1/records/{entity}/{id}/comments:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1comments"
+  /api/v1/records/{entity}/{id}/decisions:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1decisions"
+  /api/v1/records/{entity}/{id}/actions/{key}:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1actions~1{key}"
   /api/v1/records/{entity}/{id}/transitions:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1transitions"
   /api/v1/records/{entity}/{id}/links:
     $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1links"
+  /api/v1/records/{entity}/{id}/runs:
+    $ref: "paths/records.yaml#/paths/~1api~1v1~1records~1{entity}~1{id}~1runs"
 components:
   schemas:
     Problem:
@@ -203,6 +235,29 @@ components:
           type: string
         detail:
           type: string
+    WorkflowRunState:
+      type: string
+      enum: [running, waiting, finished, failed, stopped, unknown, needs_attention, ended]
+      x-enum-varnames: [RunRunning, RunWaiting, RunFinished, RunFailed, RunStopped, RunUnknown, RunNeedsAttention, RunEnded]
+      description: >
+        `ended`: the run is over and how it ended was not recorded.
+        `needs_attention`, for tenant admins and auditors only: the engine
+        keeps failing to continue the run. `unknown`: open, and where it is
+        can't be told. A run is `running` instead of `waiting` when waiting
+        would tell the caller something they may not see.
+    WorkflowRunResult:
+      type: [object, "null"]
+      description: >
+        The business result of the step the run ended at. Null when there is
+        none, and also when it is hidden from the caller: the two look the
+        same.
+      required: [key, label]
+      properties:
+        key:
+          type: string
+        label:
+          type: [string, "null"]
+          description: Null when the version gives it none; show the key.
     SecondApprovalProblem:
       type: object
       description: >

@@ -117,7 +117,7 @@ All are in `backlog`. Issue numbers run without a gap from TICK-1748 (P26-01) to
 | **D-26-8** | **Schedules at a clock change:** for `daily` and `weekly`, a time that doesn't exist runs at the next valid minute, and one that comes twice runs the first time only. `every_minutes` counts elapsed time and ignores clock changes. |
 | **D-26-9** | **One screens story, last.** The ADR lets screens start after S92 and slice 1. S99 also waits for S94 and S98, so the pages are designed and built once. Until then the API does everything. |
 | **D-26-10** | **One request for a CPU slot.** Each spike reports "harness ready" and stops. The Technical Lead then asks the owner once, for both. |
-| **D-26-11** | **Room for RFC-056** (a workflow step that calls an app, TICK-1738, read in rev 1, not accepted). P26-03 uses text columns with one named CHECK per rule, a partial claim index, and no UPDATE right for `nava_app`. Then the later trigger adds columns and replaces a CHECK, and rebuilds nothing. Nothing else of it is in this plan. |
+| **D-26-11** | **Room for a workflow step that calls an app** (corrected 2026-12-27: RFC-056 is accepted as [[ADR-024-A1-workflow-step-calls-an-app]]). P26-03 creates its three columns `acted`, `unanswered` and `pool` from the first migration on, and P26-01 measures them. P26-03 also uses text columns with one named CHECK per rule, a partial claim index, and no UPDATE right for `nava_app`. Then the later trigger adds columns and replaces a CHECK, and rebuilds nothing. The rest is in [PLAN-024-A1](plan-adr-024-a1.md), which also lists its small changes to P26-05, 06, 12 and 19. |
 | **D-26-12** | **No grooming meeting** (as D-23A1-7, D-25-9): three reviewers checked the design twice and the CTO ruled on it. Fresh readers checked the four stories (no blocker) and the two spikes (one blocker: C7). The other tasks get that check just before their story is released, with the spikes' results in. |
 
 ## Confirmed by the Solution Architect
@@ -176,7 +176,7 @@ No two open stories change the same file, so these stories run one after another
 | The agent for databases without a public address (D27, own RFC) | First signed customer who has one | Solution Architect |
 | `records.create` | First customer need, with a limit per origin | Solution Architect |
 | CEL, Starlark | A condition that must compute a value | Solution Architect |
-| Workflow steps that call an app | TICK-1738 is accepted; it gets its own plan | Technical Lead |
+| Workflow steps that call an app | Accepted as ADR-024-A1; planned in [PLAN-024-A1](plan-adr-024-a1.md) (S116, S117) | Technical Lead |
 | Logs of apps that reach tickets | ADR-012's rule for AI run text is built | Solution Architect |
 
 No isolation, approval or exactly-once work is cut.

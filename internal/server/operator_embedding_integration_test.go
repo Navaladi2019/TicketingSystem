@@ -37,7 +37,6 @@ type fakeHostAdmin struct {
 	// loseReplyOnce makes the next create succeed in the IdP and return an
 	// error, as a process that died right after the Keycloak create would.
 	loseReplyOnce bool
-	is            *fakeIntegrationState
 }
 
 func newFakeHostAdmin() *fakeHostAdmin { return &fakeHostAdmin{clients: map[string]fakeClient{}} }
@@ -123,8 +122,7 @@ func TestRegisterEmbeddingClientRefusesInvalidBodyAndWritesNothing(t *testing.T)
 
 // covers: registerEmbeddingClient 422
 // display_name is readable by every tenant: a tenant's derived alias or id in
-// it is 422 invalid_embedding_client and nothing is written. So is kind
-// integration.
+// it is 422 invalid_embedding_client and nothing is written.
 func TestRegisterEmbeddingClientRefusesTenantNamesInDisplayName(t *testing.T) {
 	v := newIDEnv(t, nil)
 	op := v.operatorToken(t)
@@ -132,9 +130,6 @@ func TestRegisterEmbeddingClientRefusesTenantNamesInDisplayName(t *testing.T) {
 		rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "name-"+name, registerBody("host-named", name))
 		wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidEmbeddingClient)
 	}
-	rec := v.call(t, http.MethodPost, embeddingClientsPath, op, "named-integration",
-		strings.Replace(integrationBody("host-named", v.e.a.id), "Sample backend", "t-"+v.e.a.id.String(), 1))
-	wantStatus(t, rec, http.StatusUnprocessableEntity, problem.InvalidEmbeddingClient)
 	if clients, _ := v.hosts.snapshot(); clients != 0 || v.registryRows(t, "host-named") != 0 {
 		t.Errorf("a refused display_name wrote an IdP client (%d) or a row", clients)
 	}
