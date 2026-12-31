@@ -1608,6 +1608,62 @@ comment.</p>
 <td>in progress (not on main)</td>
 <td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
 </tr>
+<tr>
+<td><code>20261231010000</code></td>
+<td><code>20261231010000_ai_audit_checks.sql</code></td>
+<td>TICK-1348 (S37 P13-10; ADR-012 D7, D10): the audit subject types of the AI configuration tables: tenant_ai_settings, ai_model_config, agent_version.</td>
+<td>in progress (not on main)</td>
+<td><code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
+</tr>
+<tr>
+<td><code>20261231010100</code></td>
+<td><code>20261231010100_ai_settings_agent_version.sql</code></td>
+<td>TICK-1348 (S37 P13-10; ADR-012 D7, D10): a customer's AI settings, and the versions of its agents.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261231010200</code></td>
+<td><code>20261231010200_ai_model_config.sql</code></td>
+<td>TICK-1348 (S37 P13-10; ADR-012 D7; ADR-023 D3; the Solution Architect's decision on TICK-1330, 2026-12-31): the models a customer has set up.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261231010300</code></td>
+<td><code>20261231010300_agent_run.sql</code></td>
+<td>TICK-1348 (S37 P13-10; ADR-012 D2, D10; ADR-012-E2, E4, E6, A3; ADR-024-E1): an agent's run, what it said and did, its texts and its secret key.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261231010400</code></td>
+<td><code>20261231010400_ai_suggestion.sql</code></td>
+<td>TICK-1348 (S37 P13-10; ADR-012-E5 E5-1; ADR-012-A3 P9): ai_suggestion, an action that waits for a person's approval.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261231010500</code></td>
+<td><code>20261231010500_workflow_ref_ai_applied.sql</code></td>
+<td>TICK-1348 (S37 P13-10; ADR-012-A3 P16, D-13-18): how many actions each AI step of a failed run applied, copied to the row of the run that retries it: {"&lt;agent_run.step_id&gt;": &lt;applied_count&gt;}.</td>
+<td>in progress (not on main)</td>
+<td><code>workflow_ref_ai_applied</code> NOT VALID, validated in <code>20261231010700</code></td>
+</tr>
+<tr>
+<td><code>20261231010600</code></td>
+<td><code>20261231010600_ai_audit_checks_validate.sql</code></td>
+<td>TICK-1348 (S37 P13-10): validates 20261231010000's CHECK in a transaction of its own.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
+</tr>
+<tr>
+<td><code>20261231010700</code></td>
+<td><code>20261231010700_workflow_ref_ai_applied_validate.sql</code></td>
+<td>TICK-1348 (S37 P13-10): validates 20261231010500's CHECK in a transaction of its own.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>workflow_ref_ai_applied</code> (added in <code>20261231010500</code>)</td>
+</tr>
 </tbody>
 </table>
 </article>

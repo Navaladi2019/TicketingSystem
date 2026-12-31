@@ -2376,6 +2376,38 @@
     {
       "file": "20261230030100_workflow_run_stop_audit_checks_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261231010000_ai_audit_checks.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010100_ai_settings_agent_version.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010200_ai_model_config.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010300_agent_run.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010400_ai_suggestion.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010500_workflow_ref_ai_applied.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010600_ai_audit_checks_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010700_workflow_ref_ai_applied_validate.sql",
+      "on_main": false
     }
   ]
 }

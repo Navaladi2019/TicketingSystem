@@ -392,6 +392,10 @@ TICK-1957: ADR-024 D6, D7, D8 and D11, ADR-024-E1 E1-5. Tests:
 - **The primary key is the only index.** It starts with `(tenant_id, run_id)`,
   which serves the cascade and the read of one run's log. SP-3 measured the log
   ([tick1563-sp3.md](../spikes/tick1563-sp3.md)).
+- **`ai_applied`** (TICK-1348, `20261231010500`, D-13-18): on a retry, how many
+  actions each AI step of the failed run applied, as `{"<step id>": <count>}`.
+  Only the insert writes it, and only a retry may have it. See
+  [AI tables](ai-tables.md).
 - **`needs_attention_at`:** only `nava_worker` may update it. The hourly check is
   the only code that should.
 - **Chain of starters:** NULL means not recorded, as for every run from before
