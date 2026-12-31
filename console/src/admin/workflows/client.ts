@@ -135,7 +135,8 @@ export interface WorkflowDraft {
 export interface WorkflowClient {
   whoami(): Promise<{ admin: boolean; time_zone: string }>
   list(): Promise<WorkflowSummary[]>
-  recordTypes(): Promise<RecordType[]>
+  /** `signal` stops further requests when the page is left; `recent` takes what another page has just read. */
+  recordTypes(opts?: { signal?: AbortSignal; recent?: boolean }): Promise<RecordType[]>
   /** `GET /workflow-step-types`: what the "Add a step" menu lists and what the step forms are drawn from. */
   stepTypes(): Promise<StepType[]>
   /** The draft and its ETag. Without a saved draft: the live version as the start of one, with `etag` null. */

@@ -61,6 +61,8 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
   const saver = useDraftSaving(client, workflowKey, draft, timing, () => (unanswered.current = null))
   const { reset } = saver
 
+  // Aborted when the page is left, so the record types are not read on.
+  const left = React.useRef<AbortController>(null)
   const load = React.useCallback(() => {
     setLoaded(null)
     client.whoami().then(
@@ -76,7 +78,7 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
             throw error
           },
         )
-        Promise.all([read, client.stepTypes(), client.recordTypes()]).then(
+        Promise.all([read, client.stepTypes(), client.recordTypes({ signal: left.current!.signal, recent: true })]).then(
           ([{ draft, etag }, stepTypes, records]) => {
             reset(draft, etag)
             setHistory(newHistory(draft))
@@ -88,7 +90,11 @@ export function BuilderPage({ client, workflowKey, onBack, onPublished, onUnsave
       () => setLoaded("error"),
     )
   }, [client, workflowKey, reset])
-  React.useEffect(load, [load])
+  React.useEffect(() => {
+    const page = (left.current = new AbortController())
+    load()
+    return () => page.abort()
+  }, [load])
   const missingHeading = React.useRef<HTMLHeadingElement>(null)
   React.useEffect(() => missingHeading.current?.focus(), [loaded])
 
