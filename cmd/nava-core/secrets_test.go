@@ -65,8 +65,8 @@ func sealingKeys(t *testing.T, env map[string]string) []string {
 	}()
 
 	url := "http://" + admin + "/metrics"
-	if code := get(t, url); code != http.StatusOK { // waits for the listener
-		t.Fatalf("/metrics = %d", code)
+	if code, body := getBody(t, url); code != http.StatusOK { // waits for the listener
+		t.Fatalf("/metrics = %d: %s", code, body)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -80,6 +80,9 @@ func sealingKeys(t *testing.T, env map[string]string) []string {
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("/metrics = %d: %s", resp.StatusCode, body)
 	}
 	var keys []string
 	for _, m := range regexp.MustCompile(`(?m)^nava_secrets_sealing_key\{(.*)\} 1$`).FindAllStringSubmatch(string(body), -1) {
@@ -109,9 +112,11 @@ func TestRunStartsWithOrWithoutTheSecretFiles(t *testing.T) {
 		"inbound only": {map[string]string{inboundKey: in}, []string{"inbound " + inID}},
 		"all":          {map[string]string{inboundKey: in, outboundKey: out, pepperKey: pepper}, []string{"inbound " + inID, "outbound " + outID}},
 	} {
-		if got := sealingKeys(t, tc.env); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: sealing keys %q, want %q", name, got, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			if got := sealingKeys(t, tc.env); !slices.Equal(got, tc.want) {
+				t.Errorf("sealing keys %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

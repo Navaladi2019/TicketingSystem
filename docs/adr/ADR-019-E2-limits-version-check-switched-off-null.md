@@ -15,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 ACCEPT WITH
 
 # ADR-019 erratum E2: four rules of named actions that the design left out
 
-**Status: ACCEPTED, 2026-12-30,** by the Solution Architect, after the Technical Architect's three changes to the text ([critique](ADR-019/E2/critique/technical-architect-round1.md)) and the comprehension check. Changes no code: for people who run an action, all of it is in `main`. What it says about workflows and AI is for the stories that build them.
+**Status: ACCEPTED, 2026-12-30,** by the Solution Architect, after the Technical Architect's three changes to the text ([critique](ADR-019/E2/critique/technical-architect-round1.md)) and the comprehension check. Changes no code: for people who run an action, all of it is in `main`. What it says about workflows and AI is for the stories that build them. **Updated 2026-12-31:** the `null` rule for workflows is built (TICK-1966, PR #1639); no decision changed.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead; see [below](#invariant-check-adr-001).
 
@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 ACCEPT WITH
 
 **Codes used below:**
 - **[ADR-019](ADR-019-tenant-ontology.md)** = the design for named actions, routing rules and date starts. **D5** = running an action, **D7** = its condition language, **D14** = every new step ships in two releases. **[A1](ADR-019-A1-assignment-fairness-and-link-cap.md)** = its first amendment; **A1-5** = the order in which a workflow step locks rows. **[A3](ADR-019-A3-actions-on-the-record-type.md)** = its third, which gives each record type a **document** of actions; **A3-4** = the checks when a document is published, **A3-7** = the checks on an action that AI proposes, **A3-10** = a person approves every AI action that starts a workflow, **A3-14** = the limits. **[ADR-024](ADR-024-workflow-builder-and-run-view.md) D5** = drafts, checks, and switching a workflow off. **E2-*n*** = a decision here.
-- **S80** = the story that built named actions for people. **S81**, **S82** = the two releases of the workflow steps `action` (run one action) and `rules` (use a table of routing rules, a **rule set**, to pick one). **S40** = the first AI step. **TICK-1966** = the task for E2-4 in workflows.
+- **S80** = the story that built named actions for people. **S81**, **S82** = the two releases of the workflow steps `action` (run one action) and `rules` (use a table of routing rules, a **rule set**, to pick one). **S40** = the first AI step. **TICK-1966** = the task that built E2-4 for workflows.
 - **Input** = a value given when an action runs; `params` describes the inputs. **Criteria** = the conditions of an action, which must hold or it is refused; a **`field`** condition compares a field of the record with a fixed value, a **`param`** condition compares an input with one. **Suggestion** = an AI's proposal that waits for a person, the **accepter**. **Signal** = the message that tells the waiting workflow that it was accepted. **Path** = the JSON pointer to a value (RFC 6901), such as `/properties/team/type`.
 - **`Parse`**, **`Check`** = the two Go functions in `internal/entityactions` that read a document. `Parse` reads it at publish and again whenever a stored one runs. `Check` runs only at publish.
 - **`If-Match`** = the request header with the record version the person was looking at. **`action_run`** = the audit entry of an action; its **`refused`** lists workflows that didn't start. **Cause** = the change that began a chain of automatic steps. A workflow start is **claimed** once per record and cause, and a second claim is refused and leaves a **`cascade_cycle`** entry: this is what ends loops.
@@ -104,9 +104,8 @@ flowchart LR
 
 The comparison is shared, so workflows have the same trap in a trigger's `when`, a `condition` step and a `branch` step.
 
-- **Decided, not built yet:** publishing a workflow, and `draft:check` (the check of an unpublished one), will refuse `null` there too, with 422 `workflow_definition_invalid` and the same rule `null_comparison`. TICK-1966 builds it, before the first installation exists.
-- **Only publish and `draft:check` refuse it, never the parsing that the worker runs.** So published versions keep running unchanged, and a draft can still be saved with `null`.
-- **Until TICK-1966 is in `main`,** a workflow can still be published with such a condition.
+- **Built, in `main` since 2026-12-31 (TICK-1966, PR #1639):** publishing a workflow, its trial run (`dry_run`) and `draft:check` (the check of an unpublished one) refuse `null` there too, as the compared value or as an element of an `in` list. The rule is the same, `null_comparison`; publishing answers it with 422 `workflow_definition_invalid`.
+- **Only publish and `draft:check` refuse it, never the parsing that the worker runs.** So versions published before keep running unchanged, but publishing such a workflow again is refused. A draft can still be saved with `null`.
 
 **Why `null` is a trap:** an empty field, or an input that wasn't given, is missing from what a condition reads. A missing value equals nothing, not even `null`. So "assignee is not `null`" is true for a ticket without an assignee too: it looks like a safeguard and protects nothing. "Assignee is `null`" doesn't find such a ticket.
 
@@ -126,12 +125,12 @@ The comparison is shared, so workflows have the same trap in a trigger's `when`,
 
 ## Consequences
 
-- **No code changes from this erratum.** S81 builds E2-2, with its lock, and E2-3 for the `action` step, and moves the `not_available` refusals (E2-1), and S82 lets administrators publish it. S82 builds E2-4 for rule sets, S40 builds E2-2 and E2-3 for AI, TICK-1966 builds E2-4 for workflows.
+- **No code changes from this erratum.** S81 builds E2-2, with its lock, and E2-3 for the `action` step, and moves the `not_available` refusals (E2-1), and S82 lets administrators publish it. S82 builds E2-4 for rule sets, S40 builds E2-2 and E2-3 for AI, and TICK-1966 has built E2-4 for workflows.
 - **An action can't yet require "someone is assigned" or "nobody is assigned".** A condition "is empty" can be added later without breaking a stored document. *Look again when* a customer needs it.
 
 ## Tests
 
-**Evidence for what is built** (S80, green in CI on PR #1617):
+**Evidence for what is built** (green in CI: S80 on PR #1617, TICK-1966 on PR #1639):
 
 | Rule | Tests |
 |---|---|
@@ -139,6 +138,7 @@ The comparison is shared, so workflows have the same trap in a trigger's `when`,
 | E2-2 | `TestActionRefusalsWriteNothing`, `TestActionNeedsEveryWriteRight`, `TestActionLosingARaceIsStale` |
 | E2-3 | `TestActionSkipsAWorkflowThatIsSwitchedOff`: 200, no claim, no `cascade_cycle` entry, the other workflow starts, and after switching on it starts for the same cause |
 | E2-4 | `TestPutActionsChecksTheDocument`; the `null` cases in `internal/entityactions/run_test.go` |
+| E2-4, workflows | `TestCheckNullComparison`; `TestWorkflowCheckAndPublishSayTheSame`: publish and `draft:check` give the same answer and write nothing; `TestWorkflowStoredVersionThatComparesWithNull`: a stored version still loads, starts and chooses its steps as before (tested without Temporal), and publishing it again is refused |
 
 **To add in the stories that build the rest:**
 

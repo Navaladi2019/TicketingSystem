@@ -27,7 +27,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Erratum [ADR-024-E4](ADR-024-E4-a-failed-run-hides-the-choice.md) (ACCEPTED 2026-12-30).** D8: the page of a **failed** run ends before the first step that is, or lies behind, a choice hidden from the reader. A retried run shows no steps and no result to anyone from whom any choice in the workflow is hidden. The board counts a failed run only under "Failed". CI-8 gains cases.
 
-> **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (ACCEPTED 2026-12-30).** D5: a named action that starts a switched-off workflow still saves; the workflow doesn't start. The check and publish will refuse `null` in a condition (TICK-1966).
+> **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (ACCEPTED 2026-12-30).** D5: a named action that starts a switched-off workflow still saves; the workflow doesn't start. The check and publish refuse `null` in a condition (built 2026-12-31, TICK-1966).
 
 > **Erratum [ADR-019-E3](ADR-019-E3-refused-action-and-rules-reads.md) (ACCEPTED 2026-12-31).** D8: a `rules` step counts as reading every field, on the run page too, which is stricter than RFC-050. So does every `action` step.
 

@@ -332,6 +332,8 @@
             label: "E2: the contrast check covers main button text on hover"
           - page: adr/adr-007-e3.md
             label: "E3: the SAML check compares who issued the sign-in answer"
+          - page: adr/adr-007-e4.md
+            label: "E4: AI agents before app keys"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -386,6 +388,8 @@
             label: "A2: two admins for an app that reaches records"
           - page: adr/adr-012-a3.md
             label: "A3: one exit from an AI step"
+          - page: adr/adr-012-a4.md
+            label: "A4: an accuracy test before AI triage opens"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
           - page: adr/adr-012-e2.md
@@ -428,6 +432,8 @@
         children:
           - page: adr/adr-016-a1.md
             label: "A1: the operator service no longer reaches every customer's data"
+          - page: adr/adr-016-a2.md
+            label: "A2: restores through nava-directory"
           - page: adr/adr-016-e1.md
             label: "E1: the upgrade deletes the retired account"
       - page: adr/adr-017.md
@@ -518,6 +524,8 @@
         children:
           - page: adr/adr-030-e1.md
             label: "E1: keys, shared texts and the sending cap"
+      - page: adr/adr-031.md
+        label: "ADR-031 Giving a customer an administrator again"
     - page: stories/index.md
       label: "Stories"
       children:
