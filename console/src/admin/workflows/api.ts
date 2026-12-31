@@ -204,7 +204,8 @@ async function pages<T>(read: (cursor?: string) => Promise<{ items: T[]; next_cu
 export function createWorkflowClient(api: NavaClient, words: Words): WorkflowClient {
   /** A create that may or may not have reached the server. */
   let unanswered: { wanted: string; key: string; request: string; idempotencyKey: string } | undefined
-  const definitions = () => pages<WorkflowDefinitionSummary>((cursor) => api.workflows.list({ ...(cursor ? { cursor } : {}), limit: 100 }))
+  const definitionsPage = (cursor?: string) => api.workflows.list({ ...(cursor ? { cursor } : {}), limit: 100 })
+  const definitions = () => pages<WorkflowDefinitionSummary>(definitionsPage)
   const refused = async <T,>(work: Promise<T>): Promise<T> => {
     try {
       return await work
@@ -213,26 +214,27 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
     }
   }
 
-  async function draft(key: string): Promise<{ draft: WorkflowDraft; etag: string | null }> {
+  async function draft(key: string, signal?: AbortSignal): Promise<{ draft: WorkflowDraft; etag: string | null }> {
     try {
-      const { text, etag } = await api.workflows.draft(key)
+      const { text, etag } = await patient(() => api.workflows.draft(key), signal)
       return { draft: draftFrom(key, text), etag }
     } catch (error) {
       if (!(error instanceof NavaProblem && error.status === 404)) throw error
     }
     // No draft: the live version is the start of one.
-    const live = (await api.workflows.versions(key, { limit: 1 })).items[0]!
-    return { draft: draftFrom(key, (await api.workflows.version(key, live.version)).text, live.version), etag: null }
+    const live = (await patient(() => api.workflows.versions(key, { limit: 1 }), signal)).items[0]!
+    const { text } = await patient(() => api.workflows.version(key, live.version), signal)
+    return { draft: draftFrom(key, text, live.version), etag: null }
   }
 
   return {
-    async whoami() {
-      const me = await api.me.get()
+    async whoami({ signal } = {}) {
+      const me = await patient(() => api.me.get(), signal)
       return { admin: me.group_paths.some((g) => g.path.replace(/^\/+/, "") === "admins"), time_zone: me.time_zone ?? me.tenant_time_zone ?? "UTC" }
     },
-    list: () =>
+    list: ({ signal } = {}) =>
       refused(
-        definitions().then((rows) =>
+        pages<WorkflowDefinitionSummary>((cursor) => patient(() => definitionsPage(cursor), signal)).then((rows) =>
           rows.map(
             (r): WorkflowSummary => ({
               key: r.key,
@@ -269,8 +271,8 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
           return out
         })(),
       ),
-    stepTypes: () => refused(api.workflows.stepTypes() as Promise<unknown> as Promise<StepType[]>),
-    draft: (key) => refused(draft(key)),
+    stepTypes: ({ signal } = {}) => refused(patient(() => api.workflows.stepTypes() as Promise<unknown> as Promise<StepType[]>, signal)),
+    draft: (key, { signal } = {}) => refused(draft(key, signal)),
     saveDraft: (key, content, etag) => refused(api.workflows.saveDraft(key, draftRequest(content), { etag }).then((r) => ({ etag: r.etag, saved_at: new Date().toISOString() }))),
     createDraft: ({ name, entity, on, field }) =>
       refused(

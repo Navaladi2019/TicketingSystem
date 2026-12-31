@@ -135,9 +135,14 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
   // Aborted when the page is left, so the record types are not read on.
   const left = React.useRef<AbortController>(null)
   const load = React.useCallback(() => {
-    Promise.all([client.list(), client.recordTypes({ signal: left.current!.signal }), client.whoami()]).then(
-      ([rows, types, me]) => setData({ rows, types, admin: me.admin, zone: me.time_zone }),
-      (error: unknown) => setData(error instanceof WorkflowError && error.status === 403 ? "denied" : "error"),
+    const { signal } = left.current!
+    Promise.all([client.list({ signal }), client.recordTypes({ signal }), client.whoami({ signal })]).then(
+      ([rows, types, me]) => {
+        if (!signal.aborted) setData({ rows, types, admin: me.admin, zone: me.time_zone })
+      },
+      (error: unknown) => {
+        if (!signal.aborted) setData(error instanceof WorkflowError && error.status === 403 ? "denied" : "error")
+      },
     )
   }, [client])
   React.useEffect(() => {

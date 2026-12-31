@@ -1,5 +1,6 @@
 // TICK-1970, Build 9 (a bug from S87): reading the record types must not run into the API's own rate limit.
 // The real WorkflowClient over @nava/sdk and a stubbed server.
+import * as React from "react"
 import { describe, expect, it } from "vitest"
 import { page } from "vitest/browser"
 import { createClient } from "@nava/sdk"
@@ -18,7 +19,7 @@ const DRAFT = `{"key":"a_b","body":${BODY},"layout":null,"name":"Escalation","la
 const typeKey = (n: number) => `type_${String(n).padStart(2, "0")}`
 
 /** `limited` answers 429 that many times for one type. `open` and `most` count the requests under way. */
-function server(opts: { types: number; limited?: { key: string; times: number; after?: number }; delay?: number }) {
+function server(opts: { types: number; limited?: { key: string; times: number; after?: number }; once?: string; noDraft?: boolean; delay?: number }) {
   const asked: string[] = []
   const count = { open: 0, most: 0 }
   let refused = 0
@@ -32,6 +33,10 @@ function server(opts: { types: number; limited?: { key: string; times: number; a
       count.most = Math.max(count.most, ++count.open)
       try {
         await new Promise((r) => setTimeout(r, opts.delay ?? 2))
+        if (path === opts.once && asked.filter((p) => p === path).length === 1) return json({ code: "rate_limited" }, 429, { "Retry-After": "0" })
+        if (opts.noDraft && path.endsWith("/draft")) return json({ code: "not_found" }, 404)
+        if (path === "workflow-definitions/a_b/versions") return json({ items: [{ version: 1 }] })
+        if (path === "workflow-definitions/a_b/versions/1") return json(DRAFT)
         if (path === "me") return json({ ...ME, group_paths: [{ id: "a", path: "admins" }] })
         if (path === "groups") return json({ items: [] })
         if (path === "workflow-step-types") return json({ step_types: STEP_TYPES })
@@ -116,5 +121,42 @@ describe("reading the record types", () => {
     await builder(createWorkflowClient(api, WORDS))
     await opened()
     expect(reads()).toHaveLength(24)
+  })
+
+  // Review of PR #1638: with about 50 types the burst is used up before the builder's own first request.
+  it.each(["me", "workflow-step-types", "workflow-definitions/a_b/draft"])("repeats %s after one 429, and the builder opens", async (path) => {
+    const { client, asked } = server({ types: 3, once: path })
+    await builder(client)
+    await opened()
+    expect(asked.filter((p) => p === path)).toHaveLength(2)
+  })
+
+  it.each(["workflow-definitions/a_b/versions", "workflow-definitions/a_b/versions/1"])("with no draft, repeats %s after one 429, and the builder opens", async (path) => {
+    const { client, asked } = server({ types: 3, noDraft: true, once: path })
+    await builder(client)
+    await opened()
+    expect(asked.filter((p) => p === path)).toHaveLength(2)
+  })
+
+  it.each(["me", "workflow-definitions"])("repeats %s after one 429, and the list opens", async (path) => {
+    const { client, asked } = server({ types: 3, once: path })
+    await renderState(fakeApi().api, <WorkflowsPage client={client} onOpen={() => {}} />)
+    await expect.element(page.getByText("No workflows yet"), { timeout: 5000 }).toBeVisible()
+    expect(asked.filter((p) => p === path)).toHaveLength(2)
+  })
+
+  it("says nothing about a load that was stopped", async () => {
+    const { client } = server({ types: 3, delay: 100 })
+    const never = { ...client, list: () => new Promise<never>(() => {}) }
+    let swap = () => {}
+    function Swapping() {
+      const [shown, setShown] = React.useState(client)
+      swap = () => setShown(never)
+      return <WorkflowsPage client={shown} onOpen={() => {}} />
+    }
+    await renderState(fakeApi().api, <Swapping />)
+    swap()
+    await new Promise((r) => setTimeout(r, 500))
+    expect(document.body.textContent).not.toContain("load your workflows")
   })
 })
