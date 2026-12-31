@@ -84,7 +84,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S80: Named actions on a record type, and why a record changed](s80.md)
 - [S85: A safe place for other systems' keys, and connectors a customer can switch on](s85.md)
 - [S87: Draw a workflow on a screen, or build it by keyboard](s87.md)
-- [S89: See a ticket's workflows, open a run, and stop it](s89.md) (built, waiting for acceptance)
+- [S89: See a ticket's workflows, open a run, and stop it](s89.md)
 - [S90: Draft, check, publish and switch off a workflow through the API](s90.md)
 - [S103: Two people get an email within minutes when our workflow engine stops](s103.md)
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)

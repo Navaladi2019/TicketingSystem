@@ -755,7 +755,10 @@ stories:
   - id: S89
     issue: TICK-1677
     title: See a ticket's workflows, open a run, and stop it
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-31
+    verdict_comment: "TICK-1677 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s89 on the story PR into main"
     bruno: [S89, S89-kit]
     evidence:
       - docs/acceptance/S89/README.md

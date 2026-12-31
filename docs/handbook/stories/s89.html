@@ -17,10 +17,9 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S89: See a ticket&#x27;s workflows, open a run, and stop it</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S89: See a ticket&#x27;s workflows, open a run, and stop it</h1>
-<p>Story TICK-1677 (PLAN-024; <a href="../adr/adr-024.html">ADR-024</a> D6 to D8, D11 and D12). Status: <strong>built, waiting for acceptance</strong>.</p>
+<p>Story TICK-1677 (PLAN-024; <a href="../adr/adr-024.html">ADR-024</a> D6 to D8, D11 and D12). Status: <strong>delivered</strong>, accepted 2026-12-31.</p>
 <table>
 <thead>
 <tr>
@@ -73,7 +72,7 @@
 <tr>
 <td>TICK-1960</td>
 <td>This handbook update</td>
-<td>the PR of <code>TICK-1960/s89-handbook</code></td>
+<td>#1631</td>
 </tr>
 </tbody>
 </table>
@@ -185,7 +184,7 @@ make console-browsers CONSOLE_BROWSERS=chromium
 make acceptance-s89
 </code></pre>
 <p>This <strong>deletes the local stack's volumes</strong> and starts a fresh stack. The <a href="../../../docs/acceptance/S89/README.md">kit's README</a> has the checks to do by hand, and the users. On a fresh stack that is already up, <code>sh scripts/acceptance/s89.sh</code> runs only this kit.</p>
-<p><strong>Result:</strong> passed on a fresh stack on 2026-12-31, at commit <code>21083a066ff</code> (<a href="../../../docs/acceptance/S89/fresh-stack-run.txt">transcript</a>, <a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/52866301559">GitHub Actions run 52866301559</a>). Checks 1 to 6 ran twice, and the kits of S36 and S90 passed on the same stack. The kit runs the hourly check every minute (<code>NAVA_RUN_CHECK_INTERVAL=1m</code>).</p>
+<p><strong>Result:</strong> passed on a fresh stack on 2026-12-31, at commit <code>21083a066ff</code> (<a href="../../../docs/acceptance/S89/fresh-stack-run.txt">transcript</a>, <a href="https://github.com/Navaladi2019/TicketingSystem/actions/runs/52866301559">GitHub Actions run 52866301559</a>). Checks 1 to 6 ran twice, and the kits of S36 and S90 passed on the same stack. The kit runs the hourly check every minute (<code>NAVA_RUN_CHECK_INTERVAL=1m</code>). The final run, with the newest <code>main</code>, is the check <code>acceptance-s89</code> on the story's pull request into <code>main</code>.</p>
 <p><strong>In CI:</strong> the workflow <code>acceptance-s89</code> runs all of this. The stack case <code>s89_workflow_runs</code> runs the kit alone in the full tier of <code>ci</code>.</p>
 <p><strong>Isolation:</strong> another tenant's run answers like one that doesn't exist (<code>TestWorkflowRunNotFoundIsOneAnswer</code>). The step log is separated by row-level security (<code>TestTICK1957WalkLogTenantIsolation</code>), and the check asks only about its own tenant's runs (<code>TestThePortAsksOnlyAboutTheVerifiedTenantsRuns</code>).</p>
 <h2 id="upgrade">Upgrade</h2>

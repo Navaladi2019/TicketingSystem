@@ -3904,6 +3904,24 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>Fix: <code>unknown_field</code> for conditions and branch cases, in S82 (P19-31, TICK-1571), and in any case before the first customer goes live</td>
 <td><a href="../../../internal/workflowdefs/check.go"><code>check.go</code></a></td>
 </tr>
+<tr>
+<td>AR-TICK-1967-01 (a record can pass 1 MiB of written-out numbers in total)</td>
+<td>🟡 Low</td>
+<td>Numbers in fields a caller may not read are left out of the limit, so that a refusal can't tell their length. A record can therefore pass 1 MiB when users who see different fields each fill their own part, or when someone may write a free-form field but not read it. A workflow's or system write is limited only in what it sends itself, so it can take a record past 1 MiB too. The largest case is a workflow that moves records between categories: it sets values aside and brings them back unchecked. If users can trigger it both ways, they can add up to about 1 MiB each round, with no fixed total. All of these need an administrator to set up the access or the workflow. Availability only.</td>
+<td>Accepted by the Solution Architect (2026-12-30, workflow writes 2026-12-31, TICK-1967)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A record far over the limit turns up in production, users can set up field access themselves, or a workflow can send values read from a record</td>
+<td><a href="../../../docs/architecture/metadata-engine.md#numbers-that-are-long-when-written-out">Numbers that are long when written out</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1954-01 (checking a few records at once can fill a small server's memory)</td>
+<td>🟡 Low</td>
+<td>The limit on the work of checking a record bounds memory less tightly than time. One record just under it can hold about 230 MB of problems until its check ends (calculated), and a very deep one used 256 MB of stack. A handful of such requests at once could fill a small server's memory. Availability only.</td>
+<td>Accepted with TICK-1954, recorded by TICK-1967 (2026-12-31)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>When we decide how much memory <code>nava-core</code> gets in production, or if it ever runs out. Remedy: a limit, for each customer, on how many expensive checks run at once</td>
+<td><a href="../../../internal/metadata/worklimit.go"><code>worklimit.go</code></a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
