@@ -32,7 +32,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket. A named action is a change with a name, such as "Assign to person", that an administrator defines once. Soon workflows can run such actions. We settle what a workflow does when its action is refused, and which administrators may see that part of the workflow.</dd>
 <dt>Today</dt><dd>Workflows can't run named actions yet. The design says what happens if the action's own conditions don't hold: the workflow takes a path called "if the action is refused". It doesn't say what happens if, for example, the person that the action should assign has left the company.</dd>
-<dt>What's new</dt><dd>(1) Every refusal is treated alike. The ticket stays as it was, and the workflow takes the path "if the action is refused". If its author drew no such path, the workflow fails. (2) A step can also pick its action from a table of rules, such as "network problems go to the network team". Which rule matched can tell something about the ticket. So an administrator who may not see every field of the ticket sees no steps after such a step.</dd>
+<dt>What's new</dt><dd>(1) Every refusal is treated alike. The ticket stays as it was, and the workflow takes the path "if the action is refused". If its author drew no such path, the workflow fails. (2) A step can also pick its action from a table of rules, such as "network problems go to the network team". Which rule matched can tell something about the ticket. So an administrator who may not see every field of the ticket sees no steps after such a step. (3) A ticket has a list of the actions that ran on it. People who may not see every field no longer see the actions of workflows there, because "ran" or "didn't run" could tell them something about a hidden field.</dd>
 <dt>Who is affected</dt><dd>Administrators who draw workflows: one removed person no longer ends the workflow, if they drew the path. Administrators with a hidden field see less of these workflows. No customer can see another's data.</dd>
 <dt>Risks</dt><dd>A workflow with a wrong value looks as if it works, but always takes the other path. The ticket's list of actions tells an administrator who sees every field why. Also, if a workflow without that path fails, colleagues can guess that a condition on a hidden field didn't hold.</dd>
 <dt>How we'll know it worked</dt><dd>Automatic tests come with the program. In one, a workflow assigns a ticket to a removed person: the ticket must stay unchanged and the workflow must go on along the other path. In another, two administrators open the same workflow, and only the one who may see every field sees the steps after the table of rules.</dd>
@@ -63,12 +63,14 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Runs one action, without that path</td><td>Only if the action's conditions use a field hidden from them</td></tr>
 </tbody></table>
 
+<p>The ticket's list of actions leaves out every action of a workflow for anyone from whom a field is hidden. Everyone else sees whether it ran, and only administrators see why it didn't.</p>
+
 <h2>4. Options considered</h2>
 <table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
 <tr><td>Always fail the workflow when a value is invalid</td><td><span class="bad">Rejected.</span> One removed person would end every run of it, and trying again would fail too.</td></tr>
 <tr><td>A separate path for invalid values</td><td><span class="bad">Rejected.</span> One more path to draw in every workflow. The stored reason tells the cases apart.</td></tr>
 <tr><td>Go on as if the action had run</td><td><span class="bad">Rejected.</span> The workflow would act as if the ticket had been assigned.</td></tr>
-<tr><td>Make the path "if the action is refused" compulsory</td><td><span class="bad">Rejected for now.</span> Today's step that changes fields leaves it to the author. We look again if our security reviewer asks for it.</td></tr>
+<tr><td>Make the path "if the action is refused" compulsory</td><td><span class="bad">Rejected.</span> Today's step that changes fields leaves it to the author. Our security reviewer accepts that. Administrators will get a warning instead, if the action's conditions use a field that is hidden from someone.</td></tr>
 <tr><td>Show the steps after a table of rules if the rules used no hidden field</td><td><span class="bad">Rejected.</span> A workflow that was tried again may have no record of the rules it used, and the page and the overview of all runs could disagree.</td></tr>
 </tbody></table>
 
@@ -76,7 +78,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <p>Nothing has to be converted: neither step exists yet. The story S81 builds them, and S82 lets administrators use them.</p>
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
 <tr><td>A workflow without the path fails when a condition on a hidden field doesn't hold. Colleagues see "Failed" and can guess why. Risk: low</td><td>A customer treats that as confidential</td></tr>
-<tr><td>Everyone who can open the ticket sees whether a workflow's action ran. That was decided earlier. Risk: low</td><td>Before administrators can use these steps (S82)</td></tr>
+<tr><td>Three hints remain for people with a hidden field: an action run by a person is still listed, the change itself is in the ticket's history, and the audit log (the record of all changes) shows administrators and auditors that an entry exists, without its content. Risk: low</td><td>A customer treats one of these as confidential</td></tr>
 </tbody></table>
 
 <h2>6. The evidence</h2>

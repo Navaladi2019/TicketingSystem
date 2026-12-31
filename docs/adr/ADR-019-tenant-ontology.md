@@ -22,7 +22,7 @@ amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date swe
 
 > **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (ACCEPTED 2026-12-30).** D5: where the version check goes, and an action still saves when a workflow it starts is switched off. D7: publish refuses `null` in a condition.
 >
-> **Erratum [ADR-019-E3](ADR-019-E3-refused-action-and-rules-reads.md) (PROPOSED 2026-12-31).** D9: a step also takes `on_rejected` when the action's inputs are invalid or the record's own rules refuse the change. Without that way out, the run fails.
+> **Erratum [ADR-019-E3](ADR-019-E3-refused-action-and-rules-reads.md) (PROPOSED 2026-12-31).** D9: a step also takes `on_rejected` when the action's inputs are invalid or the record's own rules refuse the change. Without that way out, the run fails. D12: `decisions` leaves out every entry of a workflow for readers from whom any field is hidden.
 
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D12: `decisions` leaves out every entry of an AI run, also an action that a person accepted, for readers from whom any field is hidden.
 
