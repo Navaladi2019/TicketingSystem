@@ -3,6 +3,7 @@ title: "Operations"
 section: operations
 status: delivered
 sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, docs/operator/onboarding.md, cmd/nava/main.go]
+adrs: [ADR-012]
 ---
 
 How to run the platform on one machine and see what it is doing. Everything here is the local Docker Compose stack in `compose.yaml`, except [Temporal server in production](temporal-production.md). There is no production deployment on `main` yet.
@@ -16,6 +17,7 @@ How to run the platform on one machine and see what it is doing. Everything here
 | [Temporal outage runbook](../../../operator/temporal-outage.md) | What to do when an outage email arrives: each alert, the time left before work is lost, and what can be restarted (S103) |
 | [Go-live checklist](../../../operator/go-live.md) | What must be true before an installation holds real customers' data (S85) |
 | [Master keys runbook](../../../operator/secret-keys.md) | Change the keys that lock customers' stored secrets, once a year or after a leak; restore deleted or swapped wraps; what to do when a key is lost (S85) |
+| [AI models, regions and currency](../../../operator/ai-models.md) | `NAVA_AI_CONFIG_FILE`: the AI models your customers can choose, where they run and what they cost; what happens when you change or remove one (S37) |
 | [Access document size limit](acl-document-limit.md) | `NAVA_ACL_MAX_DOCUMENT_BYTES`: the platform-wide byte limit on access rules and masks, its range, and how to change it safely |
 | [Turn on categories](categories.md) | `NAVA_CATEGORIES_ENABLED`: when and how to switch category fields on, and why going back to an older build is unsafe |
 | [Temporal server in production](temporal-production.md) | `--env production`: its variables, the permanent 512 history shards, choosing the connection limits, and what each refusal to start means |

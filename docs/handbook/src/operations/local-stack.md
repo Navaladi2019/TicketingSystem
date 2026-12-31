@@ -2,9 +2,10 @@
 title: "Local stack"
 section: operations
 status: delivered
-sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, deploy/compose/compose.internal.yaml, make/temporal-server.mk, .env.example, docs/acceptance/guide/tools/seed.sh, docs/acceptance/guide/troubleshooting.html, deploy/compose/compose.portal.yaml, scripts/acceptance/s71.sh]
-tests: [TestComposePublishesNoAdminPort, TestComposePublishesOnlyAllowedUIs, TestConnectionBudgetFits]
-stories: [S85]
+sources: [Taskfile.yml, compose.yaml, deploy/compose/README.md, deploy/compose/compose.internal.yaml, make/temporal-server.mk, .env.example, docs/acceptance/guide/tools/seed.sh, docs/acceptance/guide/troubleshooting.html, deploy/compose/compose.portal.yaml, scripts/acceptance/s71.sh, deploy/compose/ai/ai.yaml, deploy/compose/test/cases/s37_ai_models.sh, docs/acceptance/S37/README.md]
+tests: [TestComposePublishesNoAdminPort, TestComposePublishesOnlyAllowedUIs, TestConnectionBudgetFits, TestAIConfigOfTheStack]
+stories: [S85, S37]
+adrs: [ADR-012]
 ---
 
 The whole platform runs from `compose.yaml` on one machine with Docker. Every image is pinned (`docs/pins.md`). Passwords in `compose.yaml` are dev-only defaults so a fresh clone needs no setup; override them in `.env` (git-ignored, start from `.env.example`). Never reuse them anywhere else.
@@ -53,7 +54,10 @@ sh docs/acceptance/guide/tools/seed.sh   # two demo tenants and one group sync (
 | `nava-worker`, `nava-relay`, `nava-purge`, `nava-groupsync` | Workflow worker, outbox relay, retention and seal checks, Keycloak group sync | `internal` | No |
 | `nava-onboard` | Operators' web app and API on `:8081` | `internal`, `operator-edge` | `127.0.0.1:18082` (`NAVA_OPERATOR_PORT`) |
 | `nava-portal` | Outside users' sign-in on `:8082` (S70, S71) | `internal` | No: add the support page overlay, below |
+| `fake-model` | Stands in for the AI models. It calls no AI and answers only what a script tells it to ([how](../../../acceptance/S37/README.md#the-stack)) (S37) | `internal` | No |
 | `nava-secrets` | The operators' key command, profile `secrets`: `docker compose run`, never `up` (S85) | `internal` | No |
+
+`nava-core` and `nava-worker` both read `deploy/compose/ai/ai.yaml`: two regions, a currency, and two AI models that point to `fake-model` (S37, PR #1648, `TestAIConfigOfTheStack`).
 
 Every published port binds `127.0.0.1` only. Each component has its own page in the [system section](../system/index.md).
 

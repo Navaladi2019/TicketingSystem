@@ -3,9 +3,9 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go, internal/db/catalog/rekey.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023, ADR-019-A3]
-stories: [S23, S33, S36, S63, S75, S70, S71, S85, S90, S80, S89]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails, TestTICK1882Rights, TestTICK1644TenantIsolation]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023, ADR-019-A3, ADR-012-E6]
+stories: [S23, S33, S36, S63, S75, S70, S71, S85, S90, S80, S89, S37]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails, TestTICK1882Rights, TestTICK1644TenantIsolation, TestTICK1348Rights, TestTICK1348PurgeRoleLimits]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -130,6 +130,16 @@ No other role holds anything there: `nava_inbound` gets its rights in S34, `nava
 | `workflow_definitions` | `UPDATE (enabled, switched_off_at)`. Each switch needs an audit entry in the same transaction |
 
 **Action documents (S80, PR #1528).** No new role. On `entity_action_versions`, `nava_app` may read and insert, and `nava_worker` may read. No role may update or delete a version. The new column `workflow_definition_versions.action_version` is covered by the rights these roles already have on that table.
+
+**AI tables (S37, PR #1634).** No new role (`TestTICK1348Rights`, `TestTICK1348PurgeRoleLimits`).
+
+| Role | What it gained |
+|---|---|
+| `nava_app` | Writes the settings, the models and the agent versions; of a stored model it may change only `state`. Reads runs, and suggestions without `payload`. Stops an open run, decides an open suggestion |
+| `nava_worker` | Reads the configuration; writes runs, turns, actions, suggestions, texts and keys. The only role that reads a run's key |
+| `nava_purge` | Reads the ids and each tenant's retention days; empties three text columns; deletes texts and keys. Never reads one |
+
+No role may delete a run, turn, action or suggestion.
 
 ## Roles
 
