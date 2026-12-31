@@ -252,7 +252,7 @@ function Literal({ t, id, field, value, onChange, label, describedBy, clears }: 
   if (field?.kind === "choice") {
     const options = field.options ?? []
     const index = options.findIndex((o) => value !== undefined && value !== "" && same(o.value, value))
-    const other = index < 0 && value !== undefined && value !== ""
+    const other = index < 0 && value !== undefined && value !== null && value !== ""
     return (
       <select id={id} className={input} value={other ? "other" : index < 0 ? "" : String(index)} onChange={(e) => onChange(e.target.value === "" ? "" : options[Number(e.target.value)]?.value)} {...name}>
         <option value="">{t("admin.wf.form.choose")}</option>
@@ -305,7 +305,7 @@ function readable(value: unknown): string {
 /** A value that is set and can't be edited: Tab reaches it, the box grows with it, and a secret is never in it. */
 function Kept({ t, id, field, value, label, describedBy }: { t: Translate; id?: string; field: RecordField; value: unknown; label?: string; describedBy: string }) {
   const box = React.useRef<HTMLTextAreaElement>(null)
-  const shown = field.kind === "hidden" ? t("admin.wf.form.hiddenValue") : readable(value)
+  const shown = field.kind === "hidden" ? t("admin.wf.form.hiddenValue") : value === null ? t("admin.wf.form.emptyValue") : readable(value)
   React.useLayoutEffect(() => {
     const el = box.current!
     el.style.height = "auto"
@@ -333,7 +333,7 @@ function ManyValues({ t, label, field, value, onChange }: { t: Translate; label:
   const help = React.useId()
   const options = field?.kind === "choice" ? (field.options ?? []) : []
   // A value that is no option any more stays on screen once unticked, so it can be ticked again.
-  const gone = field?.kind === "choice" ? value.filter((v) => !options.some((o) => same(o.value, v))) : []
+  const gone = field?.kind === "choice" ? value.filter((v) => v !== null && !options.some((o) => same(o.value, v))) : []
   const [seen, setSeen] = React.useState(gone)
   const old = [...seen, ...gone.filter((v) => !seen.some((x) => same(x, v)))]
   if (old.length > seen.length) setSeen(old)
@@ -362,16 +362,24 @@ function ManyValues({ t, label, field, value, onChange }: { t: Translate; label:
     )
   }
   if (field?.kind === "choice") {
-    const toggle = (option: unknown, on: boolean) => write([...options.map((o) => o.value), ...old].filter((v) => (same(v, option) ? on : value.some((x) => same(x, v)))))
+    // `null` stays until its own box is unticked; that box then goes away, and the first one left takes the focus.
+    const holdsNull = value.includes(null)
+    const put = (next: unknown[]) => onChange(next.length > 0 ? next : undefined)
+    const toggle = (option: unknown, on: boolean) => put([...(holdsNull ? [null] : []), ...filled([...options.map((o) => o.value), ...old]).filter((v) => (same(v, option) ? on : value.some((x) => x !== null && same(x, v))))])
+    const removeNull = () => {
+      focus.removed(0)
+      put(filled(value))
+    }
     const box = (key: string, option: unknown, name: string) => (
-      <label key={key} className="flex min-h-11 items-center gap-2 text-sm">
-        <input type="checkbox" className="size-4 shrink-0" checked={value.some((v) => same(v, option))} onChange={(e) => toggle(option, e.target.checked)} />
+      <label key={key} data-row className="flex min-h-11 items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 shrink-0" checked={value.some((v) => (option === null ? v === null : v !== null && same(v, option)))} onChange={(e) => (option === null ? removeNull() : toggle(option, e.target.checked))} />
         <span className="min-w-0 break-words">{name}</span>
       </label>
     )
     return (
-      <fieldset className="col-span-full grid gap-1">
+      <fieldset ref={focus.box} className="col-span-full grid gap-1">
         <legend className="text-sm font-medium">{label}</legend>
+        {holdsNull ? box("null", null, t("admin.wf.form.emptyValue")) : null}
         {old.map((v, i) => box(`old-${i}`, v, t("admin.wf.form.oldOption", { value: plainText(v) })))}
         <div className={options.length > 8 ? "max-h-80 overflow-y-auto" : undefined}>{options.map((o) => box(String(o.value), o.value, o.label))}</div>
       </fieldset>

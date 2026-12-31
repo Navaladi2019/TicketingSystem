@@ -116,6 +116,7 @@ flowchart LR
 | `unknown_entity`, `entity_change` | `/trigger/entity`: no such record type; not the type this workflow has |
 | `unknown_field` | a step's `set`, or `/trigger/when`: the record type has no such field |
 | `secret_field` | a step's `set/<field>`, the `field` of a condition or a branch case, or the `path` of a leaf in `/trigger/when`: the record type marks the field `x-nava-secret` or `writeOnly` (ADR-004 R6). A version and its audit entry would hold the value, and auditors read both. Any value is refused, a blank one too. Stored versions still load and run |
+| `null_comparison` | the `value` of a leaf in `/trigger/when`, of a condition or of a branch case that is `null`, or the `null` element of an `in` list (`/value/1`). An empty field is missing from the record and equals nothing, not even `null`, so `ne null` would be true for every record and `eq null` would find no empty field (ADR-019-E2 E2-4). `null` deeper inside a list or object value is allowed. `def.Parse` still accepts all of these, so stored versions load and run unchanged, and a draft with them can be saved |
 | `entity_type_mismatch` | a condition's `policy/entity_type`: not the trigger's record type |
 | `date_field_required` | `/trigger/field`: no filterable `format: date` property |
 | `not_available` | a step type, or `linked` in `when`, that can't be used yet |
@@ -244,7 +245,7 @@ flowchart TB
 
 ## Conditions (`NextStep` contract)
 
-`Condition.Holds(record)`: `eq` compares decoded JSON values (`1` equals `1.0`, no coercion of `"1"`); `ne` is its negation; `in` is `eq` against any element. A missing field equals nothing: `eq` and `in` are false, `ne` is true. JSON `null` present equals `null`. Numbers compare by decimal value whether the record was decoded to `float64` or `json.Number`: a `float64` is taken at its shortest round-trip text, so `0.1` equals `0.1` and `1e-1`.
+`Condition.Holds(record)`: `eq` compares decoded JSON values (`1` equals `1.0`, no coercion of `"1"`); `ne` is its negation; `in` is `eq` against any element. A missing field equals nothing: `eq` and `in` are false, `ne` is true. JSON `null` present equals `null`; publishing refuses a comparison with `null` (`null_comparison`). Numbers compare by decimal value whether the record was decoded to `float64` or `json.Number`: a `float64` is taken at its shortest round-trip text, so `0.1` equals `0.1` and `1e-1`.
 
 A `branch` evaluates its `cases` in array order; the first case that holds wins and its `next` is taken; `default` applies when none holds.
 

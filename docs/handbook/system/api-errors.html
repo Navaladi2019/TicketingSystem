@@ -468,9 +468,14 @@ code; its answers are on <a href="../system/core-write-pipeline.html#transitions
 <td><code>secret_field</code></td>
 <td>since <a href="../stories/s87.html">S87</a>, any use of a field marked <code>x-nava-secret</code> or <code>writeOnly</code>, whatever the value: a step's <code>set/&lt;field&gt;</code>, the <code>field</code> of a condition or a branch case (<code>/cases/&lt;n&gt;/field</code>), or the place in <code>/trigger/when</code> that names it (<code>TestWorkflowSecretField</code>). It is a new word, not one that was <code>invalid</code></td>
 </tr>
+<tr>
+<td><code>null_comparison</code></td>
+<td>since TICK-1966, a <code>null</code> that a condition compares with: the <code>value</code> in <code>/trigger/when</code>, of a condition or of a branch case (<code>/cases/&lt;n&gt;/value</code>), or an element of an <code>in</code> list (<code>/value/1</code>). A new word too (<code>TestCheckNullComparison</code>)</td>
+</tr>
 </tbody>
 </table>
 <p><strong>Why <code>secret_field</code>:</strong> a published version and its audit entry hold the value, and auditors read both (ADR-004 R6). Versions published before still load and run, and publishing such a workflow again is refused (<code>TestWorkflowStoredVersionWithASecretField</code>). A value saved in a <strong>draft</strong> can be read only by the tenant's administrators, and saving a draft writes nothing to the audit log.</p>
+<p><strong>Why <code>null_comparison</code>:</strong> an empty field equals nothing, not even <code>null</code>. So "assignee is not <code>null</code>" is true for every record, and "assignee is <code>null</code>" doesn't find a record without an assignee. A condition can't say "is empty" yet. Versions published before still load and run as they did, and publishing such a workflow again is refused (<code>TestWorkflowStoredVersionThatComparesWithNull</code>). A draft with <code>null</code> can still be saved.</p>
 <p>One answer holds the problems of every check that can run, one for each place and at most 100. A pointer names the step by its key, such as <code>/steps/wait/next</code>.</p>
 <h2 id="workflow-run-codes-s89">Workflow run codes (S89)</h2>
 <p>Built by <a href="../stories/s89.html">S89</a> (<a href="../adr/adr-024.html">ADR-024</a> D7, D8; PR #1606). One new code: <code>run_closed</code>.</p>
@@ -1053,7 +1058,7 @@ or no connection is free. Nothing has changed then.</p>
 <h3>Operation stopWorkflowRun</h3><ul><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../stories/s89.html">S89: See a ticket&#x27;s workflows, open a run, and stop it</a></li><li><a href="../system/console-admin.html">The admin console</a></li><li><a href="../tour/08-workflows.html">8. Workflows</a></li></ul>
 <h3>Operation transitionRecord</h3><ul><li><a href="../operations/sdk.html">Using the TypeScript SDK</a></li><li><a href="../stories/s50.html">S50: A requester reopens or cancels their own request; a tenant saves its brand theme</a></li><li><a href="../stories/s51.html">S51: Requester widget v2: embed the requester screens in any framework</a></li><li><a href="../stories/s52.html">S52: A portal in the company&#x27;s own colours, where people reopen or cancel their requests</a></li><li><a href="../stories/s69.html">S69: Outside users are limited to their own tickets</a></li><li><a href="../system/console-portal.html">The requester portal</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 7d48d03afff7 (2026-12-31)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ f51646a85d5f (2026-12-31)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/mermaid.min.js"></script>
