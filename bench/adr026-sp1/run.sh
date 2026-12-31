@@ -163,7 +163,7 @@ slot)
     [ "$(df -Pk "$root" | awk 'NR == 2 {print int($4 / 1048576)}')" -ge 10 ] || { echo "less than 10 GB of disk free" >&2; exit 1; }
     outdir slot
     # The budget row's server with less memory and WAL, for 8 GB and 20 GB of disk; fsync on.
-    measure 10000 --shm-size=1g -- -c shared_buffers=2GB -c effective_cache_size=4GB -c max_wal_size=4GB -c track_io_timing=on
+    measure 10000 --shm-size=1g -- -c shared_buffers=2GB -c effective_cache_size=4GB -c max_wal_size=2GB -c track_io_timing=on
     ;;
 start)
     [ "${NAVA_SP1_SLOT:-}" = 1 ] || { echo "only in the slot; then set NAVA_SP1_SLOT=1" >&2; exit 1; }

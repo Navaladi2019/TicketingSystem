@@ -33,8 +33,8 @@ The machine is `nava-bench`: Linux, 4 cores, 8 GB, 20 GB of disk. It needs Docke
 **After a cut,** repeat step 3. Only what is missing runs.
 
 - The output folder has one file for each pair, for each table's rounds and for each table's cost pass. A file gets its final name only when it is complete.
-- The rounds of one table are one unit, because they are compared with "today" of the same session. A cut there costs at most 40 minutes.
-- Each table starts on a new database, so a table that runs after a cut starts from the same size as any other. This also keeps the disk small.
+- The rounds of one table are one unit, because they are compared with "today" of the same session. A cut there costs at most 55 minutes.
+- Each table starts on a new database, so a table that runs after a cut starts from the same size as any other. The table with 3 and 5 handlers is one of them.
 - If the machine is paused during a pair or a round and then goes on, that pair or round is repeated.
 
 ## What is compared
@@ -56,7 +56,7 @@ The machine is `nava-bench`: Linux, 4 cores, 8 GB, 20 GB of disk. It needs Docke
 
 ## Method
 
-- **Same harness as the budget row** "Create, 8 clients, `gaps` type" (`internal/server/records_perf_integration_test.go`): in-process handler, 8 clients, a PostgreSQL container with 2 GB `shared_buffers` and `fsync` on. For the smaller machine, `effective_cache_size` is 4 GB instead of 6 and `max_wal_size` 4 GB instead of 8. `harness.patch` adds this spike's test and makes three seed sizes readable from the environment; the defaults stay.
+- **Same harness as the budget row** "Create, 8 clients, `gaps` type" (`internal/server/records_perf_integration_test.go`): in-process handler, 8 clients, a PostgreSQL container with 2 GB `shared_buffers` and `fsync` on. For the smaller machine, `effective_cache_size` is 4 GB instead of 6 and `max_wal_size` 2 GB instead of 8. `harness.patch` adds this spike's test and makes three seed sizes readable from the environment; the defaults stay.
 - **Data: one pod, which is 20 tenants.** One large tenant with 400,000 records and 19 small ones with 1,000 each, the sizes of the budget row. 1,000,000 executions: 100,000 in the large tenant, the rest spread over the other 19. The large tenant has 20 apps and 50 handlers, the others 5 and 5.
 - **Tenants:** the large tenant in every table. The small tenants also run for create on `gaps`, because the row's 47.2 ms is theirs. With only 19 of them, each gets thousands of new tickets during its table, so they don't stay small. Today and the other states alternate, so this reaches all of them.
 - **Other machine, other numbers:** the 47.2 ms come from 16 cores and 400 tenants. Results are compared only with "today" of the same run, as added time in ms and in percent.
@@ -96,8 +96,10 @@ Estimated from the program, not measured, for `NAVA_SP1_ONLY='^create'`:
 | Cost pass, 23 states | 13 |
 | Relay, 3 times 10,000 rows | 25 |
 | **Total** | **241, about 4 h** |
-| If 10 handlers miss for the large and the small tenants | 73 more, **about 5.2 h** |
+| If 10 handlers miss for the large and the small tenants | 73 more, and 16 for two databases: **about 5.5 h** |
 
 Both fit in one run of at most 8 hours. `build` comes before that.
+
+**Disk:** `slot` wants 10 GB free before it starts. In the trial a save took roughly 8 KB. A table with 54 minutes of saves then needs about 6 GB at 200 saves a second, plus about 2 GB of seed and 2 GB of WAL. `machine.txt` records the free disk, `host.txt` the size of every database.
 
 The 10 s for `VACUUM` is a guess for full-size tables. Every line of the raw output has the real figure (`prep_seconds`).

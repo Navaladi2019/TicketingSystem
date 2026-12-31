@@ -32,6 +32,8 @@ The tests can fail. Broken on purpose, they gave:
 
 The rollback check wasn't broken on purpose. It has a control instead: the same save without the forced failure does write its rows.
 
+The tests also ran with the Linux binary in a container with 4 CPUs and 8 GB, unpacked from `run.sh pack`. `TestSP1Resume` cuts a table at every unit and checks that only the missing ones run.
+
 ### Cost of one create on a `gaps` type
 
 Large tenant, 20 tenants, 20,000 executions, 16 saves per state, 1 client. All 35 states: [`harness-check/costs.jsonl`](harness-check/costs.jsonl).
@@ -52,16 +54,26 @@ Large tenant, 20 tenants, 20,000 executions, 16 saves per state, 1 client. All 3
 
 ### Plans
 
-[`harness-check/plans.txt`](harness-check/plans.txt), as `nava_app` with forced row-level security, 1,000 tenants and 5,045 `app_trigger` rows. The handler lookup uses the primary keys of `app_trigger` and the key index of `entity_definitions`: 8 buffers for 10 handlers, 4 when there is none. With 20 tenants (145 rows) the planner read the whole table instead, which is normal at that size.
+As `nava_app` with forced row-level security.
+
+| `app_trigger` | How the handler lookup reads it | Buffers, 10 handlers / none |
+|---|---|---|
+| One pod, 20 tenants, 145 rows on 5 pages ([`plans.txt`](harness-check/plans.txt)) | The whole table, because it is that small | 10 / 7 |
+| 1,000 tenants, 5,045 rows ([`plans-1000-tenants.txt`](harness-check/plans-1000-tenants.txt)) | The primary key | 8 / 4 |
+
+So the slot measures the whole-table read, as one pod would do it. The index takes over when the table grows.
 
 ### Relay
 
 20 waiting rows of one tenant all started in Temporal ([`harness-check/relay-20-rows.jsonl`](harness-check/relay-20-rows.jsonl)). That proves the wiring; 20 rows are too few for a rate.
 
-### Pairs and rounds
+### The whole run, on small data
 
-The check also ran the 6 pairs with 8 blocks of 0.2 s and 2 clients, and one round of 0.2 s in each of the 19 states ([`harness-check/trial-report.md`](harness-check/trial-report.md)). This shows only that switching, cleanup and report work. **None of its times is a result:** a pair had about 60 saves on a busy machine, and today differed from itself by up to 42 ms.
+`run.sh trial` runs everything the slot runs: 6 pairs with 8 blocks of 0.2 s and 2 clients, one round of 0.2 s in each of the 19 states, the cost pass and 20 relay rows ([`trial-report.md`](harness-check/trial-report.md)). **None of its times is a result:** today differed from itself by 24 ms.
 
+- **On a small Linux machine:** built from the packed code, without git, in a container with 4 CPUs and 8 GB.
+- **Cut on purpose:** the run was killed in the first table, with its database still up. The next start ran only the missing files and left the finished ones as they were. A second start beside a running one was refused.
+- **A miss at 10 handlers,** faked in the raw output, made the table of 3 and 5 handlers run.
 - **Switching:** a test runs a pair whose second handler books one execution per save. The executions equal the saves of that handler's blocks, and the blocks ran in the order A B B A A B B A.
 - **Order:** in the counted rounds, today follows a different state each time.
 - **Verdicts:** on made-up numbers with drift, 0 ms added reads "pass", 3 ms "miss" and 1 ms "not resolved".

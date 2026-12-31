@@ -40,10 +40,10 @@ index d825da22..5c603e36 100644
  const perfSchema = `{
 diff --git a/internal/server/records_perf_sp1_integration_test.go b/internal/server/records_perf_sp1_integration_test.go
 new file mode 100644
-index 00000000..44766787
+index 00000000..03d8c446
 --- /dev/null
 +++ b/internal/server/records_perf_sp1_integration_test.go
-@@ -0,0 +1,1257 @@
+@@ -0,0 +1,1260 @@
 +//go:build integration && perf
 +
 +// SP-1 of ADR-026 (TICK-1748): what apps add to saving a ticket. Throwaway.
@@ -943,10 +943,13 @@ index 00000000..44766787
 +			}
 +		})
 +	}
-+	run(c)
-+	if more, ok := sp1More(t, dir, c); ok {
-+		run(more)
++	// 3 and 5 handlers, if needed, are a table of their own: the next process runs it.
++	if more, ok := sp1More(t, dir, c); ok && !slices.ContainsFunc(sp1Todo(t, dir, c), func(u string) bool {
++		return u != sp1Unit("rounds", more.name) && u != sp1Unit("costs", more.name)
++	}) {
++		c = more
 +	}
++	run(c)
 +	sizes("at the end")
 +}
 +
