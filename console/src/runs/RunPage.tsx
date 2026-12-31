@@ -29,6 +29,8 @@ type View = RunDetail | "loading" | "notFound" | "forbidden" | "error"
 let justRetried: string | null = null
 /** A new run has no step for a few seconds: how often it is read again, and for how long at most (specs 4). */
 const POLL_MS = 2_000
+/** How long one of those reads may take. A hung one must not use up the time for the others. */
+const READ_MS = 5_000
 const STARTING_MS = 20_000
 const runPage = (id: string) => `/admin/workflow-runs/${encodeURIComponent(id)}`
 
@@ -367,7 +369,7 @@ export function RunPage({ client, runId, runPath = runPage }: { client: RunClien
     let timer: ReturnType<typeof setTimeout>
     const again = () => {
       timer = setTimeout(() => {
-        void read().then((next) => {
+        void answered(read(), READ_MS).catch((): View => "error").then((next) => {
           if (!current) return
           // A read that got no answer changes nothing; the next one may.
           if (next !== "error") setView(next)

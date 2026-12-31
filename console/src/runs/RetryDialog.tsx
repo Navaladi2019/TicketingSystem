@@ -29,6 +29,12 @@ export function RetryDialog({ t, client, run, cancel, sending, onStarted, onRefu
   const [unconfirmed, setUnconfirmed] = React.useState(false)
   const key = React.useRef<string | null>(null)
   const { failure, workflow } = run
+  // An answer that comes after the page was left must not move the reader. The retry itself still counts.
+  const mounted = React.useRef(false)
+  React.useEffect(() => {
+    mounted.current = true
+    return () => void (mounted.current = false)
+  }, [])
   // Named only when the run failed at that step, not somewhere after it.
   const step = failure?.exact ? (run.steps.find((s) => s.key === failure.step)?.label ?? failure.step) : null
 
@@ -41,8 +47,9 @@ export function RetryDialog({ t, client, run, cancel, sending, onStarted, onRefu
     try {
       const next = await answered(client.retryRun(run.id, key.current))
       sending.current = false
-      onStarted(next)
+      if (mounted.current) onStarted(next)
     } catch (error) {
+      if (!mounted.current) return void (sending.current = false)
       const gone = refusal(error)
       const code = error instanceof RunError && error.status === 409 ? REFUSED.find((c) => c === error.code) : undefined
       if (gone) {

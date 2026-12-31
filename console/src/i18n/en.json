@@ -1186,7 +1186,7 @@
   "runs.details.runOf": "Run of {time}",
   "runs.details.deletedRun": "A deleted run",
   "runs.by.retry": "Retry",
-  "runs.step.retried": "{type}. Started here after a retry",
+  "runs.step.retried": "{text}. Started here after a retry",
   "runs.card.earlier": "Earlier attempt",
   "runs.card.earlierLabel": "{n, plural, one {Earlier attempt} other {Earlier attempts}}",
   "runs.card.viewEarlier": "View run: {name}, earlier attempt, {time}",

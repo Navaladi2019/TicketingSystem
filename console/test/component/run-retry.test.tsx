@@ -226,6 +226,76 @@ describe("after a retry", () => {
   })
 })
 
+describe("the first row of a retried run", () => {
+  const base = sampleRuns().find((r) => r.id === "retry")!
+  const first = base.steps[0]!
+  const second = { ...first, key: "notify", label: "Tell the requester", status: "current" as const }
+  const ROW = "Started here after a retry"
+  const rows = () => [...document.querySelectorAll("ol:not(nav ol) > li")].map((li) => li.textContent ?? "")
+  const times = () => body().split(ROW).length - 1
+
+  it.each([
+    ["current", {}, "Update record"],
+    ["waiting", { waiting_until: "2026-12-10T10:00:00Z" }, "waiting until"],
+    ["done", { status: "done" as const }, "Update record"],
+    ["failed", { status: "failed" as const }, "Update record"],
+    ["stopped", { status: "stopped" as const }, "Stopped here"],
+  ])("says it started there while the step is %s, and on no other row", async (_name, over, usual) => {
+    await open("retry", fixed("retry", { steps: [{ ...first, ...over }, second] }))
+    await expect.poll(() => rows().length).toBe(2)
+    expect(rows()[0]!.toLowerCase()).toContain(usual.toLowerCase())
+    expect(rows()[0]).toContain(`. ${ROW}`)
+    expect(times()).toBe(1)
+  })
+
+  it.each([
+    ["earlier steps are not recorded", { earlier_steps_missing: true }],
+    ["the steps are hidden", { steps: [], further_steps_hidden: true }],
+  ])("says it nowhere when %s", async (_name, over) => {
+    await open("retry", fixed("retry", over))
+    await expect.poll(() => rows().length).toBeGreaterThan(0)
+    expect(times()).toBe(0)
+  })
+})
+
+describe("answers that come late or not at all", () => {
+  it("leaving the page while the retry is being sent is not undone by the answer", async () => {
+    const client = createMockRunClient()
+    const real = client.retryRun.bind(client)
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    client.retryRun = async (id, key) => {
+      await held
+      return real(id, key)
+    }
+    const { router } = await open("waiting", client)
+    router.history.push(path("retryable"))
+    await startRetry()
+    router.history.back()
+    await expect.poll(() => router.history.location.pathname).toBe(path("waiting"))
+    answer()
+    await new Promise((r) => setTimeout(r, 500))
+    expect(router.history.location.pathname).toBe(path("waiting"))
+  })
+
+  it("one read that never answers doesn't stop the re-reading", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 20 })
+    const client = createMockRunClient()
+    await open("retryable", client)
+    await startRetry()
+    await expect.element(page.getByText("The new run is starting.", { exact: false })).toBeVisible()
+    const real = client.getRun.bind(client)
+    let reads = 0
+    client.getRun = (id) => (reads++ === 0 ? new Promise(() => {}) : real(id))
+    await vi.advanceTimersByTimeAsync(3000)
+    client.begin("retryable-retry")
+    await vi.advanceTimersByTimeAsync(18_000)
+    expect(reads).toBeGreaterThan(1)
+    expect(body()).not.toContain("Starting")
+    expect(body()).not.toContain("Status unknown")
+  })
+})
+
 describe("the ticket card: earlier attempts", () => {
   const WORKFLOW = { key: "w", name: "Network incident escalation" }
   const run = (id: string, over: Partial<Run> = {}): Run => ({ id, workflow: WORKFLOW, state: "failed", result: null, can_open: true, retry_of: null, started_at: "2026-12-08T09:14:00Z", ...over })
