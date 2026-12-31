@@ -343,7 +343,7 @@ func TestTICK1348ExitAndCount(t *testing.T) {
 					if ok {
 						accepted++
 					}
-					if code := sqlState(err); (ok && err != errRollback) || (!ok && code != "23514") {
+					if code := sqlState(err); (ok && !errors.Is(err, errRollback)) || (!ok && code != "23514") {
 						t.Errorf("%s: %v; accepted want %v", what, err, ok)
 					}
 				}
@@ -368,7 +368,7 @@ func TestTICK1348EndIsFinal(t *testing.T) {
 			}
 			return errRollback
 		})
-		if err != errRollback {
+		if !errors.Is(err, errRollback) {
 			t.Errorf("from starting: %s: %v", set, err)
 		}
 	}
