@@ -49,8 +49,9 @@ ALTER TABLE ai_suggestion ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_suggestion FORCE ROW LEVEL SECURITY;
 CREATE POLICY ai_suggestion_select ON ai_suggestion FOR SELECT TO nava_app, nava_worker
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+-- Open only: the worker can't write a decision in a person's name.
 CREATE POLICY ai_suggestion_insert ON ai_suggestion FOR INSERT TO nava_worker
-    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid AND status = 'pending');
 CREATE POLICY ai_suggestion_update ON ai_suggestion FOR UPDATE TO nava_worker
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);

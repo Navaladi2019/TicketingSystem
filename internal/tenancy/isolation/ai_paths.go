@@ -71,7 +71,10 @@ func aiPaths() []Path {
 		sql("agent_action: void tenant B's actions", "nava_worker", Denied, "UPDATE agent_action SET status = 'void' WHERE run_id = $1", agentRunB1),
 
 		sql("ai_suggestion: list every tenant's open suggestions", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id, status, expires_at FROM ai_suggestion WHERE status = 'pending'"),
+		sql("ai_suggestion: read every tenant's open suggestions with their text", "nava_worker", OwnRowsOnly,
 			"SELECT tenant_id, payload FROM ai_suggestion WHERE status = 'pending'"),
+		sql("ai_suggestion: read the text as the API", "nava_app", Denied, "SELECT payload FROM ai_suggestion"),
 		sql("ai_suggestion: accept tenant B's suggestion", "nava_app", Denied, accept, PrincipalA1, agentRunB1),
 		sql("ai_suggestion: accept as tenant B's principal", "nava_app", Denied, accept, PrincipalB1, agentRunA1),
 		sql("ai_suggestion: expire tenant B's suggestion", "nava_worker", Denied, "UPDATE ai_suggestion SET status = 'timed_out' WHERE run_id = $1", agentRunB1),

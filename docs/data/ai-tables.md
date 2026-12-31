@@ -103,20 +103,23 @@ foreign key starts with `tenant_id`.
 | `agent_run` | read; stop an open run | read, insert, update the state, cost and chain head | reads the ids |
 | `agent_turn` | | read, insert | sets `content` to NULL |
 | `agent_action` | | read, insert, update `status` | sets `target` to NULL |
-| `ai_suggestion` | read; decide an open one | read, insert, update `status`, `decided_at` | sets `payload` to NULL |
+| `ai_suggestion` | read all but `payload`; decide an open one | read, insert, update `status`, `decided_at` | sets `payload` to NULL |
 | `agent_run_key` | | read; insert for an open run | deletes, never reads `key` |
 | `agent_payload` | | read, insert | deletes, never reads `bytes` |
 
 The AI run view (TICK-1357) needs more reads for `nava_app`. That task adds
-their grants and policies, with a security review.
+their grants and policies, with a security review. `ai_suggestion.payload` comes
+with TICK-1360, together with the check on who may read it.
 
 ## Rules the database keeps
 
 | Rule | How |
 | --- | --- |
+| A run starts open and ends at `now()`, for every role | Policy `agent_run_insert` and trigger `agent_run_ends_now` (`42501`). Another time would delete the texts too early or never, or stop the purge for every tenant |
 | The end of a run is final | Trigger `agent_run_final`: `status`, `exit`, `applied_count` and `closed_at` of an ended run don't change (`42501`). A late turn's cost still counts |
 | The API can only stop a run, at `now()` | Policy `agent_run_app_stop`. **Never add a second update policy for `nava_app`**: PostgreSQL joins them with OR |
 | A suggestion is decided once, by a person, before it expires | Policy `ai_suggestion_app_decide` and trigger `ai_suggestion_decide_once`, which also raises `row_version` |
+| The worker inserts only open suggestions | Policy `ai_suggestion_insert` (`42501`), so it can't write a decision in a person's name |
 | One open suggestion per run | Unique index `ai_suggestion_one_open` (`23505`) |
 | No key for an ended run | Policy `agent_run_key_open_run`, our only `RESTRICTIVE` one, so it narrows the insert policy (`42501`) |
 | No text without a key | The foreign key from `agent_payload` to `agent_run_key` (`23503`) |
@@ -145,7 +148,7 @@ the `UPDATE` policy there too, and that policy shows only rows with a text.
 
 `turn_text_retention_days` stops at 36,500 (100 years). A much larger number
 would overflow the date in that policy, and the purge would fail for every
-tenant.
+tenant. `closed_at` can't do that either, because a run ends only at `now()`.
 
 ## Indexes
 

@@ -160,7 +160,9 @@ roles:
       # (agent_run_app_stop) and decides an open suggestion
       # (ai_suggestion_app_decide). Never a run's exit, a text or a key.
       agent_run: { SELECT: [], UPDATE: [status, closed_at] }
-      ai_suggestion: { SELECT: [], UPDATE: [status, decided_by, decided_at] }
+      # Not payload, the AI's reason and inputs: TICK-1360 adds it with its check
+      # on who may read it.
+      ai_suggestion: { SELECT: [tenant_id, id, run_id, call_no, status, decided_by, decided_at, expires_at, row_version], UPDATE: [status, decided_by, decided_at] }
       # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
       # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
       # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request

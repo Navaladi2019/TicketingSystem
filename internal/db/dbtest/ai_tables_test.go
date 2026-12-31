@@ -249,6 +249,7 @@ func TestTICK1348Rights(t *testing.T) {
 			// ADR-012-E6 E6-6, and the least the API needs.
 			"SELECT key FROM agent_run_key", "SELECT run_id FROM agent_run_key", "DELETE FROM agent_run_key",
 			"SELECT bytes FROM agent_payload", "SELECT content FROM agent_turn", "SELECT target FROM agent_action",
+			"SELECT payload FROM ai_suggestion", "SELECT * FROM ai_suggestion",
 			"UPDATE agent_turn SET content = NULL",
 			// ADR-012-A3 CI-7.
 			"UPDATE agent_run SET exit = 'next'", "UPDATE agent_run SET applied_count = 1", "UPDATE agent_run SET cost_micros = 0",
@@ -402,6 +403,57 @@ func TestTICK1348EndIsFinal(t *testing.T) {
 	}
 }
 
+// A run starts open and ends at now(), for the worker too: another closed_at
+// would delete its texts too early or never, and one near the end of the
+// timestamp range would stop the purge for every tenant.
+func TestTICK1348RunEndsNow(t *testing.T) {
+	super := seedAI(t)
+	worker := asRole(t, "nava_worker")
+	for _, at := range []string{"'294276-12-31'", "'infinity'", "'-infinity'", closedPast, "now() + interval '1 microsecond'"} {
+		for _, end := range []string{"status = 'succeeded', exit = 'next', applied_count = 1", "status = 'failed', exit = 'on_error', applied_count = 0", "status = 'cancelled'"} {
+			_, err := execIn(worker, tenantA, "UPDATE agent_run SET "+end+", closed_at = "+at+" WHERE id = $1", agentA1)
+			if sqlState(err) != "42501" || !strings.Contains(err.Error(), "a run ends at now()") {
+				t.Errorf("%s at %s: %v, want 42501 from agent_run_ends_now", end, at, err)
+			}
+		}
+	}
+	for _, c := range []struct{ columns, values string }{
+		{", status, closed_at", ", 'cancelled', now()"},
+		{", status, closed_at", ", 'cancelled', 'infinity'"},
+		{", status, exit, applied_count, closed_at", ", 'succeeded', 'next', 1, '294276-12-31'"},
+		{", status", ", 'running'"},
+	} {
+		_, err := execIn(worker, tenantA, aiRunSQL(c.columns, c.values), tenantA, agentA2)
+		wantPolicyRefusal(t, "insert a run with"+c.values, err)
+	}
+	if got := queryString(t, super, "SELECT string_agg(status, ',') FROM agent_run"); got != "starting,starting" {
+		t.Errorf("runs = %s, want the two seeded ones, starting", got)
+	}
+	for _, set := range []string{"status = 'cancelled', closed_at = now()", "cost_micros = 7"} {
+		if n, err := execIn(worker, tenantA, "UPDATE agent_run SET "+set+" WHERE id = $1", agentA1); err != nil || n != 1 {
+			t.Errorf("%s: %d rows, %v; want 1", set, n, err)
+		}
+	}
+}
+
+// Only a person's decision makes a suggestion accepted: it starts open.
+func TestTICK1348SuggestionStartsOpen(t *testing.T) {
+	seedAI(t)
+	worker := asRole(t, "nava_worker")
+	if n, err := execIn(worker, tenantA, insertAction, tenantA, agentA1, 2, "x"); err != nil || n != 1 {
+		t.Fatalf("a second action: %d rows, %v", n, err)
+	}
+	for _, status := range []string{"accepted", "rejected", "timed_out"} {
+		by := "$1"
+		if status == "timed_out" {
+			by = "NULL"
+		}
+		_, err := execIn(worker, tenantA, `INSERT INTO ai_suggestion (tenant_id, run_id, call_no, expires_at, status, decided_by, decided_at)
+			VALUES ($1, $2, 2, now() + interval '1 day', '`+status+"', "+by+", now())", tenantA, agentA1)
+		wantPolicyRefusal(t, "insert a suggestion as "+status, err)
+	}
+}
+
 // ADR-024-E1 test 7, the agent_run part.
 func TestTICK1348AppOnlyStopsOpenRuns(t *testing.T) {
 	super := seedAI(t)
@@ -414,6 +466,11 @@ func TestTICK1348AppOnlyStopsOpenRuns(t *testing.T) {
 		"status = 'cancelled', closed_at = 'infinity'", "status = 'cancelled', closed_at = '-infinity'",
 	} {
 		_, err := execIn(app, tenantA, "UPDATE agent_run SET "+set+" WHERE id = $1", agentA1)
+		// agent_run_ends_now refuses another time before the policy sees it.
+		if strings.Contains(set, "status = 'cancelled', closed_at") {
+			wantSQLState(t, set, err, "42501")
+			continue
+		}
 		wantPolicyRefusal(t, set, err)
 	}
 	seedAgentRun(t, tenantA, agentA2)

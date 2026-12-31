@@ -189,7 +189,8 @@ func emptiesOnly(table, column string) Policy {
 // agent_run_app_stop (ADR-024-E1 E1-5) and ai_suggestion_app_decide
 // (ADR-012-A3), both TICK-1348, do the same for an agent's run and for a
 // suggestion: stop an open run at now(), decide an open suggestion before it
-// expires. TestTICK1348OneAppUpdatePolicy counts them.
+// expires. TestTICK1348OneAppUpdatePolicy counts them. agent_run_insert and
+// ai_suggestion_insert let nava_worker insert only an open row.
 // agent_run_key_open_run (ADR-012-E6 E6-4) is RESTRICTIVE: it narrows
 // agent_run_key_insert to runs that are open.
 func PinnedTenantPolicies() map[string]Policy {
@@ -346,6 +347,10 @@ func pinnedTenantPolicies() map[string]Policy {
 		// TICK-1348: an agent's run and its suggestions.
 		"public.agent_run.agent_run_app_stop": {"UPDATE", "nava_app", openRun, "(" + TenantPred("tenant_id") +
 			" AND (status = 'cancelled'::text) AND (closed_at = now()))"},
+		"public.agent_run.agent_run_insert": {"INSERT", "nava_worker", "", "(" + TenantPred("tenant_id") +
+			" AND (status = 'starting'::text))"},
+		"public.ai_suggestion.ai_suggestion_insert": {"INSERT", "nava_worker", "", "(" + TenantPred("tenant_id") +
+			" AND (status = 'pending'::text))"},
 		"public.ai_suggestion.ai_suggestion_app_decide": {"UPDATE", "nava_app", "(" + TenantPred("tenant_id") +
 			" AND (status = 'pending'::text) AND (expires_at > now()))", "(" + TenantPred("tenant_id") +
 			" AND (status = ANY (ARRAY['accepted'::text, 'rejected'::text])) AND (decided_by IS NOT NULL) AND (decided_at = now()))"},

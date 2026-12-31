@@ -3,7 +3,10 @@
 -- docs/data/ai-tables.md has the diagram and the reasons.
 --
 --   * agent_run: one row per agent run, kept for good. Retry reads a missing row
---     as "no agent was ever created". Ended means closed_at is set, and then
+--     as "no agent was ever created". It starts open and ends at now(), for every
+--     role (agent_run_ends_now): the purge adds the retention to closed_at, and a
+--     value near the end of the range would overflow and stop it for every
+--     tenant. Ended means closed_at is set, and then
 --     exit, applied_count and closed_at are final (agent_run_final).
 --     definition_version_id and the starters are copies from the parent's
 --     workflow_ref row, which goes 30 days after that run closed; NULL is "not
@@ -91,7 +94,7 @@ ALTER TABLE agent_run FORCE ROW LEVEL SECURITY;
 CREATE POLICY agent_run_select ON agent_run FOR SELECT TO nava_app, nava_worker
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
 CREATE POLICY agent_run_insert ON agent_run FOR INSERT TO nava_worker
-    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+    WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid AND status = 'starting');
 CREATE POLICY agent_run_update ON agent_run FOR UPDATE TO nava_worker
     USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
     WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
@@ -119,6 +122,21 @@ CREATE TRIGGER agent_run_final BEFORE UPDATE ON agent_run
     WHEN (OLD.closed_at IS NOT NULL AND (OLD.status, OLD.exit, OLD.applied_count, OLD.closed_at)
         IS DISTINCT FROM (NEW.status, NEW.exit, NEW.applied_count, NEW.closed_at))
     EXECUTE FUNCTION agent_run_final();
+
+-- +goose StatementBegin
+CREATE FUNCTION agent_run_ends_now() RETURNS trigger
+    LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, public AS $$
+BEGIN
+    RAISE EXCEPTION 'agent_run %: a run ends at now(), not at %', OLD.id, NEW.closed_at
+        USING ERRCODE = 'insufficient_privilege';
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER agent_run_ends_now BEFORE UPDATE ON agent_run
+    FOR EACH ROW
+    WHEN (OLD.closed_at IS NULL AND NEW.closed_at IS NOT NULL AND NEW.closed_at <> now())
+    EXECUTE FUNCTION agent_run_ends_now();
 
 CREATE TABLE agent_turn (
     tenant_id    uuid        NOT NULL,
@@ -260,3 +278,4 @@ $$;
 
 DROP TABLE agent_payload, agent_run_key, agent_action, agent_turn, agent_run;
 DROP FUNCTION agent_run_final();
+DROP FUNCTION agent_run_ends_now();
