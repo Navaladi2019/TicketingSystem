@@ -4,14 +4,16 @@
 #   s37-kit    make acceptance-s37: a fresh stack and scripts/acceptance/s37.sh on it
 # Not part of the ci workflow, whose stack case s37_ai_models runs the same script in the full tier.
 #
-# Triggers: every pull request into the S37 story branch, a pull request into main that touches the kit
-# or this file, and a manual run (workflow_dispatch, once this file is on the default branch).
+# Triggers: a pull request into the S37 story branch that touches one of the paths below, a manual run
+# (workflow_dispatch, once this file is on the default branch), and acceptance-s37-main.yml, which calls
+# it for a pull request into main that touches the kit or a workflow file. That is a second file because
+# GitHub allows one list of paths per event, not one per branch.
 # The transcripts hold no tokens.
 name: acceptance-s37
 
 on:
   pull_request:
-    branches: ['TICK-1330/s37-ai-foundation', 'main']
+    branches: ['TICK-1330/s37-ai-foundation']
     paths:
       - 'api/**'
       - 'cmd/**'
@@ -22,7 +24,8 @@ on:
       - 'docs/acceptance/S37/**'
       - 'docs/acceptance/guide/build/kits_s37.py'
       - 'scripts/acceptance/s37*.sh'
-      - '.github/workflows/acceptance-s37.yml'
+      - '.github/workflows/acceptance-s37*.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
