@@ -11,7 +11,7 @@ owner: Technical Lead
 
 # PLAN-007-A3: no more ticket sign-ins made by staff
 
-> **Changed on 2026-12-31 ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** S40 waits only for the part of S20 and S91 that the AI agent needs, in two merges. Where this plan says that S40 waits for S20 and S91, read "for merge 1 and merge 2" (D-7A3-8). S34 still waits for all of both.
+> **Changed on 2026-12-31 ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** S40 waits only for the part of S20 and S91 that the AI agent needs, in the three steps of D-7A3-8. Where this plan says that S40 waits for S20 and S91, read "for these three steps". S34 still waits for all of both.
 
 ## Summary
 
@@ -73,14 +73,15 @@ flowchart LR
 | **D-7A3-6** | **Every operator operation gets its marker in 01,** where the last secret leaves the operator API. A test that came earlier would fail, and one that came later would leave a gap. |
 | **D-7A3-7** | **No grooming meeting** (as D-16A1-10): three reviewers checked the design twice. Fresh readers checked 01 and 02 on 2026-12-28: one blocker (what 01 waits for) and the gaps they found are answered in the texts. The changed tasks of S20, S91, S34 and S40 get that check before their story starts. |
 
-## Two merges before S40 (D-7A3-8, 2026-12-31)
+## Three steps before S40 (D-7A3-8, 2026-12-31)
 
-| Merge | Tasks | Starts when |
+| Step | Tasks | Starts when |
 |---|---|---|
-| 1 | TICK-1684, then part 1 of TICK-1685: standalone PRs into `main` | Now. They reach `main` only after the erratum to ADR-007-A3 is accepted |
-| 2 | Part 1 of TICK-1690, 1686, 1692 and 1694, and all of TICK-1691, on `TICK-1682/ai-agent-access` | Merge 1, S37, S72 and S88 are in `main` |
+| Merge 1 | TICK-1684, then part 1 of TICK-1685: standalone PRs into `main` | TICK-1684 has started. Both reach `main` only after ADR-007-E4 is accepted |
+| Model lock | TICK-1980: a standalone PR into `main` | Merge 1 and S37 are in `main` |
+| Merge 2 | Part 1 of TICK-1690, 1686, 1692 and 1694, and all of TICK-1691, on `TICK-1682/ai-agent-access` | Merge 1, the model lock, S37, S72 and S88 are in `main` |
 
-Merge 2 ships at least one release after merge 1. The rest of S20, then of S91, follows after S40 starts and before S34 and S41.
+Merge 2 ships at least one release after merge 1 and after the model lock; those two may share a release. `nava-db` refuses an upgrade that skips either of them, and once merge 2 is installed nobody rolls back to a version without both. The rest of S20, then of S91, follows after S40 starts and before S34 and S41.
 
 ## Handover check (A3-11)
 
