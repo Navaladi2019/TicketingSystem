@@ -10,12 +10,13 @@
 # order: dependencies stops Keycloak, trace counts every trace the Collector saw, idempotent
 # restarts the stack, and dbroles changes roles. worker polls nava-tq, the queue the sdk
 # suite's workers poll, so it sorts after that suite.
-# JOB: a comma list of CI jobs (stack, stack-db, stack-internal), or all.
+# JOB: a comma list of the cases' job= values (stack, stack-stories, stack-db,
+# stack-internal), or all. The default is every case of the main stack.
 # AREAS (TICK-563): the stack-case areas to run, all (the default: every case),
 # none, or a comma list of keycloak, pgbouncer and db; a case whose area= is not
 # listed prints "SKIP <case> (area <x> not touched)". CI sets it from
 # `cichanged -areas`; a case without area= always runs.
-JOB ?= stack,stack-db
+JOB ?= stack,stack-stories,stack-db
 stack-tests:
 	@sh deploy/compose/test/run-cases.sh run $(JOB)
 ci-stack: $(if $(IMAGE_CACHE),image-ci,image)

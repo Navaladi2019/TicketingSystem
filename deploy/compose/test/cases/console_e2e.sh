@@ -1,5 +1,5 @@
 #!/bin/sh
-# stack-case: job=stack order=32 mode=serial
+# stack-case: job=stack-stories order=32 mode=serial
 # The browser console against the running stack (TICK-1377, PLAN-014 P14-05; ADR-013 D3, D4):
 # nava-core serves the embedded console, real Keycloak signs in the seeded tenant A user. Playwright
 # in Chromium, Firefox and WebKit (TICK-1378, P14-06): sign in, reload with no prompt, sign out, sign
