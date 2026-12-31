@@ -103,11 +103,17 @@ func TestStackVerdictGatesBothStackJobs(t *testing.T) {
 		}
 	}
 	verdict := wf.Jobs["stack-verdict"]
-	if verdict.Name != "stack" || wf.Jobs["stack"].Name != "stack-platform" {
-		t.Errorf("stack-verdict reports check %q and stack %q, want stack and stack-platform", verdict.Name, wf.Jobs["stack"].Name)
+	// The computed name (TICK-1146): a run that skips the verdict must not report "stack".
+	if name := "${{ github.event_name && 'stack' || 'stack' }}"; verdict.Name != name || wf.Jobs["stack"].Name != "stack-platform" {
+		t.Errorf("stack-verdict reports check %q and stack %q, want %q and stack-platform", verdict.Name, wf.Jobs["stack"].Name, name)
 	}
 	// Without always() a failed stack job skips the verdict, and GitHub shows a skipped check as passed.
-	if want := "always() && " + wf.Jobs["changes"].If; verdict.If != want {
+	// A pull request into main without ci:run or ci:full runs lint only: a green "stack" from it would open the merge while
+	// a labelled run on the same commit is going, or hide that run's red one. A docs-only diff needs no stack.
+	const tested = " && (github.event_name != 'pull_request' || startsWith(github.base_ref, 'TICK-')" +
+		" || contains(github.event.pull_request.labels.*.name, 'ci:run') || contains(github.event.pull_request.labels.*.name, 'ci:full')" +
+		" || needs.changes.outputs.docs_only == 'true')"
+	if want := "always() && " + wf.Jobs["changes"].If + tested; verdict.If != want {
 		t.Errorf("stack-verdict if: %s, want %s", verdict.If, want)
 	}
 	if len(verdict.Steps) == 0 {

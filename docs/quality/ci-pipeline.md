@@ -112,6 +112,11 @@ built, and `stack` about 3 for its second and third phases.
   `stack-verdict` reports it and is red unless both jobs did what the `changes`
   job decided (`scripts/ci/stack-verdict.sh`). The `stack` job's own check is
   named `stack-platform`.
+- **A lint-only run reports no `stack`:** a pull request into `main` needs
+  `ci:run` or `ci:full` before `stack` appears, unless its diff is docs-only.
+  Otherwise that run's green `stack` would open the merge while a full run on
+  the same commit is going. The name is computed, as for `isolation`
+  (TICK-1146), and `required.yaml` pins it.
 - **Failure output:** the traces are in the artifact `stack-playwright-report` or
   `stack-stories-playwright-report`, the container logs in the job's step "Logs
   on failure".

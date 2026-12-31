@@ -242,3 +242,6 @@ checks:
   - job: isolation-not-needed
     check: isolation
     why: with a fixed name, every run that skips this job (every code change) reports isolation as passed (TICK-1193)
+  - job: stack-verdict
+    check: stack
+    why: with a fixed name, a lint-only run (no ci:run or ci:full) reports stack as passed on the same commit, hides a red one and opens the merge while a full run is going (TICK-1979)
