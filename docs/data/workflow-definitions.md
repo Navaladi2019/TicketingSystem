@@ -172,6 +172,7 @@ erDiagram
 - **Names and layout of a version.** Written at publish, then unchangeable like the rest of the row.
 - **Retry.** All three columns are set, or none is. `workflow_ref_retry_of`, unique on `(tenant_id, retry_of)`, lets one failed run have one retry. There is no foreign key, because the failed run is purged first. `nava_app` inserts them; no role updates them. S88 writes them.
 - **Open runs.** `workflow_ref_open` on `(tenant_id, definition_id, step_id, outbox_id) WHERE closed_at IS NULL`. `draft:check` counts through it, and the board reads by step.
+- **The board (TICK-1969).** `workflow_ref_failed` on `(tenant_id, definition_id, outbox_id) WHERE outcome = 'failed'` gives the failed runs of a workflow. `workflow_ref_open_retry` on `(tenant_id, definition_id, outbox_id) WHERE closed_at IS NULL AND retry_of IS NOT NULL` gives the retried runs that a reader with a hidden choice finds under "hidden". `TestWorkflowBoardPlans` checks, over 20,000 open runs on 20 steps, that no statement of the board scans the table and that a count reads at most 1,001 runs of a step.
 
 **Evidence for the index** is [SP-3](../spikes/tick1563-sp3.md): 800,000 runs, PostgreSQL 16.10 on 4 vCPU and 8 GB. Counting the open runs of one definition with 100,772 of them has a p95 of 27 ms (147 ms without `step_id`). The price: 280 more bytes of WAL for each walk than the index without `step_id`, 20.9 MB of index, and almost no HOT update of a position, because `step_id` is in the key. `TestTICK1882OpenRunsPlan` checks, as `nava_app` under forced row security over 40,000 runs, that the count is an index-only scan of this index: 1,017 buffers for 1,000 open runs. The table was new, so each row was also looked up in the heap.
 
@@ -184,6 +185,7 @@ erDiagram
 | `20261229230400_record_write_keys_way_out.sql` | See [record-write-keys-per-principal.md](record-write-keys-per-principal.md#the-way-out-of-a-step-tick-1882) | `ACCESS EXCLUSIVE` on `record_write_keys` |
 | `20261229230500_workflow_drafts_checks_validate.sql` | Validates the CHECKs added above | `SHARE UPDATE EXCLUSIVE` on the four tables for the scans: reads and writes go on |
 | `20261229230600_workflow_ref_retry_of_index.sql`, `20261229230700_workflow_ref_open_index.sql` | Build the two indexes `CONCURRENTLY` | `SHARE UPDATE EXCLUSIVE` on `workflow_ref`: reads and writes go on |
+| `20261231020200_workflow_ref_failed_index.sql`, `20261231020300_workflow_ref_open_retry_index.sql` | Build the board's two indexes `CONCURRENTLY` | `SHARE UPDATE EXCLUSIVE` on `workflow_ref`: reads and writes go on |
 
 The `ACCESS EXCLUSIVE` locks are held for catalogue changes only: no statement rewrites a table or scans one. Each file locks one existing table that a save or a publish writes, so none can deadlock with them.
 

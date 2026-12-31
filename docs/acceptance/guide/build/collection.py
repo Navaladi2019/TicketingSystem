@@ -2563,7 +2563,7 @@ def s89():
     admin, alice = "admin_a_token", "alice_token"
     return {
         "dir": "S89", "name": "S89 a ticket's workflow runs",
-        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it; and the refusals of a retry (S88, ADR-024 D9; TICK-1968). Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
+        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it; the refusals of a retry (S88, ADR-024 D9; TICK-1968); and the board (S88; TICK-1969). Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
         "items": [
             token("S89.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
                   extra="bru.setVar('s89_run', Math.random().toString(16).slice(2, 10));"),
@@ -2625,6 +2625,29 @@ bru.setVar('s89_ended', b.ended_at);"""),
             r("Retry a run that does not exist: 404", "POST", unknown + ":retry", auth=admin, headers=key("r3"), tests=kits_s90.NO_404),
             r("Retry the stopped run: 409", "POST", run + ":retry", auth=admin, headers=key("r4"),
               desc="Only a run that failed can be retried (S88, TICK-1968).", tests="N.problem('not_retryable', 409);"),
+            r("The workflow's board: 200, the run of Alice's ticket is at the step", "GET", flow + "/board", auth=admin,
+              desc="The numbers of S88's board (TICK-1969). Waits up to 90 s for the worker.",
+              pre=kits_s90.LOAD_PRE + "await K.until('GET', '/workflow-definitions/s89_{{s89_run}}/board', b => b.steps.some(s => s.key === 'hold' && s.runs.count === 1));",
+              tests="""N.status(200);
+const b = N.json();
+const hold = b.steps.find(s => s.key === 'hold');
+test('one open run at hold, none failed, and the stopped run is not counted', () => {
+  expect(hold.runs).to.eql({ count: 1, not_all_counted: false });
+  expect(b.failed).to.eql({ count: 0, not_all_counted: false });
+  expect(b.workflow.current_version).to.eql(1);
+});
+bru.setVar('s89_hold', hold.id);"""),
+            r("The runs at that step: 200, one card", "GET", flow + "/board?runs={{s89_hold}}", auth=admin,
+              tests="""N.status(200);
+const b = N.json();
+test('the run of the ticket Alice raised', () => {
+  expect(b.items.map(i => [i.record.id, i.state])).to.eql([[bru.getVar('s89_alice'), 'waiting']]);
+  expect(b.next_cursor).to.eql(undefined);
+});"""),
+            r("The board with an unknown entry: 400", "GET", flow + "/board?runs=waiting", auth=admin, tests="N.problem('validation_failed', 400);"),
+            r("Alice opens the board: 403", "GET", flow + "/board", auth=alice, desc="She is neither administrator nor auditor.", tests="N.problem('forbidden', 403);"),
+            r("The board without a token: 401", "GET", flow + "/board", tests=anon),
+            r("The board of a workflow that does not exist: 404", "GET", "{{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}_none/board", auth=admin, tests=kits_s90.NO_404),
             r("Switch the workflow off: 200", "PUT", flow + "/state", auth=admin, headers=key("off"), body={"enabled": False},
               desc="So that nothing starts it after this folder.", tests="N.status(200);"),
         ],
