@@ -103,9 +103,9 @@ paths:
         - name: id
           in: path
           required: true
+          description: The model's id. Anything that is not an id answers 404.
           schema:
             type: string
-            format: uuid
       responses:
         "200":
           description: The model.
@@ -151,9 +151,9 @@ paths:
         - name: id
           in: path
           required: true
+          description: The model's id. Anything that is not an id answers 404.
           schema:
             type: string
-            format: uuid
         - name: If-Match
           in: header
           required: false

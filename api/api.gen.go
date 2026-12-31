@@ -3756,10 +3756,10 @@ type ServerInterface interface {
 	CreateAIModel(w http.ResponseWriter, r *http.Request, params CreateAIModelParams)
 	// GetAIModel Read one AI model and its versions (tenant admin)
 	// (GET /api/v1/ai/models/{id})
-	GetAIModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	GetAIModel(w http.ResponseWriter, r *http.Request, id string)
 	// PutAIModel Change an AI model (tenant admin)
 	// (PUT /api/v1/ai/models/{id})
-	PutAIModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PutAIModelParams)
+	PutAIModel(w http.ResponseWriter, r *http.Request, id string, params PutAIModelParams)
 	// GetAISettings Read whether the tenant uses AI, and where (tenant admin)
 	// (GET /api/v1/ai/settings)
 	GetAISettings(w http.ResponseWriter, r *http.Request)
@@ -4586,9 +4586,9 @@ func (siw *ServerInterfaceWrapper) GetAIModel(w http.ResponseWriter, r *http.Req
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id openapi_types.UUID
+	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -4612,9 +4612,9 @@ func (siw *ServerInterfaceWrapper) PutAIModel(w http.ResponseWriter, r *http.Req
 	_ = err
 
 	// ------------- Path parameter "id" -------------
-	var id openapi_types.UUID
+	var id string
 
-	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
 		return
@@ -11321,7 +11321,7 @@ func (response CreateAIModel501ApplicationProblemPlusJSONResponse) VisitCreateAI
 }
 
 type GetAIModelRequestObject struct {
-	Id openapi_types.UUID `json:"id"`
+	Id string `json:"id"`
 }
 
 type GetAIModelResponseObject interface {
@@ -11439,7 +11439,7 @@ func (response GetAIModel501ApplicationProblemPlusJSONResponse) VisitGetAIModelR
 }
 
 type PutAIModelRequestObject struct {
-	Id     openapi_types.UUID `json:"id"`
+	Id     string `json:"id"`
 	Params PutAIModelParams
 	Body   *PutAIModelJSONRequestBody
 }
@@ -26385,7 +26385,7 @@ func (sh *strictHandler) CreateAIModel(w http.ResponseWriter, r *http.Request, p
 }
 
 // GetAIModel operation middleware
-func (sh *strictHandler) GetAIModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+func (sh *strictHandler) GetAIModel(w http.ResponseWriter, r *http.Request, id string) {
 	var request GetAIModelRequestObject
 
 	request.Id = id
@@ -26411,7 +26411,7 @@ func (sh *strictHandler) GetAIModel(w http.ResponseWriter, r *http.Request, id o
 }
 
 // PutAIModel operation middleware
-func (sh *strictHandler) PutAIModel(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PutAIModelParams) {
+func (sh *strictHandler) PutAIModel(w http.ResponseWriter, r *http.Request, id string, params PutAIModelParams) {
 	var request PutAIModelRequestObject
 
 	request.Id = id

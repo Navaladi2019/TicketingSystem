@@ -450,6 +450,8 @@ func TestAITenantsAreIndependent(t *testing.T) {
 		t.Errorf("a foreign model answers %s, an unknown one %s", foreign.Body, unknown.Body)
 	}
 	nfProblem(t, e.aiPut(t, b.ID, 1, aiInstallation), http.StatusNotFound, "not_found")
+	nfProblem(t, e.do(t, http.MethodGet, aiModels+"/not-an-id", "admin-a", "", ""), http.StatusNotFound, "not_found")
+	nfProblem(t, e.aiPut(t, "not-an-id", 1, aiInstallation), http.StatusNotFound, "not_found")
 	if rec := e.do(t, http.MethodGet, aiModels, "admin-a", "", ""); strings.TrimSpace(rec.Body.String()) != `{"items":[]}` {
 		t.Errorf("A's list = %s", rec.Body)
 	}

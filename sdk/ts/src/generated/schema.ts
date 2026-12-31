@@ -5635,6 +5635,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description The model's id. Anything that is not an id answers 404. */
                 id: string;
             };
             cookie?: never;
@@ -5669,6 +5670,7 @@ export interface operations {
                 "Idempotency-Key": string;
             };
             path: {
+                /** @description The model's id. Anything that is not an id answers 404. */
                 id: string;
             };
             cookie?: never;

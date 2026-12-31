@@ -261,7 +261,11 @@ func (in *Installation) CreateModel(ctx context.Context, tx pgx.Tx, m ModelInput
 	if err := RefuseHostApp(ctx); err != nil {
 		return Model{}, err
 	}
-	return in.insert(ctx, tx, uuid.New(), nil, m, by)
+	id, err := uuid.NewV7()
+	if err != nil {
+		return Model{}, fmt.Errorf("ai settings: new id: %w", err)
+	}
+	return in.insert(ctx, tx, id, nil, m, by)
 }
 
 // CheckChange returns why ReplaceModel would refuse the change now: ErrNotFound,

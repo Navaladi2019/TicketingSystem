@@ -120,7 +120,7 @@ func (h *handlers) ListAIModels(ctx context.Context, _ api.ListAIModelsRequestOb
 func (h *handlers) GetAIModel(ctx context.Context, req api.GetAIModelRequestObject) (api.GetAIModelResponseObject, error) {
 	var versions []settings.Model
 	err := h.asAdminPerson(ctx, func(tx pgx.Tx, _ identity.Principal) (err error) {
-		versions, err = settings.ModelVersions(ctx, tx, req.Id)
+		versions, err = settings.ModelVersions(ctx, tx, aiModelID(req.Id))
 		return err
 	})
 	if errors.Is(err, settings.ErrNotFound) {
@@ -150,13 +150,14 @@ func (h *handlers) CreateAIModel(ctx context.Context, req api.CreateAIModelReque
 
 // PutAIModel serves PUT /api/v1/ai/models/{id}.
 func (h *handlers) PutAIModel(ctx context.Context, req api.PutAIModelRequestObject) (api.PutAIModelResponseObject, error) {
+	id := aiModelID(req.Id)
 	match, sent := matchVersion(req.Params.IfMatch)
 	resp, err := h.writeAIModel(ctx, rawBody(req.Body), http.StatusOK,
 		func(tx pgx.Tx, in settings.ModelInput) error {
-			return settings.CheckChange(ctx, tx, req.Id, match, in)
+			return settings.CheckChange(ctx, tx, id, match, in)
 		},
 		func(tx pgx.Tx, in settings.ModelInput, by uuid.UUID) (settings.Model, error) {
-			return h.ai.ReplaceModel(ctx, tx, req.Id, match, in, by)
+			return h.ai.ReplaceModel(ctx, tx, id, match, in, by)
 		}, func(context.Context) error { return nil })
 	if conflict, ok := errors.AsType[*settings.ConflictError](err); ok && sent {
 		return h.versionConflict(ctx, conflict.Current), nil
@@ -289,6 +290,13 @@ func (h *handlers) PutAISettings(ctx context.Context, req api.PutAISettingsReque
 	h.log.InfoContext(ctx, "AI settings written",
 		slog.String("tenant_id", tenant.String()), slog.Bool("opt_in", in.OptIn), slog.Int64("version", resp.version))
 	return resp, nil
+}
+
+// aiModelID reads a model's id. No model has the nil id, so anything else is
+// answered as an unknown model.
+func aiModelID(s string) uuid.UUID {
+	id, _ := uuid.Parse(s)
+	return id
 }
 
 // matchVersion returns whether an If-Match names a version, and whether there is
