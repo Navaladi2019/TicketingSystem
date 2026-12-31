@@ -364,7 +364,7 @@ The page shows the workflow and its version, the ticket, when the run started an
 | Temporal keeps failing to continue the run | "This run isn't moving" |
 | The tenant is suspended | "This run is on hold" |
 | The workflow decides on a field hidden from you | "Further steps hidden. They depend on information you can't see." ([rules](core-masks.md#workflow-runs-s89)) |
-| The run started before steps were recorded | "Earlier steps not recorded." |
+| The run began during the upgrade to S89, on a worker that didn't record steps yet | "Earlier steps not recorded." |
 
 **Stopping one.** "Stop this workflow run?" asks first; **Keep running** goes back.
 
@@ -372,7 +372,7 @@ The page shows the workflow and its version, the ticket, when the run started an
 |---|---|
 | Stopped | "Run stopped." |
 | 409 `run_closed` | "This run had already ended. Nothing was changed." |
-| Nothing within 15 seconds | "We couldn't confirm that the run stopped. Try again." It sends the same `Idempotency-Key`, so it can't stop twice |
+| Another error, or nothing within 15 seconds | "We couldn't confirm that the run stopped. Try again." It sends the same `Idempotency-Key`, so it can't stop twice |
 
 ## Audit log
 

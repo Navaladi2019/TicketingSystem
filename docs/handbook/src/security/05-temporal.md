@@ -42,8 +42,9 @@ Three layers, lowest first:
 
 Since S21 (on `main` since 2026-11-28) the
 allow-list also holds `field_index.coordinator` and `field_index.backfill.run`
-(ADR-006 D10, TICK-745). `field_index.backfill.run` is the one entry of
-`childOnlyWorkflowTypes`: a relay `StartWorkflowExecution` or
+(ADR-006 D10, TICK-745). `field_index.backfill.run` is in
+`childOnlyWorkflowTypes`, with `field_index.remove.run`, `field_index.promote.run`,
+`field_index.demote.run` and `nava.agent`: a relay `StartWorkflowExecution` or
 `SignalWithStartWorkflowExecution` of it is denied with
 `workflow_type_not_allowed`, so only the tenant's coordinator starts a backfill
 (`temporal-server/authz/workload_field_index_test.go`). The relay binds the

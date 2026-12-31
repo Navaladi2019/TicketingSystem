@@ -84,15 +84,16 @@ audit sealer (R18, TICK-438). It is also in `startOnlyWorkflowTypes`, with
 `date.sweep`, `run.check` and `schema.backfill`: only a relay start may name one
 of these, and a worker's
 `StartChildWorkflowExecution` or `ContinueAsNewWorkflowExecution` of it is
-denied (TICK-449), because each books its next run through the outbox
+denied (TICK-449), because each run must start from an outbox row, through the relay
 (`authz/workload_audit_seal_test.go`). `run.check` is the hourly check of
 workflow runs (ADR-024 D7, TICK-1946; `authz/workload_run_check_test.go`). `field_index.coordinator` and
 `field_index.backfill.run` are the ADR-006 D10 field-index backfill (PLAN-007
 D-7-12, TICK-745). The coordinator is one workflow per tenant,
 `t:<tenant>:field_index.coordinator`: `nava-relay` signal-with-starts it from a
 `field_index.backfill` outbox row, and it continues as new, so it is not
-start-only. `field_index.backfill.run` is the one entry of
-`childOnlyWorkflowTypes`: only a worker's child (or continue-as-new) may name it,
+start-only. `field_index.backfill.run` is in
+`childOnlyWorkflowTypes`, with `field_index.remove.run`, `field_index.promote.run`,
+`field_index.demote.run` and `nava.agent`: only a worker's child (or continue-as-new) may name it,
 and a relay `StartWorkflowExecution` or `SignalWithStartWorkflowExecution` of it
 is denied, so no backfill runs around the coordinator's one-per-tenant rule
 (`authz/workload_field_index_test.go`). The two M1 smoke types were
@@ -108,7 +109,7 @@ prints both sets.
 | D9a | `nava-relay` `StartWorkflowExecution`, `SignalWithStartWorkflowExecution` | type not in the set (empty included) | `workflow_type_not_allowed` |
 | | | queue kind not NORMAL / UNSPECIFIED | `task_queue_kind_not_allowed` |
 | | | queue name not in the set | `task_queue_not_allowed` |
-| | | type in `childOnlyWorkflowTypes` (`field_index.backfill.run`; TICK-745) | `workflow_type_not_allowed` |
+| | | type in `childOnlyWorkflowTypes` (`field_index.backfill.run`, `field_index.remove.run`, `field_index.promote.run`, `field_index.demote.run`, `nava.agent`) | `workflow_type_not_allowed` |
 | | | workflow id without `t:<tenant>:` | `workflow_id_no_tenant` |
 | | | `CronSchedule` set (any non-empty string; TICK-573) | `start_cron` |
 | | | workflow `RetryPolicy` set (any, an empty one included; TICK-573) | `start_retry_policy` |

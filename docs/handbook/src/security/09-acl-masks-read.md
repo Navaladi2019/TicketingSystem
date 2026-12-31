@@ -394,7 +394,7 @@ A run's path depends on the ticket's values, so its page must not become a way t
 
 The browser canary walks the run page too, on the stub only: its real stack starts no run (`console/e2e/canary/README.md`).
 
-<!-- gen:accepted-risks ids=AR-TICK-1958-01,AR-TICK-1963-01,AR-TICK-1963-02,AR-TICK-1881-01,AR-TICK-1876-09 -->
+<!-- gen:accepted-risks ids=AR-TICK-1563-01,AR-TICK-1958-01,AR-TICK-1963-01,AR-TICK-1963-02,AR-TICK-1881-01,AR-TICK-1876-09 -->
 
 ## Two-person approval (S53)
 

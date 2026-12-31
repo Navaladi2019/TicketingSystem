@@ -311,7 +311,7 @@ Since S36 every failure below also closes the run's row, with a code: see [How a
 | reached its end step | `completed` | empty |
 | failed | `failed` | the step, and a word from the list below. Either may be empty |
 | was cancelled in Temporal | `stopped` | empty |
-| closed before S36 | empty, which means "result not recorded" | empty |
+| closed before S36, or was closed by the [hourly check](run-check.md) because Temporal called it completed or didn't know it | empty, which means "result not recorded" | empty |
 
 The words are one fixed list, `closeCodes` in `internal/workerguard/runclose.go`. No error text is ever stored.
 
@@ -332,7 +332,7 @@ The words are one fixed list, `closeCodes` in `internal/workerguard/runclose.go`
 - **A closed run writes nothing.** `ApplyStep` locks its run's open row `FOR SHARE`, after the record and before it writes. If the row is closed or gone, the step is refused. A close that arrives during the write waits for it (`TestCloseWaitsForAWriteThatCameFirst`). A step that was already saved still answers success when it is repeated (`TestSavedStepRepeatsAfterItsRunClosed`), unless the run's row is gone: since S90 that is `run_closed` too (`TestStepOfARunWithoutARowIsRefused`).
 - **Still open rows:** a run terminated in Temporal, and a run whose close failed, stay open until the [hourly run check](run-check.md) closes them (S89).
 - **A cancel during the end step's close** doesn't undo it: since S89 that close runs on a disconnected context, so the run ends as `completed` (`TestCancelDuringTheLastCloseCompletes`).
-- **A person's stop** (S89) closes the row through the API. The run finds that out at its next step, writes nothing and ends.
+- **A person's stop** (S89) closes the row through the API. The run finds that out at its next step, writes nothing and ends. A run that is waiting finds out when its wait ends; until then it is still in Temporal, but the run check leaves it alone because its row is closed.
 
 ## The saved position (S36)
 

@@ -26,8 +26,8 @@ Workflow definitions, and the small tables that track workflow starts:
 - **`workflow_drafts`** (S90): the one saved, unpublished version of a
   workflow. See [below](#drafts-on-and-off-and-retries-s90).
 - **`workflow_ref`**: one row per start queued in the outbox, linking the
-  outbox row to its record. The final activity sets `closed_at`, and
-  `nava_purge` deletes rows closed more than 30 days ago, once none of the
+  outbox row to its record. The final activity, a person's stop or
+  the hourly check sets `closed_at`, and `nava_purge` deletes rows closed more than 30 days ago, once none of the
   run's own signals is due for purge. Since S36 the row also holds the run's signal counter, its
   position and [how it ended](#where-a-run-is-and-how-it-ended-s36). While a run waits on
   its record's `record_changed` signal, `record_changed_signal_id` holds that
@@ -85,7 +85,9 @@ SELECT record_id, step_id, wait_until, signal_taken_seq, signal_seq,
 ```
 
 - **A closed row without an outcome** means "result not recorded": the run
-  closed before S36. It never means `completed`.
+  closed before S36, or the [hourly check](../workflows/run-check.md) closed it
+  because Temporal called it completed or didn't know it. Never read it as
+  `completed`.
 - **Two CHECKs** enforce the rules for the three outcome columns
   (`TestTICK1676OutcomeChecks`). They don't list the failure codes, so a new
   word needs no migration.

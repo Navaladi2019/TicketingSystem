@@ -159,7 +159,7 @@ A value that looks like a secret, such as an address with a password in it, isn'
 
 ## Name how it ended, and go on after a refusal (S90)
 
-- **`result` on an `end` step** says how the workflow ended, such as `approved`. It changes nothing in the run; a later screen shows it.
+- **`result` on an `end` step** says how the workflow ended, such as `approved`. It changes nothing in the run. The ticket's [**Workflows** card](#see-what-ran-and-stop-it-s89) and the run's page show it.
 - **`on_rejected` on an `update_record` step** is the step to go to when the record's own rules refuse the change, for example an illegal state change. Without it, the run fails.
 
 ```json

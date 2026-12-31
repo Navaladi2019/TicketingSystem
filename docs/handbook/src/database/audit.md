@@ -464,7 +464,7 @@ When a tenant admin stops a run, [S89](../stories/s89.md) (PR #1606) writes one 
 | Actor | the person |
 | `diff` | only the ticket's id (`record_id`) |
 
-- **It names neither the workflow nor the step.** The audit list isn't filtered by who may see a run, so an auditor could otherwise learn of a run that is hidden from them.
+- **It names neither the workflow nor the step.** The audit list isn't filtered by who may see a run, so an auditor could otherwise learn which workflow a hidden run belongs to. They still see that a run on this ticket was stopped, by whom and when.
 - **No entry** for a refused stop, or for a run that the [hourly check](../workflows/run-check.md) closed.
 - **To list the stops:** `GET /api/v1/audit/entries?subject_type=workflow_run`. The export takes the same filter (PR #1623, `TestAuditFiltersByWorkflowRun`). The console's audit log screen doesn't offer it yet.
 - **Migrations:** `20261230030000` and `20261230030100`. Going back is refused while an entry uses one of the two new values (`TestTICK1958AuditValues`).
