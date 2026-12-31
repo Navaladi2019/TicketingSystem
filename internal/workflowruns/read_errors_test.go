@@ -30,7 +30,8 @@ type scriptedTx struct {
 	t       *testing.T
 	answers []answer
 	tag     string
-	execErr error
+	// failExec is the Exec that fails, counted from 1; 0 is none.
+	failExec, execs int
 }
 
 func (s *scriptedTx) Query(context.Context, string, ...any) (pgx.Rows, error) {
@@ -47,7 +48,10 @@ func (s *scriptedTx) Query(context.Context, string, ...any) (pgx.Rows, error) {
 }
 
 func (s *scriptedTx) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
-	return pgconn.NewCommandTag(s.tag), s.execErr
+	if s.execs++; s.execs == s.failExec {
+		return pgconn.CommandTag{}, errDown
+	}
+	return pgconn.NewCommandTag(s.tag), nil
 }
 
 type scriptedRows struct {
@@ -151,16 +155,32 @@ func TestAFailedReadIsNoAnswer(t *testing.T) {
 
 // A stop that the database refuses is no stop, and not "already closed" either.
 func TestStopErrors(t *testing.T) {
+	none := answer{}
+	agent := answer{rows: []func([]any) error{func(d []any) error { *d[0].(*uuid.UUID) = uuid.New(); return nil }}}
 	for _, tc := range []struct {
 		name, tag string
-		err, want error
+		failExec  int
+		answers   []answer
+		want      error
+		execs     int
 	}{
-		{"one row", "UPDATE 1", nil, nil},
-		{"no row", "UPDATE 0", nil, ErrClosed},
-		{"the database fails", "", errDown, errDown},
+		{"no agents", "SELECT 1", 0, []answer{none, none}, nil, 2},
+		{"an agent", "SELECT 1", 0, []answer{agent, agent}, nil, 3},
+		{"no open run", "SELECT 0", 0, nil, ErrClosed, 1},
+		{"lock the run", "", 1, nil, errDown, 1},
+		{"lock the agents' refs: query", "SELECT 1", 0, []answer{{query: errDown}}, errDown, 1},
+		{"lock the agents' refs: the rows break off", "SELECT 1", 0, []answer{{rows: agent.rows, end: errDown}}, errDown, 1},
+		{"lock the agents' runs", "SELECT 1", 0, []answer{agent, {query: errDown}}, errDown, 1},
+		{"close the runs", "SELECT 1", 2, []answer{agent, agent}, errDown, 2},
+		{"cancel the agents", "SELECT 1", 3, []answer{agent, agent}, errDown, 3},
 	} {
-		if err := Stop(t.Context(), &scriptedTx{t: t, tag: tc.tag, execErr: tc.err}, uuid.New(), uuid.New()); !errors.Is(err, tc.want) || (tc.err != nil && errors.Is(err, ErrClosed)) {
+		tx := &scriptedTx{t: t, tag: tc.tag, failExec: tc.failExec, answers: tc.answers}
+		err := Stop(t.Context(), tx, uuid.New(), uuid.New())
+		if !errors.Is(err, tc.want) || (tc.want == errDown && errors.Is(err, ErrClosed)) {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)
+		}
+		if tx.execs != tc.execs || len(tx.answers) != 0 {
+			t.Errorf("%s: %d statements and %d reads left, want %d and none", tc.name, tx.execs, len(tx.answers), tc.execs)
 		}
 	}
 }
