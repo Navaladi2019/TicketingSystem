@@ -4,7 +4,7 @@ id: PLAN-031
 title: Implementing ADR-031 and ADR-016-A2 (a customer without an administrator gets one again)
 adr: "[[ADR-031-restore-an-administrator]] and [[ADR-016-A2-restores-through-nava-directory]] (ACCEPTED 2027-01-01, TICK-1790; PR #1663, `main` at `11ab0f10bb7`); RFC-064 sections 3, 6 and 10 are normative with them"
 issue: TICK-1982
-status: PROPOSED (2027-01-01, waiting for the PLAN VERDICT by the Solution Architect)
+status: APPROVED (2027-01-01, PLAN VERDICT by the Solution Architect on TICK-1982, three corrections folded in)
 date: 2027-01-01
 owner: Technical Lead
 ---
@@ -71,18 +71,18 @@ flowchart LR
 | **D-31-8** | **No grooming meeting** (as D-29-9, D-16A1-10): three reviewers checked the design twice, and the CTO ruled on it. Fresh readers checked the story, 01, 02 and 04. They found one blocker, in 04 (what a failed Keycloak call undoes); it and the other gaps that change what is built are answered in the texts. 03, 05, 06 and 07 get that check before the story leaves `backlog`, because they build on code of S95 and S100 that doesn't exist yet. |
 | **D-31-9** | **Priority medium,** as before. The owner can move it forward by raising S102; no task changes. |
 
-## Questions for the Solution Architect
+## Confirmed by the Solution Architect
 
-The ADR leaves these open, or the code shows something it doesn't mention. The task texts already follow the proposed answers.
+The ADR leaves these open, or the code shows something it doesn't mention. All seven are confirmed.
 
-| # | Question | Proposed answer |
+| # | Question | Answer |
 |---|---|---|
-| **Q1** | Which answers are missing from the ADR's table? | 409 `idempotency_key_reuse` for the same key with other content or from another operator, as in S100. 409 `tenant_not_active` also for confirm and an operator's stop, because A2-1 allows the calls for `active` tenants only. 409 `operator_profile_incomplete` also for confirm, because D4 needs the second operator's address. 422 is called `invalid_admin_restore` |
+| **Q1** | Which answers are missing from the ADR's table? | 409 `idempotency_key_reuse` for the same key with other content or from another operator, as in S100. 409 `tenant_not_active` also for confirm and an operator's stop, because A2-1 allows the calls for `active` tenants only. 409 `operator_profile_incomplete` also for confirm, because D4 needs the second operator's address. 422 is called `invalid_admin_restore`. After a suspension, an operator's stop waits until the tenant is active; nobody can be placed meanwhile |
 | **Q2** | The waiting period covers "a request for wider access". Does it cover the request that switches the two-person rule off? | Yes: the trigger covers every kind of `access_change_request`, app keys (S91) included. The trial tested exactly that kind (T3) |
 | **Q3** | `nava_app` can't read the operators' addresses, so `GET /me` can't know that a person uses one. | `can_agree` may then be true, and the click is refused with 403 `not_a_colleague` by the trigger. No new right |
-| **Q4** | What if Keycloak answers only some session calls? | Nobody is placed in that cycle. D8 doesn't list this case; it follows "fails closed". What the cycle already closed stays closed. These calls also get 10 seconds together, like those in D12's step |
+| **Q4** | What if Keycloak answers only some session calls? | Nobody is placed in that cycle. D8 doesn't list this case; it follows "fails closed". What the cycle already closed stays closed. These calls also get 10 seconds together, like those in D12's step. The limit doesn't cover the database transaction |
 | **Q5** | Who at the customer sees who stopped a restore? RFC-064 D10 says colleagues do, but the notice ends with the stop. | Only the customer's log and the operators' list say it. No extra notice |
-| **Q6** | Two restores can count at once: one closed as `not_added` less than 7 days ago, and a new one. | An approver must be listed in both. The notice shows the unfinished one |
+| **Q6** | Two restores can count at once: a new one, beside one closed as `not_added` less than 7 days ago, or beside one whose person has been administrator for less than 7 days. The new one lists that person; the first doesn't. | An approver must be listed in both, so that person is still refused (CI-R8). The notice shows the unfinished one |
 | **Q7** | `stopped_by_operator` is one column in the RFC. | Three, like the other two operators: issuer, subject, name |
 
 ## Contracts between the tasks
@@ -111,6 +111,8 @@ The Technical Lead compares the lists again before the story branch is created. 
 ## Upgrade
 
 Migrations, then `nava-directory`, `nava-core` and `nava-groupsync`, then `nava-onboard`. No restore can exist before `nava-onboard` and `nava-directory` are new, so the older versions of the others meet none. **After a rollback of `nava-groupsync` nobody is placed,** and a working administrator no longer stops a restore by signing in; the notice's end is checked again when it is back. Waiting approvals need no change.
+
+**Before a rollback of `nava-core`, operators stop every `filed` or `open` restore.** The notice, **I agree** and **Stop this** disappear with the old version, but the notice period runs on, and without a colleague the person could be placed although nobody could see it. For a restore that is already `placed`, the database still makes approvals wait, but the two-person condition (D11) is off until `nava-core` is back. The runbook (07) says so too.
 
 ## The cut
 
