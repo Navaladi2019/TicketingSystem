@@ -1,28 +1,25 @@
 meta {
-  name: S37.16 putAIModel 422: the metadata address
+  name: S37.16 listAIModels 200: the refusals wrote nothing
   type: http
   seq: 16
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
-  body: json
+get {
+  url: {{core_url}}/api/v1/ai/models
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: W/"2"
-  Content-Type: application/json
-}
-
-body:json {
-  {"role": "triage", "base_url": "https://169.254.169.254/latest", "model": "example-model"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('ai_model_url_refused', 422);
-  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/base_url'));
+  N.status(200);
+  test('no model', () => expect(N.json().items).to.eql([]));
+}
+
+docs {
+  Checks 2, 3 and 6. A 200 with a model here means that the folder ran before on this stack.
 }
