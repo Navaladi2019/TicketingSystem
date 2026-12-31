@@ -123,6 +123,73 @@ func TestCheckSecretFields(t *testing.T) {
 	}
 }
 
+// TICK-1966 (ADR-019-E2 E2-4): publish refuses null as a compared value and as
+// an element of an in list, in the start's when, a condition step and a branch
+// case. null deeper in a value is a value like any other.
+func TestCheckNullComparison(t *testing.T) {
+	for _, tc := range []struct {
+		op, value string
+		at        []string // of the problems, below the value
+	}{
+		{"eq", `null`, []string{""}},
+		{"ne", `null`, []string{""}},
+		{"in", `[null]`, []string{"/0"}},
+		{"in", `[ null , "x", null ]`, []string{"/0", "/2"}},
+		{"eq", `"null"`, nil},
+		{"ne", `""`, nil},
+		{"eq", `[null]`, nil},
+		{"ne", `{"a":null}`, nil},
+		{"in", `[[null],{"a":null},"null"]`, nil},
+	} {
+		test := `"op":"` + tc.op + `","value": ` + tc.value + ` `
+		leaf := `{"field":{"path":"/title",` + test + `}}`
+		const end = `{"key":"z","type":"end"}`
+		for _, place := range []struct{ name, when, steps, at string }{
+			{"when", leaf, end, "/trigger/when/field/value"},
+			{"when, under not", `{"not":` + leaf + `}`, end, "/trigger/when/not/field/value"},
+			{"when, deep", `{"any":[{"all":[{"not":` + leaf + `}]}]}`, end, "/trigger/when/any/0/all/0/not/field/value"},
+			{"condition", "", `{"key":"a","type":"condition","field":"/title",` + test + `,"then":"z","else":"z"},` + end, "/steps/a/value"},
+			{"second case of a branch", "", `{"key":"a","type":"branch","cases":[{"field":"/title","op":"eq","value":"y","next":"z"},{"field":"/title",` + test + `,"next":"z"}],"default":"z"},` + end, "/steps/a/cases/1/value"},
+		} {
+			t.Run(place.name+" "+tc.op+" "+tc.value, func(t *testing.T) {
+				when, start := "", "a"
+				if place.when != "" {
+					when, start = `,"when":`+place.when, "z"
+				}
+				body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"` + when + `},"start":"` + start + `","steps":[` + place.steps + `]}`
+				var want []FieldError
+				for _, at := range tc.at {
+					want = append(want, FieldError{place.at + at, RuleNullComparison})
+				}
+				if _, got, err := (Store{}).checkBody([]byte(body), false); err != nil || !slices.Equal(got, want) {
+					t.Errorf("problems %v, %v; want %v", got, err, want)
+				}
+				if _, err := def.Parse([]byte(body)); err != nil {
+					t.Errorf("a stored version no longer parses: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// The null check runs beside the others, on what has the right shape, and
+// names the second step with a key by its position.
+func TestCheckNullComparisonBesideOtherProblems(t *testing.T) {
+	body := `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket","when":{"field":{"path":"/n","op":"ne","value":null}}},"start":"a","steps":[
+{"key":"a","type":"condition","field":"/n","op":"eq","value":null,"then":"w","else":"w"},
+{"key":"w","type":"timer","next":"d"},
+{"key":"a","type":"condition","field":"/n","op":"in","value":[1,null],"then":"d","else":"d"},
+{"key":"p","type":"condition","policy":{"entity_type":"ticket","name":"p"},"who":"requester","op":"read","then":"d","else":"d"},
+{"key":"d","type":"end"}]}`
+	want := []FieldError{
+		{"/steps/w/duration", def.RuleRequired}, {"/steps/2/key", def.RuleDuplicateKey},
+		{"/trigger/when/field/value", RuleNullComparison}, {"/steps/a/value", RuleNullComparison}, {"/steps/2/value/1", RuleNullComparison},
+	}
+	if _, got, err := (Store{}).checkBody([]byte(body), false); err != nil || !slices.Equal(got, want) {
+		t.Errorf("problems %v, %v; want %v", got, err, want)
+	}
+}
+
 func TestTopLevel(t *testing.T) {
 	for pointer, want := range map[string]string{"": "", "/pin": "pin", "/pin/0/x": "pin", "/a~1b~0c": "a/b~c", "/a~01": "a~1"} {
 		if got := topLevel(pointer); got != want {

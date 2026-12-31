@@ -50,11 +50,11 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <p>Switching the workflow on again doesn't make up for the missed start.</p>
 
 <h2>3. The four decisions</h2>
-<table><thead><tr><th>Rule</th><th>For staff (built)</th><th>For workflows and AI (to be built)</th></tr></thead><tbody>
+<table><thead><tr><th>Rule</th><th>For staff (built)</th><th>For workflows and AI (to be built, except where it says so)</th></tr></thead><tbody>
 <tr><td><strong>1. Limits</strong></td><td>One page, <code>docs/architecture/entity-actions.md</code>, lists them all. Limits on what an administrator saves can be raised later but not lowered, because lists saved before must stay readable. Raising one takes two updates of our program, so that we can go back one update without meeting a list it can't read</td><td>The same limits. Lowering the limits on the values of a run could break a workflow that is in use, so that takes two updates too. New parts of the list, such as routing rules, also arrive in two updates</td></tr>
 <tr><td><strong>2. Has the ticket changed?</strong></td><td>The program first checks that you may see the ticket, then that you had its newest version, then that you may change it</td><td>No such check, because nobody was looking at an older version. The step will reserve the ticket for a moment, then check and save, so another change has to wait. This still has to be built: today's workflow steps try again instead. A person who accepts an AI's proposal isn't stopped by an unrelated edit: the action's conditions are checked again on the ticket as it is now</td></tr>
 <tr><td><strong>3. Workflow switched off</strong></td><td>The ticket changes, the workflow doesn't start</td><td>The same, and the workflow that ran the action goes on as normal. A person must still approve an AI's action</td></tr>
-<tr><td><strong>4. No comparing with "no value"</strong></td><td>Saving a list of actions with such a condition is refused, and the answer points at it</td><td>Routing rules, which decide who gets a ticket, will refuse it too. So will workflows (TICK-1966). Workflows already in use keep running</td></tr>
+<tr><td><strong>4. No comparing with "no value"</strong></td><td>Saving a list of actions with such a condition is refused, and the answer points at it</td><td><strong>Workflows: built</strong> on 2026-12-31 (TICK-1966). A workflow with such a condition can't be put into use, and the answer points at it. Workflows already in use keep running. Routing rules, which decide who gets a ticket, will refuse it too</td></tr>
 </tbody></table>
 <p><strong>Why rule 4:</strong> an empty field equals nothing, not even "no value". So the condition "assignee is not empty", written that way, is true for a ticket that nobody is assigned to. It looks like a safeguard and protects nothing.</p>
 
@@ -81,5 +81,5 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>One run with very long numbers</td><td><span class="bad">57 seconds</span></td></tr>
 <tr><td>The slowest check of a run's values we found with all limits</td><td><span class="good">0.8 to 1.4 seconds</span></td></tr>
 </tbody></table>
-<p>These are single measurements on developers' machines, so they show the order of size only. The automatic tests for the rules passed when the program was merged (pull request #1617). The erratum names each test, and the one that is missing.</p>
+<p>These are single measurements on developers' machines, so they show the order of size only. The automatic tests for the rules passed when the program was merged (pull request #1617, and #1639 for rule 4 in workflows). The erratum names each test, and the one that is missing.</p>
 </main></body></html>
