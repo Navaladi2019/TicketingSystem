@@ -2,8 +2,9 @@
 type: adr
 id: ADR-031
 title: "A customer without an administrator gets one again: two of our staff ask, the customer's own people can agree or stop it, and time passes first"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-1790, PR #1663)
 issue: TICK-1790
 rfc: "RFC-064 rev 1 (docs/adr/ADR-031/rfc/RFC-064-restore-an-administrator.md; rev 0 in rfc/rev-0/)"
 supersedes: none
@@ -14,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect (APPROVE); Security 
 
 # ADR-031: Giving a customer an administrator again
 
-**Status: PROPOSED, 2027-01-01.** The Technical Architect, Security and the Postgres specialist approve. Postgres approved on condition that a correction to the test SQL goes in; it is in. No tie-break was needed. Nothing is built yet.
+**Status: ACCEPTED, 2027-01-01**, by the Solution Architect, after the comprehension check. The Technical Architect, Security and the Postgres specialist approve. Postgres approved on condition that a correction to the test SQL goes in; it is in. No tie-break was needed. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9 ("Invariants", below).
 

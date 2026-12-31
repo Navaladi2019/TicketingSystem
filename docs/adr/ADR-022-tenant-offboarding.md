@@ -30,7 +30,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (ACCEPTED, 2026-12-27). D11: the Keycloak step signs in as Keycloak's administrator. The person who runs the job types the password; it isn't stored. The job signs in once before its first delete, and again when that step starts.
 
-> **Proposed amendment [ADR-031](ADR-031-restore-an-administrator.md) (PROPOSED 2027-01-01, not in force).** The table `admin_restore` is exported and deleted with the tenant, without the two references and the operators' addresses in the export.
+> **Amended by [ADR-031](ADR-031-restore-an-administrator.md)** (ACCEPTED, 2027-01-01; not built yet). The table `admin_restore` is exported and deleted with the tenant, without the two references and the operators' addresses in the export.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 

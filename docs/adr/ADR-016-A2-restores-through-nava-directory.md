@@ -2,8 +2,9 @@
 type: adr-amendment
 id: ADR-016-A2
 title: "Amendment A2 to ADR-016: nava-directory also records requests to give a customer an administrator again"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-1790, PR #1663)
 issue: TICK-1790
 rfc: "RFC-064 rev 1, section 6 (docs/adr/ADR-031/rfc/RFC-064-restore-an-administrator.md)"
 supersedes: none
@@ -14,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 # ADR-016 amendment A2: restores go through `nava-directory`
 
-**Status: PROPOSED, 2027-01-01.** It is accepted together with [ADR-031](ADR-031-restore-an-administrator.md), which decides the procedure. This file only says what that changes in [ADR-016-A1](ADR-016-A1-operator-service-least-access.md). Nothing is built yet.
+**Status: ACCEPTED, 2027-01-01**, by the Solution Architect, together with [ADR-031](ADR-031-restore-an-administrator.md), which decides the procedure. This file only says what that changes in [ADR-016-A1](ADR-016-A1-operator-service-least-access.md). Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9.
 
