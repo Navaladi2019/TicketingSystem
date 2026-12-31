@@ -22,6 +22,8 @@ owner: Technical Lead
 
 > **Changed by [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28, TICK-1876).** A workflow waits at an AI step and leaves it once. The tasks have their new texts since 2026-12-29 (TICK-1938): no new task, no story released early. See [What ADR-012-A3 changes](#what-adr-012-a3-changes) and D-13-18 to D-13-20.
 
+> **Changed by [ADR-012-A4](../adr/ADR-012-A4-ai-accuracy-check.md) (ACCEPTED 2026-12-31, TICK-1974).** S40 ships `suggest` only, and AI steps open only after a real model has passed an accuracy test. `apply` moves to S45, before S42's `act`. This wins over D-13-1 and D-13-5. **The tasks don't have their new texts yet:** the Technical Lead updates S38, S40, S42 and S45 with the plan for A4, from its section "For the plan".
+
 > **Order, 2026-12-27** (vknavaladi, [decision of 2026-12-27](decisions/2026-12-27-workflows-ai-connectors-first.md)): workflows, AI, S85 and the connectors come first: S37, S39, S38, S86, S40.
 
 ## Summary
