@@ -175,6 +175,7 @@ type harness struct {
 	t      *testing.T
 	env    *testsuite.TestWorkflowEnvironment
 	tr     *transport
+	guard  *Guard
 	reader *sdkmetric.ManualReader
 	logs   *syncBuffer
 }
@@ -238,7 +239,7 @@ func newHarness(t *testing.T, workflowID string, opts ...harnessOption) *harness
 	if tenant, err := TenantOf(workflowID); err == nil {
 		env.SetHeader(headerFor(t, tenant))
 	}
-	return &harness{t: t, env: env, tr: tr, reader: reader, logs: logs}
+	return &harness{t: t, env: env, tr: tr, guard: g, reader: reader, logs: logs}
 }
 
 // decisions returns DecisionsMetric by "guard/outcome", and fails if a data

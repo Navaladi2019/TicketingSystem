@@ -57,6 +57,9 @@ func resultOK(v any, directive bool) bool {
 	// result: each payload is checked as recorded, by the generic rule.
 	if ps, ok := v.(*commonpb.Payloads); ok {
 		for _, p := range ps.GetPayloads() {
+			if isClaimEncoding(p) {
+				return false
+			}
 			if string(p.GetMetadata()[converter.MetadataEncoding]) != converter.MetadataEncodingNil &&
 				string(p.GetData()) != "null" && outbox.ValidatePayload(p.GetData()) != nil {
 				return false
@@ -112,12 +115,13 @@ func sideEffectValueOK(v any) bool {
 // recorded as is. Their messages are constants or ids (review rule, TICK-245):
 // add a type here only with that review. The audit.seal types joined with
 // TICK-585 (guard review there), ErrTypeTenantSuspended with TICK-1490 and
-// ErrTypePositionRefused with TICK-1589.
+// ErrTypePositionRefused with TICK-1589. ErrTypeRunClosed (TICK-1353) says that
+// an agent's run has ended.
 func failureTypeAllowed(t string) bool {
 	switch t {
 	case ErrTypeTenantGuard, ErrTypeWorkflowRef, ErrTypeWorkflowRejected,
 		ErrTypeAuditSealUnsealable, ErrTypeAuditSealHeadNotFound,
-		ErrTypeTenantSuspended, ErrTypePositionRefused:
+		ErrTypeTenantSuspended, ErrTypePositionRefused, ErrTypeRunClosed:
 		return true
 	}
 	return false
@@ -126,7 +130,8 @@ func failureTypeAllowed(t string) bool {
 // failureMessageAllowed: an allowed type keeps its message, except that an
 // ErrTypeWorkflowRejected failure keeps only a message Rejected writes
 // (P3-22a), and an ErrTypeTenantSuspended or ErrTypePositionRefused one only
-// its fixed message, so one built elsewhere with other text is withheld.
+// its fixed message, so one built elsewhere with other text is withheld. An
+// ErrTypeRunClosed failure must be exactly what RunClosed builds.
 func failureMessageAllowed(app *temporal.ApplicationError) bool {
 	switch app.Type() {
 	case ErrTypeWorkflowRejected:
@@ -135,6 +140,8 @@ func failureMessageAllowed(app *temporal.ApplicationError) bool {
 		return app.Message() == tenantSuspendedMessage
 	case ErrTypePositionRefused:
 		return app.Message() == positionRefusedMessage
+	case ErrTypeRunClosed:
+		return runClosedOK(app)
 	}
 	return true
 }
@@ -278,7 +285,11 @@ func errorShape(err error) string {
 // caller.
 func (r *recorder) workflowOutcome(ctx workflow.Context, resultGuard, failureGuard string, result any, err error, attrs ...slog.Attr) (any, error) {
 	if err != nil {
-		changed, out := recordable(err)
+		record := recordable
+		if isAgentWorkflow(ctx) {
+			record = recordableAgent
+		}
+		changed, out := record(err)
 		if changed && !workflow.IsReplaying(ctx) {
 			r.withheld(failureGuard, err, append(workflowAttrs(ctx), attrs...)...)
 			r.record(ctx, failureGuard, outcomeRecordData, attrs...)
@@ -286,6 +297,9 @@ func (r *recorder) workflowOutcome(ctx workflow.Context, resultGuard, failureGua
 		return nil, out
 	}
 	outcome := check(func() string {
+		if isAgentWorkflow(ctx) {
+			return argsOK(ctx, []any{result})
+		}
 		if resultOK(result, false) {
 			return outcomeAllow
 		}
@@ -300,15 +314,27 @@ func (r *recorder) workflowOutcome(ctx workflow.Context, resultGuard, failureGua
 
 // --- activity results and failures ----------------------------------------------
 
+// resultRule says which results an activity may return: a Directive too, or
+// what the history of an agent of tenant accepts.
+type resultRule struct {
+	directive bool
+	agent     bool
+	tenant    uuid.UUID
+}
+
 // activityOutcome is workflowOutcome for an activity or local activity. A
 // panic is recovered by the caller and arrives here as activityPanic, so its
 // value and stack never reach the history. A Directive result is accepted only
-// when directive is set, which directiveAllowed sets for the regular (never
+// when rule.directive is set, which directiveAllowed sets for the regular (never
 // local) DirectiveActivity alone (P3-26, D-P10 regression guard, TICK-367):
 // any other activity that returns a Directive has it withheld.
-func (r *recorder) activityOutcome(result any, err error, directive bool, attrs ...slog.Attr) (any, error) {
+func (r *recorder) activityOutcome(result any, err error, rule resultRule, attrs ...slog.Attr) (any, error) {
 	if err != nil {
-		changed, out := recordable(err)
+		record := recordable
+		if rule.agent {
+			record = recordableAgent
+		}
+		changed, out := record(err)
 		if changed {
 			r.withheld(guardActivityFailure, err, attrs...)
 			r.deny(guardActivityFailure, outcomeRecordData, attrs...)
@@ -316,7 +342,7 @@ func (r *recorder) activityOutcome(result any, err error, directive bool, attrs 
 		return nil, out
 	}
 	if check(func() string {
-		if resultOK(result, directive) {
+		if rule.agent && agentValueOK(result, rule.tenant, false) || !rule.agent && resultOK(result, rule.directive) {
 			return outcomeAllow
 		}
 		return outcomeRecordData

@@ -1,11 +1,15 @@
 package workerguard
 
 import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 	commonpb "go.temporal.io/api/common/v1"
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 )
 
@@ -74,6 +78,86 @@ func IsAgentWorkflowID(workflowID string) bool {
 type Claim struct {
 	Tenant uuid.UUID
 	MAC    [32]byte
+}
+
+// claimBody is the JSON of a reference.
+type claimBody struct {
+	Tenant uuid.UUID `json:"tenant"`
+	MAC    string    `json:"mac"`
+}
+
+// Payload is the reference as the history holds it.
+func (c Claim) Payload() (*commonpb.Payload, error) {
+	data, err := json.Marshal(claimBody{Tenant: c.Tenant, MAC: hex.EncodeToString(c.MAC[:])})
+	if err != nil {
+		return nil, err
+	}
+	return bare(ClaimEncoding, data), nil
+}
+
+var errNoClaim = errors.New("workerguard: payload is not a claim-check reference")
+
+// ParseClaim reads a reference strictly: the claim encoding and no other
+// metadata, and exactly the bytes that Payload writes.
+func ParseClaim(p *commonpb.Payload) (Claim, error) {
+	var (
+		body claimBody
+		c    Claim
+	)
+	if !bareAs(p, ClaimEncoding) || strictJSON(p.GetData(), &body) != nil || body.Tenant == uuid.Nil {
+		return Claim{}, errNoClaim
+	}
+	mac, err := hex.DecodeString(body.MAC)
+	if err != nil || len(mac) != len(c.MAC) || hex.EncodeToString(mac) != body.MAC {
+		return Claim{}, errNoClaim
+	}
+	c.Tenant = body.Tenant
+	copy(c.MAC[:], mac)
+	return c, nil
+}
+
+// ClaimMark is the constant an encode returns during a replay.
+func ClaimMark() *commonpb.Payload { return bare(ClaimMarkEncoding, nil) }
+
+// IsClaimMark reports whether p is exactly ClaimMark.
+func IsClaimMark(p *commonpb.Payload) bool {
+	return bareAs(p, ClaimMarkEncoding) && len(p.GetData()) == 0
+}
+
+// IsEmptyPayload reports whether p holds no value, or null.
+func IsEmptyPayload(p *commonpb.Payload) bool {
+	return bareAs(p, converter.MetadataEncodingNil) && len(p.GetData()) == 0 ||
+		bareAs(p, converter.MetadataEncodingJSON) && string(p.GetData()) == "null"
+}
+
+// bare is a payload with an encoding and data, and nothing else.
+func bare(encoding string, data []byte) *commonpb.Payload {
+	return &commonpb.Payload{Metadata: map[string][]byte{converter.MetadataEncoding: []byte(encoding)}, Data: data}
+}
+
+// bareAs reports whether p is such a payload. Text could hide in any other
+// metadata.
+func bareAs(p *commonpb.Payload, encoding string) bool {
+	return p != nil && len(p.GetMetadata()) == 1 && payloadEncoding(p) == encoding && len(p.GetExternalPayloads()) == 0
+}
+
+// strictJSON decodes data into v and accepts only the bytes that v encodes to.
+// So there is no unknown, repeated or differently spelled field, and nothing
+// after the value.
+func strictJSON(data []byte, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return err
+	}
+	again, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(again, data) {
+		return errors.New("workerguard: not the canonical encoding")
+	}
+	return nil
 }
 
 // ErrTypeRunClosed is the ApplicationError type that says "this agent run has
