@@ -432,6 +432,8 @@
         children:
           - page: adr/adr-016-a1.md
             label: "A1: the operator service no longer reaches every customer's data"
+          - page: adr/adr-016-a2.md
+            label: "A2: restores through nava-directory"
           - page: adr/adr-016-e1.md
             label: "E1: the upgrade deletes the retired account"
       - page: adr/adr-017.md
@@ -520,6 +522,8 @@
         children:
           - page: adr/adr-030-e1.md
             label: "E1: keys, shared texts and the sending cap"
+      - page: adr/adr-031.md
+        label: "ADR-031 Giving a customer an administrator again"
     - page: stories/index.md
       label: "Stories"
       children:
