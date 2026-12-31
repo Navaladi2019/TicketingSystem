@@ -112,9 +112,11 @@ function Status({ t, row }: { t: Translate; row: WorkflowSummary }) {
   )
 }
 
-export function WorkflowsPage({ client, onOpen, published, denied }: {
+export function WorkflowsPage({ client, onOpen, onRuns, published, denied }: {
   client: WorkflowClient
   onOpen(key: string): void
+  /** The board of a published workflow. */
+  onRuns?(key: string): void
   published?: number | undefined
   /** Shown when the API refuses the list: the caller is no tenant admin or auditor. */
   denied?: React.ReactNode
@@ -158,8 +160,6 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
   }
   const loaded = typeof data === "object" ? data : null
   const admin = loaded?.admin === true
-  // Until S88 no row has the number, and a column of dashes would read as "nothing failed".
-  const showFailed = loaded?.rows.some((r) => r.failed_runs !== null) ?? false
   // Auditors change nothing, and the builder is desktop only.
   const canBuild = admin && !narrow
   const date = (iso: string) => new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: loaded?.zone }).format(new Date(iso))
@@ -226,7 +226,7 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
                 <TableHead>{t("admin.wf.col.workflow")}</TableHead>
                 <TableHead>{t("admin.wf.col.when")}</TableHead>
                 <TableHead>{t("admin.wf.col.status")}</TableHead>
-                {showFailed ? <TableHead>{t("admin.wf.col.failed")}</TableHead> : null}
+                <TableHead>{t("admin.wf.col.failed")}</TableHead>
                 <TableHead>{t("admin.wf.col.published")}</TableHead>
                 <TableHead>
                   <span className="sr-only">{t("admin.wf.col.actions")}</span>
@@ -249,16 +249,14 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
                   <TableCell>
                     <Status t={t} row={row} />
                   </TableCell>
-                  {showFailed ? (
-                    <TableCell className={typeof row.failed_runs === "number" && row.failed_runs > 0 ? "font-semibold text-destructive" : undefined}>
-                      {row.failed_runs === "capped" ? t("admin.wf.failed.capped") : row.failed_runs === null ? t("admin.wf.none") : t("admin.wf.failed.count", { n: row.failed_runs })}
-                    </TableCell>
-                  ) : null}
+                  <TableCell className={typeof row.failed_runs === "number" && row.failed_runs > 0 ? "font-semibold text-destructive" : undefined}>
+                    {row.failed_runs === "capped" ? t("admin.wf.failed.capped") : row.failed_runs === null ? t("admin.wf.none") : t("admin.wf.failed.count", { n: row.failed_runs })}
+                  </TableCell>
                   <TableCell>{row.published ? t("admin.wf.version", { n: row.published.version, date: date(row.published.at) }) : t("admin.wf.never")}</TableCell>
                   <TableCell className="text-right">
                     {!admin ? (
-                      // An auditor has one thing to do with a workflow. The board is a later task of the story.
-                      <Button variant="link" className="h-11" disabled>
+                      // An auditor has one thing to do with a workflow.
+                      <Button variant="link" className="h-11" disabled={!row.published} onClick={() => onRuns?.(row.key)}>
                         {t("admin.wf.menu.runs")}
                       </Button>
                     ) : (
@@ -279,11 +277,11 @@ export function WorkflowsPage({ client, onOpen, published, denied }: {
                             {t("admin.wf.menu.discard")}
                           </DropdownMenuItem>
                         ) : null}
-                        {/* The board and the version pages are later tasks of the story. */}
-                        <DropdownMenuItem disabled>
+                        <DropdownMenuItem disabled={!row.published} onSelect={() => onRuns?.(row.key)}>
                           <ListIcon aria-hidden="true" />
                           {t("admin.wf.menu.runs")}
                         </DropdownMenuItem>
+                        {/* The version pages are a later task of the story. */}
                         <DropdownMenuItem disabled>
                           <HistoryIcon aria-hidden="true" />
                           {t("admin.wf.menu.versions")}
