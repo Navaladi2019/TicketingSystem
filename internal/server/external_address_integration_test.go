@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/mail"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
@@ -61,7 +62,12 @@ func newCompanySignIn(t *testing.T) *companySignIn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	codes, err := portal.ParseCodeKey(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32)))
+	secret := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("c"), 32))
+	codes, err := portal.ParseCodeKey(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guests, err := guestcode.ParseKey(secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +80,7 @@ func newCompanySignIn(t *testing.T) *companySignIn {
 		t.Fatal(err)
 	}
 	c.portal, err = portal.NewHandler(portal.Options{
-		Pool: roleLoginPool(t, "nava_portal", 5), Hosts: portalConfig(t).Rules, SessionKey: c.key, CodeKey: codes, PuzzleBits: 4, NewCodesPerDay: 2000,
+		Pool: roleLoginPool(t, "nava_portal", 5), Hosts: portalConfig(t).Rules, SessionKey: c.key, CodeKey: codes, GuestKey: guests, PuzzleBits: 4, NewCodesPerDay: 2000,
 		Mail: noMail{}, Companies: companies, Registry: reg, Log: slog.New(slog.DiscardHandler), Telemetry: tel,
 	})
 	if err != nil {
