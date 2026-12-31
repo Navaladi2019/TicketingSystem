@@ -219,6 +219,16 @@ SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, '{}', '{}' FROM
 			}
 			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
 		},
+		"POST /api/v1/ai/models": func(key string) *httptest.ResponseRecorder {
+			return e.aiPost(t, "admin-a", key, aiOwn)
+		},
+		"PUT /api/v1/ai/models/{id}": func(key string) *httptest.ResponseRecorder {
+			m := aiDecode[aiModel](t, e.aiPost(t, "admin-b", "k1350-before", aiOwn), http.StatusCreated)
+			return e.doIf(t, http.MethodPut, aiModels+"/"+m.ID, "admin-b", key, `W/"1"`, aiOwn)
+		},
+		"PUT /api/v1/ai/settings": func(key string) *httptest.ResponseRecorder {
+			return e.doIf(t, http.MethodPut, aiSettings, "admin-a", key, `W/"0"`, aiOff)
+		},
 		"PUT /api/v1/adapters/{key}": func(key string) *httptest.ResponseRecorder {
 			return e.adPut(t, "admin-a", key, `W/"0"`, adOn)
 		},

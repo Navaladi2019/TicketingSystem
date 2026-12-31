@@ -136,6 +136,27 @@ func tenantCalls() []call {
 		{"PutEmbeddingClient", func(ctx context.Context, h *handlers) (any, error) {
 			return h.PutEmbeddingClient(ctx, api.PutEmbeddingClientRequestObject{ClientId: "kit-host"})
 		}},
+		{"ListAIModels", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListAIModels(ctx, api.ListAIModelsRequestObject{})
+		}},
+		{"CreateAIModel", func(ctx context.Context, h *handlers) (any, error) {
+			return h.CreateAIModel(ctx, api.CreateAIModelRequestObject{})
+		}},
+		{"GetAIModel", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAIModel(ctx, api.GetAIModelRequestObject{})
+		}},
+		{"PutAIModel", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutAIModel(ctx, api.PutAIModelRequestObject{})
+		}},
+		{"GetAIModelOptions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAIModelOptions(ctx, api.GetAIModelOptionsRequestObject{})
+		}},
+		{"GetAISettings", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAISettings(ctx, api.GetAISettingsRequestObject{})
+		}},
+		{"PutAISettings", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutAISettings(ctx, api.PutAISettingsRequestObject{})
+		}},
 		{"ListAdapters", func(ctx context.Context, h *handlers) (any, error) {
 			return h.ListAdapters(ctx, api.ListAdaptersRequestObject{})
 		}},
