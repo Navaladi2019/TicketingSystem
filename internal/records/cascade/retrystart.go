@@ -3,9 +3,12 @@ package cascade
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 )
 
 // The refusals of ClaimRetryStart, in the order it checks them (ADR-024 D9).
@@ -85,10 +88,158 @@ func (c RetryClaim) Starters() (versions, steps []uuid.UUID) {
 	return c.starterVersions, c.starterSteps
 }
 
-// ClaimRetryStart is not built yet.
-func ClaimRetryStart(context.Context, pgx.Tx, uuid.UUID) (RetryClaim, error) {
-	return RetryClaim{}, ErrNotRetryable
+// The kind of an interpreter run and the failure code of a loop stop, as
+// internal/outbox and internal/workerguard name them: neither can be imported
+// here, because outbox imports this package (TestRetryStartNames).
+const (
+	interpreterKind = "nava.interpreter"
+	loopLimitCode   = "loop_limit"
+)
+
+const (
+	recordOfRunSQL = `SELECT record_id FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '` + interpreterKind + `'`
+	failedRunSQL   = `SELECT r.record_id, r.definition_id, r.definition_version_id, r.failed_step_id, r.step_id, r.walk_step_id,
+    r.start_step_id, r.write_key_run_id, r.starter_version_ids, r.starter_step_ids, c.causation_origin_id,
+    r.closed_at IS NOT NULL AND r.outcome IS NOT DISTINCT FROM 'failed',
+    r.failure_code IS NOT DISTINCT FROM '` + loopLimitCode + `',
+    EXISTS (SELECT 1 FROM workflow_ref n WHERE n.tenant_id = r.tenant_id AND n.retry_of = r.outbox_id),
+    coalesce(d.enabled, false)
+FROM workflow_ref r
+LEFT JOIN workflow_definitions d ON d.tenant_id = r.tenant_id AND d.id = r.definition_id
+LEFT JOIN workflow_cause c ON c.tenant_id = r.tenant_id AND c.outbox_id = r.outbox_id
+WHERE r.tenant_id = $1 AND r.outbox_id = $2 AND r.kind = '` + interpreterKind + `'`
+)
+
+// failedRun is what a retry needs to know of the run it retries.
+type failedRun struct {
+	record                                 uuid.UUID
+	definition, version                    *uuid.UUID
+	failedStep, step, walkStep             *uuid.UUID
+	startStep, writeKeyRun                 *uuid.UUID // set if it is itself a retry
+	starterVersions, starterSteps          []uuid.UUID
+	origin                                 *uuid.UUID
+	failed, loopLimit, retried, workflowOn bool
 }
 
-// RetryRefusal is not built yet.
-func RetryRefusal(context.Context, pgx.Tx, uuid.UUID) (Refusal, error) { return "", nil }
+func readFailedRun(ctx context.Context, tx pgx.Tx, tenant, run uuid.UUID) (f failedRun, err error) {
+	err = tx.QueryRow(ctx, failedRunSQL, tenant, run).Scan(&f.record, &f.definition, &f.version, &f.failedStep, &f.step, &f.walkStep,
+		&f.startStep, &f.writeKeyRun, &f.starterVersions, &f.starterSteps, &f.origin, &f.failed, &f.loopLimit, &f.retried, &f.workflowOn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return failedRun{}, ErrRecordNotFound
+	}
+	if err != nil {
+		return failedRun{}, fmt.Errorf("cascade: read the failed run: %w", err)
+	}
+	return f, nil
+}
+
+// refusal is the first check that refuses the retry of a run that failed.
+func (f *failedRun) refusal() Refusal {
+	switch {
+	case f.loopLimit:
+		return RefusedLoopLimit
+	case f.failedStep == nil, f.definition == nil, f.version == nil:
+		return RefusedOther
+	case f.retried:
+		return RefusedAlreadyRetried
+	case !f.workflowOn:
+		return RefusedWorkflowOff
+	}
+	return ""
+}
+
+// start is the step the retry starts at and the run whose write key that step
+// uses (ADR-024 D9, ADR-024-E3 E3-5). A failed walk that had saved its position
+// goes on from there; otherwise the failed step itself is tried again. If run was
+// a retry that failed at the very step it started at, the key stays the one of
+// the run it borrowed from.
+func (f *failedRun) start(run uuid.UUID) (step, writeKeyRun uuid.UUID) {
+	step = *f.failedStep
+	if f.step != nil && f.walkStep != nil && *f.walkStep == *f.failedStep {
+		step = *f.step
+	}
+	if f.startStep != nil && f.writeKeyRun != nil && *f.startStep == step {
+		return step, *f.writeKeyRun
+	}
+	return step, run
+}
+
+// ClaimRetryStart claims the start of a run that retries the failed run, for the
+// retry route only (ADR-024 D9; TestClaimRetryStartOnlyInItsRoute). Like
+// ClaimRootStart it claims under a new UUIDv7 origin at depth 0: a person asked
+// for it, so a new cascade count begins. It is ErrNotRetryable,
+// ErrAlreadyRetried or ErrWorkflowOff if the run can't be retried, checked in
+// that order, and ErrRecordNotFound if the tenant has no such run or its record
+// is gone.
+//
+// It locks the record, as ClaimStart does, and reads the run after that in a
+// statement of its own, so it sees a retry that committed while it waited. The
+// run's own row is not locked: a closed run no longer changes. If two claims
+// did get past the check, the unique index workflow_ref_retry_of lets
+// outbox.EnqueueRetryStart write only one.
+//
+// tx must come from tenancy.InTenantTx, at read committed. On an error the caller
+// rolls tx back.
+func ClaimRetryStart(ctx context.Context, tx pgx.Tx, run uuid.UUID) (RetryClaim, error) {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if errors.Is(err, tenancy.ErrNoTenant) {
+		return RetryClaim{}, ErrRecordNotFound
+	}
+	if err != nil {
+		return RetryClaim{}, fmt.Errorf("cascade: claim retry: %w", err)
+	}
+	var record uuid.UUID
+	switch err := tx.QueryRow(ctx, recordOfRunSQL, tenant, run).Scan(&record); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return RetryClaim{}, ErrRecordNotFound
+	case err != nil:
+		return RetryClaim{}, fmt.Errorf("cascade: read the failed run's record: %w", err)
+	}
+	c, _, _, err := lockRow(ctx, tx, record)
+	if err != nil {
+		return RetryClaim{}, err
+	}
+	f, err := readFailedRun(ctx, tx, tenant, run)
+	if err != nil {
+		return RetryClaim{}, err
+	}
+	if !f.failed {
+		return RetryClaim{}, ErrNotRetryable
+	}
+	switch f.refusal() {
+	case RefusedLoopLimit, RefusedOther:
+		return RetryClaim{}, ErrNotRetryable
+	case RefusedAlreadyRetried:
+		return RetryClaim{}, ErrAlreadyRetried
+	case RefusedWorkflowOff:
+		return RetryClaim{}, ErrWorkflowOff
+	}
+	if c.originID, err = uuid.NewV7(); err != nil {
+		return RetryClaim{}, fmt.Errorf("cascade: new origin: %w", err)
+	}
+	c.definitionID = *f.definition
+	// The origin is new, so no other claim can hold this key.
+	c, _, err = claim(ctx, tx, c)
+	if err != nil {
+		return RetryClaim{}, err
+	}
+	step, keyRun := f.start(run)
+	return RetryClaim{
+		start: c, failedRun: run, version: *f.version, startStep: step, writeKeyRun: keyRun, failedOrigin: f.origin,
+		starterVersions: f.starterVersions, starterSteps: f.starterSteps,
+	}, nil
+}
+
+// RetryRefusal is why ClaimRetryStart would refuse the failed run now, "" if it
+// would not. It locks nothing. The run must have failed.
+func RetryRefusal(ctx context.Context, tx pgx.Tx, run uuid.UUID) (Refusal, error) {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if err != nil {
+		return "", fmt.Errorf("cascade: retry refusal: %w", err)
+	}
+	f, err := readFailedRun(ctx, tx, tenant, run)
+	if err != nil {
+		return "", err
+	}
+	return f.refusal(), nil
+}

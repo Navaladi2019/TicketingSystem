@@ -101,14 +101,14 @@ type Reader struct {
 const runSelect = `
 SELECT outbox_id, record_id, created_at, definition_version_id, step_id, closed_at, outcome, failed_step_id, failure_code,
        wait_until, retry_of, needs_attention_at IS NOT NULL,
-       starter_version_ids IS NOT NULL AND starter_step_ids IS NOT NULL, starter_version_ids, starter_step_ids
+       starter_version_ids IS NOT NULL AND starter_step_ids IS NOT NULL, starter_version_ids, starter_step_ids, start_step_id
 FROM workflow_ref
 WHERE tenant_id = $1 AND kind = '` + outbox.InterpreterKind + `'`
 
 func scanRun(row pgx.CollectableRow) (*Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.RecordID, &r.StartedAt, &r.version, &r.step, &r.closedAt, &r.outcome, &r.failedStep, &r.failureCode,
-		&r.waitUntil, &r.retryOf, &r.needsAttention, &r.chain, &r.starterVersions, &r.starterSteps)
+		&r.waitUntil, &r.retryOf, &r.needsAttention, &r.chain, &r.starterVersions, &r.starterSteps, &r.startStep)
 	return &r, err
 }
 
@@ -195,6 +195,45 @@ WHERE tenant_id = $1 AND run_id = $2 ORDER BY at, from_step_id IS NOT NULL, walk
 		return nil, fmt.Errorf("workflowruns: read step log: %w", err)
 	}
 	return walks, nil
+}
+
+// Link is another run that this one is linked to. StartedAt is nil once that run
+// was purged.
+type Link struct {
+	ID        uuid.UUID
+	StartedAt *time.Time
+}
+
+// RetryOf is the failed run that this one retries, nil if it retries none.
+func (r *Run) RetryOf() *uuid.UUID { return r.retryOf }
+
+// Links returns the failed run that run retries and the run that retries run,
+// nil for none.
+func (r *Reader) Links(ctx context.Context, run *Run) (retryOf, retriedBy *Link, err error) {
+	rows, err := r.Tx.Query(ctx, `
+SELECT outbox_id, created_at FROM workflow_ref
+WHERE tenant_id = $1 AND kind = '`+outbox.InterpreterKind+`' AND (retry_of = $2 OR outbox_id = $3::uuid)`, r.Tenant, run.ID, run.retryOf)
+	if err != nil {
+		return nil, nil, fmt.Errorf("workflowruns: read linked runs: %w", err)
+	}
+	links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (l Link, err error) {
+		err = row.Scan(&l.ID, &l.StartedAt)
+		return l, err
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("workflowruns: read linked runs: %w", err)
+	}
+	if run.retryOf != nil {
+		retryOf = &Link{ID: *run.retryOf}
+	}
+	for _, l := range links {
+		if retryOf != nil && l.ID == retryOf.ID {
+			retryOf = &l
+		} else {
+			retriedBy = &l
+		}
+	}
+	return retryOf, retriedBy, nil
 }
 
 // Stop closes an open run as stopped, or returns ErrClosed. From its commit on

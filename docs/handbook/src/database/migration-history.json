@@ -2376,6 +2376,14 @@
     {
       "file": "20261230030100_workflow_run_stop_audit_checks_validate.sql",
       "on_main": false
+    },
+    {
+      "file": "20261231020000_workflow_run_retry_audit_check.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231020100_workflow_run_retry_audit_check_validate.sql",
+      "on_main": false
     }
   ]
 }
