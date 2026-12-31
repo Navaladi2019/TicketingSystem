@@ -130,6 +130,14 @@ const NO_ROOM = {
   ],
 }
 
+/** Only a draft saved through the API can hold a loop: the builder makes none, and it can't be published. */
+const LOOP = {
+  format: "nava.workflow/v1",
+  trigger: { on: "record.created", entity: "request" },
+  start: "a",
+  steps: [{ key: "a", type: "timer", next: "b" }, { key: "b", type: "condition", then: "a", else: "done" }, { key: "done", type: "end" }],
+}
+
 async function run(body?: typeof BOTH_WAYS | typeof SWAPPING | typeof NO_ROOM) {
   const client = createMockRunClient()
   if (body) {
@@ -141,7 +149,7 @@ async function run(body?: typeof BOTH_WAYS | typeof SWAPPING | typeof NO_ROOM) {
   await renderState(fakeApi({ me: { group_paths: [{ id: "g0", path: "admins" }] } }).api, <RouterProvider router={router as never} />)
 }
 
-async function builder(body: typeof BOTH_WAYS | typeof PURCHASE | typeof SWAPPING): Promise<MockWorkflowClient> {
+async function builder(body: typeof BOTH_WAYS | typeof PURCHASE | typeof SWAPPING | typeof LOOP): Promise<MockWorkflowClient> {
   const client = createMockWorkflowClient()
   const { draft, etag } = await client.draft(KEY)
   await client.saveDraft(KEY, { ...draft, body: JSON.stringify(body) }, etag)
@@ -215,5 +223,14 @@ describe("a wait whose two ways both lead to one step", () => {
     const saved = () => (JSON.parse(client.saved(KEY)!.body) as typeof BOTH_WAYS).steps[0]!
     await expect.poll(() => saved().on_timeout).not.toBe("done")
     expect(saved().next).toBe("done")
+  })
+})
+
+describe("a draft with a loop", () => {
+  it("shows the line that goes back and the dot it starts from", async () => {
+    await builder(LOOP)
+    await drawn(4)
+    expect(edges().filter((e) => e.getAttribute("data-id")!.startsWith("step:b/"))).toHaveLength(2)
+    expect(document.querySelectorAll('.react-flow__node[data-id="step:b"] .react-flow__handle.source')).toHaveLength(2)
   })
 })
