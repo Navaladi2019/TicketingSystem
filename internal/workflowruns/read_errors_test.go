@@ -176,7 +176,7 @@ func TestStopErrors(t *testing.T) {
 	} {
 		tx := &scriptedTx{t: t, tag: tc.tag, failExec: tc.failExec, answers: tc.answers}
 		err := Stop(t.Context(), tx, uuid.New(), uuid.New())
-		if !errors.Is(err, tc.want) || (tc.want == errDown && errors.Is(err, ErrClosed)) {
+		if !errors.Is(err, tc.want) || errors.Is(err, ErrClosed) != errors.Is(tc.want, ErrClosed) {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)
 		}
 		if tx.execs != tc.execs || len(tx.answers) != 0 {
