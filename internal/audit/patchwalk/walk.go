@@ -20,6 +20,9 @@ const MaxDepth = 256
 // member, never a value.
 var ErrMalformed = errors.New("patchwalk: malformed JSON Patch")
 
+// ErrTooDeep is the ErrMalformed of a diff nested deeper than MaxDepth.
+var ErrTooDeep = fmt.Errorf("%w: nested deeper than %d", ErrMalformed, MaxDepth)
+
 // Kind is a JSON Patch operation name.
 type Kind string
 
@@ -286,7 +289,7 @@ func (p *parser) valueStart() int {
 
 func (p *parser) parse(depth int) (*node, error) {
 	if depth > MaxDepth {
-		return nil, fmt.Errorf("%w: nested deeper than %d", ErrMalformed, MaxDepth)
+		return nil, ErrTooDeep
 	}
 	start := p.valueStart()
 	tok, err := p.dec.Token()

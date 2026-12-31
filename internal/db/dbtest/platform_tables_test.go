@@ -126,8 +126,9 @@ func TestT09EveryTableForcesRLS(t *testing.T) {
 	want := strings.Join(sorted(append(append(append(platformTables(), identityTables()...), "tenant_email_domain", "pending_invite", "tenant_admin_group", "entity_definitions", "entity_definition_versions", "record_counters", "cascade_start", "tenant_auditor_group",
 		"audit_log", "audit_log_default", "audit_chain_head", "record_write_keys", "acl_versions", "record_shares",
 		"number_formats", "number_format_versions", "numbering_epochs",
-		"workflow_definitions", "workflow_definition_versions", "workflow_cause", "entity_record_estimates", "principal_preferences", "tenant_theme", "access_change_request",
-		"date_sweep_head", "date_sweep_state", "date_trigger_fired", "external_access_settings"), append(append(append(append(slices.Clone(fieldIndexTables), portalTables()...), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
+		"workflow_definitions", "workflow_definition_versions", "workflow_drafts", "workflow_walk_log", "workflow_cause", "entity_record_estimates", "principal_preferences", "tenant_theme", "access_change_request",
+		"date_sweep_head", "date_sweep_state", "date_trigger_fired", "external_access_settings",
+		"external_connection", "external_login_state", "tenant_adapter", "tenant_secret", "tenant_secret_key", "entity_action_versions"), append(append(append(append(slices.Clone(fieldIndexTables), portalTables()...), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
 	if got != want {
 		t.Fatalf("tables with ENABLE + FORCE RLS = %s, want %s", got, want)
 	}
@@ -528,8 +529,14 @@ func TestT09RelayAndPurgeScope(t *testing.T) {
 
 	purge := asRole(t, "nava_purge")
 	for _, table := range []string{"outbox", "workflow_ref", "idempotency_keys"} {
-		if err := purge.QueryRow(ctx, "SELECT count(*) FILTER (WHERE tenant_id = $1) FROM "+table, tenantB).Scan(&n); err != nil || n != 0 {
-			t.Errorf("purge sees %d unexpired %s rows, %v; want 0", n, table, err)
+		// It sees every run, to tell whether one took its signals (TICK-1589),
+		// but deletes only the expired ones.
+		want := 0
+		if table == "workflow_ref" {
+			want = 1
+		}
+		if err := purge.QueryRow(ctx, "SELECT count(*) FILTER (WHERE tenant_id = $1) FROM "+table, tenantB).Scan(&n); err != nil || n != want {
+			t.Errorf("purge sees %d unexpired %s rows, %v; want %d", n, table, err, want)
 		}
 		tag, err := purge.Exec(ctx, "DELETE FROM "+table)
 		if err != nil || tag.RowsAffected() != 1 {

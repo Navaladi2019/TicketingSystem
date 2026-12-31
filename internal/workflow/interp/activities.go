@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/activity"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
 )
 
 // Activities are NextStep, ApplyStep and AwaitTenantActive (hold.go). Register
@@ -75,6 +77,10 @@ func rejection(err error) error {
 		return workerguard.Rejected(workerguard.RejectTransition)
 	case errors.Is(err, ErrForbidden):
 		return workerguard.Rejected(workerguard.RejectForbidden)
+	case errors.Is(err, ErrLoopLimit):
+		return workerguard.Rejected(workerguard.RejectLoopLimit)
+	case errors.Is(err, ErrRunClosed):
+		return workerguard.Rejected(workerguard.RejectRunClosed)
 	}
 	return err
 }
@@ -141,13 +147,14 @@ func (l *loaded) id(key string) (*uuid.UUID, error) {
 // A suspended tenant's step is refused before anything else is read or
 // written (refuseSuspended, hold.go); ApplyStep does the same.
 //
-// Before it returns a Directive it records the run's record_changed wait
-// through Waits: the RecordChangedSignal id when the Directive is a
-// wait_signal on it, nil for any other Directive (D-3-29). When the record
+// Before it returns a Directive it saves the run's position through Waits
+// (TICK-1589), with the run's record_changed wait: the RecordChangedSignal id
+// when the Directive is a wait_signal on it, nil for any other Directive
+// (D-3-29). When the record
 // moved after the walk read it (workerguard.ErrRecordMoved), NextStep walks
 // again against the new version, up to MaxRecordMovedRewalks times, and then
-// fails the attempt retryably (TICK-784). Any other failure to record the
-// wait fails the attempt, which is retried.
+// fails the attempt retryably (TICK-784). Any other failure to save the
+// position fails the attempt, which is retried unless the run is closed.
 func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Directive, error) {
 	if err := a.refuseSuspended(ctx); err != nil {
 		return workerguard.Directive{}, err
@@ -157,14 +164,18 @@ func (a *Activities) NextStep(ctx context.Context, ref StepRef) (workerguard.Dir
 		return workerguard.Directive{}, err
 	}
 	for walk := 0; ; walk++ {
-		d, version, err := a.nextStep(ctx, tenant, l, ref)
+		d, version, passed, err := a.nextStep(ctx, tenant, l, ref)
 		if err != nil {
 			return workerguard.Directive{}, err
 		}
 		if a.Waits == nil {
 			return d, nil
 		}
-		err = a.Waits.SetRecordChangedWait(ctx, tenant, ref.RecordID, l.recordChangedWait(d), version)
+		p, err := l.position(ctx, ref, d, version, passed)
+		if err != nil {
+			return workerguard.Directive{}, err
+		}
+		err = a.Waits.SavePosition(ctx, tenant, ref.RecordID, p)
 		if err == nil {
 			return d, nil
 		}
@@ -193,6 +204,32 @@ func (a *Activities) policyHolds(ctx context.Context, tenant, recordID uuid.UUID
 	return ok, nil
 }
 
+// position is what this NextStep call saves when it returns d. passed is the
+// keys of the steps it walked, from the one it began at to d's.
+func (l *loaded) position(ctx context.Context, ref StepRef, d workerguard.Directive, version int64, passed []string) (workerguard.Position, error) {
+	steps := make([]uuid.UUID, 0, len(passed))
+	for _, key := range passed {
+		id, err := l.id(key)
+		if err != nil {
+			return workerguard.Position{}, err
+		}
+		steps = append(steps, *id)
+	}
+	info := activity.GetInfo(ctx)
+	return workerguard.Position{
+		Directive:     d,
+		RecordChanged: l.recordChangedWait(d),
+		RecordVersion: version,
+		Cause:         ref.Cause,
+		Version:       ref.DefinitionVersionID,
+		Taken:         ref.Taken,
+		From:          ref.From,
+		FromExit:      ref.FromExit,
+		Steps:         steps,
+		Walk:          workerguard.Walk{Step: steps[0], ScheduledAt: info.ScheduledTime, Attempt: info.Attempt},
+	}, nil
+}
+
 // recordChangedWait is the signal id d waits on if it is the version's
 // RecordChangedSignal, else nil.
 func (l *loaded) recordChangedWait(d workerguard.Directive) *uuid.UUID {
@@ -206,131 +243,107 @@ func (l *loaded) recordChangedWait(d workerguard.Directive) *uuid.UUID {
 	return &id
 }
 
-// nextStep is NextStep's walk.
-func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, ref StepRef) (workerguard.Directive, int64, error) {
+// nextStep is NextStep's walk. passed is the keys of the steps it walked: with
+// no error, at least the one it began at.
+func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, ref StepRef) (_ workerguard.Directive, version int64, passed []string, _ error) {
 	if ref.Signal != nil {
 		if k, ok := l.keyOf[*ref.Signal]; !ok || len(k) <= len(def.SignalKeyPrefix) || k[:len(def.SignalKeyPrefix)] != def.SignalKeyPrefix {
-			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
+			return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectNotFound)
 		}
 	}
 	// The record is read on every call, so a record the tenant does not have
 	// fails at once, not at the first condition.
 	record, version, err := a.Records.Read(ctx, tenant, ref.RecordID)
 	if err != nil {
-		return workerguard.Directive{}, 0, rejection(err)
+		return workerguard.Directive{}, 0, nil, rejection(err)
 	}
 	key, ok := l.stepKey(ref.Step)
 	if !ok {
-		return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
+		return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectNotFound)
 	}
 	for range def.MaxSteps + 1 {
+		passed = append(passed, key)
 		s, ok := l.Definition.Step(key)
 		if !ok {
-			return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectNotFound)
+			return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectNotFound)
 		}
-		switch s.Type {
-		case def.TypeCondition:
-			key = s.Else
-			holds := false
-			if s.Policy != nil {
-				holds, err = a.policyHolds(ctx, tenant, ref.RecordID, s)
-				if err != nil {
-					return workerguard.Directive{}, 0, err
-				}
-			} else {
-				holds = s.Holds(record)
-			}
-			if holds {
-				key = s.Then
-			}
-			continue
-		case def.TypeBranch:
-			key = s.Default
-			for _, c := range s.Cases {
-				if c.Holds(record) {
-					key = c.Next
-					break
-				}
-			}
-			continue
-		case def.TypeTimer, def.TypeWaitSignal, def.TypeUpdateRecord, def.TypeEnd:
-			d, err := l.directive(s)
-			return d, version, err
+		t, ok := registry.ByName(s.Type)
+		if !ok {
+			return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectStep)
 		}
-		return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
+		if t.Decision == nil {
+			d, err := t.Directive(s, l.id)
+			return d, version, passed, err
+		}
+		holds := false
+		if t.Reads(s).Policy != nil {
+			if holds, err = a.policyHolds(ctx, tenant, ref.RecordID, s); err != nil {
+				return workerguard.Directive{}, 0, nil, err
+			}
+		}
+		key = t.Decide(s, record, holds)
 	}
 	// Unreachable for a definition Parse accepted.
-	return workerguard.Directive{}, 0, workerguard.Rejected(workerguard.RejectStep)
-}
-
-// directive builds the Directive for an action step. Every value comes from
-// the definition and its step-id map: WaitSeconds is the parsed duration or
-// timeout (def.Step.WaitSeconds), never a record field.
-func (l *loaded) directive(s *def.Step) (workerguard.Directive, error) {
-	step, err := l.id(s.Key)
-	if err != nil {
-		return workerguard.Directive{}, err
-	}
-	d := workerguard.Directive{Step: *step}
-	switch s.Type {
-	case def.TypeTimer:
-		d.Kind, d.WaitSeconds = workerguard.KindTimer, s.WaitSeconds()
-		d.Next, err = l.id(s.Next)
-	case def.TypeWaitSignal:
-		d.Kind, d.WaitSeconds = workerguard.KindWaitSignal, s.WaitSeconds()
-		if d.Next, err = l.id(s.Next); err == nil {
-			if d.OnTimeout, err = l.id(s.OnTimeout); err == nil {
-				d.Signal, err = l.id(def.SignalKey(s.Name))
-			}
-		}
-	case def.TypeUpdateRecord:
-		d.Kind = workerguard.KindUpdateRecord
-		d.Next, err = l.id(s.Next)
-	case def.TypeEnd:
-		d.Kind = workerguard.KindEnd
-	case def.TypeCondition, def.TypeBranch:
-		return workerguard.Directive{}, workerguard.Rejected(workerguard.RejectStep)
-	}
-	if err != nil {
-		return workerguard.Directive{}, err
-	}
-	return d, nil
+	return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectStep)
 }
 
 // ApplyStep performs the update_record step ref.Step: it loads the step's set
-// itself and calls RecordWriter.Write with IdempotencyKey(workflow id, step).
+// itself and calls RecordWriter with IdempotencyKey(workflow id, step), which
+// the writer replaces at the start step of a retried run (ADR-024 D9).
+//
+// For a step with on_rejected it returns where the run goes on: at next if the
+// change was saved, at on_rejected if the record's own rules refused it. For a
+// step without it it returns nil, and a refused change is an error.
+//
 // A business rejection is a non-retryable Rejection with fixed text, so the
 // run fails instead of retrying forever; any other error is retried, and the
 // guard withholds its text.
-func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) error {
+func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) (*ApplyResult, error) {
 	if err := a.refuseSuspended(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	tenant, l, err := a.load(ctx, ref)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	key, ok := l.keyOf[ref.Step]
 	if !ok {
-		return workerguard.Rejected(workerguard.RejectNotFound)
+		return nil, workerguard.Rejected(workerguard.RejectNotFound)
 	}
 	s, ok := l.Definition.Step(key)
 	if !ok || s.Type != def.TypeUpdateRecord {
-		return workerguard.Rejected(workerguard.RejectStep)
+		return nil, workerguard.Rejected(workerguard.RejectStep)
 	}
 	set, err := decodeSet(s.Set)
 	if err != nil {
-		return workerguard.Rejected(workerguard.RejectStep)
+		return nil, workerguard.Rejected(workerguard.RejectStep)
 	}
 	idem := IdempotencyKey(activity.GetInfo(ctx).WorkflowExecution.ID, ref.Step)
-	if err := a.write(ctx, tenant, ref, idem, set); err != nil {
-		return rejection(err)
+	exit, err := a.write(ctx, tenant, ref, idem, set, s.OnRejected != "")
+	if err != nil {
+		return nil, rejection(err)
 	}
 	afterCommit(ctx, idem)
-	return nil
+	if s.OnRejected == "" {
+		return nil, nil //nolint:nilnil // no result: the run follows the Directive's Next
+	}
+	to := s.Next
+	switch exit {
+	case workerguard.ExitNext:
+	case workerguard.ExitOnRejected:
+		to = s.OnRejected
+	default:
+		return nil, fmt.Errorf("interp: the writer answered the way out %q", exit)
+	}
+	next, err := l.id(to)
+	if err != nil {
+		return nil, err
+	}
+	return &ApplyResult{Next: *next, Exit: workerguard.ExitID(exit)}, nil
 }
 
-// write calls Writer.Write with ref.Cause. If a newer delivery reached the
+// write calls the Writer with ref.Cause: Apply for a step with on_rejected,
+// else Write, whose way out is ExitNext. If a newer delivery reached the
 // run mid-step, so the cause is stale and the key never committed
 // (ErrStaleCause), it asks Causes for the run's newest cause and writes with
 // that, up to MaxStaleCauseRetries times (TICK-784). The newest cause is a
@@ -340,26 +353,32 @@ func (a *Activities) ApplyStep(ctx context.Context, ref StepRef) error {
 // the refusal stands (ErrForbidden). If the newest cause keeps moving past
 // MaxStaleCauseRetries the attempt fails retryably, and the retry looks the
 // newest cause up again.
-func (a *Activities) write(ctx context.Context, tenant uuid.UUID, ref StepRef, idem string, set map[string]any) error {
+func (a *Activities) write(ctx context.Context, tenant uuid.UUID, ref StepRef, idem string, set map[string]any, onRejected bool) (workerguard.Exit, error) {
 	cause := ref.Cause
 	for try := 0; ; try++ {
-		err := a.Writer.Write(ctx, tenant, ref.RecordID, ref.Step, cause, idem, set)
+		var err error
+		exit := workerguard.ExitNext
+		if onRejected {
+			exit, err = a.Writer.Apply(ctx, tenant, ref.RecordID, ref.Step, cause, idem, set)
+		} else {
+			err = a.Writer.Write(ctx, tenant, ref.RecordID, ref.Step, cause, idem, set)
+		}
 		if !errors.Is(err, ErrStaleCause) || a.Causes == nil {
-			return err
+			return exit, err
 		}
 		if try >= MaxStaleCauseRetries {
-			return errStaleCauseRetries
+			return "", errStaleCauseRetries
 		}
 		newest, nerr := a.Causes.NewestCause(ctx, tenant)
 		if nerr != nil {
 			if errors.Is(nerr, workerguard.ErrCauseNotFound) || errors.Is(nerr, workerguard.ErrForeignCause) {
-				return err
+				return "", err
 			}
-			return nerr
+			return "", nerr
 		}
 		if newest == cause {
 			// No newer row than the one refused: nothing to retry with.
-			return err
+			return "", err
 		}
 		cause = newest
 	}

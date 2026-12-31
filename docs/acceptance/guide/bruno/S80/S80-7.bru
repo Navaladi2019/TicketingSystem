@@ -1,0 +1,29 @@
+meta {
+  name: S80.7 getEntityTypeActions 200
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{core_url}}/api/v1/entity-types/incident/actions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the published version', () => expect(String(b.version)).to.eql(bru.getVar('s80_version')));
+  test('the published document', () => expect(b.document.actions.s80_rename.title).to.eql('Rename'));
+  test('its publisher', () => expect(b.published_by).to.be.a('string'));
+  bru.setVar('s80_etag', res.getHeader('etag'));
+}
+
+docs {
+  The newest version, with the `ETag` the next publish needs.
+}

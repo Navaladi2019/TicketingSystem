@@ -62,7 +62,9 @@ func (o memberOrder) read(raw []byte, node any) {
 		if err != nil {
 			return
 		}
+		// A new list: the address may have been a freed map's.
 		at := reflect.ValueOf(node).Pointer()
+		o[at] = make([]string, 0, len(members))
 		for _, m := range members {
 			o[at] = append(o[at], m.name)
 			o.read(m.value, node[m.name])

@@ -19,8 +19,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-
-	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Caps on the schema document Compile accepts (TICK-360 (d)). A definition is
@@ -204,13 +202,16 @@ type Compiled struct {
 	numberingMode NumberingMode
 	fixedColumns  map[string]string
 	states        StateModel
-	schema        *jsonschema.Schema
+	schema        *checker
 	// doc is the decoded schema (numbers as json.Number); read only.
 	doc map[string]any
 	// defaults holds each top-level property's default as JSON, decoded
 	// afresh on every ApplyDefaults so callers never share a value.
 	defaults map[string]json.RawMessage
-	unique   []string
+	// heavyDefault is the pointer of the default that takes too much work to
+	// check, "" when there is none. See checkDefaults.
+	heavyDefault string
+	unique       []string
 	// immutable holds the x-nava-immutable properties, sorted.
 	immutable []string
 	// filterable holds the x-nava-filterable properties, sorted by Key.

@@ -6,7 +6,8 @@
 # digest, counts as failed. If both fail the script prints both errors and
 # exits 1.
 #
-# The repository that served goes to GITHUB_ENV as OPENOBSERVE_REPO;
+# The repository that served goes to stdout, for scripts/acceptance/
+# fresh-stack.sh, and to GITHUB_ENV as OPENOBSERVE_REPO;
 # compose.yaml adds its own tag and digest (TICK-1131). The stack start then
 # finds the image locally and contacts no registry for it. Docker ignores the
 # tag of a tag@digest ref, so the pulled binary's version must also be the
@@ -79,3 +80,4 @@ fi
 
 [ -z "${GITHUB_ENV:-}" ] || echo "OPENOBSERVE_REPO=$repo" >>"$GITHUB_ENV"
 log "using $ref ($version)"
+echo "$repo"

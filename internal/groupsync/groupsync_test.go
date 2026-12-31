@@ -184,3 +184,37 @@ func TestRecordLiveMaxNamesLargestTenant(t *testing.T) {
 		t.Errorf("empty cycle logged: %q", buf.String())
 	}
 }
+
+// Every reason a registered service account is refused, and the one case it
+// isn't. The database holds no active integration client since ADR-007-A3
+// (TICK-1898), so only this test reaches the checks behind that one.
+func TestIntegrationRefusal(t *testing.T) {
+	active := registryEntry{kind: "integration", state: "active"}
+	orgs := map[string]bool{"org-1": true}
+	clean := identity.DirectoryUser{ServiceAccountName: "host", OrganizationIDs: []string{"org-1"}}
+	with := func(mod func(*identity.DirectoryUser)) identity.DirectoryUser {
+		u := clean
+		mod(&u)
+		return u
+	}
+	for name, tc := range map[string]struct {
+		user  identity.DirectoryUser
+		entry registryEntry
+		want  string
+	}{
+		"allowed":        {clean, active, ""},
+		"collision":      {clean, registryEntry{collided: true}, refuseCaseCollision},
+		"retired":        {clean, registryEntry{kind: "integration", state: "retired"}, refuseNotActiveIntegration},
+		"browser":        {clean, registryEntry{kind: "browser", state: "active"}, refuseNotActiveIntegration},
+		"facts denied":   {with(func(u *identity.DirectoryUser) { u.ServiceAccountFactsDenied = true }), active, refuseFactsDenied},
+		"linked":         {with(func(u *identity.DirectoryUser) { u.FederatedLinks = []identity.FederatedLink{{IdPAlias: "x"}} }), active, refuseFederatedLinks},
+		"other tenant":   {with(func(u *identity.DirectoryUser) { u.InOtherTenantGroup = true }), active, refuseOtherTenantGroup},
+		"two orgs":       {with(func(u *identity.DirectoryUser) { u.OrganizationIDs = []string{"org-1", "org-2"} }), active, refuseOrgCount},
+		"no org":         {with(func(u *identity.DirectoryUser) { u.OrganizationIDs = nil }), active, refuseOrgCount},
+		"org of another": {with(func(u *identity.DirectoryUser) { u.OrganizationIDs = []string{"org-2"} }), active, refuseOrgNotBound},
+	} {
+		if got := integrationRefusal(tc.user, tc.entry, orgs); got != tc.want {
+			t.Errorf("%s: refusal = %q, want %q", name, got, tc.want)
+		}
+	}
+}

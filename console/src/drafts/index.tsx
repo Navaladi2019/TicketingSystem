@@ -10,6 +10,7 @@ import { CatalogDraftRoute } from "./catalog/route"
 import { AccessDraftRoute } from "./access/route"
 import { LayoutDraftRoute } from "./layout/route"
 import { QueueDraftRoute } from "./queue/route"
+import { RunDraftRoute, RunsSampleDraftRoute } from "./runs/route"
 import { SuggestionDraftRoute } from "./suggestion/route"
 
 function DraftsNav() {
@@ -43,6 +44,11 @@ function DraftsNav() {
             {t("drafts.nav.layout")}
           </Link>
         </li>
+        <li>
+          <Link to={"/drafts/runs" as never} className="block rounded-md px-2 py-1.5 text-sm hover:bg-accent [&.active]:font-semibold" activeProps={{ "aria-current": "page" }}>
+            {t("drafts.runs.nav")}
+          </Link>
+        </li>
       </ul>
     </div>
   )
@@ -59,5 +65,7 @@ export const draftExtras: RouterExtras = {
     createRoute({ getParentRoute: () => root, path: "/drafts/catalog", component: CatalogDraftRoute }),
     createRoute({ getParentRoute: () => root, path: "/drafts/access", component: AccessDraftRoute }),
     createRoute({ getParentRoute: () => root, path: "/drafts/layout", component: LayoutDraftRoute }),
+    createRoute({ getParentRoute: () => root, path: "/drafts/runs", component: RunsSampleDraftRoute }),
+    createRoute({ getParentRoute: () => root, path: "/drafts/runs/$id", component: RunDraftRoute }),
   ],
 }

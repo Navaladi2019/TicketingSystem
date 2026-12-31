@@ -223,6 +223,7 @@ func TestSource(t *testing.T) {
 			func (a) Parse(h http.Header, b []byte) error {
 				var v any
 				if _, err := time.Parse(time.RFC3339, strings.TrimSpace(h.Get("x"))); err != nil { return fmt.Errorf("x: %w", err) }
+				_ = time.Date(1970, 1, 1, 0, 0, 5, 0, time.UTC)
 				return json.Unmarshal(b, &v)
 			}
 			const d time.Duration = 5 * time.Second`, ""},
@@ -243,6 +244,12 @@ func TestSource(t *testing.T) {
 		{"clock, elapsed time", `import "time"; var _ = time.Since(time.Time{})`, "time.Since"},
 		{"timer", `import "time"; func f() { time.Sleep(1) }`, "time.Sleep"},
 		{"time zone file", `import "time"; var _, _ = time.LoadLocation("x")`, "time.LoadLocation"},
+		{"server's zone, seconds", `import "time"; var _ = time.Unix(0, 0)`, "time.Unix"},
+		{"server's zone, milliseconds", `import "time"; var _ = time.UnixMilli(0)`, "time.UnixMilli"},
+		{"server's zone, method", `import "time"; func f(t time.Time) time.Time { return t.Local() }`, "Local"},
+		{"server's zone, variable", `import "time"; var _ = time.Local`, "Local"},
+		{"built-in print", `func f(b []byte) { print(string(b)) }`, "print"},
+		{"built-in println", `func f(b []byte) { println(string(b)) }`, "println"},
 		{"standard output", `import "fmt"; func f() { fmt.Println() }`, "fmt.Println"},
 		{"syntax error", `func`, "expected"},
 	} {
@@ -277,6 +284,18 @@ func TestSourceReadsEveryFileButTests(t *testing.T) {
 	write(t, dir, "b_plan9.go", "//go:build plan9\n\npackage a\n"+clock)
 	if vs := checkSource(dir); len(vs) != 1 {
 		t.Errorf("file for another system: violations = %v, want 1", vs)
+	}
+}
+
+func TestSourceRefusesObjectAndAssemblyFiles(t *testing.T) {
+	for _, name := range []string{"a_amd64.s", "a.syso"} {
+		dir := t.TempDir()
+		write(t, dir, "a.go", "package a\n")
+		write(t, dir, name, "")
+		vs := checkSource(dir)
+		if len(vs) != 1 || vs[0].rule != ruleSource || !strings.Contains(vs[0].detail, name) {
+			t.Errorf("%s: violations = %v, want one that names the file", name, vs)
+		}
 	}
 }
 

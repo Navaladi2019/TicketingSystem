@@ -287,9 +287,10 @@ type Exemption struct {
 	Role, Table, Command, Policy string
 }
 
-// Exemptions are the allow-listed policies that reach seeded rows. The purge
-// policies are not here: they reach only expired rows and the seed has none,
-// so a purge policy that stops testing expiry fails the suite.
+// Exemptions are the allow-listed policies that reach seeded rows. The one
+// purge policy here is workflow_ref_purge_select, which shows nava_purge every
+// run. The others reach only expired rows and the seed has none, so a purge
+// policy that stops testing expiry fails the suite.
 func Exemptions() []Exemption {
 	return []Exemption{
 		{"nava_relay", "public.outbox", "SELECT", "outbox_relay_select"},
@@ -306,6 +307,16 @@ func Exemptions() []Exemption {
 		// TICK-1534 (ADR-017 D3): the sign-in service turns a live host into its
 		// tenant; host and tenant_id only.
 		{"nava_portal", "public.portal_address", "SELECT", "portal_address_lookup"},
+		// TICK-1589 (ADR-021): purge keeps a signal until its run took it or
+		// closed, so it sees every run; the columns in db/grants.yaml only. It
+		// still deletes only runs closed 30 days ago (workflow_ref_purge).
+		{"nava_purge", "public.workflow_ref", "SELECT", "workflow_ref_purge_select"},
+		// TICK-1664 (ADR-023 D14): the one-shot key rotation adds and drops the
+		// wraps of every tenant; of a secret it reads four columns, never the
+		// value (catalog.RekeyRole).
+		{"nava_rekey", "public.tenant_secret", "SELECT", "tenant_secret_rekey_select"},
+		{"nava_rekey", "public.tenant_secret_key", "SELECT", "tenant_secret_key_rekey_select"},
+		{"nava_rekey", "public.tenant_secret_key", "DELETE", "tenant_secret_key_rekey_delete"},
 	}
 }
 
@@ -348,6 +359,10 @@ func Paths() []Path {
 			TenantA, NewID, RecordB1),
 		sql("workflow_ref: close tenant B's workflows", "nava_worker", Denied,
 			"UPDATE workflow_ref SET closed_at = now() WHERE tenant_id = $1", TenantB),
+		sql("workflow_ref: mark tenant B's run failed by its id", "nava_worker", Denied,
+			"UPDATE workflow_ref SET closed_at = now(), outcome = 'failed', failure_code = 'other' WHERE outbox_id = $1", refB1),
+		sql("workflow_ref: lock tenant B's open run by its id", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM workflow_ref WHERE outbox_id = $1 AND closed_at IS NULL FOR SHARE", refB1),
 		sql("idempotency_keys: look a key up in every tenant", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM idempotency_keys WHERE key = $1", SharedIdempotencyKey),
 		sql("idempotency_keys: insert a key for tenant B", "nava_app", Denied,
@@ -529,6 +544,8 @@ func Paths() []Path {
 			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'user', true, now())", TenantA, NewID),
 		sql("principals: the portal creates tenant B's outside user", "nava_portal", Denied,
 			"INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'external', true, now())", TenantB, NewID),
+		sql("principals: the portal changes tenant B's outside user's address", "nava_portal", Denied,
+			"UPDATE principals SET email = 'x@evil.test' WHERE tenant_id = $1", TenantB),
 		sql("principals: tenant A disables tenant B's outside user", "nava_app", Denied,
 			"UPDATE principals SET enabled = false WHERE tenant_id = $1", TenantB),
 		sql("principals: an administrator route disables staff", "nava_app", Denied,
@@ -537,6 +554,8 @@ func Paths() []Path {
 			"SELECT id FROM records WHERE tenant_id = $1", TenantA),
 		sql("external_identity: an address both tenants know signs in at tenant A only", "nava_portal", OwnRowsOnly,
 			"SELECT tenant_id FROM external_identity WHERE method = 'email' AND subject = 'pat@outside.example.test'"),
+		sql("external_identity: the portal moves tenant B's identity to another domain", "nava_portal", Denied,
+			"UPDATE external_identity SET email_domain = 'evil.test' WHERE tenant_id = $1", TenantB),
 		sql("external_identity: tenant A approves tenant B's identity", "nava_app", Denied,
 			"UPDATE external_identity SET state = 'active' WHERE tenant_id = $1", TenantB),
 		sql("external_session: a token hash both tenants hold is tenant A's session only", "nava_app", OwnRowsOnly,
@@ -559,6 +578,35 @@ func Paths() []Path {
 			"UPDATE external_customer SET enabled = false, version = version + 1 WHERE tenant_id = $1", TenantB),
 		sql("external_customer_domain: tenant A stops accepting tenant B's domain", "nava_app", Denied,
 			"DELETE FROM external_customer_domain WHERE tenant_id = $1", TenantB),
+		// TICK-1639 (ADR-017 D11, E3-6): company sign-ins. Both tenants' rows
+		// share a state hash.
+		sql("external_connection: read tenant B's connections", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection WHERE tenant_id = $1", TenantB),
+		sql("external_connection: read every tenant's connections", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection"),
+		sql("external_connection: an administrator reads a secret's name", "nava_app", Denied,
+			"SELECT client_secret_ref FROM external_connection WHERE tenant_id = $1", TenantA),
+		sql("external_connection: the portal reads tenant B's connections", "nava_portal", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection WHERE tenant_id = $1", TenantB),
+		sql("external_connection: the operator route reads tenant B's connections from tenant A", "nava_onboard", OwnRowsOnly,
+			"SELECT tenant_id FROM external_connection"),
+		sql("external_connection: the operator route points tenant B's connection elsewhere", "nava_onboard", Denied,
+			"UPDATE external_connection SET issuer = 'https://evil.example.test', version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("external_connection: the operator route writes a row for tenant B", "nava_onboard", Denied,
+			"INSERT INTO external_connection (tenant_id, id, label, issuer, client_id, admits_new_people) VALUES ($1, $2, 'x', 'https://evil.example.test', 'x', true)", TenantB, NewID),
+		// CI-10: tenant A's tenant_id with tenant B's customer; refused by the
+		// composite foreign key (class 23).
+		sql("external_connection: tenant A's connection for tenant B's customer", "nava_onboard", Denied,
+			"INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id) VALUES ($1, $2, '0b000000-0000-4000-8000-0000000023b1', 'x', 'https://evil.example.test', 'x')", TenantA, NewID),
+		sql("external_identity: the operator route reads tenant B's identities", "nava_onboard", OwnRowsOnly,
+			"SELECT tenant_id FROM external_identity"),
+		sql("external_login_state: a state both tenants hold is tenant A's only", "nava_portal", OwnRowsOnly,
+			"SELECT tenant_id FROM external_login_state WHERE state_hash = sha256('state')"),
+		sql("external_login_state: tenant A uses up tenant B's sign-in", "nava_portal", Denied,
+			"UPDATE external_login_state SET used_at = now() WHERE tenant_id = $1", TenantB),
+		sql("external_login_state: tenant A starts a sign-in under tenant B", "nava_portal", Denied,
+			"INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, expires_at) "+
+				"VALUES ($1, sha256('other'), '0b000000-0000-4000-8000-0000000027b1', sha256('b'), 'n', 'v', now())", TenantB),
 		sql("portal_address: read tenant B's address", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM portal_address WHERE tenant_id = $1", TenantB),
 		// platform-entry: refused (0 rows; Denied probe, always rolled back)
@@ -567,6 +615,47 @@ func Paths() []Path {
 		// platform-entry: refused (42501; Denied probe, always rolled back)
 		sql("portal_address: onboarding gives tenant B an address", "nava_onboard", Denied,
 			"INSERT INTO portal_address (host, tenant_id) VALUES ('taken.portal.example.test', $1)", TenantB),
+		// TICK-1664 (ADR-023 D1, D3, D16): the secret store and the connectors.
+		sql("tenant_secret: read every tenant's secrets", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_secret"),
+		sql("tenant_secret: lock tenant B's secret", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_secret WHERE tenant_id = $1 FOR UPDATE", TenantB),
+		sql("tenant_secret: read the encrypted value of tenant A's own secret", "nava_app", Denied,
+			"SELECT ciphertext FROM tenant_secret WHERE tenant_id = $1", TenantA),
+		sql("tenant_secret: tenant A replaces tenant B's secret", "nava_app", Denied,
+			"UPDATE tenant_secret SET ciphertext = sha256('x'), replaced_at = now() WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: tenant A deletes tenant B's secret", "nava_app", Denied,
+			"DELETE FROM tenant_secret WHERE tenant_id = $1 AND id = '0b000000-0000-4000-8000-0000000028b2'", TenantB),
+		sql("tenant_secret: tenant A stores a secret under tenant B", "nava_app", Denied,
+			"INSERT INTO tenant_secret (tenant_id, kind, version, ciphertext) VALUES ($1, 'inbound_hmac', 1, sha256('x'))", TenantB),
+		sql("tenant_secret: the worker reads tenant B's secret", "nava_worker", Denied,
+			"SELECT id FROM tenant_secret WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: the key rotation reads an encrypted value", "nava_rekey", Denied,
+			"SELECT ciphertext FROM tenant_secret WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret: the key rotation changes a secret", "nava_rekey", Denied,
+			"UPDATE tenant_secret SET version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret_key: read every tenant's wraps", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_secret_key"),
+		sql("tenant_secret_key: read the wrapped key of tenant A's own secret", "nava_app", Denied,
+			"SELECT wrapped_dek FROM tenant_secret_key WHERE tenant_id = $1", TenantA),
+		sql("tenant_secret_key: tenant A drops tenant B's wraps", "nava_app", Denied,
+			"DELETE FROM tenant_secret_key WHERE tenant_id = $1", TenantB),
+		sql("tenant_secret_key: tenant A adds a wrap under tenant B", "nava_app", Denied,
+			"INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000002', 1, sha512('x'))", TenantB),
+		// CI-10: tenant A's tenant_id with tenant B's secret; refused by the
+		// composite foreign key (class 23).
+		sql("tenant_secret_key: tenant A's wrap names tenant B's secret", "nava_app", Denied,
+			"INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) "+
+				"VALUES ($1, '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000002', 1, sha512('x'))", TenantA),
+		sql("tenant_adapter: read every tenant's connectors", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM tenant_adapter WHERE adapter_key = 'webhook.generic'"),
+		sql("tenant_adapter: tenant A switches tenant B's connector off", "nava_app", Denied,
+			"UPDATE tenant_adapter SET enabled = false, version = version + 1 WHERE tenant_id = $1", TenantB),
+		sql("tenant_adapter: tenant A configures a connector for tenant B", "nava_app", Denied,
+			"INSERT INTO tenant_adapter (tenant_id, adapter_key, enabled, adapter_version) VALUES ($1, 'ai.openai_compatible', true, 1)", TenantB),
+		sql("tenant_adapter: the key rotation reads connectors", "nava_rekey", Denied,
+			"SELECT id FROM tenant_adapter WHERE tenant_id = $1", TenantB),
 		// TICK-1419 (ADR-012-A1 A1-8): two-person change requests.
 		sql("access_change_request: read tenant B's change request", "nava_app", OwnRowsOnly,
 			"SELECT tenant_id FROM access_change_request WHERE tenant_id = $1", TenantB),
@@ -580,6 +669,27 @@ func Paths() []Path {
 		// refused (0 rows; Denied probe, always rolled back)
 		sql("access_change_request: the worker reads tenant B's change request", "nava_worker", Denied,
 			"SELECT state FROM access_change_request WHERE tenant_id = $1", TenantB),
+		// TICK-1644 (ADR-019-A3 A3-T1, A3-T2): a type's action document, and the
+		// version a workflow is pinned to. Writes are Denied probes, always
+		// rolled back.
+		sql("entity_action_versions: read tenant B's action documents", "nava_app", OwnRowsOnly,
+			"SELECT tenant_id FROM entity_action_versions WHERE tenant_id = $1", TenantB),
+		sql("entity_action_versions: the worker reads every tenant's action documents", "nava_worker", OwnRowsOnly,
+			"SELECT tenant_id FROM entity_action_versions"),
+		sql("entity_action_versions: tenant A publishes for tenant B", "nava_app", Denied,
+			"INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256) VALUES ($1, $2, 3, '{}', sha256('{}'))", TenantB, EntityDefinitionB1),
+		// CI-10: tenant A's tenant_id with tenant B's type; refused by the
+		// composite foreign key (class 23).
+		sql("entity_action_versions: tenant A publishes for tenant B's type", "nava_app", Denied,
+			"INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256) VALUES ($1, $2, 3, '{}', sha256('{}'))", TenantA, EntityDefinitionB1),
+		sql("entity_action_versions: tenant A rewrites tenant B's document", "nava_app", Denied,
+			"UPDATE entity_action_versions SET doc = '{}', doc_sha256 = sha256('{}') WHERE tenant_id = $1", TenantB),
+		sql("entity_action_versions: the worker publishes", "nava_worker", Denied,
+			"INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256) VALUES ($1, '0a000000-0000-4000-8000-0000000006a1', 2, '{}', sha256('{}'))", TenantA),
+		// Version 2 exists only for tenant B's type.
+		sql("workflow_definition_versions: tenant A pins a workflow to tenant B's action document", "nava_app", Denied,
+			"INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id, action_version) "+
+				"VALUES ($1, $2, '0d000000-0000-4000-8000-0000000009d3', 2, '{}', sha256('{}'), '{}', 'record.created', '0a000000-0000-4000-8000-0000000006a1', 2)", TenantA, NewID),
 		// TICK-1575 (ADR-019 D11): the date-sweep tables. Writes are Denied
 		// probes, always rolled back: 0 rows, or 42501 from RLS WITH CHECK.
 		sql("date_sweep_head: read tenant B's chain head", "nava_app", OwnRowsOnly,

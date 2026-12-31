@@ -1,0 +1,21 @@
+meta {
+  name: S71.26 putExternalConnection 400: no body
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/external-connections/{{s71_id}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: W/"1"
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('validation_failed', 400);
+}

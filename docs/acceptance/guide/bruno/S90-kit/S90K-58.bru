@@ -1,0 +1,54 @@
+meta {
+  name: S90K.58 Check 6: Alice publishes a version: 403
+  type: http
+  seq: 58
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s90k_ticket_{{s90k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "none"
+        }
+      }
+    },
+    "start": "write",
+    "steps": [
+      {
+        "key": "write",
+        "type": "update_record",
+        "set": {
+          "outcome": "version 5"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

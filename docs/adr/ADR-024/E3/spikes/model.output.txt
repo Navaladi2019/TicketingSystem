@@ -1,0 +1,9 @@
+Definition without loops (all that publish accepts)
+rule | runs | live walk refused | first save mistaken for a repeat | app acts/may act on a branch not taken | run waits on a call we closed
+today | 100000 | 35694 | 0 | 14110 | 0
+close | 100000 | 35695 | 0 | 7794 | 3849
+separate | 100000 | 35797 | 0 | 0 | 0
+return | 100000 | 0 | 0 | 0 | 0
+
+With a loop back to P (publish refuses it)
+return | 100000 | 1255 | 1003 | 6 | 0

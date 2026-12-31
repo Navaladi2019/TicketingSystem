@@ -1,0 +1,6 @@
+erase while the pause row exists:
+ERROR:  update or delete on table "external_identity" violates foreign key constraint "unshare_person_fkey" on table "external_unshare"
+DETAIL:  Key is still referenced from table "external_unshare".
+true 23503 update or delete on table "external_identity" violates foreign key constraint "unshare_person_fkey" on table "external_unshare"
+after cleanup:
+false rows 1

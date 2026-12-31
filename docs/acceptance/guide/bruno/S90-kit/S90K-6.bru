@@ -1,0 +1,21 @@
+meta {
+  name: S90K.6 The id of the second administrator
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s90k_admin2_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90k_me2', N.json().user_id);
+}

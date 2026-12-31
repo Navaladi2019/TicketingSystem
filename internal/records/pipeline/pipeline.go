@@ -67,6 +67,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 	"github.com/Navaladi2019/TicketingSystem/internal/metadata"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
@@ -190,6 +191,10 @@ type Command struct {
 	// same key on a different write by the same principal is
 	// *ErrIdempotencyConflict.
 	IdempotencyKey string
+	// WayOut is stored with IdempotencyKey, in the write's transaction, for a
+	// workflow step that has a way out for a refused change (ADR-024 D14):
+	// StoredWayOut returns it to a repeat. Only a workflow's update may name one.
+	WayOut string
 	// SourceRef is the AI decision record's id, a lowercase UUID: required
 	// when Source is SourceAI and refused otherwise (ADR-004 R4).
 	SourceRef *string
@@ -768,6 +773,9 @@ func (c *Command) check() error {
 	if c.WorkflowRef != uuid.Nil && !c.Source.system() {
 		return bad("only a system writer names a workflow ref")
 	}
+	if c.WayOut != "" && (c.Op != OpUpdate || c.Source != SourceWorkflow || c.IdempotencyKey == "") {
+		return bad("only a workflow's update with an idempotency key stores a way out")
+	}
 	if c.IdempotencyKey != "" && (c.Source == SourceUser || len(c.IdempotencyKey) > maxIdempotencyKeyLen) {
 		return bad("an idempotency key is for system writers only, at most %d bytes", maxIdempotencyKeyLen)
 	}
@@ -879,6 +887,9 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if err := w.canWriteFields(ctx, nil, after, nil); err != nil {
 		return Result{}, err
 	}
+	if err := w.checkNumbers(ctx, numbersOf{sent: after, after: after}); err != nil {
+		return Result{}, err
+	}
 	// Captured before the defaults: what the server adds is not a write of the
 	// caller's (ADR-010-A7 A7-3).
 	written := callerWrites(nil, after)
@@ -888,7 +899,7 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
 	if _, ok := after[w.def.StateProperty()]; !ok {
 		after[w.def.StateProperty()] = w.def.InitialState()
 	}
-	if fe := entryErrors(w.def, after, w.def.Validate(after)); fe != nil {
+	if fe := entryErrors(w.def, after, validate(w.def, after)); fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
 	}
 	if state, _ := after[w.def.StateProperty()].(string); state != w.def.InitialState() {
@@ -1087,8 +1098,12 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		}
 	}
 	// After the mask check: the moves are the server's, not the caller's.
-	change, err := w.changeCategory(ctx, rec, before, merged, patch)
+	aside, change, err := w.changeCategory(ctx, rec, before, merged, patch)
 	if err != nil {
+		return Result{}, err
+	}
+	// Before the defaults, so that a new one can't block an edit.
+	if err := w.checkNumbers(ctx, numbersOf{sent: patch, before: before, after: merged, asideBefore: aside, asideAfter: change}); err != nil {
 		return Result{}, err
 	}
 	after := w.def.ApplyDefaults(merged)
@@ -1102,7 +1117,7 @@ func (w *write) update(ctx context.Context, patch map[string]any) (Result, error
 		return Result{}, err
 	}
 	if _, ok := after[w.def.StateProperty()]; !ok {
-		fe = appendField(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
+		fe = metadata.AddFieldError(fe, metadata.FieldError{Path: "/" + escape(w.def.StateProperty()), Code: "required"})
 	}
 	if fe != nil {
 		return Result{}, &ErrValidation{Fields: fe}
@@ -1280,7 +1295,7 @@ func materialized(def *metadata.Compiled, before map[string]any, apply func(map[
 	if err := immutableChanges(def, before, after); err != nil {
 		return nil, false, err
 	}
-	if fe := def.Validate(after); fe != nil {
+	if fe := validate(def, after); fe != nil {
 		return nil, false, &ErrValidation{Fields: fe}
 	}
 	return after, true, nil
@@ -1311,7 +1326,7 @@ func (w *write) finish(ctx context.Context, rec *store.Record, prev *prior) (Res
 			TenantID: w.tenant, IdempotencyKey: w.cmd.IdempotencyKey, DefinitionID: rec.EntityDefinitionID,
 			Action: w.cmd.Op.String(), RecordID: rec.ID, Number: rec.Number, Version: rec.Version,
 			SchemaVersion: rec.SchemaVersion, AuditEntryID: auditID,
-			ActorPrincipalID: optional(w.cmd.Actor.PrincipalID),
+			ActorPrincipalID: optional(w.cmd.Actor.PrincipalID), WayOut: w.cmd.WayOut,
 		}); err != nil {
 			if errors.Is(err, store.ErrDuplicateKey) {
 				return Result{}, &ErrIdempotencyConflict{Concurrent: true}
@@ -1518,11 +1533,7 @@ func writeCanonical(b *strings.Builder, v any) {
 	case bool:
 		b.WriteString(strconv.FormatBool(x))
 	case json.Number:
-		if r, ok := new(big.Rat).SetString(x.String()); ok {
-			b.WriteString(r.RatString())
-		} else {
-			b.WriteString(x.String())
-		}
+		b.WriteString(canonicalNumber(x.String()))
 	case []any:
 		b.WriteByte('[')
 		for i, e := range x {
@@ -1547,6 +1558,29 @@ func writeCanonical(b *strings.Builder, v any) {
 		j, _ := json.Marshal(x)
 		b.Write(j)
 	}
+}
+
+// canonicalNumber is the same text for every way to write a number. big.Rat
+// takes time quadratic in the digits and writes an exponent out, so it only
+// gets a value that fits in fewer than 64 bytes without one (TICK-1953). Such
+// a value must keep big.Rat's text: servers of two releases that run side by
+// side have to lock the same key. A longer value gets jsonnum's text, which
+// has an "e" and so never equals one of big.Rat's.
+func canonicalNumber(s string) string {
+	const long = 64
+	if len(s) >= long || strings.ContainsAny(s, "eE") {
+		n, ok := jsonnum.Parse(s)
+		if !ok {
+			return s
+		}
+		if s, ok = n.Plain(long); !ok {
+			return n.Encode()
+		}
+	}
+	if r, ok := new(big.Rat).SetString(s); ok {
+		return r.RatString()
+	}
+	return s
 }
 
 func optional(id uuid.UUID) *uuid.UUID {
@@ -1586,19 +1620,6 @@ func escape(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "~", "~0"), "/", "~1")
 }
 
-// appendField adds f unless fe has it, keeping fe sorted by path then code.
-func appendField(fe []metadata.FieldError, f metadata.FieldError) []metadata.FieldError {
-	for i, g := range fe {
-		if g == f {
-			return fe
-		}
-		if g.Path > f.Path || (g.Path == f.Path && g.Code > f.Code) {
-			return append(fe[:i:i], append([]metadata.FieldError{f}, fe[i:]...)...)
-		}
-	}
-	return append(fe, f)
-}
-
 // deepCopy copies a decoded JSON object.
 func deepCopy(m map[string]any) map[string]any {
 	b, _ := json.Marshal(m)         // decoded JSON always marshals
@@ -1612,23 +1633,15 @@ func deepCopy(m map[string]any) map[string]any {
 // takes no part in a write; a caller whose own check refused a replayed
 // command (the workflow writer, whose causation went stale after the write
 // committed) uses it to answer with the earlier result instead. A key that
-// names another actor's write, a create or another record is not a replay.
+// names another actor's write, a create, another record or a step that changed
+// nothing (no_write) is not a replay.
 func Replayed(ctx context.Context, tx pgx.Tx, actor identity.Principal, recordID uuid.UUID, key string) (bool, error) {
 	if key == "" || recordID == uuid.Nil {
 		return false, nil
 	}
-	tenant, err := tenancy.TenantOf(ctx, tx)
+	k, err := storedKeyOf(ctx, tx, actor, key)
 	if err != nil {
-		return false, fmt.Errorf("pipeline: %w", err)
-	}
-	if actor.TenantID != tenant {
-		return false, authz.ErrForbidden
-	}
-	var k *store.WriteKey
-	b := &pgx.Batch{}
-	store.QueueWriteKeyByKey(b, tenant, optional(actor.PrincipalID), key, &k)
-	if err := tx.SendBatch(ctx, b).Close(); err != nil {
-		return false, fmt.Errorf("pipeline: read write key: %w", err)
+		return false, err
 	}
 	return k != nil && k.Action == OpUpdate.String() && k.RecordID == recordID, nil
 }

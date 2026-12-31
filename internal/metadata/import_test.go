@@ -13,15 +13,17 @@ import (
 // database driver, an HTTP or socket client, a process runner, or another
 // platform package. The jsonschema library pulls in os, net/url and
 // net/netip for parsing only; the deny-all loader keeps os unused for loads.
-// The one platform package allowed is internal/fieldindex, a leaf of
-// constants with no imports (the FilterableField value types, P7-03).
+// Two platform packages are allowed, both leaves: internal/fieldindex,
+// constants with no imports (the FilterableField value types, P7-03), and
+// internal/jsonnum, which reads numbers and imports only cmp, math/big,
+// math/bits, strconv and strings (TICK-1953).
 func TestNoDatabaseOrNetworkImports(t *testing.T) {
 	direct := goList(t, "{{join .Imports \"\\n\"}}", ".")
 	allowed := []string{
-		"bytes", "cmp", "embed", "encoding/json", "encoding/json/jsontext", "errors", "fmt", "io", "io/fs", "maps",
-		"path", "reflect", "regexp", "slices", "strconv", "strings", "sync",
+		"bytes", "cmp", "embed", "encoding/json", "encoding/json/jsontext", "errors", "fmt", "hash/maphash", "io", "io/fs", "maps",
+		"math", "math/big", "math/bits", "path", "reflect", "regexp", "regexp/syntax", "slices", "strconv", "strings", "sync",
 		"github.com/santhosh-tekuri/jsonschema/v6", "github.com/santhosh-tekuri/jsonschema/v6/kind",
-		fieldindexPkg,
+		fieldindexPkg, jsonnumPkg,
 	}
 	for _, imp := range direct {
 		if !slices.Contains(allowed, imp) {
@@ -39,7 +41,7 @@ func TestNoDatabaseOrNetworkImports(t *testing.T) {
 		if dep == "net" {
 			t.Errorf("dependency graph contains package net (sockets)")
 		}
-		if dep == "github.com/Navaladi2019/TicketingSystem/internal/metadata" || dep == fieldindexPkg {
+		if dep == "github.com/Navaladi2019/TicketingSystem/internal/metadata" || dep == fieldindexPkg || dep == jsonnumPkg {
 			continue
 		}
 		for _, d := range denied {
@@ -51,6 +53,8 @@ func TestNoDatabaseOrNetworkImports(t *testing.T) {
 }
 
 const fieldindexPkg = "github.com/Navaladi2019/TicketingSystem/internal/fieldindex"
+
+const jsonnumPkg = "github.com/Navaladi2019/TicketingSystem/internal/jsonnum"
 
 func goList(t *testing.T, format string, args ...string) []string {
 	t.Helper()

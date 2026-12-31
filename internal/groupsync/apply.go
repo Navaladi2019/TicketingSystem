@@ -266,7 +266,10 @@ type refusedIntegration struct {
 }
 
 // Reasons a service account is not recorded (ADR-007 D4, RR2: an integration
-// principal never spans tenants).
+// principal never spans tenants). Every integration client is retired since
+// ADR-007-A3, so a sync meets only refuseCaseCollision,
+// refuseNotActiveIntegration and refuseKindChanged; the others stay as defence
+// in depth.
 const (
 	refuseCaseCollision        = "client id registered more than once ignoring case"
 	refuseFactsDenied          = "keycloak denied group sync's read of the service account's groups or organizations"

@@ -1,0 +1,51 @@
+package interp_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
+)
+
+// RFC-060: the first NextStep after a continue-as-new gets the version, record
+// and cause of the last NextStep before it, and begins at the step that saved.
+func TestRFC060ContinueAsNewHasTheSameInputs(t *testing.T) {
+	check := func(t *testing.T, h *harness, saved uuid.UUID) {
+		t.Helper()
+		in := h.continued()
+		before := h.nextRefs()
+		last := before[len(before)-1]
+		next := newHarness(t, tenantA, sameStore(h))
+		next.env.SetContinueAsNewSuggested(true) // a second one, straight after
+		next.env.ExecuteWorkflow(interp.WorkflowType, in)
+		third := newHarness(t, tenantA, sameStore(h))
+		third.env.SetContinueAsNewSuggested(true)
+		third.env.ExecuteWorkflow(interp.WorkflowType, next.continued())
+		for i, r := range []interp.StepRef{next.nextRefs()[0], third.nextRefs()[0]} {
+			t.Logf("run %d same cause %v, version %v, record %v, begins at the saved step %v", i+2, r.Cause == last.Cause, r.DefinitionVersionID == last.DefinitionVersionID, r.RecordID == last.RecordID, r.Step == saved)
+			if r.Step != saved || r.Cause != last.Cause || r.DefinitionVersionID != last.DefinitionVersionID || r.RecordID != last.RecordID || r.Signal != nil {
+				t.Errorf("run %d: %+v, want step %s and the version, record and cause of %+v", i+2, r, saved, last)
+			}
+		}
+	}
+	t.Run("first walk of a run", func(t *testing.T) {
+		h, f, version, record := v1(t, "low")
+		h.env.SetContinueAsNewSuggested(true)
+		h.start(version, record)
+		check(t, h, f.id(t, "cool_off"))
+	})
+	t.Run("after a signal changed the cause", func(t *testing.T) {
+		h, f, version, record := v1(t, "high")
+		h.env.RegisterDelayedCallback(func() { h.env.SetContinueAsNewSuggested(true) }, 30*time.Minute)
+		sig := uuid.New()
+		h.signalAt(time.Hour, sig, f.id(t, def.SignalKey("approve")))
+		h.start(version, record)
+		check(t, h, f.id(t, "mark_approved"))
+		if refs := h.nextRefs(); refs[len(refs)-1].Cause != sig {
+			t.Errorf("the cause is not the signal: the case tests nothing")
+		}
+	})
+}

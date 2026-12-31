@@ -172,6 +172,10 @@ func ActivityHolds() map[string]Hold {
 		// first NextStep.
 		"date.sweep.Book":  Exempt,
 		"date.sweep.Sweep": Exempt,
+		// The hourly check for dead runs (ADR-024 D7): it only closes or flags
+		// rows of runs that ended or stand still already.
+		"run.check.Book":  Exempt,
+		"run.check.Check": Exempt,
 		// Audit sealing: entries written before, and by, a suspension are
 		// sealed on time.
 		"audit.seal.Reschedule": Exempt,

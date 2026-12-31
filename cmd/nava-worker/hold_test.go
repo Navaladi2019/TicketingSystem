@@ -13,6 +13,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
+	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/schemabackfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
@@ -24,7 +25,8 @@ func registeredActivities() []string {
 	w, bw := &recordingRegistry{}, &recordingRegistry{}
 	registerAll(w, bw, registrations{
 		refs: &workerguard.Activities{}, seal: &seal.Activities{}, dateSweep: &datesweep.Activities{},
-		fields: &backfill.Activities{}, interp: &interp.Activities{}, schema: &schemabackfill.Activities{},
+		runCheck: &runcheck.Activities{},
+		fields:   &backfill.Activities{}, interp: &interp.Activities{}, schema: &schemabackfill.Activities{},
 		schemaWorkflow: &schemabackfill.Workflow{},
 	}, true)
 	return append(w.activities, bw.activities...)

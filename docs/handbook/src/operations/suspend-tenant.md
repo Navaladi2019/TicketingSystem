@@ -41,7 +41,7 @@ Open the [tunnel](listeners.md#tunnels) and sign in as an operator, with your on
 
 | Thing | While suspended | After reactivation |
 |---|---|---|
-| The API, the widget and integration accounts | Refused from the next request: 403 `tenant_suspended` | Work again on the next request |
+| The API and the widget | Refused from the next request: 403 `tenant_suspended` | Work again on the next request |
 | The console | One full-screen notice | **Retry** brings the user back, if their session still lives |
 | Workflows | Held at their next step, not cancelled | Go on within 5 minutes |
 | A request or workflow step already running | **May finish; no guaranteed limit.** An audit export stops at 15 minutes | |

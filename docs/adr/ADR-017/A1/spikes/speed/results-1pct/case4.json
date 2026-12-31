@@ -1,0 +1,389 @@
+{
+  "Table": [
+    [
+      "What",
+      "Before, p50 / p95 ms",
+      "After, p50 / p95 ms",
+      "p50 more, ms (limit 1)",
+      "Extra statements, p50 / p95 ms",
+      "Statement WAL before, bytes",
+      "after",
+      "more",
+      "Whole call WAL before",
+      "after",
+      "Result"
+    ],
+    [
+      "create, not stamped",
+      "8.64 / 11.81",
+      "8.99 / 11.75",
+      "0.35",
+      "0.00 / 0.00",
+      "2269 (3005)",
+      "2269 (3005)",
+      "0 (0.0%)",
+      "4640",
+      "4640",
+      "pass"
+    ],
+    [
+      "create, stamped, section 6 as written",
+      "8.83 / 11.66",
+      "9.69 / 13.48",
+      "0.86",
+      "0.81 / 1.49",
+      "2269 (2927)",
+      "2549 (3300)",
+      "280 (12.3%)",
+      "4640",
+      "4976",
+      "pass"
+    ],
+    [
+      "create, stamped, lock and company in one round trip",
+      "8.83 / 11.66",
+      "9.59 / 13.88",
+      "0.76",
+      "0.60 / 1.27",
+      "2269 (2927)",
+      "2549 (3379)",
+      "280 (12.3%)",
+      "4640",
+      "4976",
+      "pass"
+    ],
+    [
+      "create, stamped, trigger keeps its plan",
+      "7.83 / 10.18",
+      "8.64 / 11.96",
+      "0.81",
+      "0.73 / 1.16",
+      "2269 (2770)",
+      "2549 (3297)",
+      "280 (12.3%)",
+      "4640",
+      "4976",
+      "pass"
+    ],
+    [
+      "create, stamped, both",
+      "7.83 / 10.18",
+      "8.31 / 11.12",
+      "0.48",
+      "0.52 / 0.77",
+      "2269 (2770)",
+      "2549 (3299)",
+      "280 (12.3%)",
+      "4640",
+      "4976",
+      "pass"
+    ],
+    [
+      "move, stamped",
+      "10.34 / 16.71 (noisy)",
+      "10.91 / 16.74",
+      "0.57",
+      "0.00 / 0.00",
+      "1263 (1780)",
+      "1527 (2135)",
+      "264 (20.9%)",
+      "3528",
+      "3776",
+      "pass"
+    ],
+    [
+      "move, stamped, C reads all states",
+      "10.34 / 16.71 (noisy)",
+      "12.84 / 19.90",
+      "2.50",
+      "1.48 / 2.47",
+      "1263 (1780)",
+      "1586 (2326)",
+      "323 (25.6%)",
+      "3528",
+      "3776",
+      "MISS: p50"
+    ],
+    [
+      "move, stamped, C asks for one state",
+      "10.34 / 16.71 (noisy)",
+      "11.64 / 18.96",
+      "1.30",
+      "0.79 / 1.53",
+      "1263 (1780)",
+      "1586 (2245)",
+      "323 (25.6%)",
+      "3528",
+      "3776",
+      "MISS: p50"
+    ]
+  ],
+  "Notes": [
+    "Round trip of `SELECT 1`, p50 / p95: 0.15 / 0.28 ms.",
+    "\"Before\" is the database without section 6, in turns with the versions of its cell. Extra statements: the lock and the company of a stamped create, or C's read in a move; they are part of \"after\". C's read is that of a person in 10 groups with 20 states of 50 bytes each, planned once.",
+    "Statement WAL: median of 50 `EXPLAIN (ANALYZE, WAL)` runs of the pipeline's own statement, mean in brackets. `full_page_writes` is off, so it holds no page images. Whole call: how far the server's WAL position moved, with the audit entry, the number and the key locks. Only the statement is judged."
+  ],
+  "Probe": {
+    "N": 300,
+    "P50": 0.150596,
+    "P95": 0.284155,
+    "Max": 0.51121,
+    "Noisy": false
+  },
+  "Cells": [
+    {
+      "What": "create, not stamped",
+      "Before": {
+        "N": 200,
+        "P50": 8.641821,
+        "P95": 11.810387,
+        "Max": 13.643886,
+        "Noisy": false
+      },
+      "After": {
+        "N": 200,
+        "P50": 8.990412,
+        "P95": 11.752353,
+        "Max": 15.155357,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0.000383,
+        "P95": 0.000876,
+        "Max": 0.001452,
+        "Noisy": false
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2269,
+      "MeanBefore": 3004.6800000000035,
+      "MeanNow": 3004.6800000000035,
+      "CallBefore": 4640,
+      "CallNow": 4640,
+      "Pass": true
+    },
+    {
+      "What": "create, stamped, section 6 as written",
+      "Before": {
+        "N": 200,
+        "P50": 8.830543,
+        "P95": 11.659726,
+        "Max": 15.315326,
+        "Noisy": false
+      },
+      "After": {
+        "N": 200,
+        "P50": 9.690248,
+        "P95": 13.479281,
+        "Max": 17.196073,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0.810979,
+        "P95": 1.493094,
+        "Max": 2.977447,
+        "Noisy": false
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2549,
+      "MeanBefore": 2926.620000000002,
+      "MeanNow": 3300.1400000000012,
+      "CallBefore": 4640,
+      "CallNow": 4976,
+      "Pass": true
+    },
+    {
+      "What": "create, stamped, lock and company in one round trip",
+      "Before": {
+        "N": 200,
+        "P50": 8.830543,
+        "P95": 11.659726,
+        "Max": 15.315326,
+        "Noisy": false
+      },
+      "After": {
+        "N": 200,
+        "P50": 9.593725,
+        "P95": 13.882161,
+        "Max": 19.349379,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0.595544,
+        "P95": 1.271826,
+        "Max": 5.017291,
+        "Noisy": false
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2549,
+      "MeanBefore": 2926.620000000002,
+      "MeanNow": 3379.240000000001,
+      "CallBefore": 4640,
+      "CallNow": 4976,
+      "Pass": true
+    },
+    {
+      "What": "create, stamped, trigger keeps its plan",
+      "Before": {
+        "N": 200,
+        "P50": 7.83045,
+        "P95": 10.175257,
+        "Max": 12.00991,
+        "Noisy": false
+      },
+      "After": {
+        "N": 200,
+        "P50": 8.64038,
+        "P95": 11.964261,
+        "Max": 15.125236,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0.733053,
+        "P95": 1.15751,
+        "Max": 1.6878,
+        "Noisy": false
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2549,
+      "MeanBefore": 2770.4600000000028,
+      "MeanNow": 3296.84,
+      "CallBefore": 4640,
+      "CallNow": 4976,
+      "Pass": true
+    },
+    {
+      "What": "create, stamped, both",
+      "Before": {
+        "N": 200,
+        "P50": 7.83045,
+        "P95": 10.175257,
+        "Max": 12.00991,
+        "Noisy": false
+      },
+      "After": {
+        "N": 200,
+        "P50": 8.306811,
+        "P95": 11.117792,
+        "Max": 14.300648,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0.520165,
+        "P95": 0.771731,
+        "Max": 1.178164,
+        "Noisy": false
+      },
+      "StatementBefore": 2269,
+      "StatementNow": 2549,
+      "MeanBefore": 2770.4600000000028,
+      "MeanNow": 3299.260000000001,
+      "CallBefore": 4640,
+      "CallNow": 4976,
+      "Pass": true
+    },
+    {
+      "What": "move, stamped",
+      "Before": {
+        "N": 200,
+        "P50": 10.33903,
+        "P95": 16.712968,
+        "Max": 36.671664,
+        "Noisy": true
+      },
+      "After": {
+        "N": 200,
+        "P50": 10.910484,
+        "P95": 16.742559,
+        "Max": 99.561352,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0,
+        "P95": 0,
+        "Max": 0,
+        "Noisy": false
+      },
+      "StatementBefore": 1263,
+      "StatementNow": 1527,
+      "MeanBefore": 1779.8399999999995,
+      "MeanNow": 2134.579999999999,
+      "CallBefore": 3528,
+      "CallNow": 3776,
+      "Pass": true
+    },
+    {
+      "What": "move, stamped, C reads all states",
+      "Before": {
+        "N": 200,
+        "P50": 10.33903,
+        "P95": 16.712968,
+        "Max": 36.671664,
+        "Noisy": true
+      },
+      "After": {
+        "N": 200,
+        "P50": 12.840542,
+        "P95": 19.896109,
+        "Max": 29.933469,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 1.480672,
+        "P95": 2.465087,
+        "Max": 2.958266,
+        "Noisy": false
+      },
+      "StatementBefore": 1263,
+      "StatementNow": 1586,
+      "MeanBefore": 1779.8399999999995,
+      "MeanNow": 2326.2799999999997,
+      "CallBefore": 3528,
+      "CallNow": 3776,
+      "Pass": false,
+      "Misses": [
+        "p50"
+      ]
+    },
+    {
+      "What": "move, stamped, C asks for one state",
+      "Before": {
+        "N": 200,
+        "P50": 10.33903,
+        "P95": 16.712968,
+        "Max": 36.671664,
+        "Noisy": true
+      },
+      "After": {
+        "N": 200,
+        "P50": 11.637689,
+        "P95": 18.958928,
+        "Max": 28.804124,
+        "Noisy": false
+      },
+      "Extra": {
+        "N": 200,
+        "P50": 0.79165,
+        "P95": 1.533873,
+        "Max": 5.64528,
+        "Noisy": false
+      },
+      "StatementBefore": 1263,
+      "StatementNow": 1586,
+      "MeanBefore": 1779.8399999999995,
+      "MeanNow": 2245.34,
+      "CallBefore": 3528,
+      "CallNow": 3776,
+      "Pass": false,
+      "Misses": [
+        "p50"
+      ]
+    }
+  ]
+}

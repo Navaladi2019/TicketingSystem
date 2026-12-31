@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,9 @@ const Format = "nava.workflow/v1"
 
 // MaxSteps bounds the number of steps in one definition.
 const MaxSteps = 200
+
+// maxCases bounds the number of cases of one branch step (also in schema.json).
+const maxCases = 50
 
 // schemaURL is the $id of schema.json. It is never fetched.
 const schemaURL = "https://nava.local/schemas/workflow/v1/schema.json"
@@ -87,6 +91,12 @@ type Definition struct {
 	Steps   []Step  `json:"steps"`
 
 	index map[string]int
+	// malformed holds each step Check left out, with its key, type and edges
+	// as far as they have the right shape. unsure says that one of them may
+	// have an edge that is not known. Both are unset in a definition that
+	// Parse returns.
+	malformed []Step
+	unsure    bool
 }
 
 // Trigger names what starts the workflow: a record event or a due date
@@ -128,9 +138,10 @@ func (t *Trigger) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	tr, bad := v.trigger()
-	if len(bad) > 0 {
-		return refused(bad)
+	var bad condition.Problems
+	tr := v.trigger(&bad)
+	if list := bad.List(); len(list) > 0 {
+		return refused(list)
 	}
 	*t = tr
 	return nil
@@ -139,37 +150,50 @@ func (t *Trigger) UnmarshalJSON(b []byte) error {
 // offsetPattern is schema.json's offset pattern.
 var offsetPattern = regexp.MustCompile(`^[+-]?P(0|[1-9][0-9]{0,3})D$`)
 
-// trigger parses when and the offset and returns the trigger with every
-// problem. A when problem is condition.Parse's, with "/trigger/when" before
+// trigger parses when and the offset and adds the problems to bad. A when
+// problem is condition.Parse's, with "/trigger/when" before
 // its pointer.
-func (v triggerDoc) trigger() (Trigger, []condition.Problem) {
+func (v triggerDoc) trigger(bad *condition.Problems) Trigger {
 	t := Trigger{On: v.On, Entity: v.Entity, Field: v.Field, Offset: v.Offset}
-	var bad []condition.Problem
 	if v.When != nil {
 		n, problems := condition.Parse(v.When)
 		for _, p := range problems {
-			bad = append(bad, condition.Problem{Pointer: "/trigger/when" + p.Pointer, Rule: p.Rule})
+			bad.Add("/trigger/when"+p.Pointer, p.Rule)
 		}
 		if len(problems) == 0 {
 			t.When = &n
 		}
 	}
 	if t.On == OnDateDue {
-		m := offsetPattern.FindStringSubmatch(t.Offset)
-		n := 0
-		if m != nil {
-			n, _ = strconv.Atoi(m[1]) // at most four digits
+		n, ok := parseOffset(t.Offset)
+		if !ok {
+			bad.Add("/trigger/offset", condition.RuleInvalid)
 		}
-		if m == nil || n > MaxOffsetDays {
-			bad = append(bad, condition.Problem{Pointer: "/trigger/offset", Rule: condition.RuleInvalid})
-		} else {
-			if strings.HasPrefix(t.Offset, "-") {
-				n = -n
-			}
-			t.offsetDays = n
-		}
+		t.offsetDays = n
 	}
-	return t, bad
+	return t
+}
+
+// parseOffset reads a date trigger's offset in days, 0 when it is not ok.
+func parseOffset(s string) (days int, ok bool) {
+	m := offsetPattern.FindStringSubmatch(s)
+	if m == nil {
+		return 0, false
+	}
+	n, _ := strconv.Atoi(m[1]) // at most four digits
+	if n > MaxOffsetDays {
+		return 0, false
+	}
+	if strings.HasPrefix(s, "-") {
+		n = -n
+	}
+	return n, true
+}
+
+// ValidOffset says whether a date trigger may have the offset s.
+func ValidOffset(s string) bool {
+	_, ok := parseOffset(s)
+	return ok
 }
 
 // Condition compares one record field with a literal (see Holds).
@@ -236,12 +260,24 @@ type Step struct {
 
 	// update_record
 	Set map[string]json.RawMessage `json:"set,omitempty"`
+	// OnRejected, if set, is where the run goes on when the change is refused
+	// (ADR-024 D14). Without it a refused change fails the run.
+	OnRejected string `json:"on_rejected,omitempty"`
+
+	// Result, on an end step, is the key of the run's business result
+	// (ADR-024 D12). The interpreter ignores it.
+	Result string `json:"result,omitempty"`
 
 	// timer, wait_signal (on signal), update_record
 	Next string `json:"next,omitempty"`
 
 	waitSeconds int32
+	pos         int  // position in the submitted steps
+	malformed   bool // the schema has a problem with the step
 }
+
+// Position is the step's place in the submitted list of steps.
+func (s *Step) Position() int { return s.pos }
 
 // WaitSeconds is the timer duration or the wait_signal timeout in seconds,
 // within [MinWaitSeconds, MaxWaitSeconds]; 0 for every other type.
@@ -250,7 +286,7 @@ func (s *Step) WaitSeconds() int32 { return s.waitSeconds }
 // Edge is one out-edge of a step: the JSON pointer of the field that names it
 // (relative to the step) and the target key.
 type Edge struct {
-	Field string // "/next", "/then", "/else", "/cases/0/next", "/default", "/on_timeout"
+	Field string // "/next", "/then", "/else", "/cases/0/next", "/default", "/on_timeout", "/on_rejected"
 	To    string
 }
 
@@ -265,8 +301,13 @@ func (s *Step) Edges() []Edge {
 			out = append(out, Edge{fmt.Sprintf("/cases/%d/next", i), c.Next})
 		}
 		out = append(out, Edge{"/default", s.Default})
-	case TypeTimer, TypeUpdateRecord:
+	case TypeTimer:
 		out = append(out, Edge{"/next", s.Next})
+	case TypeUpdateRecord:
+		out = append(out, Edge{"/next", s.Next})
+		if s.OnRejected != "" {
+			out = append(out, Edge{"/on_rejected", s.OnRejected})
+		}
 	case TypeWaitSignal:
 		out = append(out, Edge{"/next", s.Next}, Edge{"/on_timeout", s.OnTimeout})
 	case TypeEnd:
@@ -299,6 +340,17 @@ func (d *Definition) SignalNames() []string {
 	return names
 }
 
+// Rules of a problem beside condition.RuleInvalid and
+// condition.RuleNotAvailable (ADR-024 D1).
+const (
+	RuleLoop               = "loop"                  // the edge closes a loop
+	RuleUnreachable        = "unreachable"           // no way leads from start to the step
+	RuleMissingTarget      = "missing_target"        // start or an edge names no step
+	RuleDurationOutOfRange = "duration_out_of_range" // a wait below 1 second or over 30 days
+	RuleDuplicateKey       = "duplicate_key"         // an earlier step has the key
+	RuleRequired           = condition.RuleRequired  // the property is missing
+)
+
 // ErrInvalidDefinition is returned by Parse. Paths are RFC 6901 JSON pointers
 // into the submitted definition, sorted and without duplicates; "" is the
 // whole document. It carries no definition or record values.
@@ -309,8 +361,7 @@ type ErrInvalidDefinition struct {
 	rules map[string]string
 }
 
-// Rule is the rule the path broke: condition.RuleNotAvailable for a part of
-// when that is not built yet (linked), condition.RuleInvalid for the rest.
+// Rule is the rule the path broke, one of the constants above.
 func (e *ErrInvalidDefinition) Rule(path string) string {
 	if r, ok := e.rules[path]; ok {
 		return r
@@ -326,30 +377,15 @@ func (e *ErrInvalidDefinition) Error() string {
 	return "workflow definition: invalid at " + strings.Join(quoted, ", ")
 }
 
-func invalid(paths ...string) *ErrInvalidDefinition {
-	seen := map[string]struct{}{}
-	out := make([]string, 0, len(paths))
-	for _, p := range paths {
-		if _, ok := seen[p]; !ok {
-			seen[p] = struct{}{}
-			out = append(out, p)
-		}
-	}
-	sort.Strings(out)
-	return &ErrInvalidDefinition{Paths: out}
-}
-
-// refused is invalid for problems that carry a rule.
-func refused(problems []condition.Problem, paths ...string) *ErrInvalidDefinition {
-	rules := map[string]string{}
+// refused is the error for the problems of a condition.Problems.
+func refused(problems []condition.Problem) *ErrInvalidDefinition {
+	e := &ErrInvalidDefinition{rules: map[string]string{}}
 	for _, p := range problems {
-		paths = append(paths, p.Pointer)
+		e.Paths = append(e.Paths, p.Pointer)
 		if p.Rule != condition.RuleInvalid {
-			rules[p.Pointer] = p.Rule
+			e.rules[p.Pointer] = p.Rule
 		}
 	}
-	e := invalid(paths...)
-	e.rules = rules
 	return e
 }
 
@@ -359,40 +395,177 @@ func refused(problems []condition.Problem, paths ...string) *ErrInvalidDefinitio
 // on any failure. It validates keys and literals only: the update_record.set
 // check against the entity schema is a publish-time check (P3-41).
 func Parse(b []byte) (*Definition, error) {
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
-	if err != nil {
-		return nil, invalid("")
-	}
-	sch, err := compileSchema()
+	d, problems, err := Check(b)
 	if err != nil {
 		return nil, err
 	}
+	if len(problems) > 0 {
+		return nil, refused(problems)
+	}
+	return d, nil
+}
+
+// Check is Parse for a definition that may be unfinished. It returns the
+// problems of every check, sorted by pointer, one for each pointer and within
+// the limits of condition.Problems, and a Definition with the parts whose shape is right: the steps, and the members of the trigger. A
+// part of the wrong shape is left out and does not stop the checks of the
+// others. Only a definition without problems may be run or stored.
+func Check(b []byte) (*Definition, []condition.Problem, error) {
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(b))
+	if err != nil {
+		return &Definition{}, []condition.Problem{{Rule: condition.RuleInvalid}}, nil
+	}
+	sch, err := compileSchema()
+	if err != nil {
+		return nil, nil, err
+	}
+	cutLists(doc)
+	var bad condition.Problems
+	// broken holds each pointer the schema has a problem with and every pointer
+	// above it. Unlike bad it has them all.
+	broken := map[string]bool{}
 	if err := sch.Validate(doc); err != nil {
-		if ve, ok := errors.AsType[*jsonschema.ValidationError](err); ok {
-			return nil, invalid(leafPaths(ve)...)
+		ve, ok := errors.AsType[*jsonschema.ValidationError](err)
+		if !ok {
+			return nil, nil, fmt.Errorf("workflow definition: validate: %w", err)
 		}
-		return nil, fmt.Errorf("workflow definition: validate: %w", err)
+		leafProblems(ve, func(pointer, rule string) {
+			bad.Add(pointer, rule)
+			for at := pointer; !broken[at]; at = at[:strings.LastIndexByte(at, '/')] {
+				broken[at] = true
+				if at == "" {
+					break
+				}
+			}
+		})
+	}
+	// The schema's problems come first: at one pointer they win.
+	d, err := decode(b, broken, &bad)
+	if err != nil {
+		// The schema accepted the part, so this is a bug in the Go types.
+		return nil, nil, fmt.Errorf("workflow definition: decode: %w", err)
+	}
+	unstorable(b, &bad)
+	d.check(&bad)
+	return d, bad.List(), nil
+}
+
+// cutLists shortens a list of steps or cases that is too long to one more than
+// it may have. The schema still refuses it, but does not make a list of what is
+// wrong with each of up to a million items.
+func cutLists(doc any) {
+	m, _ := doc.(map[string]any)
+	steps, _ := m["steps"].([]any)
+	if len(steps) > MaxSteps {
+		steps = steps[:MaxSteps+1]
+		m["steps"] = steps
+	}
+	for _, s := range steps {
+		step, _ := s.(map[string]any)
+		if cases, _ := step["cases"].([]any); len(cases) > maxCases {
+			step["cases"] = cases[:maxCases+1]
+		}
+	}
+}
+
+// decode reads the parts of b that the schema has no problem with: those not in
+// refused. The
+// trigger is decoded raw, not by Trigger.UnmarshalJSON, so a bad when or
+// offset is reported with every other problem instead of failing the decode.
+func decode(b []byte, refused map[string]bool, bad *condition.Problems) (*Definition, error) {
+	d := &Definition{}
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(b, &doc) != nil {
+		return d, nil // no object, which is a problem already
+	}
+	for name, to := range map[string]*string{"format": &d.Format, "start": &d.Start} {
+		if raw, ok := doc[name]; ok && !refused["/"+name] {
+			if err := json.Unmarshal(raw, to); err != nil {
+				return nil, err
+			}
+		}
 	}
 
-	// The trigger is decoded raw here, not by Trigger.UnmarshalJSON, so a bad
-	// when or offset is reported with every other pointer instead of
-	// failing the decode.
-	var stored struct {
-		Definition
-		Trigger triggerDoc `json:"trigger"`
+	var members map[string]json.RawMessage
+	_ = json.Unmarshal(doc["trigger"], &members) // no object is a problem already
+	for name := range members {
+		if refused["/trigger/"+escape(name)] {
+			delete(members, name)
+		}
 	}
-	if err := json.Unmarshal(b, &stored); err != nil {
-		// The schema accepted the document, so this is a bug in the Go types.
-		return nil, fmt.Errorf("workflow definition: decode: %w", err)
+	raw, err := json.Marshal(members)
+	if err != nil {
+		return nil, err
 	}
-	d := stored.Definition
-	trigger, problems := stored.Trigger.trigger()
-	d.Trigger = trigger
-	paths := d.check()
-	if len(problems)+len(paths) > 0 {
-		return nil, refused(problems, paths...)
+	var t triggerDoc
+	if err := json.Unmarshal(raw, &t); err != nil {
+		return nil, err
 	}
-	return &d, nil
+	d.Trigger = t.trigger(bad)
+
+	var steps []json.RawMessage
+	_ = json.Unmarshal(doc["steps"], &steps) // no array is a problem already
+	if len(steps) > MaxSteps {
+		return d, nil
+	}
+	for i, raw := range steps {
+		s := Step{pos: i}
+		if refused[fmt.Sprintf("/steps/%d", i)] {
+			m, sure := decodeMalformed(raw, i, refused)
+			d.malformed = append(d.malformed, m)
+			d.unsure = d.unsure || !sure
+			continue
+		}
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return nil, err
+		}
+		d.Steps = append(d.Steps, s)
+	}
+	return d, nil
+}
+
+// decodeMalformed reads the key, the type and the edges of step i, which has
+// the wrong shape somewhere. An edge that has it is left empty. sure is false
+// if the step may have an edge that is not known.
+func decodeMalformed(raw json.RawMessage, i int, refused map[string]bool) (s Step, sure bool) {
+	s = Step{pos: i, malformed: true}
+	at := fmt.Sprintf("/steps/%d", i)
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) != nil {
+		return s, false
+	}
+	// A key of the wrong shape is read too: it is not taken for a missing one.
+	_ = json.Unmarshal(m["key"], &s.Key)
+	sure = true
+	if refused[at+"/type"] || json.Unmarshal(m["type"], &s.Type) != nil {
+		return s, false
+	}
+	for name, to := range map[string]*string{"then": &s.Then, "else": &s.Else, "default": &s.Default, "next": &s.Next,
+		"on_timeout": &s.OnTimeout, "on_rejected": &s.OnRejected} {
+		if v, ok := m[name]; ok && (refused[at+"/"+name] || json.Unmarshal(v, to) != nil) {
+			*to = ""
+			// The others are required, and seen below.
+			sure = sure && (name != "on_rejected" || s.Type != TypeUpdateRecord)
+		}
+	}
+	var cases []map[string]json.RawMessage
+	if s.Type == TypeBranch && (json.Unmarshal(m["cases"], &cases) != nil || len(cases) == 0) {
+		sure = false // a branch without a case is not finished
+	}
+	if len(cases) > maxCases {
+		cases, sure = cases[:maxCases], false
+	}
+	for j, c := range cases {
+		var to string
+		if refused[fmt.Sprintf("%s/cases/%d/next", at, j)] || json.Unmarshal(c["next"], &to) != nil {
+			to = ""
+		}
+		s.Cases = append(s.Cases, Case{Next: to})
+	}
+	for _, e := range s.Edges() {
+		sure = sure && e.To != ""
+	}
+	return s, sure
 }
 
 // compileSchema compiles the embedded schema with a loader that refuses every
@@ -422,33 +595,30 @@ func (denyAll) Load(url string) (any, error) {
 	return nil, fmt.Errorf("workflow definition: schema loading is disabled (%s)", url)
 }
 
-// leafPaths returns the instance pointer of every leaf validation error. A
-// missing or extra property is reported at the property itself, so a
-// wait_signal without a timeout points at ".../timeout".
-func leafPaths(ve *jsonschema.ValidationError) []string {
+// leafProblems calls fail for every leaf validation error. A missing or extra
+// property is reported at the property itself, so a wait_signal without a
+// timeout points at ".../timeout".
+func leafProblems(ve *jsonschema.ValidationError, fail func(pointer, rule string)) {
 	if len(ve.Causes) > 0 {
-		var out []string
 		for _, c := range ve.Causes {
-			out = append(out, leafPaths(c)...)
+			leafProblems(c, fail)
 		}
-		return out
+		return
 	}
 	base := pointer(ve.InstanceLocation)
+	at := func(names []string, rule string) {
+		for _, n := range names {
+			fail(base+"/"+escape(n), rule)
+		}
+	}
 	switch k := ve.ErrorKind.(type) {
 	case *kind.Required:
-		out := make([]string, len(k.Missing))
-		for i, m := range k.Missing {
-			out[i] = base + "/" + escape(m)
-		}
-		return out
+		at(k.Missing, RuleRequired)
 	case *kind.AdditionalProperties:
-		out := make([]string, len(k.Properties))
-		for i, p := range k.Properties {
-			out[i] = base + "/" + escape(p)
-		}
-		return out
+		at(k.Properties, condition.RuleInvalid)
+	default:
+		fail(base, condition.RuleInvalid)
 	}
-	return []string{base}
 }
 
 func pointer(tokens []string) string {
@@ -464,86 +634,127 @@ func escape(token string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(token, "~", "~0"), "/", "~1")
 }
 
-// check runs the graph and duration rules on a schema-valid definition and
-// returns the pointers of every violation.
-func (d *Definition) check() []string {
-	var bad []string
+// check runs the graph and duration rules on the steps whose shape is right
+// and adds every violation to bad.
+//
+// The graph rules need a sure key for every step, so a bad or duplicate key
+// stops them. They also follow the known edges of the steps whose shape is
+// wrong. An edge without a target is reported once and then ignored.
+// Reachability needs every edge: while one is not known it is not checked, or
+// it would name steps that are not lost.
+func (d *Definition) check(bad *condition.Problems) {
 	if len(d.Steps) > MaxSteps { // also in schema.json; kept so the Go type never trusts it
-		return []string{"/steps"}
+		bad.Add("/steps", condition.RuleInvalid)
+		return
 	}
+	fail := func(s *Step, field, rule string) {
+		bad.Add(fmt.Sprintf("/steps/%d%s", s.pos, field), rule)
+	}
+
 	d.index = make(map[string]int, len(d.Steps))
+	first := map[string]int{} // position of the first step with each key
+	all := make([]*Step, 0, len(d.Steps)+len(d.malformed))
 	for i := range d.Steps {
-		s := &d.Steps[i]
-		if !validKey(s.Key) {
-			bad = append(bad, fmt.Sprintf("/steps/%d/key", i))
-			continue
-		}
-		if _, dup := d.index[s.Key]; dup {
-			bad = append(bad, fmt.Sprintf("/steps/%d/key", i))
-			continue
-		}
-		d.index[s.Key] = i
+		all = append(all, &d.Steps[i])
 	}
-	if len(bad) > 0 {
-		// Edge checks against a partial key index would only add noise.
-		return bad
+	for i := range d.malformed {
+		all = append(all, &d.malformed[i])
+	}
+	slices.SortStableFunc(all, func(a, b *Step) int { return a.pos - b.pos })
+	if len(all) == 0 {
+		return // the schema has said that there are none
+	}
+	sure := true
+	for _, s := range all {
+		switch _, dup := first[s.Key]; {
+		case !validKey(s.Key):
+			if !s.malformed { // the schema has said it of a malformed step
+				fail(s, "/key", condition.RuleInvalid)
+			}
+			sure = false
+		case dup:
+			fail(s, "/key", RuleDuplicateKey)
+			sure = false
+		default:
+			first[s.Key] = s.pos
+		}
+	}
+	for i := range d.Steps {
+		if s := &d.Steps[i]; first[s.Key] == s.pos {
+			d.index[s.Key] = i
+		}
 	}
 
 	for i := range d.Steps {
 		s := &d.Steps[i]
+		field, wait := "", ""
 		switch s.Type {
 		case TypeTimer:
-			n, err := ParseDuration(s.Duration)
-			if err != nil {
-				bad = append(bad, fmt.Sprintf("/steps/%d/duration", i))
-			}
-			s.waitSeconds = n
+			field, wait = "/duration", s.Duration
 		case TypeWaitSignal:
-			n, err := ParseDuration(s.Timeout)
-			if err != nil {
-				bad = append(bad, fmt.Sprintf("/steps/%d/timeout", i))
-			}
-			s.waitSeconds = n
+			field, wait = "/timeout", s.Timeout
 		case TypeCondition, TypeBranch, TypeUpdateRecord, TypeEnd:
+			continue
 		}
+		n, err := ParseDuration(wait)
+		s.waitSeconds = n
+		if err != nil {
+			rule := RuleDurationOutOfRange
+			if wait == "" || wait == "P" || strings.HasSuffix(wait, "T") { // schema.json accepts the last two
+				rule = condition.RuleInvalid
+			}
+			fail(s, field, rule)
+		}
+	}
+	if !sure {
+		return
+	}
+
+	g := graph{steps: all, index: make(map[string]int, len(all))}
+	for i, s := range all {
+		g.index[s.Key] = i
 		for _, e := range s.Edges() {
-			if _, ok := d.index[e.To]; !ok {
-				bad = append(bad, fmt.Sprintf("/steps/%d%s", i, e.Field))
+			if _, ok := first[e.To]; !ok && (e.To != "" || !s.malformed) {
+				fail(s, e.Field, RuleMissingTarget)
 			}
 		}
 	}
-	if _, ok := d.index[d.Start]; !ok {
-		bad = append(bad, "/start")
+	start, started := g.index[d.Start]
+	if !started && d.Start != "" {
+		bad.Add("/start", RuleMissingTarget)
 	}
-	if len(bad) > 0 {
-		// Cycle and reachability need a well-formed graph.
-		return bad
+	g.loops(bad)
+	if started && !d.unsure {
+		g.unreachable(start, bad)
 	}
-	if p, ok := d.cycle(); ok {
-		return []string{p}
-	}
-	return d.unreachable()
 }
 
-// cycle reports the edge that closes a cycle, if any (iterative DFS over all
-// edge fields, so 200 steps never recurse deeply).
-func (d *Definition) cycle() (string, bool) {
+// graph is the steps of a definition, each with a key of its own, and the
+// index of each key.
+type graph struct {
+	steps []*Step
+	index map[string]int
+}
+
+// loops reports the edge that closes each loop (iterative DFS over all edge
+// fields, so 200 steps never recurse deeply).
+func (g graph) loops(bad *condition.Problems) {
 	const (
 		white = iota
 		grey
 		black
 	)
-	color := make([]int, len(d.Steps))
+	color := make([]int, len(g.steps))
 	type frame struct {
 		step  int
 		edges []Edge
 		next  int
 	}
-	for root := range d.Steps {
+	for root := range g.steps {
 		if color[root] != white {
 			continue
 		}
-		stack := []frame{{step: root, edges: d.Steps[root].Edges()}}
+		stack := []frame{{step: root, edges: g.steps[root].Edges()}}
 		color[root] = grey
 		for len(stack) > 0 {
 			top := &stack[len(stack)-1]
@@ -554,40 +765,38 @@ func (d *Definition) cycle() (string, bool) {
 			}
 			e := top.edges[top.next]
 			top.next++
-			to := d.index[e.To]
+			to, ok := g.index[e.To]
+			if !ok {
+				continue
+			}
 			switch color[to] {
 			case grey:
-				return fmt.Sprintf("/steps/%d%s", top.step, e.Field), true
+				bad.Add(fmt.Sprintf("/steps/%d%s", g.steps[top.step].pos, e.Field), RuleLoop)
 			case white:
 				color[to] = grey
-				stack = append(stack, frame{step: to, edges: d.Steps[to].Edges()})
+				stack = append(stack, frame{step: to, edges: g.steps[to].Edges()})
 			}
 		}
 	}
-	return "", false
 }
 
-func (d *Definition) unreachable() []string {
-	seen := make([]bool, len(d.Steps))
-	queue := []int{d.index[d.Start]}
-	seen[queue[0]] = true
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		for _, e := range d.Steps[cur].Edges() {
-			if to := d.index[e.To]; !seen[to] {
+// unreachable reports every step no way leads to from the step at start.
+func (g graph) unreachable(start int, bad *condition.Problems) {
+	seen := make([]bool, len(g.steps))
+	seen[start] = true
+	for queue := []int{start}; len(queue) > 0; queue = queue[1:] {
+		for _, e := range g.steps[queue[0]].Edges() {
+			if to, ok := g.index[e.To]; ok && !seen[to] {
 				seen[to] = true
 				queue = append(queue, to)
 			}
 		}
 	}
-	var bad []string
 	for i, ok := range seen {
 		if !ok {
-			bad = append(bad, fmt.Sprintf("/steps/%d", i))
+			bad.Add(fmt.Sprintf("/steps/%d", g.steps[i].pos), RuleUnreachable)
 		}
 	}
-	return bad
 }
 
 // validKey reports whether k matches ^[a-z][a-z0-9_]{0,39}$ (also in

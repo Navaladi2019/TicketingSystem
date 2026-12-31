@@ -1,0 +1,29 @@
+meta {
+  name: S89K.55 Check 5: tenant B's administrator opens tenant A's run: the same answer
+  type: http
+  seq: 55
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_raised_run}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+  const id = N.header('X-Request-Id');
+  const headers = Object.entries(res.getHeaders()).filter(([k]) => !/^(date|x-request-id|(x-)?ratelimit.*|traceparent|traceresponse)$/i.test(k)).sort();
+  const answer = JSON.stringify([res.getStatus(), headers, id ? N.text().split(id).join('<request id>') : N.text()]);
+  test('status, headers and body are the same', () => expect(answer).to.eql(bru.getVar('s89k_answer')));
+}

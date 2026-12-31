@@ -26,6 +26,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
 )
 
 // operatorPrefix is the part of the contract served to operators only. Its
@@ -75,6 +76,9 @@ type options struct {
 	// (WithOperatorPortalAddresses).
 	addressPool  *pgxpool.Pool
 	portalDomain string
+	// connections serves the operator's connection routes
+	// (WithOperatorExternalConnections).
+	connections connectionRoutes
 	// newCodesPerDay is WithPortalNewCodesPerDay.
 	newCodesPerDay *int
 	// operatorOnly makes every route but /api/v1/operator/* answer 404: the
@@ -101,6 +105,8 @@ type options struct {
 	// dateCountLimit is the most already-due records a workflow publish
 	// counts; 0 is datesweep.DefaultCountLimit.
 	dateCountLimit int
+	// stepTypes lists the workflow step types; nil is registry.All.
+	stepTypes func() []steptype.Type
 	// changeRequestTTL is how long an access change request may wait; 0 is
 	// the default.
 	changeRequestTTL time.Duration
@@ -148,6 +154,8 @@ type options struct {
 	// devOrigins admits http://localhost origins in an embedding client's
 	// allowed origins (WithDevOrigins, NAVA_ENV=dev).
 	devOrigins bool
+	// pepper keys the request hashes of secret routes (WithFingerprintPepper).
+	pepper []byte
 	// categoriesEnabled is the ADR-015 D12 switch.
 	categoriesEnabled bool
 	// nfGate overrides the number-format publish gate; set by tests only.
@@ -171,6 +179,11 @@ func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
 // embedding client's allowed origins. It is set when NAVA_ENV=dev and never
 // otherwise: production origins are https only (ADR-007 D13).
 func WithDevOrigins(dev bool) Option { return func(o *options) { o.devOrigins = dev } }
+
+// WithFingerprintPepper sets the pepper that the request hashes of secretRoutes
+// are keyed with, at least idempotency.MinPepperSize bytes. Without it those
+// routes answer 422 secret_store_not_available.
+func WithFingerprintPepper(pepper []byte) Option { return func(o *options) { o.pepper = pepper } }
 
 // WithCategoriesEnabled sets the ADR-015 D12 switch (NAVA_CATEGORIES_ENABLED).
 // Off, which is the default, a definition with non-null categories is refused
@@ -222,6 +235,12 @@ func WithACLMaxDocumentBytes(n int) Option { return func(o *options) { o.aclMaxB
 // trigger counts before it answers capped (ADR-019 D11). Without it the limit
 // is 10,000.
 func WithDateCountLimit(n int) Option { return func(o *options) { o.dateCountLimit = n } }
+
+// WithStepTypes replaces the list of workflow step types that the builder is
+// offered and publish accepts. Tests use it for a type that is not publishable.
+func WithStepTypes(types func() []steptype.Type) Option {
+	return func(o *options) { o.stepTypes = types }
+}
 
 // WithChangeRequestTTL sets how long an access change request may wait for
 // its approval (NAVA_ACCESS_REQUEST_TTL). Without it the default is 7 days.

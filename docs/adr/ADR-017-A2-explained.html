@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-017-A2 explained: what the speed test changed in ticket sharing</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+a{color:var(--acc)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--warnbg);color:var(--warn);border:1px solid var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status" style="background:var(--goodbg);color:var(--good);border-color:var(--good)">ACCEPTED · 2026-12-29</span> <span class="src">ADR-017 amendment A2 · issue TICK-1919</span>
+<h1>What the speed test changed in ticket sharing between colleagues</h1>
+<blockquote><strong>The decision.</strong> The check that runs on every click of a customer gets much faster than we had designed it, and faster than it is today. In return, reopening or cancelling a colleague's ticket gets a little slower, because one question moves there. Who may see or do what stays exactly the same.</blockquote>
+<p><strong>Accepted, but not built.</strong> An organisation that uses our product will be able to let people at a customer company see and answer each other's tickets (<a href="ADR-017-A1-explained.html">the earlier decision, explained</a>). That decision asked for a speed test before anything is built. The test has now run, and this page says what we change because of it. Our Technical Architect approves it, with four changes that are now in. Two results went slightly over their limits in one of two runs. The product owner asked our Product Manager to decide, who accepted them (section 4).</p>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Sharing tickets between colleagues must not make our support page slower, least of all for customers who don't use it.</td></tr>
+<tr><td><strong>Today</strong></td><td>On every click, we ask the database who the customer is and whether they may still come in. That takes 3.6 to 9 thousandths of a second. Most of it goes into working out how to look things up, which the database does again every time. Our design for sharing added more questions to this check, and in the test that made it too slow for everyone.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The database works out once how to do the check, and then remembers it. The check also no longer collects everything a person could do to every kind of ticket. We ask that only when they change a colleague's ticket, and only about that one change. We tested this version, except for a few small parts (section 7).</td></tr>
+<tr><td><strong>Who is affected</strong></td><td>All customers who use the support page: the check becomes faster than it is today, 0.9 to 2.4 thousandths of a second. Reopening or cancelling a colleague's ticket takes about 1 thousandth longer than changing a ticket does without sharing. We measured that for the largest case, a person in 10 groups. Nobody sees anything new on the screen.</td></tr>
+<tr><td><strong>Risks</strong></td><td>What the database remembers can be wrong if it was worked out while the system was still empty. If thousands of customers are then loaded at once, their clicks can become very slow or fail until the database has counted its data again. Nobody sees a ticket they shouldn't. So every such load has to end with a command that makes the database count again. The same goes for getting the system back from a backup, and for moving to a new version of the database.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>The speed test with 2 million tickets has already measured a trial version. During the build, automatic tests check that what the database remembers doesn't go bad as the data grows, and that a right that is taken away is gone at the next click, because we still ask on every click.</td></tr>
+</table>
+
+<h2>2. What the test found</h2>
+<p>An administrator can put people of a customer company in groups, and a group may see, answer, or reopen and cancel certain kinds of ticket. We loaded 2 million tickets, 200,000 of them for one company, and ran everything twice. The limits were set before the test. "ms" is a thousandth of a second.</p>
+<table>
+<tr><th>What we timed</th><th>Limit</th><th>Earlier design</th><th>With this change</th></tr>
+<tr><td>Opening or counting a company's list of tickets</td><td>50 ms</td><td>about 6 ms</td><td>no change needed</td></tr>
+<tr><td>The check on every click: extra time for someone whose company shares nothing</td><td>0.5 ms</td><td><strong>0.7 to 0.8 ms, too slow</strong></td><td>none</td></tr>
+<tr><td>The same check: extra time for someone in 10 groups, the most we allow</td><td>0.5 ms</td><td><strong>6.5 to 10.5 ms, too slow</strong></td><td>0.4 to <strong>0.7 ms, over the limit in one run</strong></td></tr>
+<tr><td>Raising a ticket that will be shared: extra time</td><td>1 ms</td><td>0.6 to <strong>1.3 ms</strong></td><td>0.3 to 0.6 ms</td></tr>
+<tr><td>Changing the state of a ticket: extra time for someone in 10 groups</td><td>1 ms</td><td>0.5 ms</td><td>0.8 to <strong>1.2 ms, over the limit in one run</strong></td></tr>
+</table>
+<p class="src">Times are the median: half of the clicks are faster, half are slower. For lists, 95 of 100 are faster than the number shown. "Extra" for the check is measured against today's check with the same speed-up, so the speed-up can't hide what sharing costs.</p>
+<figure><svg viewBox="0 0 860 210" role="img" aria-label="The whole check on every click. Today it takes 3.6 to 9.0 milliseconds. With this change it takes 0.9 to 2.4 milliseconds, sharing included.">
+<text x="20" y="30" font-size="13" font-weight="700" fill="#1f2328">The whole check on every click, median, for the different people we tested</text>
+<text x="20" y="78" font-size="13" fill="#1f2328">Today, without sharing</text><rect x="462" y="58" width="378" height="30" rx="4" fill="#59636e"/><text x="455" y="78" font-size="12" text-anchor="end" fill="#1f2328">3.6</text><text x="832" y="78" font-size="12" text-anchor="end" fill="#ffffff">9.0 ms</text>
+<text x="20" y="133" font-size="13" fill="#1f2328">With this change, sharing included</text><rect x="273" y="113" width="105" height="30" rx="4" fill="#1a7f37"/><text x="266" y="133" font-size="12" text-anchor="end" fill="#1f2328">0.9</text><text x="386" y="133" font-size="12" fill="#1f2328">2.4 ms</text>
+<line x1="210" y1="165" x2="840" y2="165" stroke="#59636e"/><text x="210" y="184" font-size="12" text-anchor="middle" fill="#59636e">0</text><text x="420" y="184" font-size="12" text-anchor="middle" fill="#59636e">3</text><text x="630" y="184" font-size="12" text-anchor="middle" fill="#59636e">6</text><text x="840" y="184" font-size="12" text-anchor="middle" fill="#59636e">9 ms</text>
+</svg><figcaption>Each bar runs from the fastest to the slowest kind of person. Even the slowest new one is faster than the fastest today.</figcaption></figure>
+
+<h2>3. What we decided</h2>
+<table>
+<tr><th>Step</th><th>Earlier design (never built)</th><th>New design</th></tr>
+<tr><td><strong>The check on every click</strong></td><td>The database works out each time how to do it. It returns everything the person's groups allow.</td><td>The database works it out once for each open connection, the first time it is needed there, and remembers it. That first time takes a little longer. If that ever fails, only that customer's click fails; staff can go on working. It returns which kinds of ticket the person may see and answer, and no longer which changes they may make.</td></tr>
+<tr><td><strong>Ana cancels Bob's ticket</strong></td><td>The answer was already there, from the check.</td><td>We ask at that moment: may Ana's groups cancel this kind of ticket? The question repeats every condition of the check, such as "is sharing still on?" and "is she still at the same company?". If our code ever forgets to ask, she can't change Bob's ticket. For her own tickets the question isn't needed.</td></tr>
+<tr><td><strong>Bob raises a ticket that will be shared</strong></td><td>Two separate trips to the database: "wait your turn", then "which company is Bob in?"</td><td>Both in one trip, in the same order.</td></tr>
+</table>
+<figure><svg viewBox="0 0 860 150" role="img" aria-label="Ana cancels Bob's ticket. First the check on every click says who she is and what she may see. Then one question asks whether her groups may cancel this kind of ticket. Only then is the change saved."><defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<rect x="20" y="35" width="230" height="80" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="135" y="68" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">1. Check on every click</text><text x="135" y="90" font-size="12" text-anchor="middle" fill="#59636e">who is Ana, what may she see?</text>
+<rect x="315" y="35" width="230" height="80" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="430" y="68" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">2. One question, new</text><text x="430" y="90" font-size="12" text-anchor="middle" fill="#59636e">may her groups cancel incidents?</text>
+<rect x="610" y="35" width="230" height="80" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="725" y="68" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2328">3. Save</text><text x="725" y="90" font-size="12" text-anchor="middle" fill="#59636e">Bob's ticket is cancelled</text>
+<line x1="250" y1="75" x2="313" y2="75" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/><line x1="545" y1="75" x2="608" y2="75" stroke="#59636e" stroke-width="2" marker-end="url(#a)"/></svg><figcaption>Step 2 is only for a colleague's ticket. When Ana cancels her own, nothing is asked.</figcaption></figure>
+<p><strong>What stays the same:</strong> how tickets are stored and listed, all the rules about who may do what, and every maximum, such as 10 groups for a person.</p>
+
+<h2>4. Two close results, accepted</h2>
+<p>For a person in 10 groups with the most rights we allow, two results are too close to call: changing a ticket, and the check on every click. Each missed its limit in the first run and met it in the second. With few rights in the same 10 groups, the check also just missed once, with 0.52 ms.</p>
+<table>
+<tr><th>Extra time</th><th>Limit</th><th>First run</th><th>Second run</th></tr>
+<tr><td>Changing the state of a ticket</td><td>1 ms</td><td><strong>1.19 ms</strong></td><td>0.83 ms</td></tr>
+<tr><td>The check on every click: median</td><td>0.5 ms</td><td><strong>0.73 ms</strong></td><td>0.43 ms</td></tr>
+<tr><td>The same: 95 of 100 clicks are faster than this</td><td>1 ms</td><td><strong>1.05 ms</strong></td><td>0.90 ms</td></tr>
+</table>
+<table>
+<tr><th>Choice</th><th>What it means</th></tr>
+<tr><td><strong>Accept: chosen on 29 December 2026</strong></td><td>The design stays as it is. The largest case can be up to a quarter of a millisecond over our limit, which nobody will notice. The whole check is still faster than today's.</td></tr>
+<tr><td>Lower the maximum: rejected</td><td>Fewer than 10 groups for a person, or fewer than 20 kinds of ticket in a group. That would restrict customers with many teams, and it would need another short test.</td></tr>
+</table>
+
+<h2>5. Options we rejected</h2>
+<table>
+<tr><th>Option</th><th>Why</th></tr>
+<tr><td>Keep the earlier design</td><td>Too slow for every customer, also for those whose company shares nothing.</td></tr>
+<tr><td>Only let the database remember how to do the check</td><td>Still about 3 ms too much for someone in 10 groups.</td></tr>
+<tr><td>Let the database add up all the rights first</td><td>Slower: about 9 ms more for someone in 10 groups.</td></tr>
+<tr><td>Ask for the rights in a second question on every click</td><td>One more trip to the database for everyone in a group, with no gain expected. We dropped it before the full test.</td></tr>
+<tr><td>Prepare the check in advance, each time our service connects to the database</td><td>If that failed, nobody could connect, not even staff, who don't need this check.</td></tr>
+<tr><td>Let the database remember how to do everything, not only this check</td><td>We tried that earlier with lists. A list then took 0.4 seconds, because what is best for one organisation is bad for another.</td></tr>
+</table>
+
+<h2>6. What we accept</h2>
+<ul>
+<li><strong>Three jobs need one extra command at the end:</strong> loading many customers into an empty system, getting the system back from a backup, and moving to a new version of the database. In the test, without it, every check was stopped after 5 seconds. With it, the next click works again. The instructions for getting the system back from a backup aren't written yet; this step is noted for them. Nothing is shown to the wrong person. The Technical Lead owns this, and we look again when we build the first tool that loads customers in bulk, or before the first time we do one of the other two on a live system.</li>
+<li><strong>A person in 10 groups may wait up to a quarter of a millisecond longer than our limit</strong> (section 4). We look again if such people wait noticeably longer in real use, or if someone needs more than 10 groups.</li>
+<li><strong>Some lists can still be slow.</strong> If an access rule matches only a few of a company's 200,000 tickets, and the database has no index for it (a sorted list, like the one at the back of a book), a page took 0.52 seconds. We had estimated 1.3. It can be slower when the data has to come from disk.</li>
+<li><strong>The two new indexes need more disk space than estimated:</strong> 134 MB for 500,000 shared tickets that were loaded one by one, which is close to daily use, or 96 MB when freshly built. We had estimated 95.</li>
+</ul>
+
+<h2>7. Evidence</h2>
+<ul>
+<li><strong>The speed test</strong> ran on 29 December 2026, twice, with 2 million tickets, on a laptop that was also doing other work. The questions to the database came from a trial version of our own code, and the Technical Architect checked those questions before the test. The report is in <code>docs/adr/ADR-017/A1/spikes/speed/README.md</code>.</li>
+<li><strong>Two facts about the database</strong> that this design relies on: an update of our product that changes how a value is stored doesn't stop customers from getting in, if the check says itself what kind of value it returns; and one command makes the database forget a bad way of doing the check. We tried both on the version we use (<code>docs/adr/ADR-017/A2/spikes/</code>).</li>
+</ul>
+<p><strong>Not tested:</strong> the finished feature, because it doesn't exist yet. Three small parts weren't in the timing either: two conditions of the new question (still the same company, still a shared kind of ticket), and the check saying what kind of values it returns. Each part is built by writing its test first and seeing it fail.</p>
+</main></body></html>

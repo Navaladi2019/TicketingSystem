@@ -1,0 +1,107 @@
+meta {
+  name: S89K.12 Setup, tenant B: the ticket type
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "s89k_ticket_{{s89k_run}}",
+    "name": "S89 ticket {{s89k_run}}",
+    "number_prefix": "{{s89k_prefix}}",
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "pending",
+              "closed"
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "none",
+              "approve",
+              "refuse",
+              "hold",
+              "wait",
+              "salary",
+              "pause"
+            ]
+          },
+          "salary": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "requester": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "fixed_columns": {
+        "state": "state",
+        "requester": "requester_id"
+      },
+      "states": {
+        "initial": "open",
+        "states": [
+          "open",
+          "pending",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "open",
+            "to": "pending"
+          },
+          {
+            "from": "pending",
+            "to": "closed"
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  // A number prefix is letters only.
+  bru.setVar('s89k_prefix', 'R' + String(bru.getVar('s89k_run') || bru.getEnvVar('s89k_run')).slice(0, 5).replace(/[0-9a-f]/g, c => 'ABCDEFGHIJKLMNOP'[parseInt(c, 16)]));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

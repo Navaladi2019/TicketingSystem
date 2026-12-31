@@ -87,6 +87,7 @@
             label: "The admin console"
           - page: system/design-system.md
             label: "Design system"
+          - page: system/alertmanager.md
           - page: system/keycloak.md
           - page: system/nava-core.md
           - page: system/nava-db.md
@@ -95,6 +96,7 @@
           - page: system/nava-portal.md
           - page: system/nava-purge.md
           - page: system/nava-relay.md
+          - page: system/nava-secrets.md
           - page: system/nava-worker.md
           - page: system/openobserve.md
           - page: system/otel-collector.md
@@ -110,6 +112,8 @@
       label: "The tenant theme"
     - page: system/api-errors.md
       label: "API errors and strict JSON bodies"
+    - page: system/connectors.md
+      label: "Connectors"
     - page: system/id-generation.md
       label: "Id generation (UUIDv7)"
     - page: workflows/outbox-relay-worker.md
@@ -124,6 +128,10 @@
       label: "Schema backfill"
     - page: workflows/date-sweep.md
       label: "Date sweep"
+    - page: workflows/run-check.md
+      label: "Hourly run check"
+    - page: workflows/named-actions.md
+      label: "Named actions"
     - page: security/index.md
       label: "Security and tenant isolation"
       children:
@@ -155,6 +163,8 @@
             label: "Console sign-in"
           - page: security/14-outside-user-sign-in.md
             label: "Outside-user sign-in"
+          - page: security/15-stored-secrets.md
+            label: "Stored secrets"
           - page: security/accepted-risks.md
             label: "Accepted risks"
     - page: vision/invariants.md
@@ -195,6 +205,8 @@
             label: "Record estimates"
           - page: database/idempotency.md
             label: "Idempotency"
+          - page: database/secret-store.md
+            label: "Secrets and connectors"
           - page: database/outbox.md
             label: "Outbox"
           - page: database/workflow-state.md
@@ -310,10 +322,16 @@
             label: "A1: embedding clients always name the organization"
           - page: adr/adr-007-a2.md
             label: "A2: requester widget v2, design tokens, tenant theme"
+          - page: adr/adr-007-a3.md
+            label: "A3: staff can no longer create a program's sign-in to tickets"
+          - page: adr/adr-007-a4.md
+            label: "A4: a customer approves the sign-in addresses our staff set up"
           - page: adr/adr-007-e1.md
             label: "E1: the 3:1 check guards control outlines; border is decorative"
           - page: adr/adr-007-e2.md
             label: "E2: the contrast check covers main button text on hover"
+          - page: adr/adr-007-e3.md
+            label: "E3: the SAML check compares who issued the sign-in answer"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
@@ -366,6 +384,10 @@
             label: "A1: AI drafts access (never changes it), two-person approval, ACL dry run"
           - page: adr/adr-012-a2.md
             label: "A2: two admins for an app that reaches records"
+          - page: adr/adr-012-a3.md
+            label: "A3: one exit from an AI step"
+          - page: adr/adr-012-a4.md
+            label: "A4: an accuracy test before AI triage opens"
           - page: adr/adr-012-e1.md
             label: "E1: the requester is a person, and a missing email refuses"
           - page: adr/adr-012-e2.md
@@ -405,9 +427,18 @@
         label: "ADR-015 Category fields (extra fields per category in one type)"
       - page: adr/adr-016.md
         label: "ADR-016 Operator: list, suspend and see tenants"
+        children:
+          - page: adr/adr-016-a1.md
+            label: "A1: the operator service no longer reaches every customer's data"
+          - page: adr/adr-016-e1.md
+            label: "E1: the upgrade deletes the retired account"
       - page: adr/adr-017.md
         label: "ADR-017 Outside users (customers, citizens and guests raise tickets)"
         children:
+          - page: adr/adr-017-a1.md
+            label: "A1: customer groups see and answer tickets"
+          - page: adr/adr-017-a2.md
+            label: "A2: what the speed test changed"
           - page: adr/adr-017-e1.md
             label: "E1: fixes from the product review"
           - page: adr/adr-017-e2.md
@@ -416,6 +447,8 @@
             label: "E3: the steps of company sign-in"
           - page: adr/adr-017-e4.md
             label: "E4: which ticket a guest's code opens"
+          - page: adr/adr-017-e5.md
+            label: "E5: the mail domain a person uses now"
       - page: adr/adr-018.md
         label: "ADR-018 Operator: cancel a failed setup"
         children:
@@ -432,6 +465,8 @@
             label: "E1: the date sweep's pageSQL is a named D7 reader"
           - page: adr/adr-019-a3.md
             label: "A3: actions and rules on each record type"
+          - page: adr/adr-019-e2.md
+            label: "E2: limits, version check, switched-off workflows, null"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
@@ -462,6 +497,12 @@
             label: "A1: a workflow step that calls an app"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
+          - page: adr/adr-024-e2.md
+            label: "E2: late attempts that do no harm"
+          - page: adr/adr-024-e3.md
+            label: "E3: a repeat keeps the first answer"
+          - page: adr/adr-024-e4.md
+            label: "E4: a failed run hides the choice"
       - page: adr/adr-025.md
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
@@ -474,6 +515,9 @@
         label: "ADR-029 Support access with the customer's approval"
       - page: adr/adr-030.md
         label: "ADR-030 Notifications as a separate product"
+        children:
+          - page: adr/adr-030-e1.md
+            label: "E1: keys, shared texts and the sending cap"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -526,7 +570,7 @@
           - page: stories/s23.md
             label: "Host apps call the API"
           - page: stories/s24.md
-            label: "Host backends as integration principals"
+            label: "Host backends as integration principals (withdrawn)"
           - page: stories/s26.md
             label: "Records on another company's page"
           - page: stories/s29.md
@@ -553,6 +597,8 @@
             label: "Time to the first workflow-routed record (X1a)"
           - page: stories/s33.md
             label: "Onboarding leaves a platform-only audit record"
+          - page: stories/s36.md
+            label: "Workflows save their position"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md
@@ -596,7 +642,9 @@
           - page: stories/s69.md
             label: "Outside users see only their own tickets"
           - page: stories/s70.md
-            label: "Customers sign in on a support page (in progress)"
+            label: "Customers sign in on a support page"
+          - page: stories/s71.md
+            label: "Customers sign in through their company (in progress)"
           - page: stories/s75.md
             label: "Cancel a failed setup"
           - page: stories/s76.md
@@ -605,6 +653,18 @@
             label: "Workflows start on a date (built, off)"
           - page: stories/s78.md
             label: "Publish a workflow that starts on a date"
+          - page: stories/s80.md
+            label: "Named actions on a record type, and why a record changed"
+          - page: stories/s85.md
+            label: "Stored secrets and connectors (in progress)"
+          - page: stories/s87.md
+            label: "Build a workflow on the screen"
+          - page: stories/s89.md
+            label: "See a ticket's workflows, and stop one"
+          - page: stories/s90.md
+            label: "Draft, check and switch off a workflow"
+          - page: stories/s103.md
+            label: "An email when the workflow engine stops"
     - page: benchmarks/index.md
       label: "Benchmarks and budgets"
     - page: glossary/index.md
@@ -622,7 +682,7 @@
     - page: operations/host-apps.md
       label: "Registering a host app"
     - page: operations/host-backends.md
-      label: "Registering a host backend"
+      label: "Retiring host backends"
     - page: operations/embedding.md
       label: "Embedding records in your app"
     - page: operations/requester-widget.md

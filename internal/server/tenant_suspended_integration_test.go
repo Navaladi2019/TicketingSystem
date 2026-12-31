@@ -75,8 +75,8 @@ func TestSuspendedTenantIsRefusedUntilReactivated(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = v.e.super.Exec(context.Background(), `ALTER TABLE embedding_client ENABLE TRIGGER embedding_client_audit_commit_check`)
 	})
-	for client, kind := range map[string]string{"host-app": "browser", "host-backend": "integration"} {
-		if err := platformtest.RegisterClient(ctx, v.e.super, client, client, kind, "test"); err != nil {
+	for _, client := range []string{"host-app", "host-backend"} {
+		if err := platformtest.RegisterClient(ctx, v.e.super, client, client, "browser", "test"); err != nil {
 			t.Fatal(err)
 		}
 	}

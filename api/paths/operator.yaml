@@ -4,6 +4,7 @@ paths:
   /api/v1/operator/tenants:
     get:
       operationId: listTenants
+      x-nava-operator-credential: none
       summary: List tenants (operator token only)
       description: >
         Lists every tenant, newest first (`created_at DESC, id DESC`), with its
@@ -66,6 +67,7 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: onboardTenant
+      x-nava-operator-credential: none
       summary: Onboard a tenant (operator token only)
       description: >
         Creates the tenant, its Keycloak organization and IdP, the identity
@@ -127,6 +129,7 @@ paths:
   /api/v1/operator/embedding-clients:
     post:
       operationId: registerEmbeddingClient
+      x-nava-operator-credential: open:TICK-1874
       summary: Register a host app (operator token only)
       description: >
         Creates the host app's Keycloak client (public, PKCE S256, `nava-api`
@@ -138,32 +141,13 @@ paths:
         ever deleted. A retry with the same Idempotency-Key and body after a
         failure part way completes the registration and answers 201; an
         already registered `client_id` is 409 `embedding_client_exists`.
-        `kind: integration` registers a host backend: a confidential client
-        with a service account (`client_credentials`), bound to exactly one
-        tenant (`tenant_id`, required) and to `groups`, group paths under
-        `/t/<tenant_id>/`. The order of writes is: the Keycloak client, the registry
-        row (`kind = integration`), then the service account joins the
-        tenant's organization and groups. This route is the only place those
-        memberships are set: never change an integration service account's
-        organization or groups by hand in Keycloak. A `client_id` whose
-        service account is already a member of another tenant's organization
-        or groups is 409 `embedding_client_exists` and adds nothing; the
-        tenant is recorded in the audit entry. The one-time `client_secret` is
-        returned only by the call that created the Keycloak client, with
-        `Cache-Control: no-store`. If a later step fails (the registry
-        insert, or a membership write answering 5xx) or the process dies
-        after the create, the secret was never delivered: the retry answers
-        201 with the same body without `client_secret`, and `secret_note`
-        says to rotate the secret in the identity provider. The principal
-        appears after the next directory sync cycle, not right away: the
-        route writes the registry row first and relies on the periodic sync. The tenant admin must still enable the client
-        through `PUT /api/v1/embedding-clients/{client_id}` with
-        `allowed_origins = []`; until then its tokens get 403
-        `client_not_enabled`. This route never creates that tenant row.
-        Retire before delete or rename: set the registry row to
-        `state = retired` before any route or runbook deletes or renames an
-        integration client, because its service-account username is trusted
-        only while Keycloak holds it for that client. Requires an operator token (realm role nava-operator, audience
+        `kind: integration` is always refused: 422 `invalid_embedding_client`
+        with one entry, pointer `/kind`, rule `not_available`, whatever else
+        the body holds, and nothing is written (ADR-007-A3). A program signs
+        in as an app that the tenant's administrator installs. An account
+        registered earlier is `retired`: its tokens get 403
+        `client_not_enabled`, and its `client_id` stays taken (409).
+        Requires an operator token (realm role nava-operator, audience
         nava-operator-api); a tenant token is refused.
       parameters:
         - name: Idempotency-Key
@@ -205,6 +189,7 @@ paths:
   /api/v1/operator/tenants/{tenant}:
     get:
       operationId: getTenant
+      x-nava-operator-credential: none
       summary: Read one tenant (operator token only)
       description: >
         Returns one tenant in the shape of a list entry (ADR-016 D2), with
@@ -241,6 +226,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/state:
     put:
       operationId: setTenantState
+      x-nava-operator-credential: none
       summary: Suspend or reactivate a tenant (operator token only)
       description: >
         Suspends an active tenant or reactivates a suspended one (ADR-016 D4,
@@ -315,6 +301,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/abandon:
     post:
       operationId: abandonTenant
+      x-nava-operator-credential: none
       summary: Cancel a tenant's failed setup (operator token only)
       description: >
         Cancels a setup that failed halfway (ADR-018): the tenant becomes
@@ -377,6 +364,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/audit:
     get:
       operationId: listTenantAudit
+      x-nava-operator-credential: none
       summary: Read a tenant's state history (operator token only)
       description: >
         Lists the platform audit entries of one tenant, newest first
@@ -426,6 +414,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/limits:
     put:
       operationId: setTenantLimits
+      x-nava-operator-credential: none
       summary: Set a tenant's limits (operator token only)
       description: >
         Sets the tenant's per-type filterable-field limit, from the default 5
@@ -484,6 +473,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}:
     get:
       operationId: getFieldIndex
+      x-nava-operator-credential: none
       summary: Read a field's promotion state (operator token only)
       description: >
         Returns the field's registry row (state, storage, slot), the shape of
@@ -518,6 +508,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/promote:
     post:
       operationId: promoteField
+      x-nava-operator-credential: none
       summary: Promote a filterable field to a slot (operator token only)
       description: >
         Assigns a flagged field the lowest free promoted slot of its value
@@ -583,6 +574,7 @@ paths:
   /api/v1/operator/tenants/{tenant}/entity-types/{type}/fields/{field}/demote:
     post:
       operationId: demoteField
+      x-nava-operator-credential: none
       summary: Demote a promoted field back to its side table (operator token only)
       description: >
         Starts the demotion of a promoted field (ADR-006-A3 A3-5): state
@@ -638,6 +630,7 @@ paths:
   /api/v1/operator/portal-addresses:
     get:
       operationId: listPortalAddresses
+      x-nava-operator-credential: none
       summary: List a tenant's support addresses (operator token only)
       description: >
         The live address first, then the retired ones. Served by
@@ -673,6 +666,7 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
     post:
       operationId: createPortalAddress
+      x-nava-operator-credential: none
       summary: Give a tenant its support address (operator token only)
       description: >
         The address is `<slug>.<NAVA_PORTAL_DOMAIN>`. A host belongs
@@ -723,6 +717,7 @@ paths:
   /api/v1/operator/portal-addresses/{host}:retire:
     post:
       operationId: retirePortalAddress
+      x-nava-operator-credential: none
       summary: Retire a tenant's support address for good (operator token only)
       description: >
         The support page at this address stops, and the host is never
@@ -760,6 +755,198 @@ paths:
         "404":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/external-connections:
+    get:
+      operationId: listOperatorExternalConnections
+      x-nava-operator-credential: none
+      summary: List a tenant's company sign-in connections (operator token only)
+      description: >
+        All of the tenant's connections, the oldest first, not paged.
+        Served by `nava-onboard`; `nava-core` answers 501. An unknown
+        tenant is 404.
+      parameters:
+        - name: tenant_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The tenant's connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnectionList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: createExternalConnection
+      x-nava-operator-credential: open:TICK-1874
+      summary: Connect a company's sign-in system to a tenant's support page (operator token only)
+      description: >
+        Registers the company's OpenID Connect settings (ADR-017 D11,
+        ADR-017-E3). With a `customer_id` it is that customer company's own
+        sign-in; without one it is the tenant's own, and
+        `admits_new_people` says whether someone new may sign in through
+        it. A wrong value is 422 `invalid_external_connection`: `issuer`
+        must be `https`, without a query, fragment or user name, on a host
+        that resolves to public addresses only; it is stored as sent, and
+        the company's settings are not fetched. 422 `shared_issuer` when
+        the issuer serves many organisations and the connection would let
+        any of them in. A customer company has one enabled connection
+        (409 `connection_already_enabled`). An unknown tenant, or one
+        whose setup was cancelled, is 404. It takes no `Idempotency-Key`:
+        repeating the call answers 200 with the same connection and writes
+        nothing; the same customer company, issuer and client id with
+        another value elsewhere is 409 `connection_exists`. The change is
+        in the tenant's audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalConnectionRequest"
+      responses:
+        "200":
+          description: The tenant already has this connection.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnection"
+        "201":
+          description: The new connection.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnection"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/operator/external-connections/{id}:
+    put:
+      operationId: putExternalConnection
+      x-nava-operator-credential: open:TICK-1874
+      summary: Replace a company sign-in connection (operator token only)
+      description: >
+        The whole document, as for the POST: a member left out takes its
+        default. The customer company never changes (422), and the issuer
+        and the client id are fixed once someone has signed in through the
+        connection (409 `connection_in_use`). A connection is never
+        deleted: `enabled` false ends its sessions and stops new ones.
+        Turning on `sso_only` ends the emailed-code sessions at that
+        company's domains. The body names the tenant; a connection that is
+        not its own is 404. Check order: 403, 428, 422
+        `invalid_external_connection`, 404, 412, 422 `shared_issuer` (only
+        when the document leaves the connection enabled), 409
+        `connection_in_use`, `connection_exists`,
+        `connection_already_enabled`. One audit entry; an unchanged
+        document writes nothing.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The `ETag` the update is based on. Optional in the contract only so
+            that its absence is the registered 428. `*` counts as missing.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalConnectionRequest"
+      responses:
+        "200":
+          description: The connection as it is now.
+          headers:
+            ETag:
+              required: true
+              description: The version, `W/"<n>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorExternalConnection"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The row is not at the version of `If-Match`.
+          headers:
+            ETag:
+              required: true
+              description: ETag of the current version.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
           $ref: "../openapi.yaml#/components/responses/Problem"
         "429":
           $ref: "../openapi.yaml#/components/responses/Problem"
@@ -834,6 +1021,81 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PortalAddress"
+    ExternalConnectionRequest:
+      description: >
+        An object. `tenant_id`, `label`, `issuer` and `client_id` are required.
+        Kept as the request bytes (`json.RawMessage`): a wrong value is 422
+        `invalid_external_connection` with `errors[].pointer`, not a schema
+        400.
+      x-go-type: json.RawMessage
+      properties:
+        tenant_id:
+          description: The tenant's id. It never changes.
+        label:
+          description: The text on the sign-in button, 1 to 60 characters.
+        customer_id:
+          description: The customer company this connection belongs to; null (the default) for the tenant's own.
+        issuer:
+          description: The company's issuer address, exactly as its sign-in system names itself, at most 500 characters.
+        client_id:
+          description: The client id the company gave out, 1 to 500 characters.
+        client_secret_ref:
+          description: The NAME of the client secret in the operator's secret store, never the secret; null (the default) for a public client.
+        listed:
+          description: Show the button to everyone on the support page. Only without a customer company; false by default.
+        enabled:
+          description: True by default.
+        sso_only:
+          description: People at this customer company's domains can sign in through this connection only. Only with a customer company; false by default.
+        admits_new_people:
+          description: Whether someone who has never signed in and was not invited may do so here. Required without a customer company, null with one.
+    OperatorExternalConnection:
+      type: object
+      required: [id, tenant_id, label, customer_id, issuer, client_id, client_secret_ref, listed, enabled, sso_only, admits_new_people, callback_url, version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        customer_id:
+          type: [string, "null"]
+          format: uuid
+        issuer:
+          type: string
+        client_id:
+          type: string
+        client_secret_ref:
+          type: [string, "null"]
+          description: The secret's name, not the secret.
+        listed:
+          type: boolean
+        enabled:
+          type: boolean
+        sso_only:
+          type: boolean
+        admits_new_people:
+          type: [boolean, "null"]
+        callback_url:
+          type: [string, "null"]
+          description: The redirect address to give the company; null while the tenant has no live support address.
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    OperatorExternalConnectionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperatorExternalConnection"
     TenantSummary:
       type: object
       required: [id, display_name, state, state_version, domains, cleanup_pending, created_at]
@@ -1036,21 +1298,25 @@ components:
         kind:
           type: string
           enum: [browser, integration]
-          description: "`integration` needs `tenant_id`; `redirect_uris` and `web_origins` must then be empty."
+          description: "`integration` is always refused with 422 `invalid_embedding_client` at `/kind` (ADR-007-A3)."
         tenant_id:
           type: string
           format: uuid
-          description: "Required for `integration`: the one tenant the service account is bound to. Refused for `browser`."
+          deprecated: true
+          x-deprecated-reason: always refused (ADR-007-A3)
+          description: "Do not send. Refused for `browser`: 400, pointer `/tenant_id`, rule `integration_only`."
         groups:
           type: array
+          deprecated: true
+          x-deprecated-reason: always refused (ADR-007-A3)
           maxItems: 20
           items:
             type: string
             pattern: "^/t/[0-9a-fA-F-]{36}(/[A-Za-z0-9._-]+)+$"
-          description: "`integration` only: paths of groups under `/t/<tenant_id>/` the service account joins; each must exist in the identity provider. A path outside the tenant is 400."
+          description: "Do not send. Refused for `browser`: 400, pointer `/tenant_id`, rule `integration_only`."
         redirect_uris:
           type: array
-          description: "At least one for `browser`; empty for `integration`."
+          description: "At least one."
           maxItems: 20
           items:
             type: string
@@ -1077,16 +1343,6 @@ components:
         state:
           type: string
           enum: [active, retired]
-        tenant_id:
-          type: string
-          format: uuid
-          description: "The tenant an `integration` client is bound to."
-        client_secret:
-          type: string
-          description: "One-time secret of an `integration` client, present only on the first 201. Never stored or logged."
-        secret_note:
-          type: string
-          description: "Present on a replay of an `integration` registration; says the secret is not repeated and must be rotated."
     SetTenantLimitsRequest:
       type: object
       required: [filterable_fields_per_type, reason]
@@ -1149,6 +1405,7 @@ components:
           maxLength: 128
         config:
           type: object
+          x-nava-secret: true
           description: >
             Provider settings (endpoints, client id and secret). URLs must be
             https and resolve to public hosts. validateSignature and syncMode

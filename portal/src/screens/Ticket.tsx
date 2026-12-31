@@ -9,10 +9,14 @@ import { useServices, useSession } from "../context"
 import { LIVE, useKey, useTypeQueries, type TypeDetail } from "../data"
 import { detailKeys, stateSchema, statusLabel, summaryOf } from "../format"
 import { dateTime, t } from "../i18n"
-import { BackLink, Bone, BusyButton, CARD, ErrorText, Loading, LoadError, StateCard, Title } from "../ui"
+import { BackLink, Bone, BusyButton, CARD, ErrorText, Loading, LoadError, StateCard, Title, useTabName } from "../ui"
 import { Zone } from "./Tickets"
 
 const is404 = (e: unknown) => e instanceof NavaProblem && e.status === 404
+function TicketTab() {
+  useTabName(() => t("ticket.tab"))
+  return null
+}
 const refused = (e: unknown) => e instanceof NavaProblem && [401, 403, 404].includes(e.status)
 
 export function TicketPage({ type, id }: { type: string; id: string }) {
@@ -56,6 +60,7 @@ export function TicketPage({ type, id }: { type: string; id: string }) {
     return (
       <div className="flex flex-col gap-4">
         <BackLink />
+        <TicketTab />
         <Loading label={t("ticket.loading")}>
           <div className="flex flex-col gap-2">
             <Bone className="h-7 w-3/5" />
@@ -94,7 +99,8 @@ function Loaded({ type, id, detail, record, comments }: { type: string; id: stri
     <article className="flex flex-col gap-8">
       <header>
         <BackLink />
-        <Title>{summaryOf(detail, record.data) || record.number}</Title>
+        {/* The tab stays in the browser's history after sign-out: it carries the number, never the summary. */}
+        <Title tab={record.number}>{summaryOf(detail, record.data) || record.number}</Title>
         <p className="mt-1 text-sm text-muted-foreground tabular-nums">{t("ticket.raised", { number: record.number, when: dateTime(record.created_at, zone) })}</p>
       </header>
       <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-3">

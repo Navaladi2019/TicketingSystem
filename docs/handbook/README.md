@@ -152,7 +152,7 @@ This deviation from a plain `style-src 'self'` was accepted on TICK-719.
 ## Story manifest
 
 `src/stories/stories.yaml`: `stories:` is a list with `id` (S1...), `issue`
-(TICK-nn), `title`, `status` (`delivered`, `in-progress`, `planned`),
+(TICK-nn), `title`, `status` (`delivered`, `withdrawn`, `in-progress`, `planned`),
 `verdict_comment` (link text only), `bruno` (folder under
 `docs/acceptance/guide/bruno/`) and `evidence` (repository paths, which must
 exist).

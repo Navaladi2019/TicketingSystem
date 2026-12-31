@@ -25,8 +25,8 @@ The request chain of a tenant route is `cors -> authn -> external gate -> client
 - **`internal/platform/cors`** is outermost, so every answer, 401, 403 and 429 included, is readable by the browser. Echoing the `Origin` is not an access decision: a preflight carries no token and touches no database. `Access-Control-Allow-Credentials` is never set: the API uses bearer tokens, not cookies.
 - **`identity.Principal.ClientID`** is the verified token's `azp`, set only by the resolver (`TestClientIDComesFromVerifiedAzp`).
 - **`internal/platform/clientgate`**:
-  1. A `ClientID` in `NAVA_FIRST_PARTY_CLIENTS` passes with no lookup. nava-core refuses to start with that list empty. nava-onboard reads the same list and refuses to register a host app or integration client under one of those ids (409 `embedding_client_exists`).
-  2. An empty `ClientID` is refused outright. Any other client needs an `enabled` `embedding_client` row **of the principal's tenant** whose registry entry is `active`; otherwise 403 `client_not_enabled`. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.
+  1. A `ClientID` in `NAVA_FIRST_PARTY_CLIENTS` passes with no lookup. nava-core refuses to start with that list empty. nava-onboard reads the same list and refuses to register a host app under one of those ids (409 `embedding_client_exists`).
+  2. An empty `ClientID` is refused outright. Any other client needs an `enabled` `embedding_client` row **of the principal's tenant** whose registry entry is `active`; otherwise 403 `client_not_enabled`. This is also what stops the [retired integration accounts](12-integration-principals.md) at once. The gate fails closed: a realm client that is neither first-party nor registered and enabled is refused, even with the API audience.
   3. With an `Origin` header, the origin must be exactly on `allowed_origins`; otherwise 403 `origin_not_allowed`. With no `Origin` (a server caller) there is no origin check (AR-TICK-792-03).
   4. The row is read on every request, no cache, so a disable takes effect on the next request. Only the gate writes the request's `embedding.Client` (contract C1, `TestOnlyTheGateSetsTheClient`).
 - **The rate limiter** then draws one token from the tenant's bucket and one from the `(tenant, client)` sub-bucket sized by `rate_limit_share`, both or neither, so a throttled host app never spends the tenant's tokens.
@@ -141,5 +141,5 @@ In short: the host page can read the embedded user's token (RR1); the theme's va
 - [Tenant resolution](02-tenant-resolution.md), the step that sets `Principal.ClientID`.
 - [API errors and the request chain](../system/api-errors.md#request-chain-cors-and-the-client-gate).
 - [Host apps in the database](../database/embedding.md) and [registering a host app](../operations/host-apps.md).
-- [Integration principals](12-integration-principals.md): a server-side host backend passes the same gate as its own principal (S24).
+- [Integration principals](12-integration-principals.md): the retired sign-ins of customers' servers, and what keeps them closed (S24, ADR-007-A3).
 - [ADR-007](../adr/adr-007.md), [ADR-007-A1](../adr/adr-007-a1.md).

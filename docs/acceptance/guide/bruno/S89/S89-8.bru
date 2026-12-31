@@ -1,0 +1,24 @@
+meta {
+  name: S89.8 Alice lists the runs of the ticket she raised: 403
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{core_url}}/api/v1/records/incident/{{s89_alice}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}
+
+docs {
+  The person who raised a ticket does not see its workflows.
+}

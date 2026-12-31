@@ -118,13 +118,14 @@ type target struct {
 
 const (
 	zoneSQL = `SELECT time_zone FROM tenants WHERE id = $1`
-	// The tenant's current date.due definitions with their state.
+	// The tenant's current date.due definitions that are switched on
+	// (ADR-024 D5), with their state.
 	targetsSQL = `SELECT s.definition_id, v.id, v.body->'trigger', v.trigger_entity_definition_id,
     s.sweep_from, s.swept_through, s.last_completed_at
 FROM date_sweep_state s
 JOIN workflow_definitions d ON d.tenant_id = s.tenant_id AND d.id = s.definition_id
 JOIN workflow_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
-WHERE s.tenant_id = $1 AND v.trigger_on = '` + def.OnDateDue + `'
+WHERE s.tenant_id = $1 AND v.trigger_on = '` + def.OnDateDue + `' AND d.enabled
 ORDER BY s.definition_id`
 	// The field's index registry row, read in the page's snapshot.
 	registrySQL = `SELECT id, state, storage, value_type FROM record_index_fields
@@ -136,11 +137,11 @@ WHERE tenant_id = $1 AND definition_id = $2
   AND sweep_from IS NOT DISTINCT FROM $4::date AND swept_through IS NOT DISTINCT FROM $5::date
   AND last_completed_at = $6`
 	// Per record, READ COMMITTED: the lock, then the definition's current
-	// version.
+	// version, none once it is switched off.
 	lockRecordSQL     = `SELECT id FROM records WHERE tenant_id = $1 AND id = $2 FOR UPDATE`
 	currentVersionSQL = `SELECT v.id FROM workflow_definitions d
 JOIN workflow_definition_versions v ON v.tenant_id = d.tenant_id AND v.definition_id = d.id AND v.version = d.current_version
-WHERE d.tenant_id = $1 AND d.id = $2 AND v.trigger_on = '` + def.OnDateDue + `'`
+WHERE d.tenant_id = $1 AND d.id = $2 AND v.trigger_on = '` + def.OnDateDue + `' AND d.enabled`
 )
 
 // pageSQL is the page query for storage: "side" reads rfv_ts by field_id,
@@ -514,7 +515,7 @@ func (s *Sweeper) fireOne(ctx context.Context, tenant uuid.UUID, t *target, r ro
 		if !ok || !value.Equal(r.date) || !IsDue(value, t.trigger.OffsetDays, today) {
 			return nil // the date changed: its new value is in the index
 		}
-		out, err = Fire(ctx, tx, t.trigger, r.id, value, values, cascade.ClaimRootStart, func(c cascade.Claim) error {
+		out, err = Fire(ctx, tx, t.trigger, r.id, value, values, uuid.Nil, cascade.ClaimRootStart, func(c cascade.Claim) error {
 			return s.Records.AuditSuppressed(ctx, tx, c)
 		})
 		if err != nil {

@@ -16,18 +16,20 @@ var membersInserts = []string{
 }
 
 // TICK-1534 (ADR-017 D3, ADR-017-E2 E2-1): the portal's cross-tenant policies
-// are these seven, and no other listed policy admits nava_portal.
+// and TICK-1639's login state are these nine, and no other listed policy admits nava_portal.
 func TestPortalPoliciesAllowListed(t *testing.T) {
 	t.Parallel()
 	day, expired := "(created_at < (now() - '24:00:00'::interval))", "(expires_at < now())"
 	want := map[string]Policy{
-		"public.portal_address.portal_address_lookup":               {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
-		"public.external_challenge.external_challenge_purge":        {"DELETE", "nava_purge", day, ""},
-		"public.external_challenge.external_challenge_purge_select": {"SELECT", "nava_purge", day, ""},
-		"public.external_bot_proof.external_bot_proof_purge":        {"DELETE", "nava_purge", expired, ""},
-		"public.external_bot_proof.external_bot_proof_purge_select": {"SELECT", "nava_purge", expired, ""},
-		"public.external_session.external_session_purge":            {"DELETE", "nava_purge", expired, ""},
-		"public.external_session.external_session_purge_select":     {"SELECT", "nava_purge", expired, ""},
+		"public.portal_address.portal_address_lookup":                   {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
+		"public.external_challenge.external_challenge_purge":            {"DELETE", "nava_purge", day, ""},
+		"public.external_challenge.external_challenge_purge_select":     {"SELECT", "nava_purge", day, ""},
+		"public.external_bot_proof.external_bot_proof_purge":            {"DELETE", "nava_purge", expired, ""},
+		"public.external_bot_proof.external_bot_proof_purge_select":     {"SELECT", "nava_purge", expired, ""},
+		"public.external_session.external_session_purge":                {"DELETE", "nava_purge", expired, ""},
+		"public.external_session.external_session_purge_select":         {"SELECT", "nava_purge", expired, ""},
+		"public.external_login_state.external_login_state_purge":        {"DELETE", "nava_purge", expired, ""},
+		"public.external_login_state.external_login_state_purge_select": {"SELECT", "nava_purge", expired, ""},
 	}
 	allow := AllowList()
 	for key, p := range want {
@@ -64,6 +66,24 @@ func TestPortalPoliciesPinned(t *testing.T) {
 	for _, key := range membersInserts {
 		if p := pinned[key]; p.Cmd != "INSERT" || p.Roles != "nava_groupsync" || p.Qual != "" || !strings.Contains(p.Check, "<> 'external'::text") {
 			t.Errorf("%s = %+v, want group sync's insert, refusing external principals", key, p)
+		}
+	}
+}
+
+// TICK-1639 (ADR-017-E2 E2-2): nava_onboard writes and reads back the audit
+// entries of a company sign-in, whatever the tenant's state, and no others.
+func TestConnectionAuditPoliciesPinned(t *testing.T) {
+	t.Parallel()
+	own := "(" + TenantPred("tenant_id") + " AND (subject_type = 'external_connection'::text))"
+	for key, p := range map[string]Policy{
+		"public.audit_log.audit_log_connection_onboard_insert": {"INSERT", "nava_onboard", "", own},
+		"public.audit_log.audit_log_connection_onboard_select": {"SELECT", "nava_onboard", own, ""},
+	} {
+		if got := PinnedTenantPolicies()[key]; got != p {
+			t.Errorf("%s = %+v, want %+v", key, got, p)
+		}
+		if pinnedRequires[key] != "public.external_connection" {
+			t.Errorf("%s is due with %q, want public.external_connection", key, pinnedRequires[key])
 		}
 	}
 }
@@ -112,6 +132,49 @@ func testInsertDueWithPortal(t *testing.T, key string) {
 		}
 		if got := slices.ContainsFunc(problems, func(p string) bool { return strings.HasPrefix(p, name+" = ") }); got != c.bad {
 			t.Errorf("%s: reported %v, want %v: %q", c.name, got, c.bad, problems)
+		}
+	}
+}
+
+// TICK-1836 (ADR-017-E5 E5-3): at a company sign-in nava_portal updates the
+// address of that sign-in's people only, never staff, guests or people who
+// sign in with a code. Both policies are due with the column grant they serve:
+// their migration creates no table or function to look for.
+func TestAddressUpdatePoliciesPinned(t *testing.T) {
+	t.Parallel()
+	identity := "(" + TenantPred("tenant_id") + " AND (method = 'oidc'::text))"
+	principal := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n" +
+		"   FROM external_identity i\n" +
+		"  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
+	for key, want := range map[string]Policy{
+		"public.external_identity.external_identity_address_update": {"UPDATE", "nava_portal", identity, identity},
+		"public.principals.principals_external_address_update":      {"UPDATE", "nava_portal", principal, principal},
+	} {
+		if got := PinnedTenantPolicies()[key]; got != want {
+			t.Errorf("%s = %+v, want %+v", key, got, want)
+		}
+		for _, c := range []struct {
+			name    string
+			granted [][]any
+			due     bool
+		}{
+			{"with the grant", [][]any{{true}}, true},
+			{"without the grant", [][]any{{false}}, false},
+			{"with no answer", nil, true},
+		} {
+			q := newFakeQ(fault{})
+			q.rows = map[string][][]any{
+				"pg_catalog.pg_policies": {policyRow("public.external_identity.external_identity_select",
+					Policy{Cmd: "SELECT", Qual: TenantPred("tenant_id")}, "nava_app")},
+				"has_column_privilege": c.granted,
+			}
+			problems, _, err := PolicyProblems(context.Background(), q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Contains(problems, key+" is missing"); got != c.due {
+				t.Errorf("%s %s: reported missing = %v, want %v", key, c.name, got, c.due)
+			}
 		}
 	}
 }

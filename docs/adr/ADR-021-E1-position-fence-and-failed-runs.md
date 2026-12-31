@@ -16,9 +16,11 @@ amends: "[[ADR-021-customer-pods]] 'Saving workflow positions' (rows Position an
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9: I7 (nothing happens twice) is touched and gets stronger. Nothing else is touched.
 
+> **Erratum [ADR-024-E2](ADR-024-E2-late-attempts-the-fence-accepts.md) (ACCEPTED 2026-12-28):** the rule stays, but a late attempt can be accepted if it only saves the same step again. The places are marked below.
+
 **What changes:** when a workflow saves which step it is on, an older, delayed save can no longer overwrite a newer one. A workflow that fails is recorded as failed.
 **Why:** ADR-021 says that the step is saved, but not what happens if a delayed save arrives late. The saved step could then go backwards, and a customer moved to another copy of the platform would continue at the wrong step.
-**What you'll see when it's done:** nothing on screen. Tests hold one save back, let the next ones pass, and show that the old one changes nothing.
+**What you'll see when it's done:** nothing on screen. Tests hold one save back, let the next ones pass, and show that the old one doesn't move the position.
 
 **Codes used below:**
 - **Run** = one execution of a workflow. **Position** = the step it is on, saved in **`workflow_ref`**, our table with one row per run. **`NextStep`** = the activity that decides the next step and saves the position. **Walk** = one `NextStep` call. **Attempt** = one try of it; Temporal, our workflow engine, starts another if no answer arrives in time.
@@ -28,12 +30,12 @@ amends: "[[ADR-021-customer-pods]] 'Saving workflow positions' (rows Position an
 
 | # | Decision |
 |---|---|
-| **E1-1** | **Position, added.** Each position write also stores where its walk began (`walk_step_id`) and the activity's scheduled time and attempt (`walk_scheduled_at`, `walk_attempt`). It changes the row only if the run is open **and** one of these holds: (a) there is no saved position, or the saved step is the one this walk starts from; (b) it is the same walk, and (scheduled time, attempt) isn't older than the stored pair. Under (a), a lower attempt of the very same scheduled activity is still refused. |
+| **E1-1** | **Position, added.** Each position write also stores where its walk began (`walk_step_id`) and the activity's scheduled time and attempt (`walk_scheduled_at`, `walk_attempt`). It changes the row only if the run is open **and** one of these holds: (a) there is no saved position, or the saved step is the one this walk starts from; (b) it is the same walk, and (scheduled time, attempt) isn't older than the stored pair. Under (a), a lower attempt of the very same scheduled activity is still refused. *(ADR-024-E2: a late attempt whose walk started at the saved step and saves that step can still be accepted. It changes only `walk_scheduled_at` and `walk_attempt`.)* |
 | **E1-2** | **A refused write changes nothing,** `signal_taken_seq` included. The attempt fails and never reports success. |
 | **E1-3** | **Moves.** A move copies the three columns. The restarted run begins at the saved step, so (a) accepts its first write whatever the clock of the new pod says. |
 | **E1-4** | **R10, replaced.** A failed run closes its row, with the outcome `failed`. A run that ended without telling us is closed by ADR-024's hourly check. What is left: a run ended from outside during a long wait stays open until that wait ends, at most 30 days. |
 
-**Why the step decides and not the clock:** between two walks the scheduled time comes from the clock of a Temporal host, which can be set back. A rule on time alone would refuse the real next walk, ten times over, and fail a healthy run. Workflow definitions have no loops, so an old walk never starts from the step that is saved now. Scheduled times are compared only within one walk. After a suspension the same walk can get a new, later time, so an equal time isn't required.
+**Why the step decides and not the clock:** between two walks the scheduled time comes from the clock of a Temporal host, which can be set back. A rule on time alone would refuse the real next walk, ten times over, and fail a healthy run. Workflow definitions have no loops, so an old walk never starts from the step that is saved now, unless the run is still at that step. Then the old walk can only save the same position again *(ADR-024-E2, with one rare exception, E2-R1)*. Scheduled times are compared only within one walk. After a suspension the same walk can get a new, later time, so an equal time isn't required.
 
 ## Consequences
 

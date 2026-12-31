@@ -1,0 +1,122 @@
+S36 kit, images a8bbf7af9839, 2026-12-28T02:48:17Z
+==== run 1 of 2 on the same stack
+== setup: run 884844f1, both tenants, the type s36_incident_884844f1 and its workflows
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s36-nava-groupsync-run-0dd76788bcea Creating 
+ Container nava-s36-nava-groupsync-run-0dd76788bcea Created 
+PASS setup: publish the waiting workflow: 201
+PASS setup: publish the failing workflow: 201
+PASS setup: publish the waiting workflow in tenant B: 201
+== check 1: three saves within a second
+PASS check 1: three saves: 200 200 200
+PASS check 1: within a second: t
+PASS check 1: one signal per save: 3
+PASS check 1: their numbers rise with the saves: t
+PASS check 1: the workflow history shows the three wakes in the order of the saves: 01a2ba8c-94ed-7ba8-81be-916bedbb8aa0 01a2ba8c-94f8-777a-9ec0-96f0bf1f729c 01a2ba8c-9504-71c9-a8ea-6f2607b2d572
+PASS check 1: nothing dead or undelivered: 0
+PASS check 1: the workflow completed: completed
+== check 2: a signal right after the start
+PASS check 2: the start is 0 and the signal 1, both written before anything is sent: 0:true 1:true
+PASS check 2: nothing dead or undelivered: 0
+PASS check 2: the signal went out after the start: t
+PASS check 2: the workflow received it: ad23c3b2-9e42-43e3-ad99-12fb2b7da362
+== check 3: a run from before the migration
+PASS check 3: the save whose signal stays pending: 200
+PASS check 3: the run is as the migration leaves it (counter, number of the pending signal): 2 2
+PASS check 3: a new save: 200
+PASS check 3: the pending signal arrives first, then the new ones: 01a2ba8c-b510-7466-a242-913c0935972d 0d51ec5d-a3b2-438a-ab83-ec5338fed7c2 01a2ba8c-b78b-774e-aac0-8f40febec8b4
+PASS check 3: nothing dead or undelivered: 0
+== check 4: a save's answer
+PASS check 4: a save, workflow: none: 200
+PASS check 4: its members: created_at,data,id,number,schema_version,state,updated_at,version
+PASS check 4: its version is one up: 2
+PASS check 4: its ETag: W/"2"
+PASS check 4: a save, workflow: waits: 200
+PASS check 4: its members: created_at,data,id,number,schema_version,state,updated_at,version
+PASS check 4: its version is one up: 2
+PASS check 4: its ETag: W/"2"
+== check 5: the saved position
+PASS check 5: while it waits: step, number of the signal taken: wait1 0
+PASS check 5: the wait ends a day after it began: t
+PASS check 5: its definition and version are the published ones: t
+PASS check 5: the save that wakes it: 200
+PASS check 5: after the wake-up: the new step, the number of the signal it took: wait2 2
+PASS check 5: and a new end of the wait: t
+== check 6: purge keeps a signal until it is taken
+PASS check 6: a save while no worker runs: 200
+PASS check 6: sent 8 days ago and not taken: still there after a purge run (signal|taken): 1|0
+PASS check 6: once taken, purge deletes it, while the workflow goes on waiting (signal|open): 0|true
+== check 7: a workflow that fails
+PASS check 7: the save that wakes it: 200
+PASS check 7: outcome, failed step and reason: failed bad validation
+PASS check 7: the refused value was not written: none
+PASS check 7: the next save: 200
+PASS check 7: it writes no signal for the failed run: 1
+== tenant B
+PASS tenant B: its waiting run has its own start and nothing else (rows|counter|open): nava.interpreter:0|0|true
+PASS tenant B: its position did not move (step, signal taken): wait1 0
+PASS tenant B: A's incident does not exist for it: 404
+PASS tenant B: nor can it save it: 404
+PASS tenant B: which wrote nothing: 4
+s36: PASS
+==== run 2 of 2 on the same stack
+== setup: run f01e679c, both tenants, the type s36_incident_f01e679c and its workflows
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s36-nava-groupsync-run-b5bc7da38a0a Creating 
+ Container nava-s36-nava-groupsync-run-b5bc7da38a0a Created 
+PASS setup: publish the waiting workflow: 201
+PASS setup: publish the failing workflow: 201
+PASS setup: publish the waiting workflow in tenant B: 201
+== check 1: three saves within a second
+PASS check 1: three saves: 200 200 200
+PASS check 1: within a second: t
+PASS check 1: one signal per save: 3
+PASS check 1: their numbers rise with the saves: t
+PASS check 1: the workflow history shows the three wakes in the order of the saves: 01a2ba8d-4130-734e-b852-47f6835f5865 01a2ba8d-413a-7802-87cc-882aea080497 01a2ba8d-4145-73ec-8179-6f8933c4a6b2
+PASS check 1: nothing dead or undelivered: 0
+PASS check 1: the workflow completed: completed
+== check 2: a signal right after the start
+PASS check 2: the start is 0 and the signal 1, both written before anything is sent: 0:true 1:true
+PASS check 2: nothing dead or undelivered: 0
+PASS check 2: the signal went out after the start: t
+PASS check 2: the workflow received it: 94391b9a-ef51-45ac-8c15-40326bbb88b5
+== check 3: a run from before the migration
+PASS check 3: the save whose signal stays pending: 200
+PASS check 3: the run is as the migration leaves it (counter, number of the pending signal): 2 2
+PASS check 3: a new save: 200
+PASS check 3: the pending signal arrives first, then the new ones: 01a2ba8d-6bae-73b2-8309-709dd2e5b74b 57e6e7d3-d1f8-428a-aaae-021d002b4b29 01a2ba8d-6e0d-7c9a-b83e-3b432c5f89f1
+PASS check 3: nothing dead or undelivered: 0
+== check 4: a save's answer
+PASS check 4: a save, workflow: none: 200
+PASS check 4: its members: created_at,data,id,number,schema_version,state,updated_at,version
+PASS check 4: its version is one up: 2
+PASS check 4: its ETag: W/"2"
+PASS check 4: a save, workflow: waits: 200
+PASS check 4: its members: created_at,data,id,number,schema_version,state,updated_at,version
+PASS check 4: its version is one up: 2
+PASS check 4: its ETag: W/"2"
+== check 5: the saved position
+PASS check 5: while it waits: step, number of the signal taken: wait1 0
+PASS check 5: the wait ends a day after it began: t
+PASS check 5: its definition and version are the published ones: t
+PASS check 5: the save that wakes it: 200
+PASS check 5: after the wake-up: the new step, the number of the signal it took: wait2 2
+PASS check 5: and a new end of the wait: t
+== check 6: purge keeps a signal until it is taken
+PASS check 6: a save while no worker runs: 200
+PASS check 6: sent 8 days ago and not taken: still there after a purge run (signal|taken): 1|0
+PASS check 6: once taken, purge deletes it, while the workflow goes on waiting (signal|open): 0|true
+== check 7: a workflow that fails
+PASS check 7: the save that wakes it: 200
+PASS check 7: outcome, failed step and reason: failed bad validation
+PASS check 7: the refused value was not written: none
+PASS check 7: the next save: 200
+PASS check 7: it writes no signal for the failed run: 1
+== tenant B
+PASS tenant B: its waiting run has its own start and nothing else (rows|counter|open): nava.interpreter:0|0|true
+PASS tenant B: its position did not move (step, signal taken): wait1 0
+PASS tenant B: A's incident does not exist for it: 404
+PASS tenant B: nor can it save it: 404
+PASS tenant B: which wrote nothing: 4
+s36: PASS
+s36-kit: PASS (both runs)

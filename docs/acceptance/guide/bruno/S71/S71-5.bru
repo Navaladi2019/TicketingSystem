@@ -1,0 +1,26 @@
+meta {
+  name: S71.5 createExternalConnection 200: repeated
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{onboard_url}}/api/v1/operator/external-connections
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id": "00000000-0000-4000-8000-0000000000a1", "label": "Sign in with Example", "issuer": "http://localhost:8080/realms/standin-company", "client_id": "{{s71_run}}", "admits_new_people": false, "client_secret_ref": "example-secret"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the same one', () => expect(N.json().id).to.eql(N.v('s71_id')));
+}

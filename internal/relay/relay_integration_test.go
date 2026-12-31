@@ -553,7 +553,7 @@ func TestClaimedFromProducer(t *testing.T) {
 	}
 	s := cs[0]
 	if !s.IsStart() || s.TenantID != tenant || s.Kind != "ticket.approval" || s.KindVersion != 2 ||
-		s.TargetSeq != 1 || s.CausationID == nil || *s.CausationID != origin || s.CausationDepth != 1 ||
+		s.TargetSeq != 0 || s.CausationID == nil || *s.CausationID != origin || s.CausationDepth != 1 ||
 		!bytes.Contains(s.Payload, []byte(record.String())) || s.TraceContext != nil ||
 		!s.LeaseUntil.After(time.Now()) {
 		t.Fatalf("start row %+v", s)

@@ -80,6 +80,10 @@ export const REQUESTER_TYPE: FakeType = { key: "incident", name: "Incident", ops
 export const FULFILLER_TYPE: FakeType = { ...REQUESTER_TYPE, ops: ["read", "create", "write", "internal"] }
 
 export interface FakeOver {
+  /** `records.runs`: the ticket's workflow runs; none when not given. */
+  runs?: (type: string, id: string, cursor?: string) => Promise<components["schemas"]["RecordRunList"]>
+  /** `workflowRuns.get`: the run page's run. */
+  getRun?: (id: string) => Promise<components["schemas"]["WorkflowRun"]>
   me?: Partial<Me> | Error
   timeZone?: string | Error
   myTimeZone?: string | null | Error
@@ -118,6 +122,7 @@ export function fakeApi(over: FakeOver = {}) {
   const types = over.types ?? [FULFILLER_TYPE]
   const calls = {
     principals: [] as string[][],
+    runs: [] as { type: string; id: string; cursor: string | undefined }[],
     timeZone: 0,
     put: [] as Array<{ zone: string | null; etag: string; key?: string }>,
     list: [] as { type: string; filter: unknown; cursor: string | undefined; sort: string | undefined }[],
@@ -130,7 +135,9 @@ export function fakeApi(over: FakeOver = {}) {
     capabilities: 0,
   }
   let etagN = 0
+  const unused = async (): Promise<never> => { throw new Error("not used") }
   const api: NavaClient = {
+    workflows: { list: unused, versions: unused, version: unused, stepTypes: unused, draft: unused, saveDraft: unused, discardDraft: unused, check: unused, publishDraft: unused, setEnabled: unused },
     me: {
       get: async () => {
         if (over.me instanceof Error) throw over.me
@@ -181,8 +188,19 @@ export function fakeApi(over: FakeOver = {}) {
       reject: async () => { throw new Error("not used") },
       withdraw: async () => { throw new Error("not used") },
     },
+    workflowRuns: {
+      get: async (id) => {
+        if (!over.getRun) throw new Error("not used")
+        return over.getRun(id)
+      },
+      stop: async () => { throw new Error("not used") },
+    },
     records: {
       list: async function* () {},
+      runs: async (type, id, o) => {
+        calls.runs.push({ type, id, cursor: o?.cursor })
+        return over.runs ? over.runs(type, id, o?.cursor) : { items: [] }
+      },
       listPage: async (type, o) => {
         calls.list.push({ type, filter: o?.filter, cursor: o?.cursor, sort: o?.sort })
         if (over.list) return (await over.list(type, o)) as never
@@ -314,4 +332,13 @@ export async function axeViolations(root: Element = document.body): Promise<stri
   for (let i = 0; i < 50 && document.getAnimations().some((a) => a.playState === "running"); i++) await new Promise((r) => setTimeout(r, 20))
   const result = await axe.run(root, { resultTypes: ["violations"] })
   return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)
+}
+
+/** The computed colour of a --nava-color-* token, to compare an element's colour with. */
+export function tokenColour(name: string): string {
+  const probe = document.body.appendChild(document.createElement("div"))
+  probe.style.backgroundColor = `var(--nava-color-${name})`
+  const colour = getComputedStyle(probe).backgroundColor
+  probe.remove()
+  return colour
 }

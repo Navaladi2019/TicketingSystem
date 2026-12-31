@@ -2,10 +2,10 @@
 title: "Roles and grants"
 section: database
 status: delivered
-sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2]
-stories: [S23, S33, S63, S75, S70]
-tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables]
+sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go, internal/db/catalog/rekey.go]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023, ADR-019-A3]
+stories: [S23, S33, S36, S63, S75, S70, S71, S85, S90, S80, S89]
+tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails, TestTICK1882Rights, TestTICK1644TenantIsolation]
 ---
 
 `db/grants.yaml` is the only place a privilege is granted. Two jobs read it:
@@ -83,9 +83,53 @@ It cannot read which organization the binding names.
 | `nava_purge` | Reads the key and the expiry of three tables, and deletes [expired rows](../system/nava-purge.md#sign-in-rows-s70) |
 | `nava_erasure` | May delete a person's identities, invitations, sessions and consents. The job that does it is not built yet (Epic 30) |
 
+**Company sign-in (S71, TICK-1639).** No new role. `nava_onboard` writes
+`external_connection`, and reads which connection an identity came through
+(`tenant_id` and `connection_id` of `external_identity`, nothing else); `nava_portal` reads it and writes `external_login_state`;
+`nava_app` reads a connection without its issuer, client id, secret's name,
+version or date; `nava_purge` deletes expired sign-in states
+(`TestTICK1639ConnectionReach`). `nava_portal` may also update `principals.email`
+and `external_identity.email_domain`, only of people who sign in through a
+company ([ADR-017-E5](../adr/adr-017-e5.md), TICK-1836).
+
+**Removed domains (TICK-1918, [ADR-017-A1](../adr/adr-017-a1.md)).** No new role. `nava_app` may also update `external_identity.customer_id`, its own tenant's rows only, so that removing a company's email domain also ends its people's link to the company (`TestTICK1534GrantsAreExactlyThese`). The company's own audit entry counts them.
+
 `nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
 inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`
 holds the whole list.
+
+**Workflow positions (S36, PRs #1518, #1529 and #1540).** No new role.
+
+| Role | What it gained |
+|---|---|
+| `nava_app` | `UPDATE (signal_seq)` on `workflow_ref`, its own tenant's rows, to number a signal (`TestTICK1345SignalSeqGrants`) |
+| `nava_worker` | `UPDATE` on `workflow_ref` of `signal_seq`, the outcome columns and the saved position, but never `position_tracked`; `SELECT` on `target_key` and `target_seq` of `outbox` |
+| `nava_purge` | `SELECT` on `kind`, `target_key` and `target_seq` of `outbox`, and on `signal_taken_seq` of `workflow_ref`, to tell whether a run took a signal. It now sees open runs of every tenant but still can't delete them (`TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes`). Never a payload or a record id |
+
+**Seeing and stopping a run (S89, PR #1599).** No new role (`TestTICK1957Rights`).
+
+| Role | What it gained |
+|---|---|
+| `nava_app` | `UPDATE (closed_at, outcome)` on `workflow_ref`, limited by the policy to stopping an open run of its tenant; `SELECT` on `workflow_walk_log` |
+| `nava_worker` | `UPDATE (needs_attention_at)` on `workflow_ref`; `SELECT`, `INSERT` and `UPDATE (steps)` on `workflow_walk_log`; `SELECT (dispatched_at, dead_at)` on `outbox`, for the hourly check |
+
+**Secrets and connectors (S85, TICK-1664, ADR-023 D3, D14).**
+
+| Role | What it gained |
+|---|---|
+| `nava_rekey` (new) | Reads four columns of `tenant_secret` (tenant, id, kind, version), and reads, adds and deletes wraps in `tenant_secret_key`, for every tenant. Never an encrypted value. Used only by [`nava-secrets`](../system/nava-secrets.md), which an operator starts |
+| `nava_app` | Writes all three tables for its own tenant, but has no `SELECT` on `ciphertext` or `wrapped_dek`. It can't delete a connector setting |
+
+No other role holds anything there: `nava_inbound` gets its rights in S34, `nava_worker` in S86, and the job that removes a customer in S64. The check **CI-K3** pins what `nava_rekey` holds on `tenant_secret` in the code, so changing `db/grants.yaml` alone isn't enough. It doesn't cover new columns of `tenant_secret_key` ([rule](secret-store.md#rules-for-the-next-change)).
+
+**Workflow drafts and the on/off switch (S90, PR #1556).** Only `nava_app` gained anything (`TestTICK1882Rights`):
+
+| Table | What it gained |
+|---|---|
+| `workflow_drafts` | Read, insert and delete its own tenant's drafts, and update all but `tenant_id`, `key`, `id`, `created_by` and `created_at` |
+| `workflow_definitions` | `UPDATE (enabled, switched_off_at)`. Each switch needs an audit entry in the same transaction |
+
+**Action documents (S80, PR #1528).** No new role. On `entity_action_versions`, `nava_app` may read and insert, and `nava_worker` may read. No role may update or delete a version. The new column `workflow_definition_versions.action_version` is covered by the rights these roles already have on that table.
 
 ## Roles
 
@@ -98,8 +142,8 @@ write fail unless it wrote its audit entry in the same transaction, or exempt
 with a reason (`db/audited-tables.yaml`, ADR-004 R12). The gate fails on a
 table that is neither.
 
-Of S70's tables, `external_customer`, `external_customer_domain` and
-`portal_address` are audited. The seven that `nava_portal` writes are exempt
+Of the outside users' tables, `external_customer`, `external_customer_domain`,
+`portal_address` and `external_connection` are audited. The eight that `nava_portal` writes are exempt
 (ADR-017-E2 E2-2), so there **a test, not the database**, catches an administrator's
 route that forgets its entry: `TestTICK1534PinnedWritesOnExemptTables` pins the
 columns `nava_app` may write (AR-TICK-1517-01).

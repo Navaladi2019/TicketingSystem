@@ -24,6 +24,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/externalaccess"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/server"
@@ -122,6 +123,53 @@ func (e *etEnv) oaSetDomains(t *testing.T, c oaCustomer, domains ...string) oaCu
 func (e *etEnv) oaInvite(t *testing.T, email string) oaInvitation {
 	t.Helper()
 	return oaDecode[oaInvitation](t, e.oaWrite(t, http.MethodPost, oaInvitations, "", `{"email":"`+email+`"}`), http.StatusCreated)
+}
+
+// oaInviteTo invites email to a customer.
+func (e *etEnv) oaInviteTo(t *testing.T, email string, c oaCustomer) oaInvitation {
+	t.Helper()
+	return oaDecode[oaInvitation](t, e.oaWrite(t, http.MethodPost, oaInvitations, "", `{"email":"`+email+`","customer_id":"`+c.ID+`"}`), http.StatusCreated)
+}
+
+// oaSeedPersonOf is oaSeedPerson for someone who counts as the customer's.
+func (e *etEnv) oaSeedPersonOf(t *testing.T, tenant uuid.UUID, customer, email, state string) uuid.UUID {
+	t.Helper()
+	x := e.oaSeedPerson(t, tenant, email, state)
+	e.superExec(t, "UPDATE external_identity SET customer_id = $2 WHERE principal_id = $1", x, customer)
+	return x
+}
+
+// oaWantCompany checks which customer a person counts as; "" is none.
+func (e *etEnv) oaWantCompany(t *testing.T, who string, person uuid.UUID, want string) {
+	t.Helper()
+	var got string
+	if err := e.super.QueryRow(t.Context(), `SELECT coalesce(customer_id::text, '') FROM external_identity WHERE principal_id = $1`, person).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("%s: company %q, want %q", who, got, want)
+	}
+}
+
+// oaShown is the after side of the customer's entry at a version, by path.
+func (e *etEnv) oaShown(t *testing.T, c oaCustomer) map[string]string {
+	t.Helper()
+	var diff string
+	if err := e.super.QueryRow(t.Context(), `SELECT diff::text FROM audit_log WHERE subject_type = 'external_customer' AND subject_id = $1 AND version_after = $2`, c.ID, c.Version).Scan(&diff); err != nil {
+		t.Fatal(err)
+	}
+	var ops []struct {
+		Path  string          `json:"path"`
+		Value json.RawMessage `json:"value"`
+	}
+	if err := json.Unmarshal([]byte(diff), &ops); err != nil {
+		t.Fatal(err)
+	}
+	shown := map[string]string{}
+	for _, op := range ops {
+		shown[op.Path] = string(op.Value)
+	}
+	return shown
 }
 
 // oaSeedPerson inserts an outside user who signs in by email, as nava-portal
@@ -419,7 +467,6 @@ func TestOutsideAccessSettingsDocument(t *testing.T) {
 		code    problem.Code
 		pointer string
 	}{
-		`{"methods":{"oidc":true}}`:                      {problem.MethodNotAvailable, "/methods/oidc"},
 		`{"methods":{"guest":true}}`:                     {problem.MethodNotAvailable, "/methods/guest"},
 		`{"unknown":1}`:                                  {problem.InvalidExternalAccess, ""},
 		`{"enabled":true,"enabled":true}`:                {problem.InvalidExternalAccess, ""},
@@ -449,6 +496,33 @@ func TestOutsideAccessSettingsDocument(t *testing.T) {
 	// Tenant B still has its defaults.
 	if other := e.do(t, http.MethodGet, oaSettings, "admin-b", "", ""); other.Header().Get("ETag") != `W/"0"` {
 		t.Errorf("tenant B = %s", other.Body)
+	}
+}
+
+// Company sign-in can be switched on, alone: somebody can sign in, so there is
+// no no_method warning. Tenant B's settings do not change.
+//
+// covers: getExternalAccessSettings 200
+// covers: putExternalAccessSettings 200
+func TestOutsideAccessCompanySignInSwitchesOn(t *testing.T) {
+	e := newETEnv(t)
+	otherBefore := e.do(t, http.MethodGet, oaSettings, "admin-b", "", "")
+	put := e.oaPut(t, `{"enabled":true,"methods":{"oidc":true}}`)
+	b := oaDecode[oaSettingsBody](t, put, http.StatusOK)
+	methods, _ := b.Settings["methods"].(map[string]any)
+	if put.Header().Get("ETag") != `W/"1"` || methods["oidc"] != true || methods["email"] != false || methods["guest"] != false || len(b.Warnings) != 0 {
+		t.Errorf("put = %s %s", put.Header().Get("ETag"), put.Body)
+	}
+	got := e.do(t, http.MethodGet, oaSettings, "admin-a", "", "")
+	if got.Code != http.StatusOK || got.Body.String() != put.Body.String() {
+		t.Errorf("get after put = %d %s, want %s", got.Code, got.Body, put.Body)
+	}
+	other := e.do(t, http.MethodGet, oaSettings, "admin-b", "", "")
+	if other.Code != http.StatusOK || other.Header().Get("ETag") != `W/"0"` || other.Body.String() != otherBefore.Body.String() {
+		t.Errorf("tenant B = %d %s %s, want %s", other.Code, other.Header().Get("ETag"), other.Body, otherBefore.Body)
+	}
+	if n := ecCount(t, e, "SELECT count(*) FROM external_access_settings"); n != 1 {
+		t.Errorf("settings rows = %d, want 1 (tenant A's)", n)
 	}
 }
 
@@ -923,8 +997,10 @@ func TestBlockingADomainEndsItsSessions(t *testing.T) {
 
 // Removed domain: without a personal invitation, or with one withdrawn or
 // expired unused, a person goes back to pending and loses their sessions; a
-// live or used one keeps both. The same in every registration mode. Accepting
-// the domain again changes nobody. One entry, with the count and no name.
+// live or used one keeps both. Whoever counted as the company no longer does,
+// unless such an invitation names it (TICK-1918). The same in every
+// registration mode. Accepting the domain again, or approving the person,
+// gives nobody the company back. One entry, with the counts and no name.
 //
 // covers: putExternalCustomer 200
 func TestRemovingADomainMovesPeopleBackToPending(t *testing.T) {
@@ -932,30 +1008,38 @@ func TestRemovingADomainMovesPeopleBackToPending(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			e := newETEnv(t)
 			e.oaMustPut(t, `{"enabled":true,"registration":"`+mode+`"}`)
-			c := e.oaAddCustomer(t, "Acme", "acme.example", "kept.example")
-			seed := func(email, state string) uuid.UUID { return e.oaSeedPerson(t, e.a.id, email, state) }
-			withdrawn, expired, live, used := e.oaInvite(t, "withdrawn@acme.example"), e.oaInvite(t, "expired@acme.example"), e.oaInvite(t, "live@acme.example"), e.oaInvite(t, "used@acme.example")
-			_ = live
+			c, other := e.oaAddCustomer(t, "Acme", "acme.example", "kept.example"), e.oaAddCustomer(t, "Globex", "globex.example")
+			seed := func(email, state string) uuid.UUID { return e.oaSeedPersonOf(t, e.a.id, c.ID, email, state) }
+			withdrawn, expired, used := e.oaInviteTo(t, "withdrawn@acme.example", c), e.oaInviteTo(t, "expired@acme.example", c), e.oaInviteTo(t, "used@acme.example", c)
+			e.oaInviteTo(t, "live@acme.example", c)
+			e.oaInviteTo(t, "elsewhere@acme.example", other)
+			e.oaInvite(t, "nowhere@acme.example")
 			if rec := e.oaWrite(t, http.MethodDelete, oaInvitations+"/"+withdrawn.ID, "", ""); rec.Code != http.StatusNoContent {
 				t.Fatalf("withdraw = %d %s", rec.Code, rec.Body)
 			}
 			e.superExec(t, "UPDATE external_invitation SET expires_at = now() - interval '1 hour' WHERE id = $1", expired.ID)
 			e.superExec(t, "UPDATE external_invitation SET used_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = $1", used.ID)
+			there := oaDecode[oaCustomer](t, e.do(t, http.MethodPost, oaCustomers, "admin-b", "b-acme", `{"name":"Acme","domains":["acme.example"]}`), http.StatusCreated)
+			none := seed("none@acme.example", "active")
 			people := []struct {
-				who    string
-				id     uuid.UUID
-				before string
-				after  string
+				who     string
+				id      uuid.UUID
+				before  string
+				after   string
+				company string // after
 			}{
-				{"no invitation", seed("none@acme.example", "active"), "active true 1", "pending true 0"},
-				{"a tag of an invited address", seed("live+tag@acme.example", "active"), "active true 1", "pending true 0"},
-				{"withdrawn invitation", seed("withdrawn@acme.example", "active"), "active true 1", "pending true 0"},
-				{"expired unused invitation", seed("expired@acme.example", "active"), "active true 1", "pending true 0"},
-				{"live invitation", seed("live@acme.example", "active"), "active true 1", "active true 1"},
-				{"used invitation", seed("used@acme.example", "active"), "active true 1", "active true 1"},
-				{"already pending", seed("waiting@acme.example", "pending"), "pending true 1", "pending true 0"},
-				{"another domain", seed("none@kept.example", "active"), "active true 1", "active true 1"},
-				{"tenant B, same address", e.oaSeedPerson(t, e.b.id, "none@acme.example", "active"), "active true 1", "active true 1"},
+				{"no invitation", none, "active true 1", "pending true 0", ""},
+				{"a tag of an invited address", seed("live+tag@acme.example", "active"), "active true 1", "pending true 0", ""},
+				{"withdrawn invitation", seed("withdrawn@acme.example", "active"), "active true 1", "pending true 0", ""},
+				{"expired unused invitation", seed("expired@acme.example", "active"), "active true 1", "pending true 0", ""},
+				{"live invitation", seed("live@acme.example", "active"), "active true 1", "active true 1", c.ID},
+				{"used invitation", seed("used@acme.example", "active"), "active true 1", "active true 1", c.ID},
+				{"live invitation to another company", seed("elsewhere@acme.example", "active"), "active true 1", "active true 1", ""},
+				{"live invitation to no company", seed("nowhere@acme.example", "active"), "active true 1", "active true 1", ""},
+				{"already pending", seed("waiting@acme.example", "pending"), "pending true 1", "pending true 0", ""},
+				{"another domain", seed("none@kept.example", "active"), "active true 1", "active true 1", c.ID},
+				{"another company", e.oaSeedPersonOf(t, e.a.id, other.ID, "globex@acme.example", "active"), "active true 1", "pending true 0", other.ID},
+				{"tenant B, same address", e.oaSeedPersonOf(t, e.b.id, there.ID, "none@acme.example", "active"), "active true 1", "active true 1", there.ID},
 			}
 			for _, p := range people {
 				e.oaWantState(t, "before: "+p.who, p.id, p.before)
@@ -963,34 +1047,137 @@ func TestRemovingADomainMovesPeopleBackToPending(t *testing.T) {
 			step := e.oaEntries(t)
 			c = e.oaSetDomains(t, c, "kept.example")
 			step = e.oaWantEntries(t, "removing a domain", step, "external_customer update "+c.ID)
-			var diff string
-			if err := e.super.QueryRow(t.Context(), `SELECT diff::text FROM audit_log WHERE subject_type = 'external_customer' AND version_after = $1`, c.Version).Scan(&diff); err != nil {
-				t.Fatal(err)
-			}
-			var ops []struct {
-				Path  string          `json:"path"`
-				Value json.RawMessage `json:"value"`
-			}
-			if err := json.Unmarshal([]byte(diff), &ops); err != nil {
-				t.Fatal(err)
-			}
-			shown := map[string]string{}
-			for _, op := range ops {
-				shown[op.Path] = string(op.Value)
-			}
-			if shown["/people_moved_to_pending"] != "4" || shown["/removed_domains"] != `["acme.example"]` {
-				t.Errorf("entry = %s, want 4 people moved to pending and acme.example removed", diff)
+			shown := e.oaShown(t, c)
+			if shown["/people_moved_to_pending"] != "5" || shown["/people_company_cleared"] != "7" || shown["/removed_domains"] != `["acme.example"]` {
+				t.Errorf("entry = %v, want 5 people moved to pending, 7 cleared and acme.example removed", shown)
 			}
 			for _, p := range people {
 				e.oaWantState(t, p.who, p.id, p.after)
+				e.oaWantCompany(t, p.who, p.id, p.company)
 			}
 			c = e.oaSetDomains(t, c, "acme.example", "kept.example")
-			e.oaWantEntries(t, "accepting the domain again", step, "external_customer update "+c.ID)
+			step = e.oaWantEntries(t, "accepting the domain again", step, "external_customer update "+c.ID)
+			if _, ok := e.oaShown(t, c)["/people_company_cleared"]; ok {
+				t.Error("an entry that removed no domain shows people_company_cleared")
+			}
 			for _, p := range people {
 				e.oaWantState(t, "after accepting again: "+p.who, p.id, p.after)
+				e.oaWantCompany(t, "after accepting again: "+p.who, p.id, p.company)
 			}
+			if rec := e.oaWrite(t, http.MethodPost, oaUsers+"/"+none.String()+":approve", "", ""); rec.Code != http.StatusOK {
+				t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+			}
+			e.oaWantEntries(t, "approving", step, "external_user state_change "+none.String())
+			e.oaWantState(t, "approved", none, "active true 0")
+			e.oaWantCompany(t, "approved", none, "")
 		})
 	}
+}
+
+// Two domains removed in one request, with people who sign in through the
+// company's own connection: they are matched by the address the company gave,
+// in lower case. A refused request clears nobody, and a replay writes once.
+//
+// covers: putExternalCustomer 200 404 412 422
+func TestRemovingDomainsClearsTheCompany(t *testing.T) {
+	e := newETEnv(t)
+	c := e.oaAddCustomer(t, "Acme", "one.example", "two.example", "kept.example", "empty.example")
+	e.oaInviteTo(t, "invited@two.example", c)
+	connection := uuid.New()
+	e.superExec(t, "SET session_replication_role = replica") // no operator's entry for the bare connection
+	e.superExec(t, `INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id) VALUES ($1, $2, $3, 'Acme staff', 'https://idp.one.example', 'nava')`, e.a.id, connection, c.ID)
+	e.superExec(t, "RESET session_replication_role")
+	viaCompany := func(email string) uuid.UUID {
+		x := e.oaSeedPersonOf(t, e.a.id, c.ID, email, "active")
+		e.superExec(t, "UPDATE external_identity SET method = 'oidc', connection_id = $2, subject = 'sub-' || id, email_domain = lower(email_domain) WHERE principal_id = $1", x, connection)
+		return x
+	}
+	one, two := e.oaSeedPersonOf(t, e.a.id, c.ID, "p@one.example", "active"), viaCompany("Q@Two.example")
+	invited, kept := viaCompany("Invited@Two.example"), e.oaSeedPersonOf(t, e.a.id, c.ID, "p@kept.example", "active")
+	want := func(when, removed string) {
+		t.Helper()
+		for who, p := range map[string]struct {
+			id      uuid.UUID
+			company string
+		}{"at the first domain": {one, removed}, "through the connection": {two, removed}, "invited, through the connection": {invited, c.ID}, "at a kept domain": {kept, c.ID}} {
+			e.oaWantCompany(t, when+": "+who, p.id, p.company)
+		}
+	}
+
+	at, before := oaCustomers+"/"+c.ID, e.oaEntries(t)
+	const both = `{"name":"Acme","domains":["kept.example","empty.example"]}`
+	wantProblem(t, e.oaWrite(t, http.MethodPut, at, `W/"2"`, both), http.StatusPreconditionFailed, problem.VersionConflict)
+	wantProblem(t, e.doIf(t, http.MethodPut, at, "admin-b", uuid.NewString(), `W/"1"`, both), http.StatusNotFound, problem.NotFound)
+	wantProblem(t, e.oaWrite(t, http.MethodPut, at, `W/"1"`, `{"name":"Acme","domains":["kept.example","gmail.com"]}`), http.StatusUnprocessableEntity, problem.PublicDomain)
+	want("after refusals", c.ID)
+	before = e.oaWantEntries(t, "refused removals", before)
+
+	first := e.doIf(t, http.MethodPut, at, "admin-a", "remove-both", `W/"1"`, both)
+	c = oaDecode[oaCustomer](t, first, http.StatusOK)
+	if again := e.doIf(t, http.MethodPut, at, "admin-a", "remove-both", `W/"1"`, both); again.Code != http.StatusOK || again.Body.String() != first.Body.String() {
+		t.Errorf("replay = %d %s, want the first answer %s", again.Code, again.Body, first.Body)
+	}
+	before = e.oaWantEntries(t, "removing two domains, sent twice", before, "external_customer update "+c.ID)
+	if shown := e.oaShown(t, c); shown["/people_moved_to_pending"] != "2" || shown["/people_company_cleared"] != "2" || shown["/removed_domains"] != `["one.example","two.example"]` {
+		t.Errorf("entry = %v, want 2 moved, 2 cleared and both domains", shown)
+	}
+	want("after the removal", "")
+
+	c = e.oaSetDomains(t, c, "kept.example")
+	e.oaWantEntries(t, "removing a domain nobody is at", before, "external_customer update "+c.ID)
+	if shown := e.oaShown(t, c); shown["/people_company_cleared"] != "0" {
+		t.Errorf("entry = %v, want people_company_cleared 0", shown)
+	}
+}
+
+// A first sign-in that commits just before the removal: the removal waits for
+// its lock and then clears the new person. The other order is
+// TestRemovedDomainRacingAFirstSignIn in internal/portal.
+//
+// covers: putExternalCustomer 200
+func TestRemovedDomainClearsASignInThatWentFirst(t *testing.T) {
+	e := newETEnv(t)
+	c := e.oaAddCustomer(t, "Acme", "acme.example")
+	signIn, err := e.super.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = signIn.Rollback(context.Background()) }()
+	if err := externalaccess.LockShared(t.Context(), signIn, e.a.id); err != nil {
+		t.Fatal(err)
+	}
+	person := uuid.New()
+	if _, err := signIn.Exec(t.Context(), `INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES ($1, $2, 'external', 'new@acme.example', true, now())`, e.a.id, person); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signIn.Exec(t.Context(), `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state)
+		VALUES ($1, gen_random_uuid(), $2, 'email', 'new@acme.example', $3, 'acme.example', 'active')`, e.a.id, person, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- e.doIf(t, http.MethodPut, oaCustomers+"/"+c.ID, "admin-a", "race-removal", `W/"1"`, `{"name":"Acme","domains":[]}`)
+	}()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var waits bool
+		if err := signIn.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))").Scan(&waits); err != nil {
+			t.Fatal(err)
+		}
+		if waits {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the removal never waited for the sign-in")
+		}
+	}
+	if err := signIn.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := <-done; rec.Code != http.StatusOK {
+		t.Fatalf("removal = %d %s", rec.Code, rec.Body)
+	}
+	e.oaWantCompany(t, "who signed in first", person, "")
+	e.oaWantState(t, "who signed in first", person, "pending true 0")
 }
 
 // Rule 6 and E1-7: staff read as the support name; and when staff move a

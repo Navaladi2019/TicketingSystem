@@ -1,0 +1,46 @@
+meta {
+  name: S90.4 Create a draft: 200 with an ETag
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-d1
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "start": "not a finished workflow"
+    },
+    "base_version": 0,
+    "name": "Bruno draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('the draft as saved', () => {
+    expect(b.version).to.eql(1);
+    expect(b.base_version).to.eql(0);
+    expect(b.name).to.eql('Bruno draft');
+    expect(b.body).to.eql({ start: 'not a finished workflow' });
+    expect(b.layout).to.eql(null);
+  });
+  bru.setVar('s90_old_etag', N.header('ETag'));
+}
+
+docs {
+  The body is saved as sent and may be no valid workflow.
+}

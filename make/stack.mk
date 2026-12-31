@@ -1,4 +1,4 @@
-.PHONY: stack-mem buildkit-pull openobserve-pull prebuilt-pull prebuilt-publish ci-stack ci-stack-run stack-tests stack-main stack-internal-beside stack-internal stack-up stack-down stack-logs image image-ci ci-binaries smoke
+.PHONY: dev-secret-keys stack-mem buildkit-pull openobserve-pull prebuilt-pull prebuilt-publish ci-stack ci-stack-run stack-tests stack-main stack-internal-beside stack-internal stack-up stack-down stack-logs image image-ci ci-binaries smoke
 
 # Builds the images, brings the stack up, runs every stack test, then tears
 # it down (logs first on failure). The workflow runs `make stack-tests JOB=<job>`
@@ -136,7 +136,7 @@ PULL_SERVICES = $(if $(OPENOBSERVE_REPO),$$(docker compose config --services | g
 # (TICK-400). Every other ref reads main's layers. A cache written by a task
 # branch or a pull request can be read by no other ref, and those caches
 # filled the repository's 10 GB and evicted main's.
-BAKE_CACHED := db-roles keycloak nava-core nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-worker otel-collector temporal-server
+BAKE_CACHED := db-roles keycloak nava-core nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-secrets nava-worker otel-collector temporal-server
 # Every compose.yaml service with a build: (TestBakeTargetsCoverCompose).
 BAKE_TARGETS := $(BAKE_CACHED) migrate
 # Published CI images (TICK-641, TICK-693; docs/quality/ci-pipeline.md
@@ -165,8 +165,9 @@ PULL_POLICY := --policy missing
 # IMAGE_THIN=1 (TICK-628): the Go services' images come from
 # deploy/compose/Dockerfile.ci, one target per binary, over the binaries
 # make ci-binaries built on the host into CI_BIN_DIR, so the build does no
-# go build in Docker. Pull request stack runs set it when the change does not
-# touch the image build (cichanged -images); main never does. The images keep
+# go build in Docker. Pull request and main push stack runs set it when the
+# change does not touch the image build (cichanged -images); the daily run and a
+# manual run on main never do (TICK-652). The images keep
 # the real Dockerfiles' final stage (TestDockerfileCIMatchesRealFinalStages);
 # the risk that a pull request no longer builds the real build stage is
 # AR-TICK-628-01. CI_THIN_SERVICES maps each compose service to its target;
@@ -175,23 +176,30 @@ PULL_POLICY := --policy missing
 # interptest) is built from Dockerfile.ci's nava-worker-interptest target over
 # CI_BIN_DIR/nava-worker-interptest (-tags interptest), and tagged directly:
 # bake builds compose.yaml only. The interpreter cases start it without
-# --build when NAVA_INTERPTEST_PREBUILT=1 (the stack job sets it with
-# IMAGE_THIN=1), so a thin run does no go build in Docker at all.
+# --build when NAVA_INTERPTEST_PREBUILT=1 (the stack job sets it), so a thin
+# run does no go build in Docker at all.
 CI_BIN_DIR := .ci-bin
-CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-worker
-CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-portal=nava-portal nava-purge=nava-purge nava-relay=nava-relay nava-worker=nava-worker
+CI_BINARIES := nava-core nava-db nava-groupsync nava-onboard nava-portal nava-purge nava-relay nava-secrets nava-worker
+CI_THIN_SERVICES := db-roles=nava-db migrate=nava-db nava-core=nava-core nava-groupsync=nava-groupsync nava-onboard=nava-onboard nava-portal=nava-portal nava-purge=nava-purge nava-relay=nava-relay nava-secrets=nava-secrets nava-worker=nava-worker
 BAKE_THIN := $(foreach m,$(CI_THIN_SERVICES),--set $(word 1,$(subst =, ,$(m))).dockerfile=deploy/compose/Dockerfile.ci --set $(word 1,$(subst =, ,$(m))).target=$(word 2,$(subst =, ,$(m))))
 # The base images are fetched one at a time before the bake, and both builds are
 # retried when a registry refuses or the network fails, never on a build error
-# (TICK-1472).
+# (TICK-1472). A base image its registry refuses is built from its next source
+# in docs/pins.md, by the same digest (scripts/ci/base-sources.sh, TICK-1854);
+# BASE_SOURCES holds the source of each one for this run.
+# The interptest worker is built here with the real Dockerfiles too: the
+# interpreter cases' own `compose up --build` would ask the first source only.
+INTERPTEST_BUILD = $(if $(filter 1,$(IMAGE_THIN)),-f deploy/compose/Dockerfile.ci --target nava-worker-interptest,-f deploy/compose/nava-worker/Dockerfile --build-arg NAVA_BUILD_TAGS=interptest)
 BAKE_ARGS = -f compose.yaml --load $(BAKE_CACHE) $(if $(filter 1,$(IMAGE_THIN)),$(BAKE_THIN)) $(BAKE_ONLY)
 image-ci:
 	@echo "image-ci: COMPOSE_PROFILES=$(COMPOSE_PROFILES) (the registry images pulled follow it, TICK-696)"
 	@$(if $(filter 1,$(IMAGE_THIN)),for b in $(CI_BINARIES) nava-worker-interptest; do [ -x $(CI_BIN_DIR)/$$b ] || { echo "image-ci: IMAGE_THIN=1 needs $(CI_BIN_DIR)/$$b: run make ci-binaries first" >&2; exit 2; }; done; echo "image-ci: thin CI images from deploy/compose/Dockerfile.ci (IMAGE_THIN=1)";) \
+	BASE_SOURCES=$$(mktemp) || exit 1; export BASE_SOURCES; trap 'rm -f "$$BASE_SOURCES"' EXIT; \
 	sh scripts/ci/fetch-base-images.sh $(BAKE_ARGS) || exit $$?; \
 	{ sh scripts/ci/pull-stack-images.sh >/dev/null && docker compose pull --quiet --ignore-buildable --ignore-pull-failures $(PULL_POLICY) $(PULL_SERVICES); } & pull=$$!; \
-	sh scripts/ci/retry-registry.sh docker buildx bake $(BAKE_ARGS); status=$$?; \
-	$(if $(filter 1,$(IMAGE_THIN)),[ $$status -ne 0 ] || sh scripts/ci/retry-registry.sh docker buildx build --load -f deploy/compose/Dockerfile.ci --target nava-worker-interptest -t nava/nava-worker-interptest:$${NAVA_IMAGE_TAG:-dev} . || status=$$?;) \
+	sh scripts/ci/retry-registry.sh sh scripts/ci/base-sources.sh run docker buildx bake $(BAKE_ARGS); status=$$?; \
+	[ $$status -ne 0 ] || sh scripts/ci/retry-registry.sh sh scripts/ci/base-sources.sh run docker buildx build --load $(INTERPTEST_BUILD) -t nava/nava-worker-interptest:$${NAVA_IMAGE_TAG:-dev} . || status=$$?; \
+	sh scripts/ci/base-sources.sh report; \
 	wait $$pull || { pulled=$$?; [ $$status -ne 0 ] || status=$$pulled; }; exit $$status
 
 # The Go service binaries for IMAGE_THIN=1, in one go build with the real
@@ -209,6 +217,12 @@ ci-binaries:
 	go version
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -o $(CI_BIN_DIR)/ $(addprefix ./cmd/,$(CI_BINARIES))
 	CGO_ENABLED=0 GOOS=$${GOOS:-linux} GOARCH=$${GOARCH:-amd64} go build -trimpath -tags interptest -o $(CI_BIN_DIR)/nava-worker-interptest ./cmd/nava-worker
+
+## Development keys of the secret store (ADR-023 D3) in deploy/compose/secret-keys/
+## (git-ignored), which nava-core's mounts need: two key pairs and the pepper. Keeps
+## what exists. dev-ca runs it, so every stack start that makes the certificates has them.
+dev-secret-keys:
+	@sh scripts/dev/secret-keys.sh
 
 stack-up: dev-ca
 	@echo "stack-up: COMPOSE_PROFILES=$(COMPOSE_PROFILES) (STACK_TIER=$(or $(STACK_TIER),unset) AREAS=$(or $(AREAS),all) JOB=$(JOB))"

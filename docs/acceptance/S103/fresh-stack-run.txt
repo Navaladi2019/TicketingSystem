@@ -1,0 +1,44 @@
+== setup: run 62e63f75, the tenants, a ticket type and a workflow that starts with each new ticket
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-tick1801-nava-groupsync-run-b8497378078f Creating 
+ Container nava-tick1801-nava-groupsync-run-b8497378078f Created 
+PASS setup: publish the workflow: 201
+PASS setup: a ticket's workflow runs while all is well: due
+== step 1: Temporal stops
+PASS step 1: a ticket is saved while Temporal is down: 01a2ba25-fc5c-7e09-b34d-f47a7807a628
+PASS step 1: within 8 minutes both people get TemporalUnreachable, with the environment, the pod and the page
+       alerts-1@nava.test: "[FIRING:1] TemporalUnreachable dev pod1 (critical)" after 410 s
+       alerts-2@nava.test: "[FIRING:1] TemporalUnreachable dev pod1 (critical)" after 410 s
+PASS step 1: the ticket's workflow start is still waiting: 1
+PASS step 1: Temporal is back, and both are told that it is over
+       alerts-1@nava.test: "[RESOLVED] TemporalUnreachable dev pod1 (critical)" after 278 s
+       alerts-2@nava.test: "[RESOLVED] TemporalUnreachable dev pod1 (critical)" after 278 s
+PASS step 1: the ticket saved during the outage got its workflow: due
+== step 2: the relay stops
+PASS step 2: within 8 minutes both people get RelayCheckDown
+       alerts-1@nava.test: "[FIRING:1] RelayCheckDown dev pod1 (critical)" after 400 s
+       alerts-2@nava.test: "[FIRING:1] RelayCheckDown dev pod1 (critical)" after 400 s
+PASS step 2: the relay is back, and both are told that it is over
+       alerts-1@nava.test: "[RESOLVED] RelayCheckDown dev pod1 (critical)" after 296 s
+       alerts-2@nava.test: "[RESOLVED] RelayCheckDown dev pod1 (critical)" after 296 s
+== step 3: a lock blocks the relay's claims for 45 seconds
+       {"time":"2026-12-28T01:19:56.855455065Z","level":"ERROR","msg":"outbox relay poll failed","error":"relay: claim: timeout: context deadline exceeded"}
+PASS step 3: each claim ends after 10 seconds with an error (seconds between them: 10.5 10.5 10.5): true
+PASS step 3: the lock is gone, and a new ticket gets its workflow: due
+== step 4: the rule tests
+PASS step 4: each alert fires just above its limit and not before; a large import sets none off
+PASS step 4: TemporalUnreachable is loaded in the running Prometheus: TemporalUnreachable critical
+PASS step 4: RelayLoopStalled is loaded in the running Prometheus: RelayLoopStalled critical
+PASS step 4: RelayCheckDown is loaded in the running Prometheus: RelayCheckDown critical
+PASS step 4: RelayNotSending is loaded in the running Prometheus: RelayNotSending critical
+PASS step 4: OutboxRedeliveryLate is loaded in the running Prometheus: OutboxRedeliveryLate critical
+PASS step 4: OutboxRedeliveryUrgent is loaded in the running Prometheus: OutboxRedeliveryUrgent critical
+PASS step 4: OutboxOverdue is loaded in the running Prometheus: OutboxOverdue critical
+PASS step 4: OutboxRowsDead is loaded in the running Prometheus: OutboxRowsDead critical
+== no false alarm, no tenant
+       alerts emailed during the run: RelayCheckDown TemporalUnreachable
+PASS no other outage alert was emailed: none
+PASS emails that name a tenant: 0
+PASS tenant B can't see tenant A's ticket: 404
+s103: PASS
+exit 0

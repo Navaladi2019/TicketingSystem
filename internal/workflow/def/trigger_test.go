@@ -86,9 +86,9 @@ func TestTriggerProblemsJoinStepProblems(t *testing.T) {
 	d := base()
 	d["trigger"] = map[string]any{"on": "date.due", "entity": "ticket", "field": "end_date", "offset": "P3651D",
 		"when": json.RawMessage(`{"not":{"bogus":1}}`)}
-	step(d, 0)["next"] = "nowhere"
+	step(d, 1)["else"] = "nowhere"
 	b, _ := json.Marshal(d)
-	want := []string{"/steps/0/next", "/trigger/offset", "/trigger/when/not/bogus"}
+	want := []string{"/steps/1/else", "/trigger/offset", "/trigger/when/not/bogus"}
 	if got := invalidPaths(t, b); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Paths = %q, want %q", got, want)
 	}

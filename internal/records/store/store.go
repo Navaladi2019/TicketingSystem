@@ -301,14 +301,19 @@ type WriteKey struct {
 	TenantID       uuid.UUID
 	IdempotencyKey string
 	DefinitionID   uuid.UUID
-	// Action is "create" or "update".
+	// Action is "create", "update" or "no_write": a workflow step that finished
+	// and changed nothing.
 	Action        string
 	RecordID      uuid.UUID
 	Number        string
 	Version       int64
 	SchemaVersion int
-	// AuditEntryID is a soft pointer to the write's primary audit entry.
+	// AuditEntryID is a soft pointer to the write's primary audit entry;
+	// uuid.Nil, stored as NULL, for a no_write row.
 	AuditEntryID uuid.UUID
+	// WayOut is the way out the workflow step that made the write took; empty,
+	// stored as NULL, for any other write.
+	WayOut string
 	// ActorPrincipalID is the writer's principal; nil for a system writer
 	// with no principal. Each principal has its own key space (TICK-626).
 	ActorPrincipalID *uuid.UUID
@@ -320,10 +325,10 @@ type WriteKey struct {
 func InsertWriteKey(ctx context.Context, tx pgx.Tx, k *WriteKey) error {
 	_, err := tx.Exec(ctx, `
 INSERT INTO record_write_keys (tenant_id, idempotency_key, definition_id, action, record_id, number,
-    version, schema_version, audit_entry_id, actor_principal_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    version, schema_version, audit_entry_id, actor_principal_id, way_out)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		k.TenantID, k.IdempotencyKey, k.DefinitionID, k.Action, k.RecordID, k.Number,
-		k.Version, k.SchemaVersion, k.AuditEntryID, k.ActorPrincipalID)
+		k.Version, k.SchemaVersion, orNull(k.AuditEntryID), k.ActorPrincipalID, orNull(k.WayOut))
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == idempotencyIndex {
 		return ErrDuplicateKey
@@ -341,20 +346,47 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 // the caller's own write under that key succeeds and learns nothing
 // (TICK-480, TICK-626). It reads record_write_keys only, never the audit log.
 func WriteKeyByKey(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, actor *uuid.UUID, key string) (*WriteKey, error) {
-	k := WriteKey{TenantID: tenantID, IdempotencyKey: key, ActorPrincipalID: actor}
-	err := tx.QueryRow(ctx, writeKeySelect, tenantID, key, actor).
-		Scan(&k.DefinitionID, &k.Action, &k.RecordID, &k.Number, &k.Version, &k.SchemaVersion, &k.AuditEntryID)
-	if errors.Is(err, pgx.ErrNoRows) {
+	k, err := scanWriteKey(tx.QueryRow(ctx, writeKeySelect, tenantID, key, actor), tenantID, actor, key)
+	if err == nil && k == nil {
 		return nil, ErrNotFound
+	}
+	return k, err
+}
+
+// scanWriteKey reads a writeKeySelect row, or nil when there is none.
+func scanWriteKey(row pgx.Row, tenantID uuid.UUID, actor *uuid.UUID, key string) (*WriteKey, error) {
+	k := WriteKey{TenantID: tenantID, IdempotencyKey: key, ActorPrincipalID: actor}
+	var (
+		entry  *uuid.UUID
+		wayOut *string
+	)
+	err := row.Scan(&k.DefinitionID, &k.Action, &k.RecordID, &k.Number, &k.Version, &k.SchemaVersion, &entry, &wayOut)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // no row, as documented
 	}
 	if err != nil {
 		return nil, fmt.Errorf("records/store: read write key: %w", err)
 	}
+	if entry != nil {
+		k.AuditEntryID = *entry
+	}
+	if wayOut != nil {
+		k.WayOut = *wayOut
+	}
 	return &k, nil
 }
 
+// orNull is v, or NULL for the zero value.
+func orNull[T comparable](v T) *T {
+	var zero T
+	if v == zero {
+		return nil
+	}
+	return &v
+}
+
 const writeKeySelect = `
-SELECT definition_id, action, record_id, number, version, schema_version, audit_entry_id
+SELECT definition_id, action, record_id, number, version, schema_version, audit_entry_id, way_out
 FROM record_write_keys
 WHERE tenant_id = $1 AND idempotency_key = $2 AND actor_principal_id IS NOT DISTINCT FROM $3`
 

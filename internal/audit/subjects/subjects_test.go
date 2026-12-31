@@ -34,6 +34,22 @@ func TestAll(t *testing.T) {
 			t.Errorf("%q is not registered (TICK-1534, ADR-017-E2 E2-2)", s)
 		}
 	}
+	if !Type("external_connection").Valid() {
+		t.Error("external_connection is not registered (TICK-1639, ADR-017-E2 E2-2)")
+	}
+	for _, s := range []Type{"entity_actions", "action_run"} {
+		if !s.Valid() {
+			t.Errorf("%q is not registered (TICK-1644, ADR-019-A3, ADR-019 D12)", s)
+		}
+	}
+	if !Type("workflow_run").Valid() {
+		t.Error("workflow_run is not registered (TICK-1958, ADR-024 D11)")
+	}
+	for _, s := range []Type{"tenant_secret", "tenant_adapter"} {
+		if !s.Valid() {
+			t.Errorf("%q is not registered (TICK-1664, ADR-023 D8)", s)
+		}
+	}
 	for _, s := range []Type{"", "Record", "record ", "tenant", "tenant_settings", "comments", "link", "record_links"} {
 		if s.Valid() {
 			t.Errorf("%q is Valid", s)

@@ -71,6 +71,8 @@ flowchart LR
 | Keycloak admin, token, health            | `EgressAny`        | none (default)             |
 | JWKS and OIDC discovery                  | `EgressAny`        | `WithoutRedirects`         |
 | Our own models (`internal/ai/model/openaicompat`, `OriginInstallation`) | `EgressAny` | `WithoutRedirects` |
+| Customers' sign-in servers (`cmd/nava-portal`) | `EgressPublicOnly` | `WithoutRedirects` |
+| The local stack's stand-in company (`NAVA_PORTAL_DEV_IDP_HOSTS` only) | `EgressAny` | `WithoutRedirects` |
 | Webhooks                                 | `EgressPublicOnly` | none (default)             |
 | LLM providers on the config allow-list   | `EgressPublicOnly` | `WithSameOriginRedirects`  |
 | Tenant-configured LLM endpoints          | `EgressPublicOnly` | none (default)             |

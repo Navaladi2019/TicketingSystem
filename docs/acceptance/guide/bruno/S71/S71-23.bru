@@ -1,0 +1,26 @@
+meta {
+  name: S71.23 putExternalConnection 412: an old version
+  type: http
+  seq: 23
+}
+
+put {
+  url: {{onboard_url}}/api/v1/operator/external-connections/{{s71_id}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{operator_token}}
+  If-Match: W/"999999"
+  Content-Type: application/json
+}
+
+body:json {
+  {"tenant_id": "00000000-0000-4000-8000-0000000000a1", "label": "New", "issuer": "http://localhost:8080/realms/standin-company", "client_id": "{{s71_run}}", "admits_new_people": false}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}

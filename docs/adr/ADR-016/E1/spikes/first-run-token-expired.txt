@@ -1,0 +1,64 @@
+P0 token of nava-platform reads a user list: 200
+P1 disable (step 5): 204
+   old token now: 401 | new token: 401
+   drift findings, disabled: 5
+      admin role manage-users held by service-account-nava-platform
+      admin role query-groups held by service-account-nava-platform
+      admin role query-users held by service-account-nava-platform
+      admin role view-users held by service-account-nava-platform
+      client nava-platform in neither realm file nor registry (enabled=False)
+P2 enabled again (going back): 200 rights: ['manage-users', 'query-groups', 'query-users', 'view-users']
+P3 delete client: 204
+   account by id: 404 | by name: 0 | client by name: 0
+   token from before: 401 | new token: 401
+   drift findings, deleted: 0
+P4 delete by the old id again: 404
+P5 same name created again: 201 | new account: True | admin rights: []
+
+P6 every adapter call with Keycloak's administrator
+OK 200 GET /organizations?search=spike-4384592f.test&exact=true&briefRepresentation=false  [findorg]
+OK 201 POST /organizations  [CreateTenantOrg]
+OK 200 GET /organizations/79c27158-5465-4645-8b80-b2e2bb0f5c51  [readBack]
+OK 201 POST /identity-provider/instances  [idp create]
+OK 200 GET /identity-provider/instances/idp-4384592f-17a1-4ac7-9040-5110a7f4fcaa  [readIdP]
+OK 200 GET /identity-provider/instances/idp-4384592f-17a1-4ac7-9040-5110a7f4fcaa/mappers  [mappers list]
+OK 201 POST /identity-provider/instances/idp-4384592f-17a1-4ac7-9040-5110a7f4fcaa/mappers  [mapper create]
+OK 204 POST /organizations/79c27158-5465-4645-8b80-b2e2bb0f5c51/identity-providers  [org link idp]
+OK 200 GET /organizations/79c27158-5465-4645-8b80-b2e2bb0f5c51/identity-providers  [org idps]
+UNEXPECTED 401 POST registration  [host client register]  {"error":"invalid_token","error_description":"Failed decode token"}
+OK 200 GET /clients?clientId=spike-host-4384592f  [host client adopt read]
+UNEXPECTED 401 POST registration  [integration register]  {"error":"invalid_token","error_description":"Failed decode token"}
+UNEXPECTED 404 GET /clients/None/service-account-user  [svc account user]  {"error":"Could not find client"}
+OK 200 GET /organizations?search=t-4384592f&exact=true  [org list (integration)]
+UNEXPECTED 404 POST /organizations/79c27158-5465-4645-8b80-b2e2bb0f5c51/members  [org add member]  {"error":"HTTP 404 Not Found"}
+UNEXPECTED 404 GET /organizations/members/None/organizations  [member orgs (onboarding)]  {"error":"HTTP 404 Not Found"}
+OK 200 GET /group-by-path/t  [group-by-path /t]
+OK 201 POST /groups/8524ccd5-9917-402d-880a-6c2e3e4c9272/children  [root group create]
+OK 200 GET /groups/e1ec9119-e0ba-4a51-9e5b-a25298df29ed  [group read]
+OK 201 POST /groups/e1ec9119-e0ba-4a51-9e5b-a25298df29ed/children  [admins create]
+OK 200 GET /groups/e1ec9119-e0ba-4a51-9e5b-a25298df29ed/children?briefRepresentation=false  [children]
+UNEXPECTED 404 PUT /users/None/groups/6fc91848-85f5-41ed-8208-56bc6848209e  [bind sa to admins]  {"error":"User not found"}
+OK 200 GET /groups/6fc91848-85f5-41ed-8208-56bc6848209e/members?briefRepresentation=false  [group members]
+UNEXPECTED 401 GET /users?email=u-4384592f@spike-4384592f.test&exact=true  [findByEmail]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users/381154b7-b86a-487f-835a-ef459a3c0378  [user read]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users/381154b7-b86a-487f-835a-ef459a3c0378/groups  [user groups]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users/381154b7-b86a-487f-835a-ef459a3c0378/federated-identity  [federated-identity]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 PUT /users/381154b7-b86a-487f-835a-ef459a3c0378/groups/e1ec9119-e0ba-4a51-9e5b-a25298df29ed  [invite: add to root]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /organizations/members/381154b7-b86a-487f-835a-ef459a3c0378/organizations  [member orgs (runtime; groupsync route in prod)]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 DELETE /users/381154b7-b86a-487f-835a-ef459a3c0378/groups/e1ec9119-e0ba-4a51-9e5b-a25298df29ed  [SetGroupMembers del]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 PUT /users/381154b7-b86a-487f-835a-ef459a3c0378  [DisableUser PUT]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 POST /users/381154b7-b86a-487f-835a-ef459a3c0378/logout  [DisableUser logout]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /organizations/79c27158-5465-4645-8b80-b2e2bb0f5c51/members  [remove: org members]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users?idpAlias=idp-4384592f-17a1-4ac7-9040-5110a7f4fcaa  [remove: users by idp]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users?email=@spike-4384592f.test  [remove: users by domain]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users/381154b7-b86a-487f-835a-ef459a3c0378  [remove: user read]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 GET /users/381154b7-b86a-487f-835a-ef459a3c0378/groups  [remove: user groups]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 PUT /identity-provider/instances/idp-4384592f-17a1-4ac7-9040-5110a7f4fcaa  [disableIdP PUT]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 DELETE /users/381154b7-b86a-487f-835a-ef459a3c0378  [remove: user delete]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 DELETE /groups/e1ec9119-e0ba-4a51-9e5b-a25298df29ed  [remove: group delete]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 DELETE /identity-provider/instances/idp-4384592f-17a1-4ac7-9040-5110a7f4fcaa  [remove: idp delete]  {"error":"HTTP 401 Unauthorized"}
+UNEXPECTED 401 DELETE /organizations/79c27158-5465-4645-8b80-b2e2bb0f5c51  [remove: org delete]  {"error":"HTTP 401 Unauthorized"}
+   42 calls, 25 unexpected
+
+P7 wrong password: 400 {"error":"invalid_grant","error_description":"Invalid user credentials"}
+P8 token lifetime: 60 s, refresh: 1800 s

@@ -1,0 +1,60 @@
+meta {
+  name: S90K.26 Check 3: save a draft based on version 3
+  type: http
+  seq: 26
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-None-Match: *
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "body": {
+      "format": "nava.workflow/v1",
+      "trigger": {
+        "on": "record.created",
+        "entity": "s90k_ticket_{{s90k_run}}",
+        "when": {
+          "field": {
+            "path": "/flow",
+            "op": "eq",
+            "value": "none"
+          }
+        }
+      },
+      "start": "write",
+      "steps": [
+        {
+          "key": "write",
+          "type": "update_record",
+          "set": {
+            "outcome": "version of the draft"
+          },
+          "next": "done"
+        },
+        {
+          "key": "done",
+          "type": "end"
+        }
+      ]
+    },
+    "base_version": 3,
+    "name": "Kit draft"
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  bru.setVar('s90k_shared_etag', N.header('ETag'));
+}

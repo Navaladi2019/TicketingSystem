@@ -1,0 +1,155 @@
+00000000-0000-4000-8000-0000000000a1
+rows of a plain join, 0 / 1 / 10 groups
+1
+20
+200
+cardinality
+2e64d53a-2914-1d5f-377c-6b246412f009|{type1,type10,type11,type12,type13,type14,type15,type16,type17,type18,type19,type2,type20,type3,type4,type5,type6,type7,type8,type9}|{type10,type12,type14,type16,type18,type2,type20,type4,type6
+BASE
+2e64d53a-2914-1d5f-377c-6b246412f009
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+  Buffers: shared hit=4
+  ->  Index Only Scan using external_identity_person_customer on external_identity i (actual rows=1 loops=1)
+        Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (principal_id = '2e64d53a-2914-1d5f-377c-6b246412f009'::uuid))
+        Heap Fetches: 0
+        Buffers: shared hit=4
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.536 ms
+Execution Time: 0.289 ms
+ZERO
+fee9219f-9297-6fe2-d6fa-ec47f7c3a413|||
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+  Buffers: shared hit=7
+  ->  Nested Loop Left Join (actual rows=1 loops=1)
+        Buffers: shared hit=7
+        ->  Index Only Scan using external_identity_person_customer on external_identity i (actual rows=1 loops=1)
+              Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (principal_id = 'fee9219f-9297-6fe2-d6fa-ec47f7c3a413'::uuid))
+              Heap Fetches: 0
+              Buffers: shared hit=4
+        ->  Aggregate (actual rows=1 loops=1)
+              Buffers: shared hit=3
+              InitPlan 1 (returns $2)
+                ->  Result (actual rows=0 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = i.tenant_id)
+                      ->  Seq Scan on external_unshare u (actual rows=0 loops=1)
+                            Filter: ((tenant_id = i.tenant_id) AND (customer_id = i.customer_id))
+              ->  Sort (actual rows=0 loops=1)
+                    Sort Key: e.key
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=3
+                    ->  Result (actual rows=0 loops=1)
+                          One-Time Filter: ((NOT $2) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = i.tenant_id))
+                          Buffers: shared hit=3
+                          ->  Hash Join (actual rows=0 loops=1)
+                                Hash Cond: (r.entity_definition_id = e.id)
+                                Buffers: shared hit=3
+                                ->  Nested Loop (actual rows=0 loops=1)
+                                      Buffers: shared hit=3
+                                      ->  Index Scan using external_customer_group_member_person on external_customer_group_member m (actual rows=0 loops=1)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (principal_id = i.principal_id))
+                                            Filter: (customer_id = i.customer_id)
+                                            Buffers: shared hit=3
+                                      ->  Index Scan using external_customer_group_right_pkey on external_customer_group_right r (never executed)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (group_id = m.group_id))
+                                ->  Hash (never executed)
+                                      ->  Seq Scan on entity_definitions e (never executed)
+                                            Filter: (tenant_id = i.tenant_id)
+Planning:
+  Buffers: shared hit=1
+Planning Time: 1.265 ms
+Execution Time: 0.237 ms
+ONE
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+  Buffers: shared hit=32
+  ->  Nested Loop Left Join (actual rows=1 loops=1)
+        Buffers: shared hit=32
+        ->  Index Only Scan using external_identity_person_customer on external_identity i (actual rows=1 loops=1)
+              Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (principal_id = '2f7ae8c3-977c-7d49-7db1-ab371fe68883'::uuid))
+              Heap Fetches: 0
+              Buffers: shared hit=4
+        ->  Aggregate (actual rows=1 loops=1)
+              Buffers: shared hit=28
+              InitPlan 1 (returns $2)
+                ->  Result (actual rows=0 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = i.tenant_id)
+                      ->  Seq Scan on external_unshare u (actual rows=0 loops=1)
+                            Filter: ((tenant_id = i.tenant_id) AND (customer_id = i.customer_id))
+              ->  Sort (actual rows=20 loops=1)
+                    Sort Key: e.key
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=28
+                    ->  Result (actual rows=20 loops=1)
+                          One-Time Filter: ((NOT $2) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = i.tenant_id))
+                          Buffers: shared hit=28
+                          ->  Hash Join (actual rows=20 loops=1)
+                                Hash Cond: (r.entity_definition_id = e.id)
+                                Buffers: shared hit=28
+                                ->  Nested Loop (actual rows=20 loops=1)
+                                      Buffers: shared hit=27
+                                      ->  Index Scan using external_customer_group_member_person on external_customer_group_member m (actual rows=1 loops=1)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (principal_id = i.principal_id))
+                                            Filter: (customer_id = i.customer_id)
+                                            Buffers: shared hit=4
+                                      ->  Index Scan using external_customer_group_right_pkey on external_customer_group_right r (actual rows=20 loops=1)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (group_id = m.group_id))
+                                            Buffers: shared hit=23
+                                ->  Hash (actual rows=21 loops=1)
+                                      Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                      Buffers: shared hit=1
+                                      ->  Seq Scan on entity_definitions e (actual rows=21 loops=1)
+                                            Filter: (tenant_id = i.tenant_id)
+                                            Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=1
+Planning Time: 1.392 ms
+Execution Time: 0.523 ms
+TEN
+Result (actual rows=1 loops=1)
+  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '00000000-0000-4000-8000-0000000000a1'::uuid)
+  Buffers: shared hit=240
+  ->  Nested Loop Left Join (actual rows=1 loops=1)
+        Buffers: shared hit=240
+        ->  Index Only Scan using external_identity_person_customer on external_identity i (actual rows=1 loops=1)
+              Index Cond: ((tenant_id = '00000000-0000-4000-8000-0000000000a1'::uuid) AND (principal_id = '2e64d53a-2914-1d5f-377c-6b246412f009'::uuid))
+              Heap Fetches: 0
+              Buffers: shared hit=4
+        ->  Aggregate (actual rows=1 loops=1)
+              Buffers: shared hit=236
+              InitPlan 1 (returns $2)
+                ->  Result (actual rows=0 loops=1)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = i.tenant_id)
+                      ->  Seq Scan on external_unshare u (actual rows=0 loops=1)
+                            Filter: ((tenant_id = i.tenant_id) AND (customer_id = i.customer_id))
+              ->  Sort (actual rows=200 loops=1)
+                    Sort Key: e.key
+                    Sort Method: quicksort  Memory: 32kB
+                    Buffers: shared hit=236
+                    ->  Result (actual rows=200 loops=1)
+                          One-Time Filter: ((NOT $2) AND ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = i.tenant_id))
+                          Buffers: shared hit=236
+                          ->  Hash Join (actual rows=200 loops=1)
+                                Hash Cond: (r.entity_definition_id = e.id)
+                                Buffers: shared hit=236
+                                ->  Nested Loop (actual rows=200 loops=1)
+                                      Buffers: shared hit=235
+                                      ->  Index Scan using external_customer_group_member_person on external_customer_group_member m (actual rows=10 loops=1)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (principal_id = i.principal_id))
+                                            Filter: (customer_id = i.customer_id)
+                                            Buffers: shared hit=4
+                                      ->  Index Scan using external_customer_group_right_pkey on external_customer_group_right r (actual rows=20 loops=10)
+                                            Index Cond: ((tenant_id = i.tenant_id) AND (group_id = m.group_id))
+                                            Buffers: shared hit=231
+                                ->  Hash (actual rows=21 loops=1)
+                                      Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                      Buffers: shared hit=1
+                                      ->  Seq Scan on entity_definitions e (actual rows=21 loops=1)
+                                            Filter: (tenant_id = i.tenant_id)
+                                            Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=1
+Planning Time: 1.367 ms
+Execution Time: 1.577 ms

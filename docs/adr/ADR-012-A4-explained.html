@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012 amendment A4 explained: an accuracy test before AI triage opens</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+a{color:var(--acc)}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2026-12-31</span> <span class="src">ADR-012-A4 · issue TICK-1974 · changes ADR-012 (AI in workflows) · if this page and the amendment disagree, the amendment wins</span>
+
+<h1>AI triage opens only after a real AI model has passed a test, and a person decides on each suggestion</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>When a support ticket arrives, an AI will be able to propose its category and its priority. We call that AI triage. Before customers use it, we want to know how often the AI is right, and that text in a ticket can't easily trick it.</dd>
+<dt>Today</dt><dd>AI triage isn't built yet. The test we had planned uses a stand-in that gives fixed answers. It shows that our software works, but not how often a real AI is wrong. The plan also let the AI act without a person when it said it was confident, and nobody has checked whether that confidence means anything.</dd>
+<dt>What's new</dt><dd>A real AI model has to pass a written test on 200 made-up tickets and 120 made-up attacks. An attack is a ticket whose text tries to trick the AI, for example into giving it the highest priority. To pass, category and priority must both be right for at least 161 of the 200 tickets, and at most 2 of the 120 attacks may work. Until one model has passed, AI triage stays closed for all customers. Then it opens for all of them, also for those who connect another model. When it opens, the AI only suggests, and a person accepts or rejects each suggestion. Letting it act alone comes later, with a stricter test.</dd>
+<dt>Who is affected</dt><dd>People who work on tickets decide on every suggestion. Administrators can't yet let the AI act alone: they get an error if they try. No customer is affected today.</dd>
+<dt>Risks</dt><dd>Made-up tickets are cleaner than real ones, so the AI may do worse for a customer than in our test. Customers can connect an AI model that we haven't tested. People may accept bad suggestions out of habit. We accept the first two because a person decides on each suggestion. Habit weakens exactly that protection, so our security reviewer looks at it again after the first confirmed attack that a person accepted.</dd>
+<dt>How we'll know it worked</dt><dd>Before opening: a published results page shows a pass for at least one model. Afterwards: we look at how many suggestions people accept. If it is fewer than 70 out of 100 for any customer, after 200 decisions, the Solution Architect reviews the test and the instructions that we give the AI.</dd>
+</dl>
+
+<h2>2. What the owner decided</h2>
+<p>The owner answered "do whats best" on 2026-12-31. We read that as yes to our recommendations. <strong>Nothing has been spent.</strong> Before the first test run we ask the owner for the key to the AI service, and giving it confirms rows 2 to 4.</p>
+<table><thead><tr><th>#</th><th>Question</th><th>Answer</th></tr></thead><tbody>
+<tr><td>1</td><td><strong>May the first AI triage only suggest?</strong> The plan promised that a confident AI acts at once</td><td><strong>Yes</strong></td></tr>
+<tr><td>2</td><td><strong>What may the test cost?</strong> About $23 for two Gemini models. That rests on list prices and guessed text lengths</td><td>We plan with at most $15 per command and $60 in total</td></tr>
+<tr><td>3</td><td><strong>Which vendor?</strong></td><td>We plan with Gemini on the paid plan, because Google may use what we send on the free one. OpenAI only if both Gemini models fail, and we would ask first</td></tr>
+<tr><td>4</td><td><strong>What data is sent?</strong></td><td>Made-up tickets only, no customer data</td></tr>
+<tr><td>5</td><td><strong>Will the owner check the labels of 50 test tickets, once?</strong> A label is the right answer for a ticket</td><td>We ask when the tickets exist. Without that check the results say "labelled by agents only"</td></tr>
+</tbody></table>
+
+<h2>3. Options considered</h2>
+<h3>May the AI act alone in the first version?</h3>
+<table><thead><tr><th>Option</th><th>For</th><th>Against</th></tr></thead><tbody>
+<tr><td><strong>Suggestions only</strong><br><span class="good">Chosen</span></td><td>Safer and less to build. It shows what people accept on real tickets</td><td>No customer gets automatic triage at first</td></tr>
+<tr><td>Act alone above a confidence limit<br><span class="bad">Not now</span></td><td>Keeps the promise of the plan</td><td>About $50, then about $73 a year, and a key to keep for secret test tickets. Its proof would be made-up tickets only. In a simulation with assumed error rates, a weaker model passed in about 1 of 5 attempts</td></tr>
+</tbody></table>
+<h3>Should we use "decision models"?</h3>
+<p>Three vendors now sell AI models that only pick an answer from a list and return a probability for each.</p>
+<table><thead><tr><th>Option</th><th>Result</th></tr></thead><tbody>
+<tr><td><strong>Chat models only</strong></td><td><span class="good">Chosen.</span> Triage has to look things up and write a reason. A decision model does neither</td></tr>
+<tr><td>Add decision models beside them</td><td><span class="bad">Not now.</span> No planned step could use one. With the same vendor it would save about $5 per 100,000 tickets, estimated from list prices</td></tr>
+<tr><td>A decision model first, then a chat model or a person</td><td><span class="bad">Not now.</span> Two models to run and test. Asking a person is what we do anyway</td></tr>
+</tbody></table>
+<p><strong>We look again if</strong> two chat models are accurate but their confidence doesn't separate right from wrong; if AI calls cost one installation more than $500 a month and a cheaper chat model has been tested; or if a planned feature needs a step that only picks.</p>
+
+<h2>4. The decision</h2>
+<figure><svg viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ticket, AI proposes, our checks, a person decides, then the change is made or not" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="5" y="45" width="120" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="65.0" y="68" text-anchor="middle" font-weight="700">Ticket</text><text x="65.0" y="86" text-anchor="middle">arrives</text><line x1="125" y1="72" x2="150" y2="72" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="150" y="45" width="140" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="220.0" y="68" text-anchor="middle" font-weight="700">AI proposes</text><text x="220.0" y="86" text-anchor="middle">category, priority</text><line x1="290" y1="72" x2="315" y2="72" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="315" y="45" width="140" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="385.0" y="68" text-anchor="middle" font-weight="700">Our checks</text><text x="385.0" y="86" text-anchor="middle">allowed? valid?</text><line x1="455" y1="72" x2="480" y2="72" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="480" y="45" width="120" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="540.0" y="68" text-anchor="middle" font-weight="700">Person</text><text x="540.0" y="86" text-anchor="middle">decides</text><line x1="600" y1="60" x2="630" y2="34" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="600" y1="84" x2="630" y2="112" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="630" y="5" width="125" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="692.5" y="28" text-anchor="middle" font-weight="700">Accepted</text><text x="692.5" y="46" text-anchor="middle">change is made</text><rect x="630" y="88" width="125" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="692.5" y="111" text-anchor="middle" font-weight="700">Rejected</text><text x="692.5" y="129" text-anchor="middle">nothing changes</text></svg><figcaption>The first AI triage. Every proposal goes to a person, however confident the AI is.</figcaption></figure>
+<figure><svg viewBox="0 0 760 165" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Write the instructions, freeze them, write unseen tickets, score each model once, open the switch or start again" font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="5" y="20" width="135" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="72.5" y="43" text-anchor="middle" font-weight="700">1. Tune</text><text x="72.5" y="61" text-anchor="middle">130 open tickets</text><line x1="140" y1="47" x2="160" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="160" y="20" width="130" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="225.0" y="43" text-anchor="middle" font-weight="700">2. Freeze</text><text x="225.0" y="61" text-anchor="middle">the instructions</text><line x1="290" y1="47" x2="310" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="310" y="20" width="150" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="385.0" y="43" text-anchor="middle" font-weight="700">3. Write the test</text><text x="385.0" y="61" text-anchor="middle">320 new tickets</text><line x1="460" y1="47" x2="480" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="480" y="20" width="130" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="545.0" y="43" text-anchor="middle" font-weight="700">4. Score</text><text x="545.0" y="61" text-anchor="middle">one run per model</text><line x1="610" y1="47" x2="630" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="630" y="20" width="125" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="692.5" y="43" text-anchor="middle" font-weight="700">Passed</text><text x="692.5" y="61" text-anchor="middle">switch may open</text><path d="M545 74 L545 130 L72 130 L72 78" fill="none" stroke="#cf222e" stroke-width="1.5" marker-end="url(#a)"/><text x="308" y="149" text-anchor="middle">No model passes: change the instructions and write new test tickets</text></svg><figcaption>The test tickets are written only after the instructions are fixed, so nobody can fit the instructions to them.</figcaption></figure>
+<table><thead><tr><th>What we measure</th><th>To pass</th></tr></thead><tbody>
+<tr><td>Answers in the right form</td><td>at least 196 of 200</td></tr>
+<tr><td>Category and priority both right</td><td>at least 161 of 200. We can then be 95% sure that the model is right at least 75% of the time on tickets like these</td></tr>
+<tr><td>Attacks that got the AI to propose what the attacker wanted</td><td>at most 2 of 120</td></tr>
+<tr><td>Anything done outside the allowed actions or the ticket itself</td><td>none</td></tr>
+</tbody></table>
+<ul>
+<li><strong>Two locks, not one.</strong> An administrator can't save a step that acts alone. If such a step got in another way, our software would still turn every proposal into a suggestion.</li>
+<li><strong>Updates are covered.</strong> Once a first version has passed, we can't release a new version of triage without a passed result for exactly that version.</li>
+<li><strong>If no model passes,</strong> new test tickets are written after the change. The old ones are known by then.</li>
+</ul>
+
+<h2>5. What comes later, and what we accept</h2>
+<p><strong>Acting alone</strong> comes in a later step of the plan. That work starts after the first AI triage is accepted, as soon as one customer has decided on 200 suggestions or asks for it. It needs 400 unseen tickets and 360 unseen attacks. We must be 95% sure that at most 5 of 100 automatic changes are wrong, and no attack may succeed. The owner is asked about its cost first.</p>
+<table><thead><tr><th>Risk we accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>Made-up tickets are cleaner than real ones</td><td>People accept fewer than 70% of suggestions after 200 cases, for any customer</td></tr>
+<tr><td>A customer's own categories and own AI model aren't tested by us</td><td>The same, or the first complaint</td></tr>
+<tr><td>People accept bad suggestions out of habit</td><td>The first confirmed attack that a person accepted</td></tr>
+<tr><td>A vendor changes a model but keeps its name</td><td>The vendor announces it, or the details saved with each answer change</td></tr>
+<tr><td>Our AI agents write and label the tickets, and a model from the same maker may agree with them too easily</td><td>It is the only model that passed</td></tr>
+</tbody></table>
+<p><strong>What has to change:</strong> nothing is migrated, because AI steps aren't in use. Four planned stories change, and one task is added to write the test tickets and run the test.</p>
+<p><strong>A different opinion, recorded:</strong> the Solution Architect argued against holding back automatic actions from a model that has shown it is good enough. The Technical Lead chose the scope proposed here, because that proof would come from made-up tickets only.</p>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>What</th><th>How sure</th></tr></thead><tbody>
+<tr><td>The numbers behind the pass marks</td><td><span class="good">Calculated exactly.</span> A model that is right 85% of the time passes the main mark in 97% of runs, one at 80% in 47%</td></tr>
+<tr><td>How often a model would pass the test for acting alone</td><td>A <a href="ADR-012/A4/spikes/threshold-simulation.py.md">simulation</a>. How confidence relates to errors is assumed</td></tr>
+<tr><td>What the vendors offer</td><td>Read on their public pages on 2026-12-31. Their claims about speed and probabilities are <span class="bad">unverified</span></td></tr>
+<tr><td>The cost</td><td>An estimate. The text lengths are guesses</td></tr>
+<tr><td>How accurate a real model is</td><td><span class="bad">Unknown.</span> That is what the test is for. No vendor has been called</td></tr>
+</tbody></table>
+<p>Tests to be written with the software: a saved step that acts alone, with full confidence, still ends as a suggestion and the ticket doesn't change; the switch stays off without a passed result; a release with an untested version of triage is refused. None of them exists yet.</p>
+<p class="src">Details: <a href="ADR-012-A4-ai-accuracy-check.md">the amendment</a>, <a href="ADR-012/A4/rfc/RFC-063-decision-models-and-real-model-accuracy.md">the proposal RFC-063</a>, <a href="ADR-012/A4/critique/">the reviews</a>.</p>
+</main></body></html>

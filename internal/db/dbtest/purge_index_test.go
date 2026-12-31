@@ -12,7 +12,7 @@ import (
 
 // TICK-146: every batch DELETE, run as nava_purge under its *_purge policies,
 // can be served by its 00005 index (record_counters: the S17 partial index on
-// period_end, P6-10). The seed is tiny, so seq scans are
+// period_end, P6-10). The seed is small, so seq scans are
 // switched off: a statement or policy change that no index can serve plans a
 // Seq Scan anyway and fails here. The plans at volume are in
 // docs/data/purge-indexes.md.
@@ -21,17 +21,27 @@ func TestT146PurgeStatementsUseTheirIndexes(t *testing.T) {
 	super := superNava(t)
 	seedTenants(t, super, []string{tenantA, tenantB}, nil)
 	seedPurgeable(t, super, tenantA, tenantB)
+	// Runs and signals enough that finding a run by its whole key and by its
+	// tenant alone do not cost the same (TICK-1589).
+	exec(t, super, `WITH r AS (INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind)
+			SELECT $1, gen_random_uuid(), $1, 'nava.interpreter' FROM generate_series(1, 2000) RETURNING tenant_id, outbox_id)
+		INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq, dispatched_at)
+		SELECT gen_random_uuid(), tenant_id, 'nava.interpreter.signal', outbox_id::text, 'nava.interpreter:' || outbox_id, 1, now() FROM r`, tenantA)
+	exec(t, super, "ANALYZE workflow_ref, outbox")
 
 	want := map[string][]string{
 		purge.TableIdempotencyKeys: {"idempotency_keys_purge_expires"},
-		purge.TableOutbox:          {"outbox_purge_dispatched", "outbox_purge_dead"},
-		purge.TableWorkflowRef:     {"workflow_ref_purge_closed"},
+		// TICK-1589: the signal's run is looked up by its whole key, and the
+		// run's signals through their partial index.
+		purge.TableOutbox:      {"outbox_purge_dispatched", "outbox_purge_dead", "workflow_ref_pkey"},
+		purge.TableWorkflowRef: {"workflow_ref_purge_closed", "outbox_interpreter_target_seq"},
 		// P6-10 (TICK-675, ADR-005 §4.3), the partial index of 20261112193300.
 		purge.TableRecordCounters: {"record_counters_period_end"},
 		// TICK-1534 (ADR-017-E2 E2-1).
 		purge.TableExternalChallenge: {"external_challenge_purge_created"},
 		purge.TableExternalBotProof:  {"external_bot_proof_purge_expires"},
 		purge.TableExternalSession:   {"external_session_purge_expires"},
+		purge.TableExternalLogin:     {"external_login_state_purge_expires"}, // TICK-1639
 	}
 	ctx := context.Background()
 	conn := connect(t, roleConfig(t, "nava_purge", "nava"))
@@ -64,6 +74,28 @@ func TestT146PurgeStatementsUseTheirIndexes(t *testing.T) {
 			if strings.Contains(plan, "Seq Scan") {
 				t.Errorf("plan has a Seq Scan:\n%s", plan)
 			}
+			// Every use of a key index is a lookup by the tenant and the id,
+			// never a scan of the whole index.
+			for i, l := range lines {
+				for idx, second := range map[string]string{"workflow_ref_pkey": "outbox_id =", "outbox_interpreter_target_seq": "target_key ="} {
+					if !strings.Contains(l, idx+" ") {
+						continue
+					}
+					if i+1 == len(lines) || !strings.Contains(lines[i+1], "Index Cond") ||
+						!strings.Contains(lines[i+1], "tenant_id =") || !strings.Contains(lines[i+1], second) {
+						t.Errorf("%s is not looked up by tenant_id and %s\n%s", idx, second, plan)
+					}
+				}
+			}
+			for _, l := range lines {
+				if strings.Contains(l, "workflow_ref_record") {
+					t.Errorf("a run is searched for among its tenant's: %s\n%s", l, plan)
+				}
+			}
+			if strings.Contains(plan, "hashed SubPlan") {
+				t.Errorf("plan reads a whole table into a hashed subplan:\n%s", plan)
+			}
+			t.Logf("%s", plan)
 			for _, idx := range want[s.Table] {
 				if !strings.Contains(plan, idx) {
 					t.Errorf("plan does not use %s:\n%s", idx, plan)
