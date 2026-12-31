@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-026-E1 explained: the limits for customers' programs, after measuring them</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-026-E1 · issue TICK-1749 · corrects ADR-026 (apps platform) · if this page and the erratum disagree, the erratum wins</span>
+<h1>The limits for customers' programs, after measuring them</h1>
+<blockquote><strong>The decision.</strong> The design stays. Three time limits get a little wider, because we have now measured them. Customers' programs can't use timers, and we build the program that runs them ourselves, without three built-in toolboxes that they should never reach.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Customers will be able to add small programs of their own, called <em>apps</em>, that react to support tickets. We run each app in a closed box: a separate program that has no network and no passwords, and is stopped if it takes too long. We want to be sure that the box really holds.</td></tr>
+<tr><td><strong>Today</strong></td><td>The box is designed but not built. Its time limits were estimates. On 31 December we measured a trial version on a Linux server.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The trial version stopped every runaway app. An early version of its clean-up left some files behind; we corrected that, and the measured version left nothing for the next customer. But three limits were too tight: how soon a runaway app must be gone, how long an app may take to start, and how soon the box is ready for another one. With the second, about one start in eight of the largest allowed app would have been stopped although nothing was wrong with it. So we widen the three limits. We also found that an app could open toolboxes inside the box, meant for working with files and with the machine. No file was reached, but we take the toolboxes out completely. Timers, which are commands such as "run this in five seconds", were part of one of them and go too.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>People who write apps</strong> can't use timers. An app can ask to be started again later, or run at set times. Ready-made code from others that needs timers won't work. <strong>Our own team</strong> has to build one more piece of software and check it at every update. <strong>People working on tickets</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>The start of large apps took longer at some times than at others, and we don't know why. The new limit is more than twice the slowest start we saw, but on a much slower machine a correct app could still be stopped while starting. The customer's admin would see that run as failed. And we now depend on our own version of a young piece of software.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before the first app runs, automatic tests start the largest allowed app 20 times, and it must answer every time. They also run apps that never end. Each must be gone within 20 thousandths of a second after its limit, and the next app must run normally. The tests are repeated whenever we update the software in the box.</td></tr>
+</table>
+
+<h2>2. One start of an app, against the clock</h2>
+<figure>
+<svg viewBox="0 0 780 262" role="img" aria-label="Time line in thousandths of a second. Old limit for the first stretch: 50. Slowest correct start measured: 76. New limit: 200. A runaway app is gone by 220 at the latest.">
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#1f2328">
+<text x="20" y="22" font-weight="700">The largest allowed app starts</text>
+<rect x="20" y="34" width="150" height="34" rx="5" fill="#ffebe9" stroke="#cf222e"/><text x="30" y="56">Old limit: 50</text>
+<rect x="20" y="78" width="228" height="34" rx="5" fill="#dafbe1" stroke="#1a7f37"/><text x="30" y="100">Slowest correct start: 76</text>
+<rect x="20" y="122" width="600" height="34" rx="5" fill="#ddf4ff" stroke="#0969da"/><text x="30" y="144">New limit for the first stretch of code: 200</text>
+<rect x="620" y="122" width="60" height="34" rx="5" fill="#fff8c5" stroke="#9a6700"/><text x="650" y="144" text-anchor="middle">20</text>
+<text x="690" y="138">gone by</text><text x="690" y="154">220</text>
+<path d="M20,190 H740" stroke="#59636e"/>
+<g stroke="#59636e"><path d="M20,185 V195"/><path d="M170,185 V195"/><path d="M320,185 V195"/><path d="M470,185 V195"/><path d="M620,185 V195"/></g>
+<g text-anchor="middle" fill="#59636e"><text x="20" y="212">0</text><text x="170" y="212">50</text><text x="320" y="212">100</text><text x="470" y="212">150</text><text x="620" y="212">200</text></g>
+<text x="380" y="240" text-anchor="middle" fill="#59636e">thousandths of a second since the box received the app</text>
+</g></svg>
+<figcaption>Only the first stretch gets 200, because the box must first translate the app's code. Every later stretch keeps the limit of 50, and all code of one run together keeps the limit of 500.</figcaption>
+</figure>
+
+<h2>3. The decision</h2>
+<p>Times are in milliseconds (ms), thousandths of a second. "95 of 100" means that 95 of 100 tries stay within the limit.</p>
+<table>
+<tr><th>What</th><th>Planned</th><th>Measured</th><th>Now</th></tr>
+<tr><td>A runaway app is gone after its limit</td><td>10 ms</td><td>10.9 ms at worst in 300 tries; 13.6 ms with a lot of memory in use</td><td><strong>20 ms</strong></td></tr>
+<tr><td>First stretch of the largest allowed app</td><td>50 ms</td><td>58 ms for 95 of 100, 76 ms at worst</td><td><strong>200 ms</strong>, translating the code included</td></tr>
+<tr><td>A fresh process is ready after each run, on a busy machine</td><td>75 ms</td><td>77 ms for 95 of 100. 33 runs a second in each box</td><td><strong>80 ms</strong> for 95 of 100, and at least 15 runs a second</td></tr>
+<tr><td>Timers for apps</td><td>Not decided</td><td>–</td><td><strong>None</strong></td></tr>
+<tr><td>Built-in toolboxes that an app can open</td><td>None, or only clock and timers</td><td>27 of 48 ways worked. With our change: none</td><td><strong>None at all</strong></td></tr>
+<tr><td>Our own version of the software in the box</td><td>Only if needed</td><td>Needed</td><td><strong>Yes</strong>, with one small change</td></tr>
+</table>
+<p><strong>One rule doesn't move:</strong> after each run we end every process that the app left, then delete its files, and only then start the next app. We don't shorten this to save time, because it keeps one customer's data away from the next.</p>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Widen the three limits to what was measured, plus a margin</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>End a runaway app sooner, to keep 10 ms</td><td><span class="bad">Rejected.</span> Not measured, and it would save about 10 ms only when an app misbehaves.</td></tr>
+<tr><td>Halve the largest allowed app</td><td><span class="bad">Rejected.</span> It would fit the old limit, but customers could write less.</td></tr>
+<tr><td>Keep the timers and remove the rest of that toolbox</td><td><span class="bad">Rejected.</span> A run lasts at most two minutes, so a timer would mostly keep a box busy with waiting. We can add timers later without breaking any app.</td></tr>
+<tr><td>Start the next app before the clean-up has finished</td><td><span class="bad">Rejected.</span> One customer's files could reach the next.</td></tr>
+</table>
+
+<h2>5. How it ships, and what we accept</h2>
+<p>Nothing has to be converted, because the box isn't built yet. The task that builds it (TICK-1751) uses the new limits. There is no new vendor and no licence fee.</p>
+<table>
+<tr><th>We accept</th><th>We look again when</th></tr>
+<tr><td>The start of large apps wasn't steady, for a reason we don't know</td><td>A correct app is stopped while starting</td></tr>
+<tr><td>Ready-made code that needs timers doesn't work in apps</td><td>A customer needs such code</td></tr>
+<tr><td>We maintain our own version of a young piece of software. The Technical Architect owns it and offers our change to its authors</td><td>A security report, an update, or its authors take our change</td></tr>
+</table>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>Every runaway app is gone within 20 ms</td><td>300 tries, and 60 more with a lot of memory in use</td><td><span class="good">Yes</span></td></tr>
+<tr><td>A correct app of the largest size starts within 200 ms</td><td>200 tries</td><td><span class="good">Yes</span>, 76 ms at worst</td></tr>
+<tr><td>An app can't open the toolboxes any more</td><td>48 ways tried, and everything an app can reach was listed</td><td><span class="good">Yes</span></td></tr>
+<tr><td>A hostile program leaves nothing for the next customer</td><td>20 tries, plus 120 with programs that keep creating files while we clean up</td><td><span class="good">Yes</span></td></tr>
+<tr><td>We can tell exactly when an app's own code begins</td><td>Our own test</td><td><span class="bad">Not reliably.</span> An app can trick us and begin while its code is still being translated. So the 200 ms cover both</td></tr>
+<tr><td>The finished box keeps these limits</td><td>Not built yet</td><td><span class="warn">Open.</span> The tests are listed for TICK-1751</td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-026-E1-engine-limits-after-measurement.md</code>. Measurement: <code>docs/adr/ADR-026/spikes/sp2/</code>. Own test: <code>docs/adr/ADR-026/E1/spikes/</code>.</p>
+</main></body></html>

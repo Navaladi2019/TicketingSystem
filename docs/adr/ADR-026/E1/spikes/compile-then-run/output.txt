@@ -1,0 +1,8 @@
+new Function, normal app                     after compile: ran=no | after run: ran=yes err=<nil>
+new Function, app closes the function early  after compile: ran=yes, while compiling | after run: ran=yes, while compiling err=<nil>
+new Function, syntax error                   after compile: ran=no | compile refused err=SyntaxError: 'let' is not a valid lexical identifier
+    at <input>:3:5
+    at Function (native)
+    at <eval> (a.js:1:31)
+
+Load (module), does it run the code          after Load: ran=no err=<nil>
