@@ -1,11 +1,11 @@
 meta {
-  name: S88K.12 Setup: publish the workflow hop3
+  name: S88K.12 Setup: publish the workflow budget
   type: http
   seq: 12
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop3_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_budget_{{s88k_run}}/versions
   body: json
   auth: none
 }
@@ -20,29 +20,54 @@ body:json {
   {
     "format": "nava.workflow/v1",
     "trigger": {
-      "on": "record.updated",
+      "on": "record.created",
       "entity": "s88k_ticket_{{s88k_run}}",
       "when": {
         "field": {
-          "path": "/hop",
+          "path": "/flow",
           "op": "eq",
-          "value": "2"
+          "value": "budget"
         }
       }
     },
-    "start": "pass_on",
+    "start": "look",
     "steps": [
       {
-        "key": "pass_on",
-        "type": "update_record",
-        "set": {
-          "hop": "3"
-        },
-        "next": "done"
+        "key": "look",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/salary",
+            "op": "eq",
+            "value": "high",
+            "next": "cool_off"
+          }
+        ],
+        "default": "small"
       },
       {
-        "key": "done",
-        "type": "end"
+        "key": "cool_off",
+        "type": "timer",
+        "duration": "PT20S",
+        "next": "set_budget"
+      },
+      {
+        "key": "set_budget",
+        "type": "update_record",
+        "set": {
+          "outcome": "budget set"
+        },
+        "next": "granted"
+      },
+      {
+        "key": "granted",
+        "type": "end",
+        "result": "granted"
+      },
+      {
+        "key": "small",
+        "type": "end",
+        "result": "small"
       }
     ]
   }

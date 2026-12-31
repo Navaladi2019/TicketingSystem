@@ -1,11 +1,11 @@
 meta {
-  name: S88K.43 Check 7: its run waits
+  name: S88K.43 Check 3: the ticket shows both runs, newest first
   type: http
   seq: 43
 }
 
 get {
-  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_stop}}/runs
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}/runs
   body: none
   auth: none
 }
@@ -14,16 +14,9 @@ headers {
   Authorization: Bearer {{admin_a_token}}
 }
 
-script:pre-request {
-  const N = require('./lib/nava')({ bru });
-  const K = require('./lib/s90')(N, bru);
-  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_stop}}/runs', ({ items }) => items.some(i => i.state === 'waiting'));
-}
-
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  const items = N.json().items;
-  test('one run, waiting', () => expect(items.map(i => i.state)).to.eql(['waiting']));
-  bru.setVar('s88k_stop_run', items[0].id);
+  test('both runs', () => expect(N.json().items.map(i => [i.id, i.state, i.retry_of])).to.eql([
+    [N.v('s88k_retried'), 'finished', N.v('s88k_failed')], [N.v('s88k_failed'), 'failed', null]]));
 }

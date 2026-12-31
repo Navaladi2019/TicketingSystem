@@ -1,11 +1,11 @@
 meta {
-  name: S88K.9 Setup: publish the workflow waits
+  name: S88K.9 Setup: publish the workflow board
   type: http
   seq: 9
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_waits_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_board_{{s88k_run}}/versions
   body: json
   auth: none
 }
@@ -26,18 +26,53 @@ body:json {
         "field": {
           "path": "/flow",
           "op": "eq",
-          "value": "wait"
+          "value": "board"
         }
       }
     },
-    "start": "hold",
+    "start": "sort",
     "steps": [
       {
-        "key": "hold",
+        "key": "sort",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/queue",
+            "op": "eq",
+            "value": "desk",
+            "next": "at_desk"
+          },
+          {
+            "field": "/queue",
+            "op": "eq",
+            "value": "lab",
+            "next": "at_lab"
+          }
+        ],
+        "default": "place_order"
+      },
+      {
+        "key": "at_desk",
         "type": "wait_signal",
         "name": "record_changed",
         "timeout": "P2D",
         "on_timeout": "done",
+        "next": "done"
+      },
+      {
+        "key": "at_lab",
+        "type": "wait_signal",
+        "name": "record_changed",
+        "timeout": "P2D",
+        "on_timeout": "done",
+        "next": "done"
+      },
+      {
+        "key": "place_order",
+        "type": "update_record",
+        "set": {
+          "ordered": "yes"
+        },
         "next": "done"
       },
       {

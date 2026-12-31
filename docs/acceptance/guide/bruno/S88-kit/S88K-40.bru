@@ -1,32 +1,29 @@
 meta {
-  name: S88K.40 Check 7: a ticket for the diagram: waits
+  name: S88K.40 Check 3: retry the run
   type: http
   seq: 40
 }
 
 post {
-  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}
-  body: json
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}:retry
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "data": {
-      "title": "S88 {{s88k_run}} waits",
-      "flow": "wait"
-    }
-  }
+  Idempotency-Key: s88-{{s88k_run}}-retry
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
-  bru.setVar('s88k_waiting', N.json().id);
+  N.status(200);
+  const b = N.json();
+  test('a new run, which retries the first one', () => {
+    expect(b.id).to.not.eql(N.v('s88k_failed'));
+    expect(b.retry_of.id).to.eql(N.v('s88k_failed'));
+    expect(b.started_by).to.eql('retry');
+    expect(b.record.id).to.eql(N.v('s88k_order'));
+  });
+  bru.setVar('s88k_retried', b.id);
 }

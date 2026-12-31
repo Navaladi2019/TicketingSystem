@@ -1,21 +1,23 @@
 meta {
-  name: S88K.34 Check 6: retry it: refused
+  name: S88K.34 Check 2: who sees the salary: one run at each step
   type: http
   seq: 34
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-runs/{{s88k_loop}}:retry
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_crowd_{{s88k_run}}/board
   body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('not_retryable', 409);
+  N.status(200);
+  const count = (c) => c === null ? null : c.not_all_counted ? (c.count === null ? 'many' : 'a number and not all') : c.count;
+  const b = N.json();
+  test('the counts, step by step', () => expect([count(b.failed), b.steps.map(s => [s.key, count(s.runs)]), count(b.hidden)]).to.eql([0, [["sort", 0], ["in_line", 1], ["peek", 0], ["by_hand", 1], ["done", 0]], null]));
 }

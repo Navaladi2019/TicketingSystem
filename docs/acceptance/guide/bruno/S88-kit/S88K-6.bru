@@ -1,57 +1,23 @@
 meta {
-  name: S88K.6 Setup: the administrators read and write the tickets, one of them sees the salary
+  name: S88K.6 The group of tenant A's auditors
   type: http
   seq: 6
 }
 
-put {
-  url: {{core_url}}/api/v1/entity-types/s88k_ticket_{{s88k_run}}/access
-  body: json
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: W/"0"
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "rules": [
-      {
-        "id": "s88-admins",
-        "ops": [
-          "read",
-          "write"
-        ],
-        "who": {
-          "groups": [
-            "{{s88k_admins}}"
-          ]
-        }
-      }
-    ],
-    "masks": [
-      {
-        "field": "salary",
-        "read": {
-          "users": [
-            "{{s88k_me}}"
-          ]
-        },
-        "write": {
-          "users": [
-            "{{s88k_me}}"
-          ]
-        }
-      }
-    ]
-  }
+  Authorization: Bearer {{s88k_auditor_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
+  const auditors = N.json().group_paths.find(g => g.path.endsWith('/auditors'));
+  test('in the group auditors', () => expect(auditors).to.be.an('object'));
+  bru.setVar('s88k_auditors', auditors.id);
 }

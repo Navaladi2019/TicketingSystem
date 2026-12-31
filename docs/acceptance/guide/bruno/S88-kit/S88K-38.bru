@@ -1,30 +1,25 @@
 meta {
-  name: S88K.38 Check 6, tenants: and tenant A's failed run: the same answer
+  name: S88K.38 Check 3: it failed at the change that needs the field, and can be retried
   type: http
   seq: 38
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-runs/{{s88k_others_run}}:retry
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}
   body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_b_token}}
-  Idempotency-Key: {{$guid}}
+  Authorization: Bearer {{admin_a_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(404);
-  test('problem+json, code not_found, no instance', () => {
-    expect(N.header('Content-Type') || '').to.include('application/problem+json');
-    expect(N.json().code).to.eql('not_found');
-    expect(N.json()).to.not.have.property('instance');
-  });
-  const id = N.header('X-Request-Id');
-  const headers = Object.entries(res.getHeaders()).filter(([k]) => !/^(date|x-request-id|(x-)?ratelimit.*|traceparent|traceresponse)$/i.test(k)).sort();
-  const answer = JSON.stringify([res.getStatus(), headers, id ? N.text().split(id).join('<request id>') : N.text()]);
-  test('status, headers and body are the same', () => expect(answer).to.eql(bru.getVar('s88k_answer')));
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['pause', 'done'], ['place_order', 'failed']]));
+  test('a value is not valid', () => expect(b.failure).to.eql({ code: 'validation', step: 'place_order', exact: true }));
+  test('no attempt before or after it', () => expect([b.retry_of, b.retried_by]).to.eql([null, null]));
+  test('it can be retried', () => expect(b.retry).to.eql({ allowed: true, reason: null }));
 }

@@ -1,29 +1,54 @@
 meta {
-  name: S88K.20 Check 3: its run fails
+  name: S88K.20 Setup: publish the workflow hop7
   type: http
   seq: 20
 }
 
-get {
-  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}/runs
-  body: none
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop7_{{s88k_run}}/versions
+  body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
 }
 
-script:pre-request {
-  const N = require('./lib/nava')({ bru });
-  const K = require('./lib/s90')(N, bru);
-  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}/runs', ({ items }) => items.some(i => i.state === 'failed'));
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.updated",
+      "entity": "s88k_ticket_{{s88k_run}}",
+      "when": {
+        "field": {
+          "path": "/hop",
+          "op": "eq",
+          "value": "6"
+        }
+      }
+    },
+    "start": "pass_on",
+    "steps": [
+      {
+        "key": "pass_on",
+        "type": "update_record",
+        "set": {
+          "hop": "7"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(200);
-  const items = N.json().items;
-  test('one run, failed', () => expect(items.map(i => i.state)).to.eql(['failed']));
-  bru.setVar('s88k_failed', items[0].id);
+  N.status(201);
 }

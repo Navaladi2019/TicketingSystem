@@ -1,11 +1,11 @@
 meta {
-  name: S88K.16 Setup: publish the workflow hop7
+  name: S88K.16 Setup: publish the workflow hop3
   type: http
   seq: 16
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop7_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop3_{{s88k_run}}/versions
   body: json
   auth: none
 }
@@ -26,7 +26,7 @@ body:json {
         "field": {
           "path": "/hop",
           "op": "eq",
-          "value": "6"
+          "value": "2"
         }
       }
     },
@@ -36,7 +36,7 @@ body:json {
         "key": "pass_on",
         "type": "update_record",
         "set": {
-          "hop": "7"
+          "hop": "3"
         },
         "next": "done"
       },

@@ -1,11 +1,11 @@
 meta {
-  name: S88K.8 Setup: publish the workflow budget
+  name: S88K.8 Setup: the administrators read and write the tickets, one of them sees the salary; the auditor reads those assigned to the auditors
   type: http
   seq: 8
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_budget_{{s88k_run}}/versions
+put {
+  url: {{core_url}}/api/v1/entity-types/s88k_ticket_{{s88k_run}}/access
   body: json
   auth: none
 }
@@ -13,61 +13,59 @@ post {
 headers {
   Authorization: Bearer {{admin_a_token}}
   Idempotency-Key: {{$guid}}
+  If-Match: W/"0"
   Content-Type: application/json
 }
 
 body:json {
   {
-    "format": "nava.workflow/v1",
-    "trigger": {
-      "on": "record.created",
-      "entity": "s88k_ticket_{{s88k_run}}",
-      "when": {
-        "field": {
-          "path": "/flow",
-          "op": "eq",
-          "value": "budget"
-        }
-      }
-    },
-    "start": "look",
-    "steps": [
+    "rules": [
       {
-        "key": "look",
-        "type": "branch",
-        "cases": [
-          {
-            "field": "/salary",
-            "op": "eq",
-            "value": "high",
-            "next": "cool_off"
-          }
+        "id": "s88-admins",
+        "ops": [
+          "read",
+          "write"
         ],
-        "default": "small"
+        "who": {
+          "groups": [
+            "{{s88k_admins}}"
+          ]
+        }
       },
       {
-        "key": "cool_off",
-        "type": "timer",
-        "duration": "PT20S",
-        "next": "set_budget"
-      },
-      {
-        "key": "set_budget",
-        "type": "update_record",
-        "set": {
-          "outcome": "budget set"
+        "id": "s88-auditors",
+        "ops": [
+          "read"
+        ],
+        "who": {
+          "groups": [
+            "{{s88k_auditors}}"
+          ]
         },
-        "next": "granted"
-      },
+        "where": [
+          {
+            "column": "assignment_group_id",
+            "op": "eq",
+            "values": [
+              "{{s88k_auditors}}"
+            ]
+          }
+        ]
+      }
+    ],
+    "masks": [
       {
-        "key": "granted",
-        "type": "end",
-        "result": "granted"
-      },
-      {
-        "key": "small",
-        "type": "end",
-        "result": "small"
+        "field": "salary",
+        "read": {
+          "users": [
+            "{{s88k_me}}"
+          ]
+        },
+        "write": {
+          "users": [
+            "{{s88k_me}}"
+          ]
+        }
       }
     ]
   }
@@ -75,5 +73,5 @@ body:json {
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
+  N.status(200);
 }

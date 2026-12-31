@@ -1,11 +1,11 @@
 meta {
-  name: S88K.25 Check 3: the ticket has the change
+  name: S88K.25 Check 1: the failed runs
   type: http
   seq: 25
 }
 
 get {
-  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_board_{{s88k_run}}/board?runs=failed
   body: none
   auth: none
 }
@@ -17,5 +17,6 @@ headers {
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
-  test('version 3: created, corrected, ordered', () => expect([N.json().version, N.json().data.ordered]).to.eql([3, 'yes']));
+  test('its tickets, oldest first', () => expect(N.json().items.map(i => i.record.title)).to.eql(["board 01", "private 02", "private 03"].map(x => `S88 ${N.v('s88k_run')} ${x}`)));
+  test('each says where and why it failed', () => N.json().items.forEach(i => expect([i.state, i.failure.step, i.failure.code, i.failure.exact]).to.eql(['failed', 'place_order', 'validation', true])));
 }

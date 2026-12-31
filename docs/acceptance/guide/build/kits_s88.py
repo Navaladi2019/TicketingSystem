@@ -3,12 +3,15 @@ TICK-1971 (ADR-024 D8, D9, ADR-024-E4). Imported by collection.py; the helpers
 req and token come from there.
 
 scripts/acceptance/s88.sh prepares the stack, runs this folder with
---env-var s88k_run=<run>, and then does what one request can't: checks 4 and 5's
+--env-var s88k_run=<run>, and then does what one request can't: the 1,001 runs of check 2, checks 4 and 5's
 timing, the account of a program, the screens and the database. It finds a run's
 workflows (s88k_<name>_<run>) and tickets (title "S88 <run> <name>") by the run
 id, so the names here and there must agree. Every workflow is published through
-the API, and the engine runs, fails and retries every run.
+the API, and the engine runs, fails and retries every run but the 1,000 that s88.sh adds
+for check 2.
 """
+
+import json
 
 import kits_s89
 import kits_s90
@@ -26,6 +29,10 @@ step = kits_s90.step
 # limit is 8 changes deep: the ninth workflow of a chain is refused.
 CHAIN = 9
 
+# Checks 1 and 2: (queue, whether the auditor may read it) of each ticket of the board, in the order they are made: 3 whose run fails,
+# 20 that wait at the desk, 10 at the lab. The auditor may read one, five and two of them.
+BOARD = [[None, True]] + [[None, False]] * 2 + [["desk", True]] * 5 + [["desk", False]] * 15 + [["lab", True]] * 2 + [["lab", False]] * 8
+
 DEFINITION = {
     "schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": False,
@@ -33,7 +40,10 @@ DEFINITION = {
         "properties": {
             "title": {"type": "string", "minLength": 1},
             "state": {"type": "string", "enum": ["open", "closed"]},
-            "flow": {"type": "string", "enum": ["none", "order", "budget", "wait", "chain"]},
+            "flow": {"type": "string", "enum": ["none", "order", "budget", "wait", "chain", "board", "crowd"]},
+            # Checks 1 and 2: the step a run goes to, and the group it is assigned to: the auditors read their own group's.
+            "queue": {"type": "string", "enum": ["desk", "lab"]},
+            "team": {"type": "string", "format": "uuid"},
             "salary": {"type": "string", "enum": ["low", "high"]},
             "cost_center": {"type": "string", "minLength": 1},
             "ordered": {"type": "string", "enum": ["yes"]},
@@ -43,7 +53,7 @@ DEFINITION = {
         # The missing field of check 3: nothing can be ordered without a cost center.
         "dependentRequired": {"ordered": ["cost_center"]},
     },
-    "fixed_columns": {"state": "state"},
+    "fixed_columns": {"state": "state", "team": "assignment_group_id"},
     "states": {"initial": "open", "states": ["open", "closed"], "transitions": [{"from": "open", "to": "closed"}]},
 }
 
@@ -60,7 +70,25 @@ def hop(n):
     return workflow(on, path, value, "pass_on", step("pass_on", "update_record", set={"hop": str(n)}, next="done"), step("done", "end"))
 
 
+def wait(key):
+    return step(key, "wait_signal", name="record_changed", timeout="P2D", on_timeout="done", next="done")
+
+
 WORKFLOWS = {
+    # Checks 1 and 2: two steps to wait at, and one that fails while the ticket has no cost center.
+    "board": workflow("created", "/flow", "board", "sort",
+                      step("sort", "branch", cases=[{"field": "/queue", "op": "eq", "value": "desk", "next": "at_desk"},
+                                                    {"field": "/queue", "op": "eq", "value": "lab", "next": "at_lab"}], default="place_order"),
+                      wait("at_desk"), wait("at_lab"),
+                      step("place_order", "update_record", set={"ordered": "yes"}, next="done"),
+                      step("done", "end")),
+    # Check 2: s88.sh adds 1,000 runs at in_line. The way over the lab has a choice on the salary.
+    "crowd": workflow("created", "/flow", "crowd", "sort",
+                      step("sort", "branch", cases=[{"field": "/queue", "op": "eq", "value": "lab", "next": "peek"}], default="in_line"),
+                      wait("in_line"),
+                      step("peek", "branch", cases=[{"field": "/salary", "op": "eq", "value": "high", "next": "by_hand"}], default="done"),
+                      wait("by_hand"),
+                      step("done", "end")),
     # Checks 3 and 4: fails while the ticket has no cost center.
     "orders": workflow("created", "/flow", "order", "pause",
                        step("pause", "timer", duration="PT1S", next="place_order"),
@@ -85,7 +113,7 @@ def s88_kit(req, token):
     api = "{{core_url}}/api/v1"
     flow = lambda name: f"{api}/workflow-definitions/s88k_{name}_{{{{s88k_run}}}}"
     recs = f"{api}/records/{TYPE}"
-    admin, second, admin_b = "admin_a_token", "s88k_admin2_token", "admin_b_token"
+    admin, second, auditor, admin_b = "admin_a_token", "s88k_admin2_token", "s88k_auditor_token", "admin_b_token"
     key = {"Idempotency-Key": "{{$guid}}"}
     n = iter(range(1, 200))
     name = lambda text: f"S88K.{next(n)} {text}"
@@ -122,6 +150,7 @@ bru.setVar('{store}', items[0].id);""")
     sign_in("admin@tenant-a", "admin_a", admin,
             "if (!N.v('s88k_run')) bru.setVar('s88k_run', Math.random().toString(16).slice(2, 10));")
     sign_in("the second administrator, admin2@tenant-a, who may not see the salary", "admin2_a", second)
+    sign_in("the auditor, auditor@tenant-a", "auditor_a", auditor)
     sign_in("admin@tenant-b", "admin_b", admin_b)
     add("Who the administrator is, and the group of tenant A's administrators", "GET", api + "/me",
         tests="""N.status(200);
@@ -129,17 +158,68 @@ const admins = N.json().group_paths.find(g => g.path.endsWith('/admins'));
 test('in the group admins', () => expect(admins).to.be.an('object'));
 bru.setVar('s88k_me', N.json().user_id);
 bru.setVar('s88k_admins', admins.id);""")
+    add("The group of tenant A's auditors", "GET", api + "/me", auth=auditor,
+        tests="""N.status(200);
+const auditors = N.json().group_paths.find(g => g.path.endsWith('/auditors'));
+test('in the group auditors', () => expect(auditors).to.be.an('object'));
+bru.setVar('s88k_auditors', auditors.id);""")
     add("Setup: the ticket type", "POST", api + "/entity-types", headers=key,
         pre="// A number prefix is letters only.\nbru.setVar('s88k_prefix', 'Q' + String(bru.getVar('s88k_run') || bru.getEnvVar('s88k_run')).slice(0, 5).replace(/[0-9a-f]/g, c => 'ABCDEFGHIJKLMNOP'[parseInt(c, 16)]));",
         body={"key": TYPE, "name": "S88 ticket {{s88k_run}}", "number_prefix": "{{s88k_prefix}}", "definition": DEFINITION},
         tests="N.status(201);")
-    add("Setup: the administrators read and write the tickets, one of them sees the salary", "PUT", f"{api}/entity-types/{TYPE}/access",
+    add("Setup: the administrators read and write the tickets, one of them sees the salary; the auditor reads those assigned to the auditors", "PUT", f"{api}/entity-types/{TYPE}/access",
         headers={**key, "If-Match": 'W/"0"'},
-        body={"rules": [{"id": "s88-admins", "ops": ["read", "write"], "who": {"groups": ["{{s88k_admins}}"]}}],
+        body={"rules": [{"id": "s88-admins", "ops": ["read", "write"], "who": {"groups": ["{{s88k_admins}}"]}},
+                        {"id": "s88-auditors", "ops": ["read"], "who": {"groups": ["{{s88k_auditors}}"]},
+                         "where": [{"column": "assignment_group_id", "op": "eq", "values": ["{{s88k_auditors}}"]}]}],
               "masks": [{"field": "salary", "read": {"users": ["{{s88k_me}}"]}, "write": {"users": ["{{s88k_me}}"]}}]},
         tests="N.status(200);")
     for flow_name, body in WORKFLOWS.items():
         add(f"Setup: publish the workflow {flow_name}", "POST", flow(flow_name) + "/versions", headers=key, body=body, tests="N.status(201);")
+
+    # ------------------------------------------------------- checks 1 and 2
+    data = "{ title: `S88 ${N.v('s88k_run')} ${mine ? 'board' : 'private'} ${String(i + 1).padStart(2, '0')}`, flow: 'board', ...(mine ? { team: N.v('s88k_auditors') } : {}), ...(q ? { queue: q } : {}) }"
+    add(f"Checks 1 and 2: the last of {len(BOARD)} tickets, which start one run each", "POST", recs, headers=key,
+        desc="Creates the others first, in the script before the request: 3 whose run fails, 20 and 10 that wait. The auditor may read those named `board`, not those named `private`.",
+        pre=LOAD_PRE + f"""const all = {json.dumps(BOARD[:-1])};
+for (const [i, [q, mine]] of all.entries()) {{
+  const r = await N.send({{ url: N.url('{recs}'), method: 'POST', headers: {{ Authorization: 'Bearer ' + N.v('{admin}'), 'Content-Type': 'application/json', 'Idempotency-Key': `s88-${{N.v('s88k_run')}}-board-${{i}}` }},
+    data: JSON.stringify({{ data: {data} }}) }});
+  if (r.status !== 201) throw new Error('ticket ' + (i + 1) + ': HTTP ' + r.status);
+}}""",
+        body={"data": {"title": f"S88 {{{{s88k_run}}}} private {len(BOARD)}", "flow": "board", "queue": BOARD[-1][0]}},
+        tests="N.status(201);")
+    # A count is its number, or "many" when the board says that not all were counted.
+    count = "const count = (c) => c === null ? null : c.not_all_counted ? (c.count === null ? 'many' : 'a number and not all') : c.count;\n"
+    board = lambda *want: count + f"""const b = N.json();
+test('the counts, step by step', () => expect([count(b.failed), b.steps.map(s => [s.key, count(s.runs)]), count(b.hidden)]).to.eql({json.dumps(want)}));
+"""
+    path = "/workflow-definitions/s88k_board_{{s88k_run}}/board"
+    add("Check 1: the board: 3 failed, 20 and 10 waiting", "GET", api + path,
+        pre=LOAD_PRE + f"await K.until('GET', '{path}', b => b.failed.count === 3 && b.steps.reduce((n, s) => n + s.runs.count, 0) === 30 && b.steps.every(s => s.key !== 'sort' || s.runs.count === 0));",
+        tests="N.status(200);\n" + board(3, [["sort", 0], ["at_desk", 20], ["at_lab", 10], ["place_order", 0], ["done", 0]], None) + """bru.setVar('s88k_desk', b.steps[1].id);
+bru.setVar('s88k_lab', b.steps[2].id);""")
+    titles = lambda *nos: f"test('its tickets, oldest first', () => expect(N.json().items.map(i => i.record.title)).to.eql({json.dumps([f'{word} {i:02}' for word, i in nos])}.map(x => `S88 ${{N.v('s88k_run')}} ${{x}}`)));\n"
+    made = [("board" if mine else "private", i + 1) for i, (_, mine) in enumerate(BOARD)]
+    cards = lambda who, entry: api + path + "?runs=" + entry
+    add("Check 1: the failed runs", "GET", cards(admin, "failed"), tests="N.status(200);\n" + titles(*made[:3]) + """test('each says where and why it failed', () => N.json().items.forEach(i => expect([i.state, i.failure.step, i.failure.code, i.failure.exact]).to.eql(['failed', 'place_order', 'validation', true])));""")
+    add("Check 1: the runs at one step", "GET", cards(admin, "{{s88k_lab}}"), tests="N.status(200);\n" + titles(*made[23:]) + "test('all wait', () => N.json().items.forEach(i => expect(i.state).to.eql('waiting')));")
+    no_hint = "test('nothing of the other tickets', () => expect(N.text()).to.not.include('private'));"
+    add("Check 2: the auditor's board: only the tickets the auditor may read", "GET", api + path, auth=auditor,
+        tests="N.status(200);\n" + board(1, [["sort", 0], ["at_desk", 5], ["at_lab", 2], ["place_order", 0], ["done", 0]], None) + no_hint)
+    add("Check 2: the auditor's failed runs", "GET", cards(auditor, "failed"), auth=auditor, tests="N.status(200);\n" + titles(made[0]) + no_hint)
+    add("Check 2: the auditor's runs at one step, one at a time: the page after the last says nothing", "GET", cards(auditor, "{{s88k_lab}}") + "&limit=2", auth=auditor,
+        tests="N.status(200);\n" + titles(*made[23:25]) + "test('no next page', () => expect(N.json().next_cursor).to.eql(undefined));\n" + no_hint)
+    ticket("Check 2: a ticket whose run stands at the step in_line", "crowd", "s88k_crowd", flow="crowd", queue="desk", team="{{s88k_auditors}}")
+    one_run("Check 2: its run waits", "s88k_crowd", "waiting", "s88k_crowd_run")
+    ticket("Check 2: a ticket whose run went past a choice on the salary", "past the salary", "s88k_past", flow="crowd", queue="lab", team="{{s88k_auditors}}", salary="high")
+    one_run("Check 2: its run waits", "s88k_past", "waiting", "s88k_past_run")
+    crowd = "/workflow-definitions/s88k_crowd_{{s88k_run}}/board"
+    add("Check 2: who sees the salary: one run at each step", "GET", api + crowd, tests="N.status(200);\n" + board(0, [["sort", 0], ["in_line", 1], ["peek", 0], ["by_hand", 1], ["done", 0]], None))
+    add("Check 2: the auditor, who doesn't: one is under the hidden step", "GET", api + crowd, auth=auditor,
+        tests="N.status(200);\n" + count + """const b = N.json();
+test('one in line, one hidden', () => expect([count(b.failed), count(b.steps.find(s => s.key === 'in_line').runs), count(b.hidden)]).to.eql([0, 1, 1]));
+test('the hidden steps are not named', () => ['peek', 'by_hand', 'salary"'].forEach(x => expect(N.text()).to.not.include(x)));""")
 
     # ------------------------------------------------------------- check 3
     ticket("Check 3: a ticket without a cost center", "no cost center", "s88k_order", flow="order")
@@ -196,6 +276,9 @@ bru.setVar('s88k_loop', items[0].id);""")
         tests=NO_404 + "\n" + ANSWER + "\nbru.setVar('s88k_answer', answer);")
     add("Check 6, tenants: and tenant A's failed run: the same answer", "POST", retry("s88k_others_run"), auth=admin_b, headers=key,
         tests=NO_404 + "\n" + ANSWER + "\ntest('status, headers and body are the same', () => expect(answer).to.eql(bru.getVar('s88k_answer')));")
+    for what, wf in (("a workflow that doesn't exist", "s88k_nobody"), ("tenant A's workflow: the same answer", "s88k_board")):
+        add(f"Check 6, tenants: tenant B's administrator opens the board of {what}", "GET", f"{api}/workflow-definitions/{wf}_{{{{s88k_run}}}}/board", auth=admin_b,
+            tests=NO_404 + "\n" + ANSWER + ("\nbru.setVar('s88k_answer', answer);" if wf == "s88k_nobody" else "\ntest('status, headers and body are the same', () => expect(answer).to.eql(bru.getVar('s88k_answer')));"))
     run("Check 6, tenants: nobody has retried it", "s88k_others_run", CAN + "\ntest('no retry', () => expect(b.retried_by).to.eql(null));")
 
     # ------------------------------------------------------------- check 7
@@ -214,6 +297,6 @@ test('the answer names nothing behind the branch', () => ['cool_off', 'set_budge
 
     return {
         "dir": "S88-kit", "name": "S88-kit the story's checks",
-        "desc": "Story S88, TICK-1680 (ADR-024 D8, D9, ADR-024-E4), kit TICK-1971: acceptance checks 3, 4, 6 and 7 as requests. Run it with `sh scripts/acceptance/s88.sh`: that adds the users the realm lacks, runs this folder, and then does check 5, two retries at once, the account of a program and the screens. New names in every pass, so it can run again on the same stack.",
+        "desc": "Story S88, TICK-1680 (ADR-024 D8, D9, ADR-024-E4), kit TICK-1971: acceptance checks 1 to 4, 6 and 7 as requests. Run it with `sh scripts/acceptance/s88.sh`: that adds the users the realm lacks, runs this folder, and then does check 5, the 1,001 runs of check 2, two retries at once, the account of a program and the screens. New names in every pass, so it can run again on the same stack.",
         "items": items,
     }

@@ -48,6 +48,18 @@ page() {
 	[ "$code" = 200 ] || { echo "HTTP $code"; return 0; }
 	json "$tmp/body" "$3"
 }
+# board <token> <workflow> <expression on j>: from the board's answer, or the HTTP status
+board() {
+	code=$(call "$1" GET "/api/v1/workflow-definitions/s88k_$2_$RUN/board")
+	[ "$code" = 200 ] || { echo "HTTP $code"; return 0; }
+	json "$tmp/body" "$3"
+}
+# crowd <run>: 1,000 more runs like it, on its ticket. Only their rows: Temporal has no such workflows. The check for
+# dead runs asks about them once their wait, two days, is over.
+crowd() {
+	psql_su "INSERT INTO workflow_ref SELECT (jsonb_populate_record(r, jsonb_build_object('outbox_id', left(r.outbox_id::text, 24) || lpad(to_hex(n), 12, '0')))).*
+		FROM workflow_ref r, generate_series(1, 1000) n WHERE r.tenant_id = '$A' AND r.outbox_id = '$1'" || die "check 2: could not add the runs"
+}
 # content <record>: "<version> <what the workflow wrote> <changes made by workflows>"
 content() {
 	psql_su "SELECT version || ' ' || coalesce(data->>'outcome', 'none') || ' ' || (SELECT count(*) FROM audit_log a WHERE a.tenant_id = r.tenant_id AND a.subject_id = r.id AND a.source = 'workflow')

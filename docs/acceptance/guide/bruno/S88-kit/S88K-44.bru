@@ -1,23 +1,22 @@
 meta {
-  name: S88K.44 Check 7: stop the second one
+  name: S88K.44 Check 4: the failed run names its retry
   type: http
   seq: 44
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-runs/{{s88k_stop_run}}:stop
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}
   body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
   const b = N.json();
-  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'stopped']]));
+  test('already retried', () => expect([b.retry, b.retried_by.id]).to.eql([{ allowed: false, reason: 'already_retried' }, N.v('s88k_retried')]));
 }

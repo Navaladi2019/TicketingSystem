@@ -1,30 +1,29 @@
 meta {
-  name: S88K.37 Check 6, tenants: tenant B's administrator retries a run that doesn't exist
+  name: S88K.37 Check 3: its run fails
   type: http
   seq: 37
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-runs/00000000-0000-4000-8000-000000000000:retry
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}/runs
   body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_b_token}}
-  Idempotency-Key: {{$guid}}
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}/runs', ({ items }) => items.some(i => i.state === 'failed'));
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(404);
-  test('problem+json, code not_found, no instance', () => {
-    expect(N.header('Content-Type') || '').to.include('application/problem+json');
-    expect(N.json().code).to.eql('not_found');
-    expect(N.json()).to.not.have.property('instance');
-  });
-  const id = N.header('X-Request-Id');
-  const headers = Object.entries(res.getHeaders()).filter(([k]) => !/^(date|x-request-id|(x-)?ratelimit.*|traceparent|traceresponse)$/i.test(k)).sort();
-  const answer = JSON.stringify([res.getStatus(), headers, id ? N.text().split(id).join('<request id>') : N.text()]);
-  bru.setVar('s88k_answer', answer);
+  N.status(200);
+  const items = N.json().items;
+  test('one run, failed', () => expect(items.map(i => i.state)).to.eql(['failed']));
+  bru.setVar('s88k_failed', items[0].id);
 }

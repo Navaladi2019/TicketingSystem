@@ -1,11 +1,11 @@
 meta {
-  name: S88K.7 Setup: publish the workflow orders
+  name: S88K.7 Setup: the ticket type
   type: http
   seq: 7
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_orders_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/entity-types
   body: json
   auth: none
 }
@@ -18,41 +18,106 @@ headers {
 
 body:json {
   {
-    "format": "nava.workflow/v1",
-    "trigger": {
-      "on": "record.created",
-      "entity": "s88k_ticket_{{s88k_run}}",
-      "when": {
-        "field": {
-          "path": "/flow",
-          "op": "eq",
-          "value": "order"
-        }
-      }
-    },
-    "start": "pause",
-    "steps": [
-      {
-        "key": "pause",
-        "type": "timer",
-        "duration": "PT1S",
-        "next": "place_order"
-      },
-      {
-        "key": "place_order",
-        "type": "update_record",
-        "set": {
-          "ordered": "yes"
+    "key": "s88k_ticket_{{s88k_run}}",
+    "name": "S88 ticket {{s88k_run}}",
+    "number_prefix": "{{s88k_prefix}}",
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "flow": {
+            "type": "string",
+            "enum": [
+              "none",
+              "order",
+              "budget",
+              "wait",
+              "chain",
+              "board",
+              "crowd"
+            ]
+          },
+          "queue": {
+            "type": "string",
+            "enum": [
+              "desk",
+              "lab"
+            ]
+          },
+          "team": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "salary": {
+            "type": "string",
+            "enum": [
+              "low",
+              "high"
+            ]
+          },
+          "cost_center": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ordered": {
+            "type": "string",
+            "enum": [
+              "yes"
+            ]
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "hop": {
+            "type": "string"
+          }
         },
-        "next": "done"
+        "dependentRequired": {
+          "ordered": [
+            "cost_center"
+          ]
+        }
       },
-      {
-        "key": "done",
-        "type": "end",
-        "result": "ordered"
+      "fixed_columns": {
+        "state": "state",
+        "team": "assignment_group_id"
+      },
+      "states": {
+        "initial": "open",
+        "states": [
+          "open",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "open",
+            "to": "closed"
+          }
+        ]
       }
-    ]
+    }
   }
+}
+
+script:pre-request {
+  // A number prefix is letters only.
+  bru.setVar('s88k_prefix', 'Q' + String(bru.getVar('s88k_run') || bru.getEnvVar('s88k_run')).slice(0, 5).replace(/[0-9a-f]/g, c => 'ABCDEFGHIJKLMNOP'[parseInt(c, 16)]));
 }
 
 tests {

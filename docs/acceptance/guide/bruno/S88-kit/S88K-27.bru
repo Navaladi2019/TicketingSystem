@@ -1,22 +1,24 @@
 meta {
-  name: S88K.27 Check 4: the failed run names its retry
+  name: S88K.27 Check 2: the auditor's board: only the tickets the auditor may read
   type: http
   seq: 27
 }
 
 get {
-  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_board_{{s88k_run}}/board
   body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
+  Authorization: Bearer {{s88k_auditor_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
   N.status(200);
+  const count = (c) => c === null ? null : c.not_all_counted ? (c.count === null ? 'many' : 'a number and not all') : c.count;
   const b = N.json();
-  test('already retried', () => expect([b.retry, b.retried_by.id]).to.eql([{ allowed: false, reason: 'already_retried' }, N.v('s88k_retried')]));
+  test('the counts, step by step', () => expect([count(b.failed), b.steps.map(s => [s.key, count(s.runs)]), count(b.hidden)]).to.eql([1, [["sort", 0], ["at_desk", 5], ["at_lab", 2], ["place_order", 0], ["done", 0]], null]));
+  test('nothing of the other tickets', () => expect(N.text()).to.not.include('private'));
 }

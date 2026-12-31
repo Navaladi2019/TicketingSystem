@@ -1,21 +1,22 @@
 meta {
-  name: S88K.28 Check 4: retry it again: refused
+  name: S88K.28 Check 2: the auditor's failed runs
   type: http
   seq: 28
 }
 
-post {
-  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}:retry
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_board_{{s88k_run}}/board?runs=failed
   body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
+  Authorization: Bearer {{s88k_auditor_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('already_retried', 409);
+  N.status(200);
+  test('its tickets, oldest first', () => expect(N.json().items.map(i => i.record.title)).to.eql(["board 01"].map(x => `S88 ${N.v('s88k_run')} ${x}`)));
+  test('nothing of the other tickets', () => expect(N.text()).to.not.include('private'));
 }

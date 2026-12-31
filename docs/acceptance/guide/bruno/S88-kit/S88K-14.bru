@@ -1,11 +1,11 @@
 meta {
-  name: S88K.14 Setup: publish the workflow hop5
+  name: S88K.14 Setup: publish the workflow hop1
   type: http
   seq: 14
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop5_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop1_{{s88k_run}}/versions
   body: json
   auth: none
 }
@@ -20,13 +20,13 @@ body:json {
   {
     "format": "nava.workflow/v1",
     "trigger": {
-      "on": "record.updated",
+      "on": "record.created",
       "entity": "s88k_ticket_{{s88k_run}}",
       "when": {
         "field": {
-          "path": "/hop",
+          "path": "/flow",
           "op": "eq",
-          "value": "4"
+          "value": "chain"
         }
       }
     },
@@ -36,7 +36,7 @@ body:json {
         "key": "pass_on",
         "type": "update_record",
         "set": {
-          "hop": "5"
+          "hop": "1"
         },
         "next": "done"
       },

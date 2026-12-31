@@ -1,11 +1,11 @@
 meta {
-  name: S88K.10 Setup: publish the workflow hop1
+  name: S88K.10 Setup: publish the workflow crowd
   type: http
   seq: 10
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop1_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_crowd_{{s88k_run}}/versions
   body: json
   auth: none
 }
@@ -26,18 +26,52 @@ body:json {
         "field": {
           "path": "/flow",
           "op": "eq",
-          "value": "chain"
+          "value": "crowd"
         }
       }
     },
-    "start": "pass_on",
+    "start": "sort",
     "steps": [
       {
-        "key": "pass_on",
-        "type": "update_record",
-        "set": {
-          "hop": "1"
-        },
+        "key": "sort",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/queue",
+            "op": "eq",
+            "value": "lab",
+            "next": "peek"
+          }
+        ],
+        "default": "in_line"
+      },
+      {
+        "key": "in_line",
+        "type": "wait_signal",
+        "name": "record_changed",
+        "timeout": "P2D",
+        "on_timeout": "done",
+        "next": "done"
+      },
+      {
+        "key": "peek",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/salary",
+            "op": "eq",
+            "value": "high",
+            "next": "by_hand"
+          }
+        ],
+        "default": "done"
+      },
+      {
+        "key": "by_hand",
+        "type": "wait_signal",
+        "name": "record_changed",
+        "timeout": "P2D",
+        "on_timeout": "done",
         "next": "done"
       },
       {

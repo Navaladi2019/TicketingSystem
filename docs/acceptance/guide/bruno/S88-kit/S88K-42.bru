@@ -1,32 +1,21 @@
 meta {
-  name: S88K.42 Check 7: a ticket for the diagram: stopped
+  name: S88K.42 Check 3: the ticket has the change
   type: http
   seq: 42
 }
 
-post {
-  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}
-  body: json
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}
+  body: none
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
-  Content-Type: application/json
-}
-
-body:json {
-  {
-    "data": {
-      "title": "S88 {{s88k_run}} stopped",
-      "flow": "wait"
-    }
-  }
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
-  bru.setVar('s88k_stop', N.json().id);
+  N.status(200);
+  test('version 3: created, corrected, ordered', () => expect([N.json().version, N.json().data.ordered]).to.eql([3, 'yes']));
 }

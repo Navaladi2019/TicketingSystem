@@ -1,11 +1,11 @@
 meta {
-  name: S88K.11 Setup: publish the workflow hop2
+  name: S88K.11 Setup: publish the workflow orders
   type: http
   seq: 11
 }
 
 post {
-  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop2_{{s88k_run}}/versions
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_orders_{{s88k_run}}/versions
   body: json
   auth: none
 }
@@ -20,29 +20,36 @@ body:json {
   {
     "format": "nava.workflow/v1",
     "trigger": {
-      "on": "record.updated",
+      "on": "record.created",
       "entity": "s88k_ticket_{{s88k_run}}",
       "when": {
         "field": {
-          "path": "/hop",
+          "path": "/flow",
           "op": "eq",
-          "value": "1"
+          "value": "order"
         }
       }
     },
-    "start": "pass_on",
+    "start": "pause",
     "steps": [
       {
-        "key": "pass_on",
+        "key": "pause",
+        "type": "timer",
+        "duration": "PT1S",
+        "next": "place_order"
+      },
+      {
+        "key": "place_order",
         "type": "update_record",
         "set": {
-          "hop": "2"
+          "ordered": "yes"
         },
         "next": "done"
       },
       {
         "key": "done",
-        "type": "end"
+        "type": "end",
+        "result": "ordered"
       }
     ]
   }
