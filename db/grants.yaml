@@ -436,7 +436,7 @@ roles:
       tenant_ai_settings: { SELECT: [] }
       ai_model_config: { SELECT: [] }
       agent_version: { SELECT: [] }
-      agent_run: { SELECT: [], INSERT: [], UPDATE: [status, exit, applied_count, closed_at, usage, cost_micros, chain_head] }
+      agent_run: { SELECT: [], INSERT: [], UPDATE: [status, exit, applied_count, closed_at, usage, cost_micros, chain_head, offered_actions, actions_left_out] }
       agent_turn: { SELECT: [], INSERT: [] }
       agent_action: { SELECT: [], INSERT: [], UPDATE: [status] }
       ai_suggestion: { SELECT: [], INSERT: [], UPDATE: [status, decided_at] }

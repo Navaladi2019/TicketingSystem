@@ -53,6 +53,8 @@ erDiagram
         text status
         text exit "the path taken"
         smallint applied_count
+        text_array offered_actions "NULL = not asked yet"
+        boolean actions_left_out
         bigint cost_micros "NULL = unknown"
         timestamptz closed_at "set = ended, for good"
     }
@@ -101,7 +103,7 @@ foreign key starts with `tenant_id`.
 | `tenant_ai_settings` | read, insert, update | read | reads the retention days of every tenant |
 | `ai_model_config` | read, insert, update `state` | read | |
 | `agent_version` | read, insert | read | |
-| `agent_run` | read; stop an open run | read, insert, update the state, cost and chain head | reads the ids |
+| `agent_run` | read; stop an open run | read, insert, update the state, cost, chain head and offered actions | reads the ids |
 | `agent_turn` | | read, insert | sets `content` to NULL |
 | `agent_action` | | read, insert, update `status` | sets `target` to NULL |
 | `ai_suggestion` | read all but `payload`; decide an open one | read, insert, update `status`, `decided_at` | sets `payload` to NULL |
@@ -194,6 +196,7 @@ a runtime role, and no query looks up runs by record yet.
 | `…010400_ai_suggestion` | `principals`: the same |
 | `…010500_workflow_ref_ai_applied` | `workflow_ref`: a catalogue change, no rewrite |
 | `…010600`, `…010700` | Validate the two checks; reads and writes go on |
+| `…030000_agent_run_offered_actions`, `…030100` (TICK-1354) | `agent_run`: a catalogue change, then its check is validated |
 
 Each file locks one older table, with `lock_timeout` 5 s. Each down refuses
 (`55006`) while there is data to lose.
