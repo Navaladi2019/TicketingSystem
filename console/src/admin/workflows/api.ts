@@ -1,6 +1,6 @@
 // The WorkflowClient over the public API, through @nava/sdk. A workflow's `body` is read from and written to the
 // response text: JSON.parse rounds the long numbers that the engine compares exactly.
-import { NavaProblem, type NavaClient, type WorkflowDefinitionSummary } from "@nava/sdk"
+import { NavaProblem, RateLimited, type NavaClient, type WorkflowDefinitionSummary } from "@nava/sdk"
 
 import { WorkflowError, type CheckResult, type Problem, type RecordField, type RecordType, type StepType, type WorkflowClient, type WorkflowDraft, type WorkflowSummary } from "./client"
 import { FORMAT, readBody, writeBody } from "./model"
@@ -131,6 +131,65 @@ function keyFrom(name: string): string {
   return slug.length < 2 ? "workflow" : slug
 }
 
+/**
+ * The API allows a tenant 50 requests a second with a burst of 100 (TICK-1970, Build 9), and the record types are one
+ * request each: they are read a few at a time, and a refused request is repeated alone.
+ */
+const TYPES_AT_ONCE = 5
+const REPEATS = 3
+/** How long the types the list has read are still good enough for the builder that opens from it. */
+const JUST_READ_MS = 30_000
+
+/** The types last read over one API client, for one builder to take. The list and the builder each make their own client. */
+const justRead = new WeakMap<NavaClient, { at: number; words: string; types: RecordType[] }>()
+
+function pause(seconds: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer)
+      reject(signal!.reason as Error)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop)
+      resolve()
+    }, seconds * 1000)
+    signal?.addEventListener("abort", stop, { once: true })
+  })
+}
+
+/** One request, repeated after `Retry-After` while the answer is 429. Nothing is sent once `signal` is aborted. */
+async function patient<T>(send: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (let repeats = 0; ; repeats++) {
+    signal?.throwIfAborted()
+    try {
+      return await send()
+    } catch (error) {
+      if (!(error instanceof RateLimited) || repeats >= REPEATS) throw error
+      await pause(error.retryAfter ?? 1, signal)
+    }
+  }
+}
+
+/** `work` over every item, in order, at most `limit` at a time. After one fails, no other is started. */
+async function atMost<T, R>(limit: number, items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = []
+  let next = 0
+  let failed = false
+  const worker = async () => {
+    while (!failed && next < items.length) {
+      const i = next++
+      try {
+        out[i] = await work(items[i]!)
+      } catch (error) {
+        failed = true
+        throw error
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return out
+}
+
 async function pages<T>(read: (cursor?: string) => Promise<{ items: T[]; next_cursor?: string | null }>): Promise<T[]> {
   const out: T[] = []
   let cursor: string | undefined
@@ -145,7 +204,8 @@ async function pages<T>(read: (cursor?: string) => Promise<{ items: T[]; next_cu
 export function createWorkflowClient(api: NavaClient, words: Words): WorkflowClient {
   /** A create that may or may not have reached the server. */
   let unanswered: { wanted: string; key: string; request: string; idempotencyKey: string } | undefined
-  const definitions = () => pages<WorkflowDefinitionSummary>((cursor) => api.workflows.list({ ...(cursor ? { cursor } : {}), limit: 100 }))
+  const definitionsPage = (cursor?: string) => api.workflows.list({ ...(cursor ? { cursor } : {}), limit: 100 })
+  const definitions = () => pages<WorkflowDefinitionSummary>(definitionsPage)
   const refused = async <T,>(work: Promise<T>): Promise<T> => {
     try {
       return await work
@@ -154,26 +214,27 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
     }
   }
 
-  async function draft(key: string): Promise<{ draft: WorkflowDraft; etag: string | null }> {
+  async function draft(key: string, signal?: AbortSignal): Promise<{ draft: WorkflowDraft; etag: string | null }> {
     try {
-      const { text, etag } = await api.workflows.draft(key)
+      const { text, etag } = await patient(() => api.workflows.draft(key), signal)
       return { draft: draftFrom(key, text), etag }
     } catch (error) {
       if (!(error instanceof NavaProblem && error.status === 404)) throw error
     }
     // No draft: the live version is the start of one.
-    const live = (await api.workflows.versions(key, { limit: 1 })).items[0]!
-    return { draft: draftFrom(key, (await api.workflows.version(key, live.version)).text, live.version), etag: null }
+    const live = (await patient(() => api.workflows.versions(key, { limit: 1 }), signal)).items[0]!
+    const { text } = await patient(() => api.workflows.version(key, live.version), signal)
+    return { draft: draftFrom(key, text, live.version), etag: null }
   }
 
   return {
-    async whoami() {
-      const me = await api.me.get()
+    async whoami({ signal } = {}) {
+      const me = await patient(() => api.me.get(), signal)
       return { admin: me.group_paths.some((g) => g.path.replace(/^\/+/, "") === "admins"), time_zone: me.time_zone ?? me.tenant_time_zone ?? "UTC" }
     },
-    list: () =>
+    list: ({ signal } = {}) =>
       refused(
-        definitions().then((rows) =>
+        pages<WorkflowDefinitionSummary>((cursor) => patient(() => definitionsPage(cursor), signal)).then((rows) =>
           rows.map(
             (r): WorkflowSummary => ({
               key: r.key,
@@ -188,23 +249,30 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
           ),
         ),
       ),
-    recordTypes: () =>
+    recordTypes: ({ signal, recent } = {}) =>
       refused(
         (async () => {
-          const types = await pages((cursor) => api.entityTypes.list({ ...(cursor ? { cursor } : {}), limit: 200 }))
+          const wording = JSON.stringify(words)
+          const kept = recent ? justRead.get(api) : undefined
+          if (kept) {
+            justRead.delete(api)
+            if (kept.words === wording && Date.now() - kept.at < JUST_READ_MS) return kept.types
+          }
+          const types = await pages((cursor) => patient(() => api.entityTypes.list({ ...(cursor ? { cursor } : {}), limit: 200 }), signal))
           // Only a tenant admin may list teams; an auditor edits nothing.
-          const teams = await pages((cursor) => api.groups.list(cursor ? { cursor } : {})).catch((error: unknown) => {
+          const teams = await pages((cursor) => patient(() => api.groups.list(cursor ? { cursor } : {}), signal)).catch((error: unknown) => {
             if (error instanceof NavaProblem && error.status === 403) return []
             throw error
           })
           const options = teams.map((g) => ({ value: g.id, label: g.path.replace(/^\/+/, "") }))
-          return Promise.all(
-            types.map(async (t): Promise<RecordType> => ({ key: t.key, label: t.name, ...recordFields(await api.entityTypes.get(t.key), options, words) })),
-          )
+          const out = await atMost(TYPES_AT_ONCE, types, async (t): Promise<RecordType> => ({ key: t.key, label: t.name, ...recordFields(await patient(() => api.entityTypes.get(t.key), signal), options, words) }))
+          // The builder's own read is not kept: only one that another page can use.
+          if (!recent) justRead.set(api, { at: Date.now(), words: wording, types: out })
+          return out
         })(),
       ),
-    stepTypes: () => refused(api.workflows.stepTypes() as Promise<unknown> as Promise<StepType[]>),
-    draft: (key) => refused(draft(key)),
+    stepTypes: ({ signal } = {}) => refused(patient(() => api.workflows.stepTypes() as Promise<unknown> as Promise<StepType[]>, signal)),
+    draft: (key, { signal } = {}) => refused(draft(key, signal)),
     saveDraft: (key, content, etag) => refused(api.workflows.saveDraft(key, draftRequest(content), { etag }).then((r) => ({ etag: r.etag, saved_at: new Date().toISOString() }))),
     createDraft: ({ name, entity, on, field }) =>
       refused(
