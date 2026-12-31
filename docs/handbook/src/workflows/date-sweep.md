@@ -6,7 +6,7 @@ build: production
 workflows: [date.sweep]
 activities: [date.sweep.Book, date.sweep.Sweep]
 adrs: [ADR-019, ADR-001, ADR-001-A5, ADR-006, ADR-024]
-stories: [S77, S78, S90, S80]
+stories: [S77, S78, S90, S80, S89]
 invariants: [I1, I2, I6, I7, I9]
 operations: [restartDateSweep, publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState]
 tables: [date_sweep_head, date_sweep_state, date_trigger_fired, outbox, cascade_start, workflow_definitions, workflow_definition_versions, rfv_ts, records]
@@ -195,6 +195,8 @@ Switching it on again starts the chain if needed. What happens to dates that cam
 | before the first sweep after a publish with `include_already_due` | start, as that publish asked |
 
 To start the ones that were left out, use the two publishes described [above](#publish-one).
+
+Since [S89](../stories/s89.md) every publish and switch-on also books the tenant's [hourly run check](run-check.md). For a date workflow, both lock `date_sweep_head` before they book the check, so the two can't deadlock.
 
 ## What happens on a renewal
 

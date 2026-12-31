@@ -2,10 +2,10 @@
 title: "The fulfiller workspace"
 section: system
 status: delivered
-sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md, docs/acceptance/S55/README.md, console/test/component/ticket-layout.test.tsx]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-014, ADR-015]
-stories: [S48, S47, S46, S76, S60, S61, S55]
-operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups]
+sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md, docs/acceptance/S55/README.md, console/test/component/ticket-layout.test.tsx, console/src/runs/RunsCard.tsx, console/src/runs/client.ts, console/test/component/ticket-runs.test.tsx, console/e2e/s89-kit.spec.ts]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-014, ADR-015, ADR-024]
+stories: [S48, S47, S46, S76, S60, S61, S55, S89]
+operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups, listRecordRuns]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
 ---
@@ -41,9 +41,10 @@ Every call goes through `@nava/sdk` with the session's token. The tenant is the 
 | The ticket, tenant admins only | `listGroups` | Every live group of the tenant, for the group picker (S76) |
 | The ticket | `listRecordComments`, `addRecordComment` | Public replies and work notes |
 | The ticket | `getRecordHistory` | Who changed what |
+| The ticket | `listRecordRuns` | The **Workflows** card (S89) |
 | The queue and the ticket | `listPrincipals` | People's names for the ids |
 
-<!-- gen:operations ids=getMe,listEntityTypes,getEntityType,getEntityTypeCapabilities,listRecords,createRecord,getRecord,patchRecord,listRecordComments,addRecordComment,getRecordHistory,listPrincipals,listGroups -->
+<!-- gen:operations ids=getMe,listEntityTypes,getEntityType,getEntityTypeCapabilities,listRecords,createRecord,getRecord,patchRecord,listRecordComments,addRecordComment,getRecordHistory,listPrincipals,listGroups,listRecordRuns -->
 
 The queue and the ticket refresh every 30 seconds and when the window gets focus.
 
@@ -215,6 +216,20 @@ The page does not lose your work when you leave. While there is unsaved field te
 
 A field's text stays in the box when its save fails, so you can try again by leaving the field again. A background refresh never removes a field you have typed into, unless you may no longer read it; then it is removed with a notice and its stored value is not shown.
 
+### Workflows on a ticket (S89)
+
+Built by [S89](../stories/s89.md). The **Workflows** card is under the dates. It lists the workflow runs on this ticket, newest first, each with its state.
+
+| What the server answers | What the card shows |
+|---|---|
+| Runs | Name and state. **View run** only for a tenant admin or auditor (`can_open`); it opens the [run page](console-admin.md#one-workflow-run-s89) |
+| A failed run, and you can't open it | "A tenant admin can see why." |
+| No runs | "No workflow runs in the last 30 days" |
+| 403 or 404 | No card |
+| No answer | The error and **Try again**. If you raised the ticket, no card, because you may not be meant to have one |
+
+The card asks once, when the page opens. A run that starts later shows after a reload.
+
 ### Masked fields
 
 The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, the No group tab, New ticket and the ticket, on a stub API and on the real stack (TICK-1389, S49); types with categories have [their own walk](../security/09-acl-masks-read.md#types-with-categories-s60). See [ACL and masks on reads](../security/09-acl-masks-read.md).
@@ -245,6 +260,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | The ticket: work note | [Work note](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=11c9bac901544bc5b11b342464fc6cff), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=0dea6dec4ee54383aab6d02d29e92dcb) |
 | The ticket: history | [History](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=95891c7016014540ac366bf4c96f2506), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=136a345ab4a04792af496415d51fa6b1) |
 | The ticket: conflict | [Record Detail, Edit Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=742a8259b3de419c9e0ab36407fe15bd), [Edit conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=16b483bcf8a34354ab7c0ce5621d59ee), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d9fbc4bde4664488ad72c2a23ba951f1) |
+| The ticket: workflows (S89) | [Running](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=542cad413b234bbaa2b9d5108238e0ec), [Several runs](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e4c305f3bfaa454e810b5215a04c2a33), [Card states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=798b7642743b4d8f964f7b41402cea5d) |
 | The ticket: view only | [View only](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b19e5a810dc44a668e79008f57e6ec3d), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=54aeae32e6ef4d20bf41059ccf6b2c57) |
 | The ticket: resolving | [Resolve dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=359242f3c3b342abbbaa4a0ee3550d53), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3f94076226e34cb1ab015faace23f5c8) |
 | The ticket: resolved | [Resolved toast](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3099fe907d514cff819e1a2f29c61ac4), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3e4232056b1c4df3b2409838355330c6) |
@@ -265,6 +281,7 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 | A category change that can't be completed, and never naming a hidden field (S61) | `console/test/component/admin-categories.test.tsx`, `admin-categories-masked.test.tsx` |
 | The layout: pinned bar, sections, a masked section gone, category sections (S55) | `console/test/component/ticket-layout.test.tsx`; on a real stack, step 4 of `console/e2e/s55-kit.spec.ts` |
 | Resolve hidden once resolved, a failed save with a queued edit, lost write access, a hanging save | `console/test/component/ticket-s48-fixes.test.tsx` |
+| The **Workflows** card, every state and who gets it (S89) | `console/test/component/ticket-runs.test.tsx`; on a real stack, `console/e2e/s89-kit.spec.ts` |
 | A note never becomes a reply; edited text never reaches a URL | `console/test/component/ticket-security.test.tsx` |
 | The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |
 | The queue and New ticket, in three browsers on the stub | `console/e2e/workspace-stub.spec.ts` |

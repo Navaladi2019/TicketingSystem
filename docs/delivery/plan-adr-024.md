@@ -84,7 +84,7 @@ flowchart LR
 | P24-23 | S88 | `frontend-dev` | Board, **Retry** | P24-21, P24-22, Stitch |
 | P24-24, 25 | S88 | `qa`, Technical Lead | Kit, handbook | P24-23 |
 
-S89 has eight tasks, because it needs five roles and its Temporal policy needs a review of its own.
+S89 has six tasks (changed 2026-12-31 from eight): TICK-1957 (P24-02), TICK-1946 (P24-03, P24-04), TICK-1958 (P24-05, P24-06), TICK-1947 (P24-07), TICK-1959 (P24-08) and TICK-1960 (P24-09). It needs five roles, and its Temporal policy is a PR of its own.
 
 ```mermaid
 gantt
@@ -165,21 +165,13 @@ gantt
 
 ## Contracts between the tasks
 
-**1 · Columns on `workflow_ref`.** P24-01: `outcome`, `failed_step_id`, `failure_code`. TICK-1589: the position, `walk_step_id`, `walk_scheduled_at`, `walk_attempt`, `definition_id`. P24-02: `needs_attention_at`, chain of starters. P24-11: `retry_of`, `write_key_run_id`, `start_step_id`.
+**1 · Columns on `workflow_ref`.** P24-01: `outcome`, `failed_step_id`, `failure_code`. TICK-1589: the position, `walk_step_id`, `walk_scheduled_at`, `walk_attempt`, `definition_id`. P24-02: `needs_attention_at`, and the columns for the chain of starters, which TICK-1946 (P24-03) writes. P24-11: `retry_of`, `write_key_run_id`, `start_step_id`.
 
 **1a · Form description of a step type:** in TICK-1881, "Contract: the form description". P24-12 serves it and P24-16 draws from it. **Start row of a retry:** in TICK-1884. P24-21 writes it.
 
 **2 · `StepRef`** (TICK-1589 sends, P24-03 stores): `from_step_id` and `from_exit`, both UUIDs. `from_exit` comes from one fixed table in `internal/workerguard`; the API returns the word.
 
-**3 · Run in the API** (P24-05 and P24-06 build it, P24-07 uses it; both agree on `openapi.yaml` before P24-07 starts):
-
-| Field | On the ticket's list | On one run |
-|---|---|---|
-| `id`, `workflow {key, name}`, `state`, `result {key, label}` | Yes; `result` is left out if there is none **or** it is hidden | Yes |
-| `can_view` | Yes: shows **View run** | — |
-| `can_stop`, `needs_attention`, `steps`, `further_steps_hidden`, `earlier_steps_not_recorded`, `failure {step, code}`, times | — | Yes, as D8 allows |
-
-`state` is `running`, `waiting`, `finished`, `failed`, `stopped`, `not_recorded` or `unknown`.
+**3 · Run in the API** (TICK-1958 built it, TICK-1947 uses it): the contract is in the description of TICK-1947 and, as built, in `api/paths/workflow-runs.yaml` and `api/paths/records.yaml`. The table that stood here is replaced by it.
 
 **4 · Who may see what** (P24-05 builds it; P24-06, P24-21 and P24-22 use it): one function from a definition version, the reader's mask and the run's chain of starters to "run hidden", the hidden steps, the hidden choices, and "has a hidden choice". No other code decides this. **Since [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-28):** a run started by a hidden choice is hidden (D8-a), and leaving a hidden choice doesn't show (D8-b). A step is a hidden choice however many ways out it has. S39 uses the function too, for AI runs, with the copy on `agent_run` (D-13-20 in PLAN-013). **A refused change:** `on_rejected` stays visible even if the cause was a unique value on a record the reader can't see. The run page shows only the way out, never a reason, and the failure code stays `validation` (Solution Architect, 2026-12-29, TICK-1938; AR-TICK-1881-01). What each story builds: [PLAN-013](plan-adr-012.md#what-adr-012-a3-changes).
 

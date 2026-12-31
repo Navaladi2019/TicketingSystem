@@ -3,13 +3,13 @@ title: "Outbox, relay and worker: the durable path"
 section: workflows
 status: delivered
 build: production
-workflows: [audit.seal, nava.interpreter, date.sweep]
+workflows: [audit.seal, nava.interpreter, date.sweep, run.check]
 activities: [nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-012, ADR-019, ADR-021, ADR-024, ADR-027]
 invariants: [I2, I6, I7, I9]
-stories: [S36, S77, S78, S103]
+stories: [S36, S77, S78, S103, S89]
 tables: [outbox, workflow_ref, cascade_start, audit_chain_head, date_sweep_head, date_trigger_fired]
-packages: [internal/outbox, internal/relay, internal/workerguard, internal/datesweep, cmd/nava-relay, cmd/nava-worker]
+packages: [internal/outbox, internal/relay, internal/workerguard, internal/datesweep, cmd/nava-relay, cmd/nava-worker, internal/runcheck]
 sources:
   - docs/architecture/outbox-producer.md
   - docs/architecture/outbox-relay.md
@@ -48,6 +48,7 @@ sources:
   - internal/workerguard/dedupe.go:13,31
   - internal/workerguard/workflowref.go:35,65-67,172-177
   - internal/workerguard/runclose.go
+  - internal/outbox/runcheck.go
 tests:
   - TestStartRequest
   - TestSignalRequest
@@ -92,6 +93,7 @@ tests:
   - TestTICK1345RepeatedNumberIsRefused
   - TestCloseWritesTheOutcome
   - TestFirstCloseWins
+  - TestEnqueueRunCheck
 ---
 
 Every Temporal workflow on `main` is started or signalled from one place: an `outbox` row written in the same tenant transaction as the change that caused it (I6). `nava-relay` is the only process that turns a row into a Temporal call, and `nava-worker` runs the workflow behind the `workerguard` interceptor. `nava-core` never starts a workflow; it talks to Temporal only for its readiness probe.
@@ -103,6 +105,7 @@ These workflow start kinds are listed in `internal/outbox/outbox.go`. Each has o
 | `audit.seal` | `outbox.EnqueueSeal` | production build, runs in the stack | [Audit sealer](audit-seal.md) |
 | `nava.interpreter` | `outbox.EnqueueStart`, under a `cascade.Claim` | production build, runs in the stack since S11b | [Workflow interpreter](nava-interpreter.md) |
 | `date.sweep` | `outbox.EnqueueDateSweep`, under the tenant's locked `date_sweep_head` | production build, runs in the stack since S77; a tenant's first `date.due` publish (S78) books its first run | [Date sweep](date-sweep.md) |
+| `run.check` | `outbox.EnqueueRunCheck`, one row per tenant and time slot | production build, runs in the stack since [S89](../stories/s89.md); booked by the first publish or switch-on | [Hourly run check](run-check.md) |
 
 **`date.sweep` rows (S77, ADR-019 D11).** The dedupe key is `date.sweep:<head version>`, so two bookers of one version write one row; `EnqueueAtVersion` and plain `Enqueue` refuse the kind and that key prefix. A row may be available later (`DateSweepDelay`, the sweep interval). Like `audit.seal`, it has no `workflow_ref` row. The relay starts it as `t:<tenant>:date.sweep:<outbox id>`; a run that finds it is not the head's `next_outbox_id` books nothing, so a redelivered or stale start is harmless.
 
@@ -161,6 +164,7 @@ sequenceDiagram
 | Record write pipeline `EventSink`, date already due (S77) | `nava.interpreter` start for a `date.due` definition whose date the write set and which is already due | `datesweep.Fire`: one `date_trigger_fired` row, then `cascade.ClaimStart` and `outbox.EnqueueStart` | `internal/records/pipeline/eventsink/eventsink.go`, `internal/datesweep/fire.go` |
 | Date sweep (`date.sweep.Sweep`, S77) | `nava.interpreter` start for each due record | `datesweep.Fire` with `cascade.ClaimRootStart` (a new origin) | `internal/datesweep/sweep.go` |
 | Date sweep (`date.sweep.Book`), the restart route (S77) and the publish of a `date.due` version (S78, `datesweep.EnsureChain`) | the tenant's next `date.sweep` start | `outbox.EnqueueDateSweep`, under the locked head | `internal/datesweep/chain.go`, `internal/datesweep/restart.go` |
+| Run check (`run.check.Book`), and a publish or switch-on of any workflow (S89, `runcheck.EnsureChain`) | the tenant's next `run.check` start | `outbox.EnqueueRunCheck`. The dedupe key names the time slot the check is due in (the due time rounded down to the interval), so two bookers with the same interval write one row. A publish books with the default hour; with a worker interval that doesn't divide an hour, it can add one extra check, and that chain ends at its next booking | `internal/runcheck/chain.go`, `internal/outbox/runcheck.go` |
 | Sealer A1 (`audit.seal.Reschedule`) | next `audit.seal` start | `outbox.EnqueueSeal` with `WithDelay` (10 s with pending work, else the stored interval, up to 300 s) | `internal/audit/seal/seal.go:140`, `internal/outbox/outbox.go:456` |
 | `chain:reseed` | a new `audit.seal` lineage | `outbox.EnqueueReseed`, its own dedupe key | `internal/audit/reseed/reseed.go:72` |
 | Onboarding (`nava-onboard`) | the tenant's first `audit.seal` start | a plain `INSERT` with the same column list as `EnqueueSeal` | `internal/onboard/store.go:358-404` |
@@ -178,7 +182,7 @@ sequenceDiagram
 | A start | 0 |
 | A signal from a save | `greatest(signal_seq + 1, record version)`, also written back to `signal_seq` |
 | A signal without a save (the ADR-012 D11 rule; no producer or function yet, S38) | `signal_seq + 1` |
-| Audit seal, date sweep, field index, schema backfill | their own numbers, unchanged: they have no `workflow_ref` row |
+| Audit seal, date sweep, run check, field index, schema backfill | their own numbers, unchanged: they have no `workflow_ref` row |
 
 ```mermaid
 sequenceDiagram
