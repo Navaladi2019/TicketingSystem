@@ -1370,6 +1370,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow-definitions/{key}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a workflow's runs are, counted by step (tenant admin or auditor)
+         * @description Without `runs`, the answer is a WorkflowBoard: the failed runs, then the open runs of each step. With `runs`, it is a WorkflowBoardCardList: the runs behind one of those counts, oldest first.
+         *
+         *     Only runs that `getWorkflowRun` would show the caller are counted and listed. Steps the caller may not see are not named; their open runs are counted together under `hidden`. So are the open runs at a choice that depends on a field hidden from the caller, also after they left it, and open runs that retry a failed one if any choice in their version is hidden. A failed run counts under `failed` only.
+         *
+         *     Staff who are neither tenant admin nor auditor get 403. An unknown key, a key with only a draft, another tenant's key and a version the workflow doesn't have give the same 404.
+         */
+        get: operations["getWorkflowBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-runs/{id}": {
         parameters: {
             query?: never;
@@ -3267,6 +3291,89 @@ export interface components {
                 base_version: number;
                 /** Format: date-time */
                 updated_at: string;
+            } | null;
+            failed_runs: components["schemas"]["WorkflowRunCountOrNull"];
+        };
+        WorkflowRunCount: {
+            /** @description Null when not every run was counted. */
+            count: number | null;
+            /** @description True when there are more runs than the server reads for a count. */
+            not_all_counted: boolean;
+        };
+        /** @description A count of runs. In `failed_runs`, the `failed` of the workflow's board, null for a key that has only a draft. In `hidden`, the runs at steps the caller may not see, null when there is nothing hidden. */
+        WorkflowRunCountOrNull: {
+            /** @description Null when not every run was counted. */
+            count: number | null;
+            not_all_counted: boolean;
+        } | null;
+        WorkflowBoard: {
+            workflow: {
+                key: string;
+                /** @description Null when the current version has no name; show the key. */
+                name: string | null;
+                current_version: number;
+            };
+            failed: components["schemas"]["WorkflowRunCount"];
+            /** @description The steps of the current version, or of the one in `version`, in the order of the definition, also those without a run. Then steps that only other versions have, if runs are at them, newest version first. */
+            steps: components["schemas"]["WorkflowBoardStep"][];
+            hidden: components["schemas"]["WorkflowRunCountOrNull"];
+        };
+        WorkflowBoardStep: {
+            /**
+             * Format: uuid
+             * @description The value for the parameter `runs`.
+             */
+            id: string;
+            key: string;
+            label: string | null;
+            /** @description Whether the current version has the step. */
+            in_current_version: boolean;
+            /** @description The version that `key` and `label` are from. */
+            version: number;
+            runs: components["schemas"]["WorkflowRunCount"];
+        };
+        WorkflowBoardCardList: {
+            items: components["schemas"]["WorkflowBoardCard"][];
+            /** @description Absent on the last page. */
+            next_cursor?: string;
+        };
+        WorkflowBoardCard: {
+            /**
+             * Format: uuid
+             * @description The run.
+             */
+            id: string;
+            record: {
+                /** @description The entity type key. */
+                entity: string;
+                /** Format: uuid */
+                id: string;
+                number: string;
+                /** @description Null when the caller may not read it. */
+                title: string | null;
+            };
+            /** @enum {string} */
+            state: "running" | "waiting" | "failed";
+            /** @description True when the workflow engine keeps failing to continue the run. */
+            needs_attention: boolean;
+            /**
+             * Format: date-time
+             * @description When an open run reached the step; null under `hidden`, for a failed run and when it isn't known.
+             */
+            since: string | null;
+            /**
+             * Format: date-time
+             * @description When a failed run ended; null for an open run, and when it is hidden from the caller.
+             */
+            ended_at: string | null;
+            /** @description The `failure` of `getWorkflowRun`, with the label of the step. */
+            failure: {
+                code: string;
+                /** @description The key of the step. */
+                step: string;
+                label: string | null;
+                /** @description False when the run failed at this step or after it. */
+                exact: boolean;
             } | null;
         };
         WorkflowDefinitionPerson: {
@@ -6670,6 +6777,45 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["ProblemNoInstance"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getWorkflowBoard: {
+        parameters: {
+            query?: {
+                /** @description Only the runs of this version. */
+                version?: number;
+                /** @description `failed`, `hidden` or the id of a step: list the runs of that entry. A step id that isn't an entry of the caller's board, for whatever reason, gives an empty list, and so does `hidden` when it is null there. Any other word is a 400. */
+                runs?: string;
+                /** @description Only with `runs`; ignored without it. */
+                limit?: number;
+                /** @description Only with `runs`; ignored without it. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts, or with `runs` one page of runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowBoard"] | components["schemas"]["WorkflowBoardCardList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];
