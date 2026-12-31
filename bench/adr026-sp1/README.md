@@ -4,15 +4,38 @@ Throwaway bench for TICK-1748. No production file changes: the changed save path
 
 ## Commands
 
-| Command | What it does | Needs a CPU slot |
+All are `sh bench/adr026-sp1/run.sh <command>`.
+
+| Command | What it does | Needs the slot |
 |---|---|---|
-| `sh bench/adr026-sp1/run.sh build` | Patched source, test binary and relay images. Uses the pinned Go image, not the host's Go | No |
-| `sh bench/adr026-sp1/run.sh check` | On 20,000 executions: correctness tests, plans, 16 untimed saves in every state, and a very short trial of the pairs and rounds, marked as a trial | No |
-| `NAVA_SP1_SLOT=1 NAVA_SP1_ONLY='^create' sh bench/adr026-sp1/run.sh slot` | The measurement, then the relay run, then the tables | **Yes**; refuses without the variable |
-| `sh bench/adr026-sp1/run.sh report DIR` | Tables from the raw output | No |
-| `python bench/adr026-sp1/test_report.py` | Tests of the report's verdicts, on made-up numbers | No |
+| `check` | Correctness tests on 20,000 executions | No |
+| `trial` | The whole slot on small data: plans, 16 untimed saves per state, very short pairs and rounds, 20 relay rows. Its times mean nothing | No |
+| `pack FILE` | The patched code as `FILE.tar.gz`, about 5 MB. It has no `.git`, login or key file | No |
+| `build` | Test binary and relay images, in the pinned Go images | No |
+| `slot` | The measurement, then the relay run, then the tables | **Yes**; refuses without `NAVA_SP1_SLOT=1` |
+| `start` | `slot` in the background, so a lost login doesn't end it | **Yes** |
+| `status` | Whether it runs, and what is missing | No |
+| `report [DIR]` | Tables from the raw output | No |
+
+`python bench/adr026-sp1/test_report.py` tests the report's verdicts on made-up numbers.
 
 `NAVA_SP1_ONLY` runs only the tables whose name matches a regular expression. `'^create'` leaves out updates, which the Technical Architect judges from the small-data cost pass and the create tables.
+
+## The slot on InstaBox
+
+The machine is `nava-bench`: Linux, 4 cores, 8 GB, 20 GB of disk. It needs Docker with Compose. It gets the packed code and nothing else.
+
+1. Here: `sh bench/adr026-sp1/run.sh pack sp1`, then copy `sp1.tar.gz` over.
+2. There, before the slot: `tar xzf sp1.tar.gz && cd sp1 && sh bench/adr026-sp1/run.sh build`. In a packed copy, `build` ends by deleting its Go files **and all of Docker's build cache**, because the disk is small.
+3. In the slot: `NAVA_SP1_SLOT=1 NAVA_SP1_ONLY='^create' sh bench/adr026-sp1/run.sh start`.
+4. Until it is finished: `NAVA_SP1_ONLY='^create' sh bench/adr026-sp1/run.sh status`. This also keeps the machine awake. After each table, copy `bin/sp1/slot` off.
+
+**After a cut,** repeat step 3. Only what is missing runs.
+
+- The output folder has one file for each pair, for each table's rounds and for each table's cost pass. A file gets its final name only when it is complete.
+- The rounds of one table are one unit, because they are compared with "today" of the same session. A cut there costs at most 40 minutes.
+- Each table starts on a new database, so a table that runs after a cut starts from the same size as any other. This also keeps the disk small.
+- If the machine is paused during a pair or a round and then goes on, that pair or round is repeated.
 
 ## What is compared
 
@@ -33,9 +56,10 @@ Throwaway bench for TICK-1748. No production file changes: the changed save path
 
 ## Method
 
-- **Same harness as the budget row** "Create, 8 clients, `gaps` type" (`internal/server/records_perf_integration_test.go`): in-process handler, 8 clients, a PostgreSQL container with 2 GB `shared_buffers` and `fsync` on. `harness.patch` adds this spike's test and makes three seed sizes readable from the environment; the defaults stay.
-- **Data:** the row's 400 tenants and 800,000 records, plus 600 tenants with app rows only. 1,000,000 executions, 100,000 of them in the measured tenant, which has 20 apps and 50 handlers. The others have 5 and 5.
-- **Tenants:** the large tenant in every table. The small tenants also run for create on `gaps`, because the row's 47.2 ms is theirs.
+- **Same harness as the budget row** "Create, 8 clients, `gaps` type" (`internal/server/records_perf_integration_test.go`): in-process handler, 8 clients, a PostgreSQL container with 2 GB `shared_buffers` and `fsync` on. For the smaller machine, `effective_cache_size` is 4 GB instead of 6 and `max_wal_size` 4 GB instead of 8. `harness.patch` adds this spike's test and makes three seed sizes readable from the environment; the defaults stay.
+- **Data: one pod, which is 20 tenants.** One large tenant with 400,000 records and 19 small ones with 1,000 each, the sizes of the budget row. 1,000,000 executions: 100,000 in the large tenant, the rest spread over the other 19. The large tenant has 20 apps and 50 handlers, the others 5 and 5.
+- **Tenants:** the large tenant in every table. The small tenants also run for create on `gaps`, because the row's 47.2 ms is theirs. With only 19 of them, each gets thousands of new tickets during its table, so they don't stay small. Today and the other states alternate, so this reaches all of them.
+- **Other machine, other numbers:** the 47.2 ms come from 16 cores and 400 tenants. Results are compared only with "today" of the same run, as added time in ms and in percent.
 - **0 handlers on `gaps`: in pairs.** Rounds of the same code differ by more than the 1 ms this line allows. So one run switches between today and the other handler every 5 s, in the order A B B A, for 8 minutes (96 blocks). All 8 clients stop between two blocks. Both sides save over the same `app_trigger` rows, which today never reads.
     - Three pairs, for the large and for the small tenants: today / no row, today / today, today / 10 false. Today / today is the same code twice and shows the noise.
     - The result is the difference in p95 with a 95% interval, from 2,000 resamples of whole blocks. The four blocks of one A B B A stay together, because they share the same drift. In a simulation with made-up drift, resampling single blocks gave intervals up to 1.7 times as wide.
@@ -58,20 +82,22 @@ Throwaway bench for TICK-1748. No production file changes: the changed save path
 
 **Slow day:** if today is over 50 ms, 1 to 10 handlers may add at most 2.8 ms, and the table is flagged. The today / today interval stands beside that line. A result closer to the line than the far end of that interval is "not resolved". The pair compares blocks 5 s apart, so it probably shows less noise than there is between rounds; the p95 of every round is in the table too.
 
-## Cost of the slot
+## Time in the slot
 
-8 clients and PostgreSQL share the host's 16 cores. Nothing else heavy should run, and the `nava` compose stack must be stopped.
+8 clients, PostgreSQL and the test share the 4 cores. Nothing else may run on the machine.
 
 Estimated from the program, not measured, for `NAVA_SP1_ONLY='^create'`:
 
 | Part | Minutes |
 |---|---|
-| Seeding | 25 |
-| 6 pairs of 8 minutes | 51 |
+| Seeding, 3 databases | 24 |
+| 6 pairs of 8 minutes | 52 |
 | 95 rounds of 60 s, each with about 10 s for `VACUUM` and 10 s for the rest | 127 |
 | Cost pass, 23 states | 13 |
-| Relay | 15 |
-| **Total** | **231, about 3.9 h** |
-| If 10 handlers miss for the large and the small tenants | 73 more, **about 5.1 h** |
+| Relay, 3 times 10,000 rows | 25 |
+| **Total** | **241, about 4 h** |
+| If 10 handlers miss for the large and the small tenants | 73 more, **about 5.2 h** |
+
+Both fit in one run of at most 8 hours. `build` comes before that.
 
 The 10 s for `VACUUM` is a guess for full-size tables. Every line of the raw output has the real figure (`prep_seconds`).

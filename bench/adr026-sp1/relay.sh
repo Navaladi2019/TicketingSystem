@@ -23,7 +23,13 @@ dc() { docker compose -f compose.yaml -f "$overlay" "$@"; }
 # shellcheck disable=SC2016 # expands in the container
 sql() { dc exec -T postgres sh -c 'PGPASSWORD=$(cat "$POSTGRES_PASSWORD_FILE") exec psql -X -qAt -v ON_ERROR_STOP=1 -U pgadmin -d nava "$@"' psql "$@"; }
 if [ "$1" = build ]; then
-    dc build db-roles temporal-server otel-collector nava-relay
+    # One after the other: together they need more memory than 8 GB may have.
+    for image in db-roles temporal-server otel-collector nava-relay; do
+        dc build "$image"
+        # A packed copy has a machine of its own, with little disk.
+        if [ "${SP1_PACKED:-0}" = 1 ]; then docker builder prune -af >/dev/null; fi
+    done
+    dc pull -q postgres pgbouncer # not a download in the slot
     if [ ! -f deploy/compose/certs/ca.pem ]; then
         golang=$(sed -n 's/^FROM \([^ ]*golang:[^ ]*\) AS build$/\1/p' temporal-server/Dockerfile)
         dir=$(pwd)
@@ -37,6 +43,8 @@ done_with() {
     if [ "${BENCH_KEEP:-0}" = 1 ]; then echo "kept: $COMPOSE_PROJECT_NAME"; else dc down -v --remove-orphans >/dev/null 2>&1 || true; fi
 }
 trap done_with EXIT
+dc down -v --remove-orphans >/dev/null 2>&1 || true # what a cut left
+: > "$out/relay.part"
 [ -f deploy/compose/certs/ca.pem ] || { echo "run 'run.sh build' first" >&2; exit 1; }
 dc --progress quiet up -d --wait --wait-timeout 600 nava-relay
 
@@ -68,6 +76,7 @@ while [ "$rep" -le "${SP1_REPS:-3}" ]; do
         'retried', count(*) FILTER (WHERE attempts > 1),
         'seconds', round(extract(epoch FROM max(dispatched_at) - min(dispatched_at)), 3),
         'rows_per_second', round((count(dispatched_at) - 1) / nullif(extract(epoch FROM max(dispatched_at) - min(dispatched_at)), 0), 1))
-        FROM outbox WHERE dedupe_key LIKE 'sp1:r$rep:%'" | tee -a "$out/relay.jsonl"
+        FROM outbox WHERE dedupe_key LIKE 'sp1:r$rep:%'" | tee -a "$out/relay.part"
     rep=$((rep + 1))
 done
+mv "$out/relay.part" "$out/relay.jsonl"

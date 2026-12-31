@@ -40,19 +40,20 @@ index d825da22..5c603e36 100644
  const perfSchema = `{
 diff --git a/internal/server/records_perf_sp1_integration_test.go b/internal/server/records_perf_sp1_integration_test.go
 new file mode 100644
-index 00000000..2d6ad8fd
+index 00000000..44766787
 --- /dev/null
 +++ b/internal/server/records_perf_sp1_integration_test.go
-@@ -0,0 +1,1087 @@
+@@ -0,0 +1,1257 @@
 +//go:build integration && perf
 +
 +// SP-1 of ADR-026 (TICK-1748): what apps add to saving a ticket. Throwaway.
 +// Method and commands: bench/adr026-sp1/README.md.
 +//
 +// TestSP1Correct checks the three insert shapes on a small seed. TestSP1 runs
-+// the pairs and rounds and needs a CPU slot, unless NAVA_SP1_DRY=1: then every
-+// state gets a few saves and one short round whose latencies are dropped, and
-+// every pair a few short blocks, marked as a trial.
++// the first table that isn't complete in NAVA_SP1_OUT, and run.sh calls it until
++// none is left. It needs a CPU slot, unless NAVA_SP1_DRY=1: then every state gets
++// a few saves and one short round whose latencies are dropped, and every pair a
++// few short blocks, marked as a trial.
 +
 +package server_test
 +
@@ -98,6 +99,7 @@ index 00000000..2d6ad8fd
 +	sp1DrySaves  = 16
 +	sp1Profile   = 200              // saves per state in the untimed 1-client pass
 +	sp1StatsWait = 11 * time.Second // an idle backend flushes its counters within 10 s
++	sp1Late      = 30 * time.Second // more than this over plan: the machine was paused
 +)
 +
 +// sp1State is one column of the comparison: which code saves, and how many
@@ -212,7 +214,7 @@ index 00000000..2d6ad8fd
 +	e.exec(t, `CREATE TABLE sp1_tenant (n int PRIMARY KEY, tenant_id uuid NOT NULL UNIQUE)`)
 +	e.exec(t, `INSERT INTO sp1_tenant SELECT tn, tenant_id FROM perf_tenant`)
 +	e.exec(t, `INSERT INTO sp1_tenant SELECT n, md5('sp1 tenant ' || n)::uuid FROM generate_series((SELECT count(*) FROM perf_tenant), $1::int - 1) n`,
-+		perfEnvInt("NAVA_SP1_TENANTS", 1000))
++		perfEnvInt("NAVA_SP1_TENANTS", 20)) // one pod
 +	e.exec(t, `SELECT set_config('sp1.rows', $1, false), set_config('sp1.big', $2, false)`,
 +		strconv.Itoa(perfEnvInt("NAVA_SP1_ROWS", 1000000)), strconv.Itoa(perfEnvInt("NAVA_SP1_BIG", 100000)))
 +	start := time.Now()
@@ -428,7 +430,31 @@ index 00000000..2d6ad8fd
 +	return out
 +}
 +
-+// round measures one state for d with clients workers. Nothing here voids a
++// sp1Paused reports whether the machine stood still since start: the wall clock
++// moved on much further than planned. start keeps both of Go's clocks.
++func sp1Paused(start time.Time, planned time.Duration) bool {
++	now := time.Now()
++	return max(now.Sub(start), now.Round(0).Sub(start.Round(0))) > planned+sp1Late
++}
++
++// again repeats run while the machine is paused during it: those times say
++// nothing about a save. That is a cut, not noise. After three tries it stays, flagged.
++func again[T any](t *testing.T, planned time.Duration, run func() (T, time.Time), flag func(*T)) T {
++	t.Helper()
++	for try := 1; ; try++ {
++		out, start := run()
++		if !sp1Paused(start, planned) {
++			return out
++		}
++		t.Logf("the machine was paused during a measurement (try %d)", try)
++		if try == 3 {
++			flag(&out)
++			return out
++		}
++	}
++}
++
++// round measures one state for d with clients workers. Noise never voids a
 +// round: whatever looks wrong becomes a flag on its line.
 +func (e *sp1Env) round(t *testing.T, c sp1Combo, st sp1State, round, position, clients int, d time.Duration) sp1Round {
 +	t.Helper()
@@ -441,10 +467,15 @@ index 00000000..2d6ad8fd
 +	e.warm(t, c, st.h, value)
 +	stop := make(chan struct{})
 +	watch := watchContainers(t.Context(), stop)
-+	first, start := e.cursor.Load(), time.Now()
-+	out.At = start.UTC().Format(time.RFC3339)
-+	b := e.burst(t.Context(), c, st.h, value, clients, d)
-+	out.Seconds = time.Since(start).Seconds()
++	first := e.cursor.Load()
++	b := again(t, d, func() (sp1Burst, time.Time) {
++		first = e.cursor.Load()
++		start := time.Now()
++		out.At = start.UTC().Format(time.RFC3339)
++		b := e.burst(t.Context(), c, st.h, value, clients, d)
++		out.Seconds = time.Since(start).Seconds()
++		return b, start
++	}, func(*sp1Burst) { out.Flags = append(out.Flags, "the machine was paused during this round") })
 +	close(stop)
 +	if in := <-watch; len(in) > 0 {
 +		out.Flags = append(out.Flags, "other containers: "+strings.Join(in, " "))
@@ -483,19 +514,24 @@ index 00000000..2d6ad8fd
 +	e.warm(t, c, arms["B"], value)
 +	stop := make(chan struct{})
 +	watch := watchContainers(t.Context(), stop)
-+	for i := range blocks {
-+		arm := string("ABBA"[i%4])
-+		at := time.Now().UTC().Format(time.RFC3339Nano)
-+		b := e.burst(t.Context(), c, arms[arm], value, clients, d)
-+		us := make([]int64, len(b.lat))
-+		for j, l := range b.lat {
-+			us[j] = l.Microseconds()
++	again(t, time.Duration(blocks)*d, func() (struct{}, time.Time) {
++		out.Blocks, out.Errors, out.ErrorText = nil, 0, ""
++		start := time.Now()
++		for i := range blocks {
++			arm := string("ABBA"[i%4])
++			at := time.Now().UTC().Format(time.RFC3339Nano)
++			b := e.burst(t.Context(), c, arms[arm], value, clients, d)
++			us := make([]int64, len(b.lat))
++			for j, l := range b.lat {
++				us[j] = l.Microseconds()
++			}
++			out.Blocks = append(out.Blocks, sp1Block{Arm: arm, At: at, US: us})
++			if out.Errors += b.errors; b.errors > 0 {
++				out.ErrorText = b.errorText
++			}
 +		}
-+		out.Blocks = append(out.Blocks, sp1Block{Arm: arm, At: at, US: us})
-+		if out.Errors += b.errors; b.errors > 0 {
-+			out.ErrorText = b.errorText
-+		}
-+	}
++		return struct{}{}, start
++	}, func(*struct{}) { out.Flags = append(out.Flags, "the machine was paused during this pair") })
 +	close(stop)
 +	if in := <-watch; len(in) > 0 {
 +		out.Flags = append(out.Flags, "other containers: "+strings.Join(in, " "))
@@ -722,6 +758,93 @@ index 00000000..2d6ad8fd
 +	}
 +}
 +
++// A unit is one file of the output folder: a pair, a table's rounds or its cost
++// pass. It gets its final name when it is complete, so a run that was cut starts
++// again with the units that aren't there. A table's rounds are one unit, because
++// they are compared with today of the same session.
++func sp1Unit(kind string, parts ...string) string {
++	name := regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(strings.Join(parts, " vs ")), "-")
++	return kind + "-" + strings.Trim(name, "-") + ".jsonl"
++}
++
++func sp1Done(dir, unit string) bool {
++	_, err := os.Stat(filepath.Join(dir, unit))
++	return err == nil
++}
++
++// sp1Write runs one unit unless it is there already. put writes a line at once,
++// into a .part file.
++func sp1Write(t *testing.T, dir, unit string, run func(put func(any))) {
++	t.Helper()
++	if sp1Done(dir, unit) {
++		t.Logf("%s is there already", unit)
++		return
++	}
++	path := filepath.Join(dir, unit)
++	f, err := os.Create(path + ".part")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer func() { _ = f.Close() }()
++	run(func(v any) {
++		b, err := json.Marshal(v)
++		if err == nil {
++			_, err = f.Write(append(b, '\n'))
++		}
++		if err != nil {
++			t.Fatal(err)
++		}
++	})
++	if err := errors.Join(f.Sync(), f.Close(), os.Rename(path+".part", path)); err != nil {
++		t.Fatal(err)
++	}
++	t.Logf("%s is complete", unit)
++}
++
++// sp1Todo lists the units of c that aren't there yet, with those of its table
++// of 3 and 5 handlers once the rounds show that it is needed.
++func sp1Todo(t *testing.T, dir string, c sp1Combo) []string {
++	t.Helper()
++	var all []string
++	for _, name := range c.paired {
++		all = append(all, sp1Unit("pair", c.name, name))
++	}
++	all = append(all, sp1Unit("rounds", c.name), sp1Unit("costs", c.name))
++	if more, ok := sp1More(t, dir, c); ok {
++		all = append(all, sp1Unit("rounds", more.name), sp1Unit("costs", more.name))
++	}
++	return slices.DeleteFunc(all, func(u string) bool { return sp1Done(dir, u) })
++}
++
++// sp1More is the table of 3 and 5 handlers, if 10 miss the line in one shape.
++// It has both shapes, so that today has four other states to follow.
++func sp1More(t *testing.T, dir string, c sp1Combo) (sp1Combo, bool) {
++	t.Helper()
++	if len(c.paired) == 0 || !sp1Done(dir, sp1Unit("rounds", c.name)) {
++		return sp1Combo{}, false
++	}
++	b, err := os.ReadFile(filepath.Join(dir, sp1Unit("rounds", c.name)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	p95s := map[string][]float64{}
++	for line := range strings.Lines(string(b)) {
++		var r sp1Round
++		if err := json.Unmarshal([]byte(line), &r); err != nil {
++			t.Fatal(err)
++		}
++		if r.Round > 0 {
++			p95s[r.State] = append(p95s[r.State], r.P95)
++		}
++	}
++	today := sp1Median(p95s["today"])
++	if sp1Passes(today, sp1Median(p95s[sp1Name(10, sp1ShapeEach)])) && sp1Passes(today, sp1Median(p95s[sp1Name(10, sp1ShapeOne)])) {
++		return sp1Combo{}, false
++	}
++	return sp1Combo{name: c.name + ", 3 and 5 handlers", small: c.small, states: []string{"today",
++		sp1Name(3, sp1ShapeEach), sp1Name(5, sp1ShapeEach), sp1Name(3, sp1ShapeOne), sp1Name(5, sp1ShapeOne)}}, true
++}
++
 +// sp1Passes is the issue's pass line for medians of the rounds' p95.
 +func sp1Passes(today, p95 float64) bool {
 +	if today <= sp1Line {
@@ -742,114 +865,159 @@ index 00000000..2d6ad8fd
 +	only := regexp.MustCompile(os.Getenv("NAVA_SP1_ONLY"))
 +	clients, rounds := perfEnvInt("NAVA_PERF_CLIENTS", 8), max(5, perfEnvInt("NAVA_SP1_ROUNDS", 5))
 +	d := time.Duration(perfEnvInt("NAVA_PERF_SECONDS", 60)) * time.Second
-+	create := func(name string) *os.File {
-+		f, err := os.Create(filepath.Join(dir, name))
-+		if err != nil {
-+			t.Fatal(err)
-+		}
-+		t.Cleanup(func() { _ = f.Close() })
-+		return f
-+	}
 +	blocks, block := perfEnvInt("NAVA_SP1_PAIR_BLOCKS", 96), time.Duration(perfEnvInt("NAVA_SP1_BLOCK_MS", 5000))*time.Millisecond
-+	raw, pairs, costs, host := create("rounds.jsonl"), create("pairs.jsonl"), create("costs.jsonl"), create("host.txt")
-+	put := func(f *os.File, v any) {
-+		b, err := json.Marshal(v)
-+		if err == nil {
-+			_, err = f.Write(append(b, '\n')) // a line at a time: a crash keeps what was measured
-+		}
-+		if err != nil {
-+			t.Fatal(err)
-+		}
++	saves := sp1Profile
++	if dry { // the same code on small data; its times mean nothing
++		clients, d, blocks, block, saves = 2, 200*time.Millisecond, 8, 200*time.Millisecond, sp1DrySaves
 +	}
++	gaps, gapless := sp1Combos()
++	todo := func(c sp1Combo) bool { return only.MatchString(c.name) && len(sp1Todo(t, dir, c)) > 0 }
++	at := slices.IndexFunc(append(slices.Clone(gaps), gapless...), todo)
++	if at < 0 {
++		t.Log("sp1: every table is complete")
++		return
++	}
++	// One table per process: each starts on a fresh database of the same size.
++	c := append(slices.Clone(gaps), gapless...)[at]
++	t.Logf("sp1: table %q, still to do: %s", c.name, strings.Join(sp1Todo(t, dir, c), ", "))
++
 +	e := newSP1Env(t, clients)
-+	fmt.Fprintf(host, "go %s %s/%s, %d CPUs, GOMAXPROCS %d\n", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.GOMAXPROCS(0))
++	host, err := os.OpenFile(filepath.Join(dir, "host.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // no secret in it
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer func() { _ = host.Close() }()
++	fmt.Fprintf(host, "\n%s, %s: go %s %s/%s, %d CPUs, GOMAXPROCS %d\n", time.Now().UTC().Format(time.RFC3339), c.name,
++		runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.GOMAXPROCS(0))
 +	fmt.Fprintf(host, "%s\n", e.superText(t, `SELECT version()`))
 +	fmt.Fprintf(host, "%s\n", e.superText(t, `SELECT string_agg(name || '=' || setting || coalesce(unit, ''), ', ' ORDER BY name) FROM pg_settings
 +		WHERE name IN ('shared_buffers', 'effective_cache_size', 'work_mem', 'max_wal_size', 'fsync', 'synchronous_commit', 'full_page_writes', 'autovacuum')`))
 +	sizes := func(when string) {
-+		fmt.Fprintf(host, "%s: %s\n", when, e.superText(t, `SELECT string_agg(relname || ' ' || n || ' rows ' || pg_size_pretty(b), ', ' ORDER BY relname) FROM (
++		fmt.Fprintf(host, "%s: database %s, WAL %s, %s\n", when, e.superText(t, `SELECT pg_size_pretty(pg_database_size(current_database()))`),
++			e.superText(t, `SELECT pg_size_pretty(sum(size)) FROM pg_ls_waldir()`), e.superText(t, `SELECT string_agg(relname || ' ' || n || ' rows ' || pg_size_pretty(b), ', ' ORDER BY relname) FROM (
 +			SELECT c.relname, c.reltuples::bigint AS n, pg_relation_size(c.oid) AS b FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
 +			WHERE s.nspname = 'public' AND (c.relname LIKE 'app\_execution%' OR c.relname LIKE 'app\_trigger%' OR c.relname LIKE 'outbox%' OR c.relname = 'records')
 +			  AND c.relkind IN ('r', 'i')) x`))
 +	}
-+	sizes("sizes at the start")
-+	e.plans(t, create("plans.txt"))
-+
-+	medians := map[string]map[string]float64{}
-+	runCombo := func(c sp1Combo) {
-+		if !only.MatchString(c.name) {
-+			return
++	sizes("at the start")
++	if !sp1Done(dir, "plans.txt") {
++		var b strings.Builder
++		e.plans(t, &b)
++		if err := os.WriteFile(filepath.Join(dir, "plans.txt"), []byte(b.String()), 0o644); err != nil { //nolint:gosec // no secret in it
++			t.Fatal(err)
 +		}
++	}
++	if at >= len(gaps) {
++		e.gapless(t)
++	}
++	run := func(c sp1Combo) {
 +		for _, name := range c.paired {
-+			if dry {
-+				blocks, block, clients = 8, 200*time.Millisecond, 2
-+			}
-+			p := e.pair(t, c, e.state(name), clients, blocks, block)
-+			p.Trial = dry
-+			put(pairs, p)
-+			t.Logf("%s | pair today / %s: %d blocks, prep %.1f s %v", c.name, name, len(p.Blocks), p.Prep, p.Flags)
++			sp1Write(t, dir, sp1Unit("pair", c.name, name), func(put func(any)) {
++				p := e.pair(t, c, e.state(name), clients, blocks, block)
++				p.Trial = dry
++				put(p)
++				t.Logf("%s | pair today / %s: %d blocks, prep %.1f s %v", c.name, name, len(p.Blocks), p.Prep, p.Flags)
++			})
 +		}
-+		p95s := map[string][]float64{}
-+		for r, order := range sp1Order(c.states, rounds) {
-+			if dry && r > 0 {
-+				break
-+			}
-+			for i, name := range order {
-+				st := e.state(name)
-+				if dry { // the same code, but its latencies mean nothing: drop them
-+					res := e.round(t, c, st, r, i, 2, 200*time.Millisecond)
-+					res.P50, res.P95, res.P99, res.CommitP50, res.Trial = 0, 0, 0, 0, true
-+					put(raw, res)
-+					continue
++		sp1Write(t, dir, sp1Unit("rounds", c.name), func(put func(any)) {
++			for r, order := range sp1Order(c.states, rounds) {
++				if dry && r > 0 {
++					break
 +				}
-+				res := e.round(t, c, st, r, i, clients, d)
-+				put(raw, res)
-+				t.Logf("%s | %s | round %d: %d saves, p50 %.1f p95 %.1f p99 %.1f ms, prep %.1f s %v",
-+					c.name, st.name, r, res.Saves, res.P50, res.P95, res.P99, res.Prep, res.Flags)
-+				if r > 0 {
-+					p95s[st.name] = append(p95s[st.name], res.P95)
++				for i, name := range order {
++					res := e.round(t, c, e.state(name), r, i, clients, d)
++					if dry {
++						res.P50, res.P95, res.P99, res.CommitP50, res.Trial = 0, 0, 0, 0, true
++					}
++					put(res)
++					t.Logf("%s | %s | round %d: %d saves, p50 %.1f p95 %.1f p99 %.1f ms, prep %.1f s %v",
++						c.name, name, r, res.Saves, res.P50, res.P95, res.P99, res.Prep, res.Flags)
 +				}
 +			}
-+		}
-+		saves := sp1Profile
-+		if dry {
-+			saves = sp1DrySaves
-+		}
-+		for i, name := range append(slices.Clone(c.states), c.paired...) {
-+			if i == 0 || name != "today" {
-+				put(costs, e.cost(t, c, e.state(name), saves))
++		})
++		sp1Write(t, dir, sp1Unit("costs", c.name), func(put func(any)) {
++			for i, name := range append(slices.Clone(c.states), c.paired...) {
++				if i == 0 || name != "today" {
++					put(e.cost(t, c, e.state(name), saves))
++				}
 +			}
-+		}
-+		if dry {
-+			return
-+		}
-+		medians[c.name] = map[string]float64{}
-+		for k, v := range p95s {
-+			medians[c.name][k] = sp1Median(v)
-+		}
++		})
++	}
++	run(c)
++	if more, ok := sp1More(t, dir, c); ok {
++		run(more)
++	}
++	sizes("at the end")
++}
++
++// TestSP1Todo prints what is missing in NAVA_SP1_OUT, for run.sh.
++func TestSP1Todo(t *testing.T) {
++	dir, only := os.Getenv("NAVA_SP1_OUT"), regexp.MustCompile(os.Getenv("NAVA_SP1_ONLY"))
++	if dir == "" {
++		t.Skip("NAVA_SP1_OUT names no folder")
 +	}
 +	gaps, gapless := sp1Combos()
-+	for _, c := range gaps {
-+		runCombo(c)
-+		m := medians[c.name]
-+		if c.update || m == nil {
-+			continue
-+		}
-+		// 10 handlers miss in one shape: 3 and 5 in both, so that today has four
-+		// other states to follow.
-+		if sp1Passes(m["today"], m[sp1Name(10, sp1ShapeEach)]) && sp1Passes(m["today"], m[sp1Name(10, sp1ShapeOne)]) {
-+			continue
-+		}
-+		runCombo(sp1Combo{name: c.name + ", 3 and 5 handlers", small: c.small, states: []string{"today",
-+			sp1Name(3, sp1ShapeEach), sp1Name(5, sp1ShapeEach), sp1Name(3, sp1ShapeOne), sp1Name(5, sp1ShapeOne)}})
-+	}
-+	if slices.ContainsFunc(gapless, func(c sp1Combo) bool { return only.MatchString(c.name) }) {
-+		e.gapless(t)
-+		for _, c := range gapless {
-+			runCombo(c)
++	for _, c := range append(gaps, gapless...) {
++		if only.MatchString(c.name) {
++			for _, u := range sp1Todo(t, dir, c) {
++				fmt.Println("todo:", u) //nolint:forbidigo // run.sh reads it
++			}
 +		}
 +	}
-+	sizes("sizes at the end")
++}
++
++// TestSP1Resume cuts a table at every unit: only what is missing is left to do.
++func TestSP1Resume(t *testing.T) {
++	gaps, _ := sp1Combos()
++	c, dir := gaps[0], t.TempDir()
++	units := sp1Todo(t, dir, c)
++	if len(units) != 5 { // three pairs, the rounds, the cost pass
++		t.Fatalf("units = %v", units)
++	}
++	rounds := func(ten float64) func(put func(any)) {
++		return func(put func(any)) {
++			for r := range 5 {
++				put(sp1Round{State: "today", Round: r, P95: 60})
++				put(sp1Round{State: sp1Name(10, sp1ShapeEach), Round: r, P95: ten})
++				put(sp1Round{State: sp1Name(10, sp1ShapeOne), Round: r, P95: 61})
++			}
++		}
++	}
++	for i, u := range units {
++		// A cut leaves a .part file, which doesn't count.
++		if err := os.WriteFile(filepath.Join(dir, u+".part"), []byte("{"), 0o600); err != nil {
++			t.Fatal(err)
++		}
++		if got := sp1Todo(t, dir, c); !slices.Equal(got, units[i:]) {
++			t.Fatalf("after %d units: %v", i, got)
++		}
++		ran := false
++		sp1Write(t, dir, u, func(put func(any)) {
++			ran = true
++			if strings.HasPrefix(u, "rounds") {
++				rounds(61)(put)
++			}
++		})
++		sp1Write(t, dir, u, func(func(any)) { t.Fatalf("%s ran twice", u) })
++		if !ran {
++			t.Fatalf("%s didn't run", u)
++		}
++	}
++	if got := sp1Todo(t, dir, c); len(got) != 0 {
++		t.Fatalf("a complete table still has %v", got)
++	}
++	// 10 handlers miss in one shape: the table of 3 and 5 is still to do.
++	if err := os.Remove(filepath.Join(dir, sp1Unit("rounds", c.name))); err != nil {
++		t.Fatal(err)
++	}
++	sp1Write(t, dir, sp1Unit("rounds", c.name), rounds(70))
++	more, ok := sp1More(t, dir, c)
++	if want := []string{sp1Unit("rounds", more.name), sp1Unit("costs", more.name)}; !ok || !slices.Equal(sp1Todo(t, dir, c), want) {
++		t.Fatalf("after a miss: %v, want %v", sp1Todo(t, dir, c), want)
++	}
++	if sp1Paused(time.Now().Add(-time.Minute), time.Minute) || !sp1Paused(time.Now().Add(-2*time.Minute), time.Minute) {
++		t.Fatal("a pause is more than 30 s over plan")
++	}
 +}
 +
 +func (e *sp1Env) gapless(t *testing.T) {
@@ -899,7 +1067,9 @@ index 00000000..2d6ad8fd
 +
 +func TestSP1Order(t *testing.T) {
 +	gaps, gapless := sp1Combos()
-+	for _, c := range append(gaps, gapless...) {
++	all := append(gaps, gapless...)
++	all = append(all, sp1Combo{name: "3 and 5 handlers", states: []string{"today", "3 each", "5 each", "3 (a)", "5 (a)"}})
++	for _, c := range all {
 +		before, last := map[string]bool{}, ""
 +		for r, o := range sp1Order(c.states, 5) {
 +			if len(o) != len(c.states) || len(slices.Compact(slices.Sorted(slices.Values(o)))) != len(o) {

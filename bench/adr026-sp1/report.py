@@ -9,12 +9,19 @@ LINE, ADDED, ZERO = 50.0, 2.8, 1.0
 RESAMPLES = 2000
 
 
-def read(folder, name):
-    path = os.path.join(folder, name)
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+def read(folder, kind):
+    """The lines of every complete unit of a kind; a .part file is a unit that was cut."""
+    rows = []
+    for name in sorted(os.listdir(folder)):
+        if name.startswith(kind) and name.endswith(".jsonl"):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                rows += [json.loads(line) for line in f if line.strip()]
+    return rows
+
+
+def added(value, today):
+    """What a state adds to today, in ms and in percent."""
+    return f"{value - today:+.2f} ({100 * (value - today) / today:+.1f}%)"
 
 
 def p95(ranked, size, weight):
@@ -75,7 +82,7 @@ def flags(rows, name):
 
 
 def main(folder):
-    rounds, pairs, costs = read(folder, "rounds.jsonl"), read(folder, "pairs.jsonl"), read(folder, "costs.jsonl")
+    rounds, pairs, costs = read(folder, "rounds-"), read(folder, "pair-"), read(folder, "costs-")
     if any(r.get("trial") for r in rounds + pairs):
         print("**TRIAL on small data: it shows that the harness works. None of its times is a result.**")
         rounds = []
@@ -83,7 +90,7 @@ def main(folder):
     for combo in dict.fromkeys(p["combo"] for p in pairs):
         mine = [p for p in pairs if p["combo"] == combo]
         print(f"\n### {combo}: 0 handlers against today, in pairs\n")
-        print("| Pair | Blocks | Saves, today / other | p95 ms, today / other | Difference, ms | 95% interval | Failed | Line: at most 1 ms |")
+        print("| Pair | Blocks | Saves, today / other | p95 ms, today / other | Added p95, ms (%) | 95% interval, ms | Failed | Line: at most 1 ms |")
         print("|---|---|---|---|---|---|---|---|")
         for p in mine:
             diff, a, b, low, high = pair_difference(p["blocks"])
@@ -91,7 +98,7 @@ def main(folder):
             if same:
                 noise[combo] = max(abs(low), abs(high))
             n = [sum(len(x["us"]) for x in p["blocks"] if x["arm"] == arm) for arm in "AB"]
-            print(f"| today / {p['state']} | {len(p['blocks'])} of {p['block_ms'] / 1000:g} s | {n[0]} / {n[1]} | {a:.1f} / {b:.1f} | **{diff:+.2f}** "
+            print(f"| today / {p['state']} | {len(p['blocks'])} of {p['block_ms'] / 1000:g} s | {n[0]} / {n[1]} | {a:.1f} / {b:.1f} | **{added(b, a)}** "
                   f"| {low:+.2f} to {high:+.2f} | {p['errors']} | {'(the noise)' if same else '(trial)' if p.get('trial') else pair_verdict(low, high)} |")
         print()
         flags(mine, lambda p: f"today / {p['state']}")
@@ -106,14 +113,14 @@ def main(folder):
             print(f"**Flag: slow day.** \"Today\" is {today:.1f} ms, so handlers may add at most {ADDED} ms. "
                   + (f"The today / today pair differs by up to {near:.2f} ms: closer than that to the line is not resolved.\n" if near is not None
                      else "There is no today / today pair to judge that by.\n"))
-        print("| State | Rounds | Saves | p50 ms | p95 ms (each round) | Against today | p99 ms | Failed | Line |")
+        print("| State | Rounds | Saves | p50 ms | p95 ms (each round) | Added p95, ms (%) | p99 ms | Failed | Line |")
         print("|---|---|---|---|---|---|---|---|---|")
         for s in states:
             p95s = of(s, "p95_ms")
             if not p95s:
                 continue
             mid = statistics.median(p95s)
-            diff = "" if today is None or s == "today" else f"{mid - today:+.1f}"
+            diff = "" if today is None or s == "today" else added(mid, today)
             print(f"| {s} | {len(p95s)} | {sum(of(s, 'saves'))} | {statistics.median(of(s, 'p50_ms')):.1f} | **{mid:.1f}** "
                   f"({', '.join(f'{v:.1f}' for v in p95s)}) | {diff} | {statistics.median(of(s, 'p99_ms')):.1f} "
                   f"| {sum(of(s, 'errors'))} | {verdict(combo, s, today, mid, near)} |")
@@ -126,7 +133,7 @@ def main(folder):
         for c in costs:
             print(f"| {c['combo']} | {c['state']} | {c['round_trips']:.1f} | {c['statements']:.1f} | {c['buffers']:.0f} "
                   f"| {c['wal_bytes']:.0f} | {c['executions']:.1f} | {c['outbox_rows']:.1f} |")
-    relay = read(folder, "relay.jsonl")
+    relay = read(folder, "relay")
     if relay:
         print("\n### Relay, one tenant\n\n| Run | Rows | Started | Dead | Retried | Seconds | Rows a second |\n|---|---|---|---|---|---|---|")
         for r in relay:
