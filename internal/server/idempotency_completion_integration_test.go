@@ -15,13 +15,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/subjects"
+	"github.com/Navaladi2019/TicketingSystem/internal/authz/acltest"
+	"github.com/Navaladi2019/TicketingSystem/internal/guestcode"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/server"
 )
 
 // idempotencyResult reads nava.idempotency.requests{result=<result>}.
@@ -53,7 +57,7 @@ func idempotencyResult(t *testing.T, tel *telemetry.Telemetry, result string) fl
 // A route of the contract with no driver below fails the test, so a new write
 // route must be added here, and so must be proven to call CompleteInTx.
 func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
-	e := newPatchEnv(t)
+	e := newPatchEnvWith(t, server.WithPortal(portalConfig(t)))
 	etCreateIncident(t, e)
 	rec := e.mustCreateRec(t, "user-a", "job", "seed-rec", `{"short_description": "one"}`)
 
@@ -76,7 +80,63 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		})
 	}
 
+	// TICK-1726: a guest's code. Guests are on only for these requests, because
+	// the settings driver below writes the first version itself.
+	outside := &sessionEnv{etEnv: e, key: portalConfig(t).Key, clock: &stepClock{t: time.Unix(1_800_000_000, 0)}}
+	codes := portalConfig(t).CodeKey
+	if w := e.do(t, http.MethodPost, "/api/v1/entity-types", "admin-a", "k487-portal", portalTypeBody()); w.Code != http.StatusCreated {
+		t.Fatalf("portal type = %d: %s", w.Code, w.Body)
+	}
+	e.publishACL(t, e.a.id, "portal", acltest.AllowUsers(e.a.user.PrincipalID))
+	e.noTriggers(t, func() {
+		e.superExec(t, "INSERT INTO portal_address (host, tenant_id) VALUES ($1, $2)", portalHostA, e.a.id)
+	})
+	withGuestTicket := func(key string, send func(ticket, code string) *httptest.ResponseRecorder) *httptest.ResponseRecorder {
+		ticket := e.mustCreateRec(t, "user-a", "portal", key+"-ticket", `{"short_description": "a guest's"}`)
+		who, code := uuid.New(), guestcode.New()
+		set := func(doc *string) {
+			e.noTriggers(t, func() {
+				e.superExec(t, "DELETE FROM external_access_settings WHERE tenant_id = $1", e.a.id)
+				if doc != nil {
+					e.superExec(t, "INSERT INTO external_access_settings (tenant_id, doc) VALUES ($1, $2::text::jsonb)", e.a.id, *doc)
+				}
+			})
+		}
+		var before *string
+		if err := e.super.QueryRow(t.Context(), "SELECT (SELECT doc::text FROM external_access_settings WHERE tenant_id = $1)", e.a.id).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		on := `{"enabled": true, "methods": {"email": true, "guest": true}, "types": {"portal": {"read": ["short_description"], "write": []}}}`
+		set(&on)
+		defer set(before)
+		e.superExec(t, `INSERT INTO principals (tenant_id, id, kind, enabled, synced_at) VALUES ($1, $2, 'external', true, now())`, e.a.id, who)
+		e.superExec(t, `INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, state) VALUES ($1, $2, $2, 'guest', $3, 'active')`,
+			e.a.id, who, codes.Subject(e.a.id, code))
+		e.noTriggers(t, func() {
+			e.superExec(t, "UPDATE records SET created_by = $2, requester_id = $2 WHERE id = $1", ticket.ID, who)
+		})
+		return send(ticket.ID, code)
+	}
+
 	drivers := map[string]func(key string) *httptest.ResponseRecorder{
+		"POST /api/v1/records/{entity}/{id}/guest-code": func(key string) *httptest.ResponseRecorder {
+			return withGuestTicket(key, func(ticket, _ string) *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, "/api/v1/records/portal/"+ticket+"/guest-code", "user-a", key, "")
+			})
+		},
+		"POST /api/v1/records/{entity}/{id}/guest-code/revoke": func(key string) *httptest.ResponseRecorder {
+			return withGuestTicket(key, func(ticket, _ string) *httptest.ResponseRecorder {
+				return e.do(t, http.MethodPost, "/api/v1/records/portal/"+ticket+"/guest-code/revoke", "user-a", key, "")
+			})
+		},
+		"POST /api/v1/guest-tickets:claim": func(key string) *httptest.ResponseRecorder {
+			return withGuestTicket(key, func(_, code string) *httptest.ResponseRecorder {
+				who := uuid.New()
+				e.superExec(t, `INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES ($1, $2, 'external', 'k487@customer.test', true, now())`, e.a.id, who)
+				s := outside.signIn(t, e.a.id, who, nil)
+				return outside.send(t, portalReq{method: http.MethodPost, path: "/api/v1/guest-tickets:claim", cookie: s.cookie, idemKey: key, body: `{"code": "` + code + `"}`})
+			})
+		},
 		"POST /api/v1/access-change-requests": func(key string) *httptest.ResponseRecorder {
 			return withTwoPerson(func() *httptest.ResponseRecorder {
 				return e.do(t, http.MethodPost, crPath, "admin-a", key, `{"kind": "setting", "setting_value": false}`)
@@ -312,8 +372,12 @@ SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, '{}', '{}' FROM
 				"SELECT state, response_status FROM idempotency_keys WHERE key = $1", key).Scan(&state, &status); err != nil {
 				t.Fatal(err)
 			}
-			if state != "completed" || status != resp.Code {
-				t.Errorf("key = %s/%d after the handler returned, want completed/%d (the route does not call CompleteInTx)", state, status, resp.Code)
+			want := resp.Code
+			if op.String() == "POST /api/v1/records/{entity}/{id}/guest-code" {
+				want = http.StatusConflict // the new code is never stored: a replay is 409 code_already_issued
+			}
+			if state != "completed" || status != want {
+				t.Errorf("key = %s/%d after the handler returned, want completed/%d (the route does not call CompleteInTx)", state, status, want)
 			}
 			if got := idempotencyResult(t, e.tel, "stored_after_commit"); got != before {
 				t.Errorf("stored_after_commit moved by %v, want 0: the response was stored by the fallback", got-before)
