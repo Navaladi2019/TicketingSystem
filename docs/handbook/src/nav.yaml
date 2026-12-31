@@ -332,6 +332,8 @@
             label: "E2: the contrast check covers main button text on hover"
           - page: adr/adr-007-e3.md
             label: "E3: the SAML check compares who issued the sign-in answer"
+          - page: adr/adr-007-e4.md
+            label: "E4: AI agents before app keys"
       - page: adr/adr-008.md
         label: "ADR-008 Competitive Gate in every ADR"
       - page: adr/adr-009.md
