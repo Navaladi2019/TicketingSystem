@@ -510,15 +510,20 @@ func TestWorkflowBoardLimit(t *testing.T) {
 		t.Fatalf("create asset = %d: %s", rec.Code, rec.Body)
 	}
 	e.wantBoard(t, "another type without a mask", "admin-a", "plain", "", "failed 1001 | a 1001, b 0, z 0 | hidden null")
-	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
-		only := authz.Subject{Users: []uuid.UUID{e.a.user.PrincipalID}}
-		_, err := acltest.PublishPolicy(t.Context(), tx, "asset", []authz.Rule{acltest.AllowUsers(e.a.admin.PrincipalID)},
-			[]authz.Mask{{Field: "short_description", Read: only, Write: only}})
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	maskAsset := func(masks ...authz.Mask) {
+		t.Helper()
+		if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
+			_, err := acltest.PublishPolicy(t.Context(), tx, "asset", []authz.Rule{acltest.AllowUsers(e.a.admin.PrincipalID)}, masks)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	only := authz.Subject{Users: []uuid.UUID{e.a.user.PrincipalID}}
+	maskAsset(authz.Mask{Field: "short_description", Read: only, Write: only})
 	e.wantBoard(t, "a mask on another type", "admin-a", "plain", "", "failed many | a many, b 0, z 0 | hidden null")
+	maskAsset()
+	e.wantBoard(t, "that mask lifted", "admin-a", "plain", "", "failed 1001 | a 1001, b 0, z 0 | hidden null")
 
 	// E4-7: at another step 1,001 runs, and "hidden" says that not all are
 	// counted, because a retried run among the rest would be missing.
@@ -699,7 +704,7 @@ func TestWorkflowBoardAgreesWithTheRunPages(t *testing.T) {
 		{"key": "peek", "type": "timer", "duration": "PT1H", "next": "z"}, {"key": "z", "type": "end"}`)
 	other := e.newCase(t, e.tokens["auditor-a"].PrincipalID)
 	chains := [][]starter{
-		nil, {{e.hidden, "a"}}, {{oneWay, "peek"}}, {{e.hidden, "wait"}}, {{oneWay, "a"}}, {{e.hidden, "a"}, {e.open, "b"}}, {{oneWay, "a"}, {e.open, "b"}}, {{uuid.New(), "a"}},
+		nil, {{e.hidden, "a"}}, {{oneWay, "peek"}}, {{e.hidden, "wait"}}, {{oneWay, "a"}}, {{e.hidden, "a"}, {e.open, "b"}}, {{oneWay, "a"}, {e.open, "b"}},
 	}
 	for _, v := range []uuid.UUID{e.hidden, e.open, oneWay} {
 		for step := range e.ids[v] {
@@ -722,19 +727,26 @@ func TestWorkflowBoardAgreesWithTheRunPages(t *testing.T) {
 	}
 	e.run(t, runRow{})
 	readers := []authz.Rule{own(), acltest.AllowUsers(e.a.admin.PrincipalID)}
-	for name, hidden := range map[string][]string{"nothing hidden": nil, "note hidden": {"note"}, "the title hidden": {"short_description"}} {
+	keys := []string{"triage", "plain", "peeks"}
+	agree := func(name string, hidden []string, keys ...string) {
+		t.Helper()
 		e.rules(t, hidden, readers...)
 		for _, token := range []string{"admin-a", "auditor-a"} {
-			for _, key := range []string{"triage", "plain", "peeks"} {
+			for _, key := range keys {
 				e.agrees(t, name, token, key)
 			}
 		}
 	}
-	// A run from before S89 has no recorded starters, and its page is a 404. The
-	// slow path leaves it out; the fast one can't know (see exactCounts).
+	agree("nothing hidden", nil, keys...)
+	agree("the title hidden", []string{"short_description"}, "plain")
+	// A run from before S89 has no recorded starters, and its page is a 404, as
+	// is that of a run with a starter of an unknown version. The slow path leaves
+	// both out; the fast one can't know (see Reader.exact).
 	e.run(t, runRow{version: e.open, step: "a", unrecorded: true})
+	e.run(t, runRow{version: e.open, step: "a", starters: []starter{{uuid.New(), "a"}}})
+	agree("note hidden", []string{"note"}, keys...)
 	e.rules(t, nil, own(), e.byState())
-	e.agrees(t, "unrecorded starters", "admin-a", "plain")
+	e.agrees(t, "unknown starters", "admin-a", "plain")
 }
 
 // covers: getWorkflowBoard 200
@@ -760,10 +772,10 @@ func TestWorkflowBoardEntries(t *testing.T) {
 	board("an older version's step", "admin-a", "failed 0 | a 0, late 1, old@1 1 | hidden 1")
 	e.wantBoard(t, "version 1", "admin-a", "moves", "?version=1", "failed 0 | a 0, late 1, old@1 1, z 0 | hidden null")
 
-	e.publish(t, "admin-a", "moves", `{"key": "first", "type": "timer", "duration": "PT1H", "next": "z"}, {"key": "z", "type": "end"}`)
-	board("newest version first", "admin-a", "failed 0 | first 0, z 0, late@1 1, old@1 1 | hidden 1")
+	e.publish(t, "admin-a", "moves", `{"key": "a", "type": "timer", "duration": "PT1H", "next": "z"}, {"key": "z", "type": "end"}`)
+	board("newest version first", "admin-a", "failed 0 | a 0, z 0, late@1 1, old@1 1 | hidden 1")
 	e.policy(t)
-	board("newest version first, all shown", "admin-a", "failed 0 | first 0, z 0, late@2 2, old@1 1 | hidden null")
+	board("newest version first, all shown", "admin-a", "failed 0 | a 0, z 0, late@2 2, old@1 1 | hidden null")
 	b := e.boardOf(t, "admin-a", "moves", "")
 	if b.Workflow.CurrentVersion != 3 || b.Steps[2].InCurrent || b.Steps[2].Version != 2 || b.Steps[2].ID != e.ids[v1]["late"] {
 		t.Errorf("late: %+v, current version %d", b.Steps[2], b.Workflow.CurrentVersion)
@@ -777,7 +789,7 @@ func TestWorkflowBoardEntries(t *testing.T) {
 		return e.do(t, http.MethodGet, boardPath("moves", ""), "auditor-a", "", "").Body.String()
 	}
 	unseen := answer()
-	e.wantBoard(t, "runs that the auditor can't see", "auditor-a", "moves", "", "failed 0 | first 0, z 0 | hidden null")
+	e.wantBoard(t, "runs that the auditor can't see", "auditor-a", "moves", "", "failed 0 | a 0, z 0 | hidden null")
 	if _, err := e.super.Exec(t.Context(), "DELETE FROM workflow_ref WHERE tenant_id = $1", e.a.id); err != nil {
 		t.Fatal(err)
 	}

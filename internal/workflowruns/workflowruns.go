@@ -93,6 +93,12 @@ type Reader struct {
 	// Mask is the reader's mask of a record type; the zero Mask, which hides
 	// everything, for a type they may not read.
 	Mask func(ctx context.Context, entity string) (visibility.Mask, error)
+	// Read and NothingMasked are for the board alone. Read is the reader's read
+	// rule of a record type, over the records row aliased r, with its
+	// placeholders after argBase. NothingMasked reports whether no mask hides
+	// anything from them in any record type of the tenant.
+	Read          func(ctx context.Context, entity string, argBase int) (authz.ListRead, error)
+	NothingMasked func(ctx context.Context) (bool, error)
 
 	versions map[uuid.UUID]*Version
 	masks    map[string]visibility.Mask
@@ -259,35 +265,46 @@ WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '`+outbox.InterpreterKind+`' 
 
 // load reads the versions the runs and their starters follow.
 func (r *Reader) load(ctx context.Context, runs []*Run) error {
+	var ids []uuid.UUID
+	for _, run := range runs {
+		if run.version != nil {
+			ids = append(ids, *run.version)
+		}
+		ids = append(ids, run.starterVersions...)
+	}
+	return r.loadVersions(ctx, ids...)
+}
+
+// loadVersions reads those of the versions that weren't read before.
+func (r *Reader) loadVersions(ctx context.Context, ids ...uuid.UUID) error {
 	if r.versions == nil {
 		r.versions, r.masks = map[uuid.UUID]*Version{}, map[string]visibility.Mask{}
 	}
-	var ids []uuid.UUID
-	want := func(id uuid.UUID) {
+	var missing []uuid.UUID
+	for _, id := range ids {
 		if _, ok := r.versions[id]; !ok {
 			r.versions[id] = nil
-			ids = append(ids, id)
+			missing = append(missing, id)
 		}
 	}
-	for _, run := range runs {
-		if run.version != nil {
-			want(*run.version)
-		}
-		for _, id := range run.starterVersions {
-			want(id)
-		}
-	}
-	if len(ids) == 0 {
+	if len(missing) == 0 {
 		return nil
 	}
+	_, err := r.readVersions(ctx, "v.id = ANY($2::uuid[])", authz.UUIDTexts(missing))
+	return err
+}
+
+// readVersions reads the versions that cond, on $2, selects and returns their
+// ids. loadVersions was called before.
+func (r *Reader) readVersions(ctx context.Context, cond string, arg any) (read []uuid.UUID, err error) {
 	rows, err := r.Tx.Query(ctx, `
 SELECT v.id, d.key, e.key, v.name, v.version, d.current_version, v.body::text, v.step_ids, coalesce(v.labels, '{}'), coalesce(v.result_labels, '{}')
 FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id
 JOIN entity_definitions e ON e.tenant_id = d.tenant_id AND e.id = d.entity_definition_id
-WHERE v.tenant_id = $1 AND v.id = ANY($2::uuid[])`, r.Tenant, authz.UUIDTexts(ids))
+WHERE v.tenant_id = $1 AND `+cond, r.Tenant, arg)
 	if err != nil {
-		return fmt.Errorf("workflowruns: read versions: %w", err)
+		return nil, fmt.Errorf("workflowruns: read versions: %w", err)
 	}
 	var (
 		id   uuid.UUID
@@ -297,18 +314,19 @@ WHERE v.tenant_id = $1 AND v.id = ANY($2::uuid[])`, r.Tenant, authz.UUIDTexts(id
 		var v Version
 		if err := rows.Scan(&id, &v.Key, &v.Entity, &v.Name, &v.Number, &v.Current, &body, &v.StepIDs, &v.labels, &v.resultLabels); err != nil {
 			rows.Close()
-			return fmt.Errorf("workflowruns: read versions: %w", err)
+			return nil, fmt.Errorf("workflowruns: read versions: %w", err)
 		}
 		// A body that doesn't parse leaves no Definition, which hides the run.
 		if d, err := def.Parse(json.RawMessage(body)); err == nil {
 			v.Definition = d
 		}
 		r.versions[id] = &v
+		read = append(read, id)
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("workflowruns: read versions: %w", err)
+		return nil, fmt.Errorf("workflowruns: read versions: %w", err)
 	}
-	return nil
+	return read, nil
 }
 
 // see judges a run whose versions are loaded.
