@@ -2,11 +2,11 @@
 title: "Workflow state"
 section: database
 status: delivered
-tables: [workflow_definitions, workflow_definition_versions, workflow_drafts, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired]
-adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-019-A3]
-stories: [S11b, S36, S77, S78, S90, S80]
-sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md, docs/data/entity-actions.md]
-tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses, TestTICK1644Pin]
+tables: [workflow_definitions, workflow_definition_versions, workflow_drafts, workflow_ref, workflow_cause, cascade_start, date_sweep_head, date_sweep_state, date_trigger_fired, workflow_walk_log]
+adrs: [ADR-001, ADR-001-A5, ADR-012, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-019-A3, ADR-024-E1, ADR-024-E2]
+stories: [S11b, S36, S77, S78, S90, S80, S89]
+sources: [docs/data/cascade-start.md, docs/data/purge-indexes.md, docs/data/workflow-definitions.md, db/audited-tables.yaml, docs/data/date-triggers.md, db/migrations/20261218140000_date_sweep.sql, db/migrations/20261218140100_date_sweep_validate.sql, db/grants.yaml, internal/datesweep/predicate.go, docs/data/platform-tables.md, db/migrations/20261227110000_workflow_ref_signal_seq.sql, db/migrations/20261227120000_workflow_ref_outcome.sql, db/migrations/20261227190000_workflow_ref_position.sql, db/migrations/20261229230000_workflow_drafts.sql, db/migrations/20261229230100_workflow_definitions_enabled.sql, db/migrations/20261229230200_workflow_definition_versions_names.sql, db/migrations/20261229230300_workflow_ref_retry.sql, db/migrations/20261229230600_workflow_ref_retry_of_index.sql, db/migrations/20261229230700_workflow_ref_open_index.sql, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, docs/spikes/tick1563-sp3.md, docs/data/entity-actions.md, db/migrations/20261230020000_workflow_ref_stop_starters.sql, db/migrations/20261230020100_workflow_walk_log.sql, internal/workerguard/position.go]
+tests: [TestP1902TriggerAndAuditChecks, TestP1902TableRules, TestP1902TenantIsolation, TestP1902CrossTenantForeignKeys, TestP1902PurgePolicyIsDeadPredicate, TestP1902Grants, TestP1902UpDownUp, TestP1902SweepPlans, TestTICK1345SeedUpDownUp, TestTICK1345SignalSeqGrants, TestTICK1676OutcomeUpDownUp, TestTICK1676OutcomeChecks, TestTICK1589PositionUpDownUp, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestTICK1882OnOff, TestTICK1882Limits, TestTICK1882RetryColumns, TestTICK1882OpenRunsPlan, TestTICK1882UpDownUp, TestTICK1882DownRefuses, TestTICK1644Pin, TestTICK1957WalkLogTenantIsolation, TestTICK1957Rights, TestTICK1957WalkLogLimits, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned, TestTICK1957Starters, TestTICK1957PurgeTakesTheLog, TestTICK1957UpDownUp, TestWalkLog_WhenARowIsWritten, TestWalkLog_ARefusedSaveLogsNothing, TestRunCheckRolloutBooksOneCheckPerTenantWithWorkflows]
 ---
 
 Workflow definitions, and the small tables that track workflow starts:
@@ -33,6 +33,8 @@ Workflow definitions, and the small tables that track workflow starts:
   its record's `record_changed` signal, `record_changed_signal_id` holds that
   signal's id (S11b). The event sink signals only those runs, found through
   the index `workflow_ref_waiting`.
+- **`workflow_walk_log`** (S89): the steps each run took. See
+  [below](#step-log-starters-and-the-right-to-stop-s89).
 - **`workflow_cause`** (S11b, D-3-29): the causation (origin and depth) of
   each delivered start or signal row, written in the same transaction as the
   outbox row. A workflow's record write takes its causation only from its
@@ -47,8 +49,10 @@ Workflow definitions, and the small tables that track workflow starts:
   and validated in a separate migration.
 
 `workflow_ref`, `workflow_cause` and `cascade_start` are exempt from the audit
-log, because the write that queued the start is audited. `workflow_drafts` is
-exempt because a draft changes nothing that runs; publishing it writes the
+log, because the write that queued the start is audited. The exception is a
+person's stop, which [has its own entry](audit.md#stopping-a-workflow-run-s89).
+`workflow_walk_log` is exempt because it holds only ids and times.
+`workflow_drafts` is exempt because a draft changes nothing that runs; publishing it writes the
 entry.
 
 ## Where a run is and how it ended (S36)
@@ -86,8 +90,9 @@ SELECT record_id, step_id, wait_until, signal_taken_seq, signal_seq,
   (`TestTICK1676OutcomeChecks`). They don't list the failure codes, so a new
   word needs no migration.
 - **No foreign keys** on the new columns: what the ids name can be purged first.
-- **Grants.** `nava_app` may update `signal_seq` only, through the policy
-  `workflow_ref_update_app` (`TestTICK1345SignalSeqGrants`). `nava_worker` may
+- **Grants.** `nava_app` may update `signal_seq`, through the policy
+  `workflow_ref_update_app` (`TestTICK1345SignalSeqGrants`), and since S89 it
+  may also [stop an open run](#step-log-starters-and-the-right-to-stop-s89). `nava_worker` may
   update every new column but `position_tracked`.
 - **`fillfactor` is 80** on pages written from now on, to leave room for the
   position updates.
@@ -146,6 +151,55 @@ SELECT coalesce(d.key, w.key) AS key, d.current_version, d.enabled,
   FROM workflow_definitions d
   FULL JOIN workflow_drafts w ON w.tenant_id = d.tenant_id AND w.key = d.key
  ORDER BY 1;
+```
+
+## Step log, starters and the right to stop (S89)
+
+[S89](../stories/s89.md) (ADR-024 D6 to D8; TICK-1957, PR #1599). Who writes
+these: [the interpreter](../workflows/nava-interpreter.md#the-step-log-and-the-starters-s89)
+and [the hourly check](../workflows/run-check.md).
+
+| Where | Columns | Hold |
+|---|---|---|
+| `workflow_walk_log` (new) | `run_id`, `walk_step_id` | the run, and the step the walk began at. With the tenant they are the key |
+| | `at`, `steps` | when, and every step the walk passed; the last is where the run stands |
+| | `from_step_id`, `from_exit` | the step it left and the way out. Both empty on a run's first walk |
+| `workflow_ref` | `starter_version_ids`, `starter_step_ids` | the runs that led to this one, topmost first: the version and the step of each. **Empty array:** no workflow started it. **NULL:** not known, and then the API hides the run |
+| | `needs_attention_at` | since when Temporal has kept failing to continue the run. Only the hourly check writes it |
+
+- **Ids and times only.** No value of a ticket is in the log.
+- **The log goes with its run:** the foreign key to `workflow_ref` has
+  `ON DELETE CASCADE` (`TestTICK1957PurgeTakesTheLog`).
+- **Runs from before S89** have NULL starters, so nobody sees them in the API.
+
+**What `nava_app` may do to a run** (`TestTICK1957AppStopsOnlyOpenRuns`). The
+policy `workflow_ref_update_app` reaches only open runs of its own tenant.
+After the update the run must be either still open without an outcome, or closed
+now with the outcome `stopped`. So the API can't reopen a run, change how one
+ended, or mark one as finished. It can't lock a closed run either.
+
+**Known gap in the migration's own check.** It would accept a second, wider
+update policy for `nava_app` on this table, and PostgreSQL would then allow
+what either policy allows. Only `TestTICK1957OneAppUpdatePolicy` notices
+([decision](../../../delivery/decisions/2026-12-30-s89-accepted-risks.md)).
+
+| Role | Rights |
+|---|---|
+| `nava_app` | `workflow_ref`: UPDATE (`signal_seq`, `closed_at`, `outcome`). `workflow_walk_log`: SELECT |
+| `nava_worker` | also UPDATE (`needs_attention_at`) on `workflow_ref`. `workflow_walk_log`: SELECT, INSERT, UPDATE (`steps`). `outbox`: also SELECT (`dispatched_at`, `dead_at`) |
+
+**Migrations:** `20261230020000` to `20261230020300`. The last one books the
+first hourly check for each tenant that has a workflow
+(`TestRunCheckRolloutBooksOneCheckPerTenantWithWorkflows`).
+
+To see the steps of the newest run (as a role that may read the tenant's rows):
+
+```sql
+SELECT l.at, l.from_step_id, l.steps
+  FROM workflow_walk_log l
+ WHERE l.run_id = (SELECT outbox_id FROM workflow_ref
+                    WHERE kind = 'nava.interpreter' ORDER BY created_at DESC LIMIT 1)
+ ORDER BY l.at;
 ```
 
 ## Date triggers (S77)

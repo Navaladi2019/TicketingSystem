@@ -6,10 +6,10 @@ sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
 adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024]
 invariants: [I1, I3]
-stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80]
-tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys, entity_action_versions]
+stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80, S89]
+tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys, entity_action_versions, workflow_walk_log]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned]
 ---
 
 ## Boundary
@@ -62,6 +62,11 @@ roles):
     `signal_taken_seq`. So `workflow_ref_purge` alone keeps purge from deleting
     an open run (AR-TICK-1589-02). Proof: `TestT09RelayAndPurgeScope`,
     `TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes`.
+  - `workflow_ref_update_app` ([S89](../stories/s89.md), PR #1599) stays inside
+    the tenant but is narrower than its predicate: `nava_app` reaches only open
+    runs, and may leave one open or close it now as `stopped`. Proof:
+    `TestTICK1957AppStopsOnlyOpenRuns`, `TestTICK1957PolicyIsPinned`. A second
+    update policy would widen it; `TestTICK1957OneAppUpdatePolicy` fails then.
   - `audit_chain_head_purge_select`: `SELECT` by `nava_purge`, `USING` the R17
     predicate (shared with the `chain:reseed` gate).
   - `date_sweep_head_purge_select` ([S77](../stories/s77.md), ADR-019 D11):
@@ -210,7 +215,7 @@ RLS cannot stop it, and Temporal histories in the shared cluster are not
 encrypted. AR-S31-02 and AR-S31-03 are about the S31 upgrade
 ([Migration history](../database/migrations.md#upgrading-to-s31)).
 
-<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03,AR-TICK-1479-01,AR-TICK-1589-01,AR-TICK-1589-02 -->
+<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03,AR-TICK-1479-01,AR-TICK-1589-01,AR-TICK-1589-02,AR-TICK-1957-01 -->
 
 ## Related
 

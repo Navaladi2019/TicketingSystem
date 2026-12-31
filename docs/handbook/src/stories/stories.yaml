@@ -752,6 +752,14 @@ stories:
     evidence:
       - docs/acceptance/S87/README.md
       - docs/acceptance/S87/fresh-stack-run.txt
+  - id: S89
+    issue: TICK-1677
+    title: See a ticket's workflows, open a run, and stop it
+    status: in-progress
+    bruno: [S89, S89-kit]
+    evidence:
+      - docs/acceptance/S89/README.md
+      - docs/acceptance/S89/fresh-stack-run.txt
   - id: S90
     issue: TICK-1678
     title: Draft, check, publish and switch off a workflow through the API

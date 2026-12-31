@@ -3,14 +3,14 @@ title: "Core: field masks on read and write"
 section: system
 status: delivered
 normative: docs/architecture/record-field-masks.md
-sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/category.go, internal/audit/read/mask.go]
-packages: [internal/authz, internal/records/pipeline, internal/server]
-adrs: [ADR-001, ADR-004, ADR-010, ADR-015, ADR-019, ADR-019-A3]
-stories: [S10, S31, S19, S59, S80]
+sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/category.go, internal/audit/read/mask.go, internal/workflow/visibility/visibility.go]
+packages: [internal/authz, internal/records/pipeline, internal/server, internal/workflow/visibility]
+adrs: [ADR-001, ADR-004, ADR-010, ADR-015, ADR-019, ADR-019-A3, ADR-024, ADR-024-E4, ADR-012-A3]
+stories: [S10, S31, S19, S59, S80, S89]
 invariants: [I5]
-operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries, runRecordAction, listRecordDecisions]
+operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries, runRecordAction, listRecordDecisions, listRecordRuns, getWorkflowRun]
 tables: [acl_versions, entity_definition_versions]
-tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber, TestActionCriterionOnAHiddenFieldAlwaysRefuses, TestActionCriterionOnAFieldHiddenWithItsCategoryRefuses, TestActionAnswersDoNotDependOnAHiddenValue, TestDecisionsHideWhatTheReaderMayNotSee, TestDecisionsHideAFieldHiddenWithItsCategory, TestPutActionsWarnsOfAMaskedCriterion, TestActionNeedsEveryWriteRight]
+tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber, TestActionCriterionOnAHiddenFieldAlwaysRefuses, TestActionCriterionOnAFieldHiddenWithItsCategoryRefuses, TestActionAnswersDoNotDependOnAHiddenValue, TestDecisionsHideWhatTheReaderMayNotSee, TestDecisionsHideAFieldHiddenWithItsCategory, TestPutActionsWarnsOfAMaskedCriterion, TestActionNeedsEveryWriteRight, TestWorkflowRunAtAHiddenChoice, TestARunStartedAtAHiddenChoiceIsHidden, TestAHiddenTriggerHidesTheRun, TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt, TestAFailureThatCanBeOfAHiddenStepHasNoCode, TestWhatCannotBeResolvedIsHidden, TestAMaskOutlivesItsField]
 ---
 
 ## Purpose
@@ -118,6 +118,22 @@ Masks count in three places of a [named action](../workflows/named-actions.md). 
 | `GET …/decisions` | An input that fills a field the reader can't read today is `hidden` | `TestDecisionsHideWhatTheReaderMayNotSee`, `TestDecisionsHideAFieldHiddenWithItsCategory` |
 
 Publishing an action whose condition reads a masked field works, with the warning `criterion_field_masked` (`TestPutActionsWarnsOfAMaskedCriterion`).
+
+## Workflow runs (S89)
+
+Which way a [workflow run](console-admin.md#one-workflow-run-s89) went can tell what a field holds. A step is a **hidden choice** for a reader if it reads a field that the reader can't. Only `internal/workflow/visibility` decides this, for every route.
+
+| Case | What the reader gets | Proving test |
+|---|---|---|
+| The run reaches a hidden choice | The page stops there: no way out, time or code after it, and `further_steps_hidden` | `TestWorkflowRunAtAHiddenChoice` |
+| The run failed at or after one | The same page either way. `failure` is empty if the failure could be at a hidden step | `TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt`, `TestAFailureThatCanBeOfAHiddenStepHasNoCode` |
+| A hidden choice in another workflow started the run | The run doesn't exist for them | `TestARunStartedAtAHiddenChoiceIsHidden` |
+| The start tests a hidden field | The same | `TestAHiddenTriggerHidesTheRun` |
+| Anything that can't be resolved, such as an unknown step type or unknown starters | Hidden | `TestWhatCannotBeResolvedIsHidden` |
+
+- **A run with any hidden choice** never shows that it is waiting: it says "running". Its end time is left out too.
+- **A mask on a field that was removed** still counts (`TestAMaskOutlivesItsField`).
+- **The policy of today decides,** also for a run that went another way under an older one (AR-TICK-1958-01).
 
 ## Errors
 

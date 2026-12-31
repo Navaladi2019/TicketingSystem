@@ -4,11 +4,11 @@ section: security
 status: delivered
 sources: [docs/security/temporal-ci6.md, docs/security/ci6-report.md, docs/architecture/worker-guards.md, temporal-server/authz, internal/workerguard, docs/adr/ADR-001-A1-temporal-server-1-29-7-workload-allow-list.md, docs/adr/ADR-001-A2-f2-system-workflow-reach.md, docs/security/accepted-risks.md]
 evidence: [docs/security/ci6-report.md]
-adrs: [ADR-001, ADR-001-A1, ADR-001-A2, ADR-006, ADR-006-A3, ADR-009, ADR-019]
+adrs: [ADR-001, ADR-001-A1, ADR-001-A2, ADR-006, ADR-006-A3, ADR-009, ADR-019, ADR-024]
 invariants: [I6]
-stories: [S7, S11a, S22, S29, S21d, S77]
-packages: [temporal-server/authz, internal/workerguard, internal/temporalstack]
-tests: [TestCI6_RogueCACertificateRejectedAtHandshake, TestCI6_UnlistedCertificateDeniedByAuthorizer, TestCI6_PlatformNetworkCannotReachInternalPorts, TestCI6_PlatformCertificateRejectedAtInternodeHandshake, TestCI6_RelayCoreWorkerOutsideAllowListDenied, TestCI6_OperatorLimitedToPinnedList, TestCI6_WorkerCrossTenantChildDeniedWithAlert, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestCI6_WorkerCrossTenantCancelExternalDeniedWithAlert, TestCI6_WorkerContinueAsNewMissingTenantHeaderDenied, TestCI6_WorkerContinueAsNewMismatchedTenantHeaderDenied, TestCI6_WorkerContinueAsNewCronScheduleDenied, TestCI6_WorkerUnlistedCommandTypeDenied, TestCI6_WorkerUndecodableTaskTokenDenied, TestCI6_WorkerTaskWithoutTenantPrefixDenied, TestCI6_WorkerStartWithMissingOrMismatchedHeaderFailsWorkflow, TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning, TestCI6_Allowed_SameTenantChildCompletes, TestCI7_RecordedHeadersCarryOnlyTenantAndTraceContext, TestCI7_ActivityResultWithRecordDataNotRecorded, TestCI7_WorkflowFailureWithRecordDataNotRecorded, TestAllowListGolden, TestAllowListMatchesADRRules, TestAdversarialF2CoreWorkflowIDTenantPrefix, TestAdversarialF2ActivityTaskTokenTenantPrefix, TestAdversarialF2WorkerHistoryTenantPrefix, TestAdversarialWorkerCrossNamespaceCommandsDenied, TestAdversarialUnverifiedCertificateDenied, TestAdversarialChildNavaTenantIdOtherKeyType, TestAdversarialUpsertNavaTenantIdOtherKeyType, TestSignalGuard, TestChildGuard, TestContinueAsNewGuardMissingHeader, TestWorkflowRefCloseIsTenantScoped, TestRelayStartsSchemaBackfill, TestSchemaBackfillOtherQueuesDenied, TestWorkerCommandsCannotUseTheSchemaBackfillQueue, TestSchemaBackfillIDAndTypeAgree, TestChildOnlyParentRule, TestTransitionsAreChildOnly, TestRelayStartsDateSweep, TestDateSweepStartedByRelayOnly, TestDateSweepOtherQueuesDenied, TestDateSweepNeedsTenantPrefix, TestDateSweepLookAlikeTypesDenied, TestWorkerCommandsCannotNameDateSweep, TestDateSweepRunKeepsOrdinaryCommandsAndTenantChecks]
+stories: [S7, S11a, S22, S29, S21d, S77, S89]
+packages: [temporal-server/authz, internal/workerguard, internal/temporalstack, internal/runcheck/temporalstatus]
+tests: [TestCI6_RogueCACertificateRejectedAtHandshake, TestCI6_UnlistedCertificateDeniedByAuthorizer, TestCI6_PlatformNetworkCannotReachInternalPorts, TestCI6_PlatformCertificateRejectedAtInternodeHandshake, TestCI6_RelayCoreWorkerOutsideAllowListDenied, TestCI6_OperatorLimitedToPinnedList, TestCI6_WorkerCrossTenantChildDeniedWithAlert, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestCI6_WorkerCrossTenantCancelExternalDeniedWithAlert, TestCI6_WorkerContinueAsNewMissingTenantHeaderDenied, TestCI6_WorkerContinueAsNewMismatchedTenantHeaderDenied, TestCI6_WorkerContinueAsNewCronScheduleDenied, TestCI6_WorkerUnlistedCommandTypeDenied, TestCI6_WorkerUndecodableTaskTokenDenied, TestCI6_WorkerTaskWithoutTenantPrefixDenied, TestCI6_WorkerStartWithMissingOrMismatchedHeaderFailsWorkflow, TestCI6_WorkerWrongTenantSignalDroppedWithAlertWorkflowKeepsRunning, TestCI6_Allowed_SameTenantChildCompletes, TestCI7_RecordedHeadersCarryOnlyTenantAndTraceContext, TestCI7_ActivityResultWithRecordDataNotRecorded, TestCI7_WorkflowFailureWithRecordDataNotRecorded, TestAllowListGolden, TestAllowListMatchesADRRules, TestAdversarialF2CoreWorkflowIDTenantPrefix, TestAdversarialF2ActivityTaskTokenTenantPrefix, TestAdversarialF2WorkerHistoryTenantPrefix, TestAdversarialWorkerCrossNamespaceCommandsDenied, TestAdversarialUnverifiedCertificateDenied, TestAdversarialChildNavaTenantIdOtherKeyType, TestAdversarialUpsertNavaTenantIdOtherKeyType, TestSignalGuard, TestChildGuard, TestContinueAsNewGuardMissingHeader, TestWorkflowRefCloseIsTenantScoped, TestRelayStartsSchemaBackfill, TestSchemaBackfillOtherQueuesDenied, TestWorkerCommandsCannotUseTheSchemaBackfillQueue, TestSchemaBackfillIDAndTypeAgree, TestChildOnlyParentRule, TestTransitionsAreChildOnly, TestRelayStartsDateSweep, TestDateSweepStartedByRelayOnly, TestDateSweepOtherQueuesDenied, TestDateSweepNeedsTenantPrefix, TestDateSweepLookAlikeTypesDenied, TestWorkerCommandsCannotNameDateSweep, TestDateSweepRunKeepsOrdinaryCommandsAndTenantChecks, TestWorkerDescribesTenantRun, TestWorkerDescribeNeedsTenantPrefix, TestWorkerDescribeOpensNothingElse, TestRelayStartsRunCheck, TestRunCheckStartedByRelayOnly, TestRunCheckOtherQueuesDenied, TestRunCheckNeedsTenantPrefix, TestRunCheckLookAlikeTypesDenied, TestWorkerCommandsCannotNameRunCheck, TestCI6_WorkerDescribesTenantPrefixedIDsOnly, TestThePortAsksOnlyAboutTheVerifiedTenantsRuns]
 ---
 
 ## Boundary
@@ -77,6 +77,28 @@ the outbox, under the tenant's `date_sweep_head` lock. Proof:
 (D14):** the Temporal server image goes out first, since an older image
 refuses `date.sweep`. See [Schema
 backfill](../workflows/schema-backfill.md).
+
+**`run.check` ([S89](../stories/s89.md), ADR-024 D7, TICK-1946, PR #1579).** The
+[hourly run check](../workflows/run-check.md) changes the policy in two places:
+
+- **The type `run.check`** has the rules of `date.sweep`: on `nava-tq`, started
+  only by `nava-relay` under a `t:<tenant>:` id, never by a worker's command.
+  Proof: `TestRelayStartsRunCheck`, `TestRunCheckStartedByRelayOnly`,
+  `TestRunCheckOtherQueuesDenied`, `TestRunCheckNeedsTenantPrefix`,
+  `TestRunCheckLookAlikeTypesDenied`, `TestWorkerCommandsCannotNameRunCheck`.
+- **`nava-worker` may call `DescribeWorkflowExecution`,** for an id under
+  `t:<tenant>:` only (rule D9e). Proof: `TestWorkerDescribesTenantRun`,
+  `TestWorkerDescribeNeedsTenantPrefix`, `TestWorkerDescribeOpensNothingElse`
+  and, on a real Temporal, `TestCI6_WorkerDescribesTenantPrefixedIDsOnly`.
+
+**What the rule can't check:** the worker's certificate names no tenant, so the
+server allows a question about any tenant's run. The worker's own code keeps
+them apart: `internal/runcheck/temporalstatus` takes only a run's id, reads that
+row as the verified tenant and builds the workflow id from it
+(`TestThePortAsksOnlyAboutTheVerifiedTenantsRuns`). Only a status comes back.
+
+**Release order:** the Temporal server image, then the migrations, then the
+workers. An older image refuses both.
 
 The workflow id is built from the tenant of the JWT on the platform side, never
 from a client value (R-CORE); that rule is enforced in `nava-core` code and
