@@ -17,7 +17,7 @@ deciders: "Solution Architect (author; verdict); Security & Multi-Tenancy Review
 
 > **Status: ACCEPTED (2026-12-09)** by the Solution Architect on TICK-1397, with ADR-007-A2, which depends on it. Security proposed the shape (round 1 B2) and approved it in round 2. The Technical Architect approved it with condition C2, which is folded in below. No dissent is outstanding.
 >
-> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). A6-5: a move into a state that needs approval also requires an approved request.
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (PROPOSED, 2027-01-01; not built yet). A6-5: a move into a state that needs approval also requires an approved request.
 
 > **Invariants source.** The project description defines no invariants, so the invariant check is **incomplete** against the project. Checked against ADR-001 I1–I9. A6 touches I1 (the tenant wall, through `policycheck`), I5 (one evaluator) and I8 (configuration over code).
 

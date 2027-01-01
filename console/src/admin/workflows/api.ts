@@ -191,8 +191,8 @@ export function createWorkflowClient(api: NavaClient, words: Words): WorkflowCli
               enabled: r.enabled,
               has_draft: r.draft !== null,
               published: r.current_version > 0 ? { version: r.current_version, at: r.published_at! } : null,
-              // The list does not count failed runs yet (S88).
-              failed_runs: null,
+              // Null for a key that has only a draft.
+              failed_runs: r.failed_runs === null ? null : r.failed_runs.not_all_counted || r.failed_runs.count === null ? "capped" : r.failed_runs.count,
             }),
           ),
         ),

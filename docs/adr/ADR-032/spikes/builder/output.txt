@@ -1,0 +1,23 @@
+rule first = true: 115 deadlocks, number of transactions actually processed: 1085/1200, number of failed transactions: 115 (9.583%)
+ - number of failed transactions: 32 (6.809%)
+ - number of failed transactions: 0 (0.000%)
+ - number of failed transactions: 33 (13.525%)
+ - number of failed transactions: 50 (19.084%)
+audit numbers without a gap: true
+rule first = false: 0 deadlocks, number of transactions actually processed: 1200/1200, number of failed transactions: 0 (0.000%)
+ - number of failed transactions: 0 (0.000%)
+ - number of failed transactions: 0 (0.000%)
+ - number of failed transactions: 0 (0.000%)
+ - number of failed transactions: 0 (0.000%)
+audit numbers without a gap: true
+-- two drafts change the same rule at the same moment, 20 rounds
+     20 approval_rule_changed
+     20 published
+-- a problem after both writes
+ERROR:  late problem
+workflow version 1, actions version 1, drafts 1, audit entries 0
+-- someone published another part of the actions document since the draft was saved
+published
+{"rules": [1], "approvals": {"other": 940, "approved": {"need": 2}}}
+-- someone changed this rule since the draft was saved
+approval_rule_changed

@@ -4,9 +4,9 @@ section: tour
 status: delivered
 sources: [docs/acceptance/guide/s11b.html, docs/acceptance/s28-first-routed-record.md, docs/quality/x1a-first-routed-record.md, docs/acceptance/guide/bruno/S28/S28-13.bru, docs/acceptance/guide/bruno/S11b/S11b-18.bru, docs/acceptance/guide/bruno/S11b/S11b-24.bru, docs/acceptance/s11a-workflow-interpreter.md, docs/architecture/workflow-interpreter.md, cmd/nava-worker/interp_default.go, cmd/nava-worker/interp_ports.go, internal/workflow/def/schema.json, internal/configsurface/testdata/inventory.json, internal/configsurface/doc.go, internal/configsurface/cmd/compat/main.go, docs/acceptance/S32/README.md, internal/workflow/def/def.go, internal/workflowdefs/workflowdefs.go, internal/authz/policyref.go, docs/architecture/workflow-definition.md, docs/acceptance/S77/README.md, docs/acceptance/S78/README.md, docs/acceptance/S87/README.md, api/paths/workflow-definitions.yaml, api/paths/workflow-step-types.yaml, internal/workflowdefs/check.go, internal/workflowdefs/drafts.go, internal/workflowdefs/state.go, internal/workflow/steptype/registry/registry.go, docs/acceptance/S89/README.md]
 adrs: [ADR-001, ADR-003, ADR-008, ADR-010, ADR-019, ADR-024, ADR-019-A3]
-stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90, S87, S80, S89]
+stories: [S11a, S11b, S27, S28, S31, S32, S77, S78, S90, S87, S80, S89, S88]
 tables: [outbox, workflow_drafts, workflow_walk_log]
-operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes, listRecordRuns, getWorkflowRun, stopWorkflowRun]
+operations: [publishWorkflowDefinitionVersion, listWorkflowDefinitions, listWorkflowDefinitionVersions, getWorkflowDefinitionVersion, getWorkflowDefinitionDraft, putWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, putWorkflowDefinitionState, listWorkflowStepTypes, listRecordRuns, getWorkflowRun, stopWorkflowRun, getWorkflowBoard, retryWorkflowRun]
 packages: [internal/workflow/interp, internal/workflow/steptype, cmd/nava-worker, internal/configsurface]
 ---
 
@@ -201,6 +201,24 @@ curl -s -X POST "$CORE/api/v1/workflow-runs/$RUN:stop" \
 
 **When a workflow waits for a change of the ticket** (`record_changed`), only a save made after it began to wait wakes it. So check the value first, then wait ([why](../workflows/nava-interpreter.md#what-a-wait-for-a-change-sees)).
 
+## Find failed runs, and retry one (S88)
+
+**In the console:** open **Admin**, then **Workflows**. The list shows how many runs of each workflow failed. **See runs** opens the board: the failed runs first, then the runs at each step. Choose **View run**, correct the ticket if the page says that its change was refused, then press **Retry**. The new run starts at the step that failed.
+
+**Through the API:** `$KEY` is the workflow's key. `$RUN` is the `id` of a failed run from the second answer.
+
+```sh
+curl -s "$CORE/api/v1/workflow-definitions/$KEY/board" -H "Authorization: Bearer $ADMIN"
+curl -s "$CORE/api/v1/workflow-definitions/$KEY/board?runs=failed" -H "Authorization: Bearer $ADMIN"
+curl -s -X POST "$CORE/api/v1/workflow-runs/$RUN:retry" \
+  -H "Authorization: Bearer $ADMIN" -H "Idempotency-Key: tour-retry-1"
+```
+
+- **A change that was already saved** isn't made again.
+- **Conditions before that step** aren't checked again, even if the ticket has changed.
+- **Once per failed run.** A second try is 409 `already_retried`. If the retry fails too, retry that one.
+- **Not every run can be retried.** The [other refusals](../system/api-errors.md#retry-and-board-codes-s88).
+
 ## The named-policy test
 
 A `condition` step can test a field (`field`, `op` `eq`/`ne`/`in`, `value`) or, since [S32](../stories/s32.md), a named access policy (ADR-010 D9). The policy test asks whether the record's assignee or requester may read or change it under one policy of the entity type's access document:
@@ -266,7 +284,7 @@ What each failure line means: [Troubleshooting](../operations/troubleshooting.md
 
 - The step types **Action** and **Rules** in the builder.
 - Deleting a published workflow. You can [switch it off](#switch-a-workflow-off-s90).
-- Retrying a failed run, and a board of all runs (S88).
+- Retrying or stopping many runs at once, and one board over all workflows.
 - An API to send a signal (such as `approve`) to a running workflow, so approvals are not a product feature yet.
 - Conditions on state changes.
 - The record history does not name the workflow or version that wrote a change. The **Workflows** card names the workflows that ran.

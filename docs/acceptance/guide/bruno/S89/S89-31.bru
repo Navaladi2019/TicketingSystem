@@ -1,0 +1,16 @@
+meta {
+  name: S89.31 The board without a token: 401
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}/board
+  body: none
+  auth: none
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

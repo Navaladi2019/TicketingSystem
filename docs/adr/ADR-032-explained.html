@@ -24,9 +24,10 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
 <h1>Approvals on tickets</h1>
-<blockquote><strong>The decision.</strong> An administrator can say that a ticket needs approval before it enters a certain state. Then nobody and nothing can move it there without that approval. The last approval moves the ticket by itself. People behind the ticket or the request can't approve it.</blockquote>
+<blockquote><strong>The decision.</strong> An administrator can say that a ticket needs approval before it enters a certain state. Then nobody and nothing can move it there without that approval. The last approval moves the ticket by itself. People behind the ticket or the request can't approve it. <strong>In a workflow, the approval is a step that shows who must approve, and the administrator sets them right there.</strong></blockquote>
+<p><strong>New since the first version:</strong> section 2, and one row each in sections 4, 5, 6 and 7. The owner asked for it. Everything else was reviewed and accepted before.</p>
 
 <h2>1. In plain words</h2>
 <table>
@@ -39,14 +40,35 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>How we'll know it worked</strong></td><td>While we build it, tests try every way around the check and must be refused each time. At the end, a purchase request with two approvals in Finance moves by itself, and its history names both people.</td></tr>
 </table>
 
-<h2>2. How it runs</h2>
+<h2>2. In the workflow: the whole picture</h2>
+<figure>
+<svg viewBox="0 0 840 250" role="img" aria-label="The approval step on the canvas with its approvers, time limit and four ways out" font-family="Segoe UI,Helvetica,Arial,sans-serif"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs><rect x="10" y="85" width="150" height="60" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="22" y="107" font-size="13" fill="#1f2328" font-weight="700">Ticket arrives</text><text x="22" y="127" font-size="13" fill="#1f2328">Purchase request</text><rect x="220" y="35" width="270" height="180" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="232" y="57" font-size="13" fill="#1f2328" font-weight="700">Ask for approval</text><text x="232" y="77" font-size="13" fill="#1f2328">before "approved"</text><text x="232" y="97" font-size="13" fill="#1f2328">1. Manager: 1 person</text><text x="232" y="117" font-size="13" fill="#1f2328">2. Finance: 2 people</text><text x="232" y="137" font-size="13" fill="#1f2328">Time limit: 7 days</text><text x="232" y="157" font-size="13" fill="#1f2328">Also used by: Loan request</text><text x="232" y="177" font-size="13" fill="#1f2328" font-weight="700">[ Change approvers ]</text><line x1="160" y1="115" x2="216" y2="115" stroke="#59636e" stroke-width="1.5" marker-end="url(#ar)"/><rect x="600" y="15" width="230" height="42" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="612" y="41" font-size="13" fill="#1f2328">Ticket moved, send the order</text><line x1="490" y1="36" x2="596" y2="36" stroke="#59636e" stroke-width="1.5" marker-end="url(#ar)"/><text x="500" y="30" font-size="12.5" fill="#1f2328">Approved</text><rect x="600" y="72" width="230" height="42" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="612" y="98" font-size="13" fill="#1f2328">Tell the requester</text><line x1="490" y1="93" x2="596" y2="93" stroke="#59636e" stroke-width="1.5" marker-end="url(#ar)"/><text x="500" y="87" font-size="12.5" fill="#1f2328">Refused</text><rect x="600" y="129" width="230" height="42" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="612" y="155" font-size="13" fill="#1f2328">Remind the team lead</text><line x1="490" y1="150" x2="596" y2="150" stroke="#59636e" stroke-width="1.5" marker-end="url(#ar)"/><text x="500" y="144" font-size="12.5" fill="#1f2328">Too late</text><rect x="600" y="186" width="230" height="42" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="612" y="212" font-size="13" fill="#1f2328">Hand over to staff</text><line x1="490" y1="207" x2="596" y2="207" stroke="#59636e" stroke-width="1.5" marker-end="url(#ar)"/><text x="500" y="201" font-size="12.5" fill="#1f2328">Problem</text></svg>
+<figcaption>The step as the administrator sees it while building. A sketch; the real screens are designed before they are built.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 840 190" role="img" aria-label="The same step in a running workflow: Manager approved, Finance needs one more" font-family="Segoe UI,Helvetica,Arial,sans-serif"><rect x="10" y="10" width="820" height="170" rx="8" fill="#ffffff" stroke="#0969da"/><text x="22" y="32" font-size="13" fill="#1f2328" font-weight="700">Ask for approval: waiting</text><rect x="30" y="45" width="380" height="90" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="42" y="67" font-size="13" fill="#1f2328" font-weight="700">1. Manager: 1 of 1</text><text x="42" y="87" font-size="13" fill="#1f2328">Approved by Asha, 2 January, 10:14</text><rect x="430" y="45" width="380" height="90" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="442" y="67" font-size="13" fill="#1f2328" font-weight="700">2. Finance: 1 of 2</text><text x="442" y="87" font-size="13" fill="#1f2328">Approved by Ben, 2 January, 11:40</text><text x="442" y="107" font-size="13" fill="#1f2328" font-weight="700">Waiting for 1 more from Finance</text><text x="30" y="162" font-size="13" fill="#1f2328">Time limit: 8 January, 09:30. If the ticket changes, this says "Needs asking again".</text></svg>
+<figcaption>The same step when you open one run of the workflow.</figcaption>
+</figure>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td>Where do I set the approvers?</td><td>In the step. For tickets without a workflow, on the page of that kind of ticket</td></tr>
+<tr><td>Two workflows lead to the same state?</td><td>They share one rule. The step names the other workflow, and a change applies to both. If one needs other approvers, it needs another state</td></tr>
+<tr><td>When does a change apply?</td><td>When the workflow is published: both at once, or neither. Until then the old rule holds. Before publishing you see the old and the new rule, and how many open requests must be asked again</td></tr>
+<tr><td>Someone else changed the rule meanwhile?</td><td>Nothing is published. You see both versions and choose</td></tr>
+<tr><td>I delete the step?</td><td>The ticket stays locked, and we tell you so. You remove the rule itself on the page of that kind of ticket</td></tr>
+<tr><td>Who may change it?</td><td>Administrators, and only in our own application, never from another company's web page that shows our tickets</td></tr>
+<tr><td>Who sees the progress of a run?</td><td>Administrators and auditors who may read the ticket. It names those who have decided. For those who haven't, it shows the team and how many are missing</td></tr>
+</table>
+<p><strong>The ticket itself stays locked too.</strong> If only the workflow checked, someone could skip the approval by editing the ticket.</p>
+
+<h2>3. How it runs</h2>
 <figure>
 <svg viewBox="0 0 800 125" role="img" aria-label="Four steps: someone asks, team one approves, team two approves, the ticket moves by itself."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="20" width="175" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="92.5" y="48" font-weight="600">1. Ask</text><text x="92.5" y="68">a person, or an</text><text x="92.5" y="86">automated step</text><path d="M180,62 L206,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="208" y="20" width="175" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="295.5" y="48" font-weight="600">2. First team</text><text x="295.5" y="68">for example the</text><text x="295.5" y="86">manager approves</text><path d="M383,62 L409,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="411" y="20" width="175" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="498.5" y="48" font-weight="600">3. Second team</text><text x="498.5" y="68">for example two</text><text x="498.5" y="86">people in Finance</text><path d="M586,62 L612,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="614" y="20" width="180" height="85" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="704.0" y="48" font-weight="600">4. The ticket moves</text><text x="704.0" y="68">in the same moment,</text><text x="704.0" y="86">nobody has to click</text></g></svg>
 <figcaption>One no ends the request. If nobody answers in time (7 days, unless set otherwise), it ends too, and someone can ask again.</figcaption>
 </figure>
 <p><strong>If the ticket changes in between,</strong> the approvals so far no longer count. Otherwise someone could get 100 approved and then make it 10,000. Changing the assigned person or team doesn't matter, and the administrator can name more fields that don't.</p>
 
-<h2>3. Why nobody gets around it</h2>
+<h2>4. Why nobody gets around it</h2>
 <figure>
 <svg viewBox="0 0 800 230" role="img" aria-label="Every way to change a ticket passes the check in our program. Old program versions skip it, and the database stops them."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="10" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="32">A person edits or moves</text><rect x="5" y="54" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="76">A workflow</text><rect x="5" y="98" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="120">A named action</text><rect x="5" y="175" width="200" height="42" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="105" y="193">An old version of our</text><text x="105" y="209">program</text><path d="M205,27 L298,27" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,71 L298,71" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,115 L298,115" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="300" y="10" width="190" height="125" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="395" y="62" font-weight="600">Check in our program</text><text x="395" y="82">approved? if not, refuse</text><text x="395" y="100">with a clear message</text><path d="M490,72 L548,72" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,196 L548,196" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="550" y="10" width="245" height="207" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="672" y="98" font-weight="600">Check in the database</text><text x="672" y="118">an approved request for exactly</text><text x="672" y="136">this ticket and this move?</text><text x="672" y="154">if not, nothing is saved</text></g></svg>
 <figcaption>The second check matters during an upgrade, or when we go back to an older version: that version doesn't know approvals.</figcaption>
@@ -59,11 +81,11 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Change the amount just before an approver clicks</td><td>Refused. The click names the version of the ticket that the approver saw</td></tr>
 <tr><td>Ask for approval and then lose the right to move or even see the ticket</td><td>The last approval is refused. Someone who still has the right must ask</td></tr>
 <tr><td>Use one approval twice</td><td>Refused. It belongs to one ticket, one move and one version</td></tr>
-<tr><td>Remove the rule with a stolen sign-in from another company's web page that shows our tickets</td><td>Refused. The rule can be changed only in our own application</td></tr>
+<tr><td>Remove the rule with a stolen sign-in from another company's web page that shows our tickets, directly or inside a workflow</td><td>Refused. The rule can be changed only in our own application</td></tr>
 <tr><td>See or approve another customer's requests</td><td>Not possible. Our security reviewer looked for a way and found none</td></tr>
 </table>
 
-<h2>4. Options considered</h2>
+<h2>5. Options considered</h2>
 <table>
 <tr><th>Option</th><th>Verdict</th></tr>
 <tr><td>Check where every change is saved, and again in the database</td><td><span class="good">Chosen.</span></td></tr>
@@ -72,10 +94,12 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Check only in the database</td><td><span class="bad">Rejected.</span> Its answer comes too late to give a clear message</td></tr>
 <tr><td>A switch that staff turn on after an upgrade</td><td><span class="bad">Rejected.</span> It doesn't help when an old version comes back</td></tr>
 <tr><td>Approve first, move the ticket later by hand</td><td><span class="bad">Rejected.</span> The ticket can change in between</td></tr>
-<tr><td>Choose the approvers inside each workflow</td><td><span class="bad">Rejected.</span> A second workflow could pick easier ones</td></tr>
+<tr><td>Each workflow keeps its own approvers</td><td><span class="bad">Rejected.</span> A second workflow could pick easier ones</td></tr>
+<tr><td>The workflow step shows and changes the one shared rule</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>A change in the step applies at once, before the workflow is published</td><td><span class="bad">Rejected.</span> A half-finished workflow would already change what happens to real tickets</td></tr>
 </table>
 
-<h2>5. What changes, and what we accept</h2>
+<h2>6. What changes, and what we accept</h2>
 <p><strong>Existing tickets stay as they are.</strong> Nothing changes until an administrator sets a rule, and then it applies to every later move. We ship in two steps: first the checks, then the possibility to set rules. So every running version knows the check before the first rule is set. If an older version comes back later, the database still refuses.</p>
 <p><strong>For a while after the first step,</strong> a workflow can't ask for approval if an older workflow run started or woke it. We didn't record then who was behind it. The workflow takes its error path, the ticket doesn't move, and a person can ask instead.</p>
 <table>
@@ -83,6 +107,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>An administrator can remove the rule and then move the ticket. It is logged</td><td>Accepted for this version</td><td>A customer wants protection from its own administrators</td></tr>
 <tr><td>Someone with the password of a program's account raises or changes a ticket with it and approves as themselves</td><td>Medium</td><td>Each such account has a named owner</td></tr>
 <tr><td>Someone who edited the ticket, but isn't behind it or the request, may approve it</td><td>Low</td><td>A customer wants "nobody who touched it"</td></tr>
+<tr><td>Someone who edits one workflow changes the rule for every workflow on that state. They are told which ones</td><td>Low</td><td>A customer is surprised by it</td></tr>
 <tr><td>An approver learns that something changed, perhaps in a field hidden from them</td><td>Low</td><td>A customer treats that as confidential</td></tr>
 <tr><td>A request waits until time runs out, because too few of the approvers can see the ticket</td><td>Low</td><td>It happens in a trial with a customer</td></tr>
 <tr><td>A ticket that changes often has to be approved again and again</td><td>Low</td><td>More than one request in five is asked again</td></tr>
@@ -90,7 +115,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Staff without a stored email address or login can't approve, and can block others</td><td>Low</td><td>It stops a real request</td></tr>
 </table>
 
-<h2>6. The evidence</h2>
+<h2>7. The evidence</h2>
 <p>Tried on the database version we use, with simplified tables.</p>
 <table>
 <tr><th>Experiment</th><th>First version</th><th>Final rules</th></tr>
@@ -100,8 +125,10 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>An old program version tries the move</td><td><span class="bad">It would have gone through</span> (found by reading)</td><td><span class="good">Refused by the database</span></td></tr>
 <tr><td>The database doesn't know which customer is asking</td><td>Not covered</td><td><span class="good">Refused</span></td></tr>
 <tr><td>It isn't known who was behind a workflow</td><td>Not covered</td><td><span class="good">It stays "not known" and is never taken for "nobody"</span></td></tr>
+<tr><td>Publishing a workflow and its rule together while others make changes</td><td><span class="bad">Rule first: 115 of 1,200 tries ended in an error</span></td><td><span class="good">Workflow first: none in 1,200</span></td></tr>
+<tr><td>Something fails halfway through publishing</td><td>Not covered</td><td><span class="good">Neither is published</span></td></tr>
 </table>
 
-<p><strong>Not tried yet:</strong> the real program and the waiting workflow, because none of it is built, and how fast the list of open requests is. That speed test comes before the list is built, because a bad result could change the design. It needs computer time that the owner has to allot.</p>
+<p><strong>Not tried yet:</strong> the real program and the waiting workflow, because none of it is built, and how fast the list of open requests is. That speed test comes before the list is built, because a bad result could change the design. The owner has given it computer time, and it is being prepared (TICK-2005).</p>
 <p class="src">The decision in full: <a href="ADR-032-approvals-on-tickets.md">ADR-032</a>. Proposal, reviews and checks: <code>docs/adr/ADR-032/</code>.</p>
 </main></body></html>

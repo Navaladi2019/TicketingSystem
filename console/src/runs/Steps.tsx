@@ -12,11 +12,18 @@ function detail(t: Translate, run: RunDetail, step: RunStep, time: (iso: string)
   if (step.status === "failed") return run.failure?.step === step.key ? t("runs.step.failed", { type, reason: failureText(t, "short", run.failure.code) }) : type
   if (step.status === "current") {
     if (run.state === "needs_attention") return t("runs.step.notFinished", { type })
-    return step.waiting_until ? t("runs.step.waitingUntil", { type, time: time(step.waiting_until) }) : type
+    if (step.waiting_until) return t("runs.step.waitingUntil", { type, time: time(step.waiting_until) })
+    return type
   }
   const result = step.type === "end" ? resultName(run.result) : null
   if (result !== null) return t("runs.step.result", { type, result })
   return step.exit_label ? t("runs.step.wentTo", { type, way: step.exit_label }) : type
+}
+
+/** A retried run starts at its first row, unless rows before it were not recorded (specs section 4). */
+function rowText(t: Translate, run: RunDetail, step: RunStep, time: (iso: string) => string, first: boolean): string {
+  const text = detail(t, run, step, time)
+  return first && run.retry_of && !run.earlier_steps_missing ? t("runs.step.retried", { text }) : text
 }
 
 const circle = "z-10 flex size-8 shrink-0 items-center justify-center rounded-full"
@@ -70,7 +77,7 @@ export function Steps({ t, run }: { t: Translate; run: RunDetail }) {
             <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:justify-between sm:gap-4">
               <span className="grid min-w-0 gap-0.5">
                 <span className="text-sm font-medium break-words">{step.label ?? step.key}</span>
-                <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{detail(t, run, step, time)}</span>
+                <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{rowText(t, run, step, time, i === 0)}</span>
               </span>
               <time dateTime={step.at} className="shrink-0 text-sm text-muted-foreground">
                 {time(step.at)}

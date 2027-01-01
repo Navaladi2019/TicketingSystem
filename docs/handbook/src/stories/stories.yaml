@@ -763,6 +763,17 @@ stories:
     evidence:
       - docs/acceptance/S87/README.md
       - docs/acceptance/S87/fresh-stack-run.txt
+  - id: S88
+    issue: TICK-1680
+    title: A board of a workflow's runs, and Retry for a failed run
+    status: delivered
+    verdict: ACCEPTED
+    date: 2027-01-01
+    verdict_comment: "TICK-1680 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s88 on the story PR into main"
+    bruno: [S88-kit]
+    evidence:
+      - docs/acceptance/S88/README.md
+      - docs/acceptance/S88/fresh-stack-run.txt
   - id: S89
     issue: TICK-1677
     title: See a ticket's workflows, open a run, and stop it

@@ -11,8 +11,8 @@ const URL1 = "/workspace/tickets/incident/00000000-0000-4000-8000-000000000001"
 const ticket = (requester = "5c5c5c5c-aaaa-4bbb-8ccc-dddd00000001") => rec(1, { short_description: "Printer on fire", requester })
 const RUNS: RecordRunList = {
   items: [
-    { id: "a", workflow: { key: "escalation", name: "Network incident escalation" }, state: "running", result: null, can_open: true },
-    { id: "b", workflow: { key: "purchase_approval", name: null }, state: "failed", result: null, can_open: false },
+    { id: "a", workflow: { key: "escalation", name: "Network incident escalation" }, state: "running", result: null, can_open: true, retry_of: null, started_at: null },
+    { id: "b", workflow: { key: "purchase_approval", name: null }, state: "failed", result: null, can_open: false, retry_of: null, started_at: null },
   ],
 }
 const heading = () => page.getByRole("heading", { level: 1, name: "Printer on fire" })
