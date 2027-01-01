@@ -1,0 +1,12 @@
+-- :t tenant, :cost the most that this call can cost
+BEGIN;
+SET LOCAL ROLE nava_worker;
+SELECT set_config('app.tenant_id', :'t', true) \g /dev/null
+INSERT INTO ai_spend_month (tenant_id, month, spent_micros)
+SELECT :'t', date_trunc('month', now() AT TIME ZONE 'UTC')::date, :cost
+WHERE NOT EXISTS (SELECT 1 FROM tenant_ai_settings s WHERE s.tenant_id = :'t' AND :cost > s.monthly_cost_cap_micros)
+ON CONFLICT (tenant_id, month) DO UPDATE SET spent_micros = ai_spend_month.spent_micros + excluded.spent_micros
+WHERE NOT EXISTS (SELECT 1 FROM tenant_ai_settings s WHERE s.tenant_id = :'t'
+                  AND ai_spend_month.spent_micros + excluded.spent_micros > s.monthly_cost_cap_micros)
+RETURNING 'allowed';
+COMMIT;

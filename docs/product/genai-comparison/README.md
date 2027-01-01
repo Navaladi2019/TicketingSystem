@@ -36,7 +36,7 @@ Read on 2027-01-01 for TICK-2016. Owner: Solution Architect.
 | G4 | AI only starts from a workflow, never when a person asks | **Record for later,** as one design with reply drafts and summaries |
 | G5 to G10 | [Below](#gaps-ranked) | Later, already planned, or don't do |
 
-**Decisions for the owner:** [at the end](#decisions-for-the-owner). Sources for this page are in the sections below.
+**The owner decided on 2027-01-01:** this report shows where we are behind, and its findings go into the list of [future enhancements](../../future-enhancements/README.md). No story or design changes now. The table keeps our recommendations as they were made. Sources for this page are in the sections below.
 
 ## How to read this
 
@@ -145,7 +145,7 @@ The first four could change a table, an API or a story from S38 to S40.
 - **Missing:** `ai_suggestion` stores accepted or rejected, who and when. It doesn't say what was wrong, or what would have been right. Feedback comes with S45, part 2. But S45 starts after 200 decided suggestions, and by then the reasons for those are gone.
 - **Who feels it:** administrators who ask why the AI is often wrong, and we, when we tune it.
 - **Evidence:** Salesforce stores thumbs down with a reason [SF64·D](evidence/salesforce.md#sf64), Frappe with a comment [FR78·S](evidence/frappe.md#fr78). In Twenty a person can correct a proposal before approving it [TW44·S](evidence/twenty.md#tw44).
-- **Recommendation: change the design now.** In **S40** (TICK-1360), `:reject` takes an optional reason from a fixed list, such as wrong category, wrong priority, not enough information, looks manipulated, other. One nullable column on `ai_suggestion`. **No free text,** because it could carry a hidden value; show the reason only to readers from whom nothing is hidden. It needs a short erratum to ADR-012-A3. Accepting with a correction is a bigger change: leave it to S45. TICK-1872 adds the list to the screen.
+- **Recommendation: change the design now.** In **S40** (TICK-1360), `:reject` takes an optional reason from a fixed list, such as wrong values, not needed, not enough information, looks manipulated, other. One nullable column on `ai_suggestion`. **No free text,** because it could carry a hidden value; show the reason only to readers from whom nothing is hidden. It needs a short erratum to ADR-012-A3. Accepting with a correction is a bigger change: leave it to S45. TICK-1872 adds the list to the screen.
 
 ### G2. The AI can't look anything up
 
@@ -163,7 +163,7 @@ The first four could change a table, an API or a story from S38 to S40.
 - **Missing:** the column `monthly_cost_cap_micros` exists, but no API sets it and nothing checks it. A limit per step is being built. PLAN-013 put the monthly one off until "the first admin console story". That console exists now, and neither TICK-1872 nor any other story mentions the limit.
 - **Who feels it:** the administrator who gets the provider's bill.
 - **Evidence:** Twenty stops runs at a limit [TW54·S](evidence/twenty.md#tw54) [TW55·D](evidence/twenty.md#tw55). Salesforce [SF72·M](evidence/salesforce.md#sf72) and ServiceNow [SN80·D](evidence/servicenow.md#sn80) only warn. Users of Frappe's older app asked for one [FR104·T](evidence/frappe.md#fr104).
-- **Recommendation: change the plan now.** No decision record changes, because ADR-012's detailed text (RFC-030 D30) already has it. The check belongs beside the one before every model call (ADR-012-E8), in **S40** with the limit on parallel runs (TICK-1362). The settings API gains one field, and TICK-1872 the input. Runs on a model without a price can't be counted; the screen must say so.
+- **Recommendation: change the plan now.** ADR-012's detailed text (RFC-030 D30) decides that there is a limit, but not how it holds when many agents ask at once. That needs one more table ([proposal](../../future-enhancements/ai-reject-reason-and-cost-limit/PROPOSAL.md)). The check belongs beside the one before every model call (ADR-012-E8), in **S40** with the limit on parallel runs (TICK-1362). The settings API gains one field, and TICK-1872 the input. Runs on a model without a price can't be counted, so the proposal refuses them while a limit is set.
 
 ### G4. AI starts only from a workflow, never when a person asks
 
@@ -213,13 +213,10 @@ The first four could change a table, an API or a story from S38 to S40.
 - **Evidence:** Salesforce moves OpenAI calls to Azure by itself [SF14·M](evidence/salesforce.md#sf14).
 - **Recommendation: don't do it.** It could send data to a provider or region the customer didn't choose (ADR-012 D7). The workflow takes its "failed" path, and a person goes on.
 
-## Decisions for the owner
+## What the owner decided
 
-| # | Question | My recommendation |
-|---|---|---|
-| 1 | Add a reject reason to the first AI triage (G1)? | **Yes.** One column and one field. Without it, the first 200 decisions teach us less |
-| 2 | Build the monthly cost limit together with the first AI triage (G3)? | **Yes.** Otherwise the first customer has no limit across workflows |
-| 3 | Start the design of search and knowledge now (G2)? | **Yes, the design only.** It is the biggest gap against all five |
-| 4 | After AI triage, what comes first: help for the person at the desk (G4), or customers' own agents (S41)? | **Help at the desk.** Three of the five ship it, and more people would use it. This is a product choice, so it is yours |
+On 2027-01-01 the owner said that this report was made to find where we are behind, and that the findings belong in the list of [future enhancements](../../future-enhancements/README.md).
 
-Nothing follows from this report until the owner decides.
+- **G1 to G7, G9 and G10 are listed there,** each as "decision not taken", with the moment to look again. G8 isn't, because its parts are already planned.
+- **Two of them have an early moment:** the reason for a rejection (G1) before the first task of S40 starts, and the monthly cost limit (G3) before customers can publish AI steps. A [draft design](../../future-enhancements/ai-reject-reason-and-cost-limit/PROPOSAL.md) for both is kept there.
+- **Nothing else follows from this report** until the owner asks for it.

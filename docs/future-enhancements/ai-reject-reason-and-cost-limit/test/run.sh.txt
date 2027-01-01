@@ -1,0 +1,25 @@
+set -u
+A=00000000-0000-0000-0000-00000000000a; B=00000000-0000-0000-0000-00000000000b; C=00000000-0000-0000-0000-00000000000c
+q() { psql -U postgres -qAtX -v ON_ERROR_STOP=1 "$@"; }
+many() { f=$1; t=$2; n=$3; for i in $(seq $n); do q -v t=$t -v cost=30 -f $f & done | grep -c allowed; wait; }
+q -f setup.sql; q -c "CREATE TABLE naive_calls (cost bigint)"
+echo "1 naive check, limit 1000, 60 calls of 30 at once: allowed $(many naive.sql $A 60), spent $(q -c 'SELECT sum(cost) FROM naive_calls')"
+echo "2 counter, limit 1000, 60 calls of 30 at once: allowed $(many reserve.sql $A 60), spent $(q -c "SELECT spent_micros FROM ai_spend_month WHERE tenant_id='$A'")"
+echo "3 counter, no limit, 60 at once: allowed $(many reserve.sql $B 60), spent $(q -c "SELECT spent_micros FROM ai_spend_month WHERE tenant_id='$B'")"
+echo "4 limit 0: call of 30 [$(q -v t=$C -v cost=30 -f reserve.sql)], call of 0 [$(q -v t=$C -v cost=0 -f reserve.sql)]"
+q -c "UPDATE ai_spend_month SET spent_micros = spent_micros - 25 WHERE tenant_id='$A'"
+echo "5 tenant A, one call settled 25 lower: next call of 30 [$(q -v t=$A -v cost=30 -f reserve.sql)]"
+q -c "UPDATE tenant_ai_settings SET monthly_cost_cap_micros = 500 WHERE tenant_id='$A'"
+echo "6 limit lowered to 500 below what is spent: call of 1 [$(q -v t=$A -v cost=1 -f reserve.sql)]"
+echo "7 last month is full, this month is empty:"
+q -c "UPDATE ai_spend_month SET month = (month - interval '1 month')::date WHERE tenant_id='$A'"
+echo "  call of 30 [$(q -v t=$A -v cost=30 -f reserve.sql)]"
+echo "8 worker of tenant B reads rows of A: $(q -c "BEGIN; SET LOCAL ROLE nava_worker; SET LOCAL app.tenant_id='$B'; SELECT count(*) FROM ai_spend_month WHERE tenant_id='$A'; COMMIT")"
+echo "9 worker of B writes for A: $(q -c "BEGIN; SET LOCAL ROLE nava_worker; SET LOCAL app.tenant_id='$B'; INSERT INTO ai_spend_month VALUES ('$A','2030-01-01',1)" 2>&1 | head -1)"
+echo "10 nava_app changes a counter: $(q -c "BEGIN; SET LOCAL ROLE nava_app; SET LOCAL app.tenant_id='$B'; UPDATE ai_spend_month SET spent_micros=0" 2>&1 | head -1)"
+cat > s.sql <<'S'
+CREATE TABLE sug (status text NOT NULL, reject_reason text,
+ CONSTRAINT sug_reject_reason_check CHECK (reject_reason IS NULL OR (status = 'rejected' AND reject_reason IN ('wrong_values','not_needed','not_enough_information','looks_manipulated','other'))));
+S
+q -f s.sql
+for v in "'rejected','wrong_values'" "'rejected',NULL" "'accepted','other'" "'pending','other'" "'rejected','salary is 90000'"; do echo "11 ($v): $(q -c "INSERT INTO sug VALUES ($v) RETURNING 'stored'" 2>&1 | head -1)"; done
