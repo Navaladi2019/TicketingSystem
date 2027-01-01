@@ -1,0 +1,687 @@
+# Product completeness definition (TICK-1995).
+#
+# capabilities: product capabilities grouped by customer outcome, each mapped to
+#   its epic (TICK-4..TICK-35, TICK-1816, TICK-1502, or none for cross-cutting
+#   capabilities outside the original 32 epics), a customer-value weight (1-5),
+#   and checkable pieces pointing to the story that delivers each piece (or none).
+#   A piece is done only when its story has status "delivered" in
+#   docs/handbook/src/stories/stories.yaml.
+# go_live: production readiness gates required before live customers.
+# not_counted: internal, withdrawn, or non-runtime stories excluded from product %.
+
+capabilities:
+  - id: platform-foundation
+    name: Local stack, health probes and core telemetry
+    epic: TICK-4
+    weight: 1
+    pieces:
+      - name: Start the core platform, PostgreSQL, PgBouncer, Keycloak and Temporal locally
+        story: S1
+      - name: Report database readiness on /readyz and dependency health on /healthz
+        story: S1
+      - name: Emit structured request and tenant logs, Prometheus metrics and W3C traces
+        story: S1
+
+  - id: tenant-isolation
+    name: Hard multi-tenant isolation (tenant wall)
+    epic: TICK-5
+    weight: 5
+    pieces:
+      - name: Enforce forced row-level security on every tenant table so queries without tenant context return nothing
+        story: S2
+      - name: Ignore forged tenant claims in headers, payloads or queries and isolate pooled connections
+        story: S2
+      - name: Prevent application and cross-tenant database roles from bypassing row-level security
+        story: S2
+
+  - id: identity-and-directory
+    name: Tenant sign-in, user directory and group sync
+    epic: TICK-6
+    weight: 5
+    pieces:
+      - name: Sign in tenant users via OIDC with tokens strictly scoped to one tenant
+        story: S3
+      - name: Sync users, groups and memberships from the identity provider within 10 minutes
+        story: S5
+      - name: Deprovision disabled users and removed group memberships within the staleness bound
+        story: S5
+      - name: Sync organization units for regional and hierarchical access policies
+        story: S31
+      - name: Map custom identity provider attributes such as primary org unit during sync
+        story: none
+
+  - id: record-types-and-forms
+    name: Configurable record types, categories and form layouts
+    epic: TICK-7
+    weight: 5
+    pieces:
+      - name: Publish immutable versioned record types with JSON Schema fields and state models without DDL
+        story: S8
+      - name: Reject breaking schema changes on publish while keeping older record versions readable
+        story: S8
+      - name: Define form layouts (sections, order and columns) inside a record type definition
+        story: S54
+      - name: Define ticket categories that add category-specific fields to a record type
+        story: S59
+      - name: Configure translated field labels and UI strings across locales
+        story: none
+
+  - id: records-and-write-pipeline
+    name: Ticket lifecycle, comments, links and write pipeline
+    epic: TICK-8
+    weight: 5
+    pieces:
+      - name: Create and update records through one write pipeline with schema defaults and validation
+        story: S9
+      - name: Reject stale concurrent updates with optimistic concurrency control
+        story: S9
+      - name: Read per-record change history and older-schema defaults consistently
+        story: S9
+      - name: Add public comments and internal work notes on records
+        story: S12
+      - name: Link related records together
+        story: S12
+      - name: Apply typed links between records and remove links
+        story: S83
+      - name: Define custom record link types as an administrator
+        story: S84
+
+  - id: audit-log-and-export
+    name: Tamper-evident audit log and verifiable exports
+    epic: TICK-8
+    weight: 4
+    pieces:
+      - name: Record every record and configuration change in one tenant-scoped audit log
+        story: S14
+      - name: Seal each tenant's audit log entries into a cryptographic hash chain
+        story: S15
+      - name: Export filtered audit logs with completeness proofs
+        story: S16
+      - name: Verify an exported audit bundle offline to detect tampering or omissions
+        story: S13
+
+  - id: record-numbering
+    name: Per-type record numbering formats
+    epic: none
+    weight: 3
+    pieces:
+      - name: Generate sequential per-tenant record numbers (<prefix><digits>)
+        story: S17
+      - name: Define custom number formats and link them to record types
+        story: S18
+      - name: Include branch or other enum codes inside generated record numbers
+        story: S19
+      - name: Allow installed apps to create and manage number formats through the API
+        story: S20
+
+  - id: access-control-and-masks
+    name: Record access rules and field masking
+    epic: TICK-9
+    weight: 5
+    pieces:
+      - name: Enforce record-level access rules consistently across lists and single-record reads
+        story: S10
+      - name: Mask sensitive fields on reads and reject unauthorized field writes without leaking field existence
+        story: S10
+      - name: Compose access rules from named conditions using AND, OR and NOT
+        story: S30
+      - name: Restrict ticket visibility by organizational unit ("tickets in my region")
+        story: S31
+      - name: Preview access-rule impact (dry run) and require two-person approval for access changes
+        story: S53
+      - name: Grey out fields locked in the ticket's current status on the ticket page
+        story: TICK-1873
+
+  - id: filterable-fields
+    name: Fast filtering on custom fields at scale
+    epic: none
+    weight: 4
+    pieces:
+      - name: Flag custom fields as filterable and query large ticket types in milliseconds
+        story: S21
+      - name: Watch slow filtered lists and measure performance across fan-out bands
+        story: S21b
+      - name: List large filtered ticket sets under row access rules within 350 ms
+        story: S21c
+      - name: Unflag filterable fields, manage per-tenant quotas and retire slow JSONB scans
+        story: S22
+      - name: Backfill newly defaulted fields so filters find older tickets before backfill ends
+        story: S29
+      - name: Promote high-traffic custom fields to dedicated fast filter slots
+        story: S21d
+
+  - id: records-api-v1
+    name: Public Records API v1
+    epic: TICK-10
+    weight: 5
+    pieces:
+      - name: Provide a documented OpenAPI REST contract with one error schema and cursor paging
+        story: S6
+      - name: Guarantee idempotent writes via Idempotency-Key so retries apply once
+        story: S6
+      - name: Enforce per-tenant API rate limits so one noisy tenant does not affect others
+        story: S6
+
+  - id: durable-outbox-path
+    name: Durable after-commit outbox and outage protection
+    epic: TICK-11
+    weight: 4
+    pieces:
+      - name: Record after-commit work in a transactional outbox and start each workflow once in per-record order
+        story: S7
+      - name: Bound workflow-to-record cascade depth and halt infinite loops safely
+        story: S7
+      - name: Number signals per workflow run in FIFO order and save run position
+        story: S36
+      - name: Alert named operators within minutes when the workflow engine or relay stops
+        story: S103
+
+  - id: durable-workflow-runtime
+    name: Durable workflow runtime and triggers
+    epic: TICK-12
+    weight: 5
+    pieces:
+      - name: Run versioned workflow definitions (conditions, branches, timers, signals, updates) without breaking in-flight runs
+        story: S11a
+      - name: Start workflows automatically when records are created or updated
+        story: S11b
+      - name: Evaluate named access policies inside workflow steps
+        story: S32
+      - name: Run scheduled daily date-sweeps and allow admins to restart a stalled sweep
+        story: S77
+      - name: Publish workflows triggered on a record date or conditional (when) rule
+        story: S78
+
+  - id: expressions-and-ui-policies
+    name: Calculated fields, checks and UI policies
+    epic: TICK-13
+    weight: 3
+    pieces:
+      - name: Evaluate calculated fields identically on the server and in browser previews
+        story: none
+      - name: Enforce cross-field and state-dependent validation checks from expressions
+        story: none
+      - name: Apply declarative UI policies (show/hide, mandatory, read-only) on browser and server
+        story: none
+
+  - id: decision-engine-and-rules
+    name: Decision engine and business routing rules
+    epic: TICK-14
+    weight: 4
+    pieces:
+      - name: Execute named action and rule steps inside the workflow engine
+        story: S81
+      - name: Route and assign tickets to the right person using a table of rules
+        story: S82
+      - name: Run asynchronous business rules after commit via the outbox
+        story: none
+      - name: Author, version and audit decision tables in the admin console
+        story: none
+
+  - id: workflow-designer-and-monitoring
+    name: Visual workflow designer and run monitoring
+    epic: TICK-15
+    weight: 4
+    pieces:
+      - name: Draw and edit workflows visually on a canvas or by keyboard
+        story: S87
+      - name: Draft, validate, publish and switch off workflow definitions via API
+        story: S90
+      - name: View a ticket's workflow runs, inspect a run and stop it
+        story: S89
+      - name: Monitor a board of workflow runs across a definition and retry failed runs
+        story: S88
+      - name: View one unified timeline of everything workflows did on a ticket
+        story: S121
+
+  - id: named-actions-and-cascades
+    name: Named record actions and cascading selections
+    epic: TICK-19
+    weight: 3
+    pieces:
+      - name: Define named actions on a record type and record why a record changed
+        story: S80
+      - name: Invoke long-running form actions as workflows with visible progress
+        story: none
+      - name: Filter cascading form selection options on the server under access rules
+        story: none
+
+  - id: capability-contract-and-sdk
+    name: Capability contract and TypeScript SDK
+    epic: TICK-16
+    weight: 3
+    pieces:
+      - name: Provide a TypeScript SDK to list, read and create records
+        story: S25
+      - name: Enforce scoped invocation tokens across capability calls
+        story: S91
+      - name: Generate typed client SDKs from a single capability contract IDL
+        story: none
+      - name: Manage SDK versioning and backward-compatibility guarantees
+        story: none
+
+  - id: custom-function-sandbox
+    name: Custom function runtimes and sandbox
+    epic: TICK-17
+    weight: 3
+    pieces:
+      - name: Run app code in a resource-bounded sandbox with no host network or filesystem access
+        story: S96
+      - name: Publish and version app code with two-admin approval for code changes
+        story: S96
+      - name: Run app functions on a schedule or manually with scoped state notes
+        story: S98
+
+  - id: functions-in-saves-and-workflows
+    name: Custom functions in saves and workflow steps
+    epic: TICK-18
+    weight: 3
+    pieces:
+      - name: React to ticket creation or updates by running installed app code
+        story: S97
+      - name: Run an installed app from a workflow step with at-most-once side-effect protection
+        story: S116
+      - name: Add an installed-app step to a workflow in the visual builder
+        story: S117
+      - name: Execute synchronous custom functions inside a save transaction within strict budgets
+        story: none
+
+  - id: adapters-and-secrets
+    name: External connectors, adapters and encrypted secrets
+    epic: TICK-20
+    weight: 4
+    pieces:
+      - name: Store external system credentials encrypted per tenant and enable connectors
+        story: S85
+      - name: Grant an installed app an approved connection to an outside system
+        story: S93
+      - name: Call external systems from installed apps through approved connections
+        story: S94
+      - name: Enforce port conformance suites before registering external adapters
+        story: none
+
+  - id: installed-apps-and-plugins
+    name: Installed apps, permissions and plugin marketplace
+    epic: TICK-32
+    weight: 3
+    pieces:
+      - name: Install, configure and remove apps and issue, rotate or revoke app keys
+        story: S20
+      - name: Allow an installed app to read and write tickets once a second admin agrees
+        story: S91
+      - name: Install and manage apps on screens in the admin console
+        story: S92
+      - name: Manage app code, settings and run logs on screens in the admin console
+        story: S99
+      - name: Verify signed plugin packages, enforce runtime grants and provide a kill-switch
+        story: none
+      - name: Browse and install verified plugins from a marketplace catalog
+        story: none
+
+  - id: inbound-and-outbound-integrations
+    name: Inbound and outbound webhooks, email and integrations
+    epic: TICK-21
+    weight: 4
+    pieces:
+      - name: Receive and verify inbound webhooks (HMAC-SHA256, mTLS) with replay protection
+        story: S34
+      - name: Receive and route inbound emails to tenant mailboxes
+        story: S35
+      - name: Send signed, retried outbound webhooks for record events with SSRF protection
+        story: none
+      - name: Call a first-party reference external integration adapter from workflows
+        story: none
+
+  - id: platform-notifications
+    name: Platform notifications and templates
+    epic: TICK-22
+    weight: 4
+    pieces:
+      - name: Email external customers when staff reply or approve their account
+        story: S73
+      - name: Send customer emails through the notification service and propagate customer removal
+        story: S113
+      - name: Display in-app notifications and mute preferences for staff in the console
+        story: S114
+      - name: Allow tenant administrators to customize notification message texts
+        story: S115
+
+  - id: notification-product
+    name: Standalone notification product (release 1.0)
+    epic: TICK-1816
+    weight: 2
+    pieces:
+      - name: Install the notification service and register host applications and their customers
+        story: S109
+      - name: Accept message handovers and deliver one deduplicated email per person via SMTP
+        story: S110
+      - name: Show notifications in an embeddable inbox and respect per-user mute preferences
+        story: S111
+      - name: Support durable deletes, key rotation, secret topics and an example host application
+        story: S112
+
+  - id: approvals-and-slas
+    name: Built-in approvals and SLA timers
+    epic: TICK-23
+    weight: 5
+    pieces:
+      - name: Configure single- and multi-stage approval steps in workflows
+        story: none
+      - name: Define SLA targets with business-hours and holiday calendars
+        story: none
+      - name: Track SLA clocks per ticket with pause, resume, breach and escalation
+        story: none
+      - name: Record approval decisions and SLA events in ticket history and audit exports
+        story: none
+      - name: Display approval tasks and SLA status in the portal, workspace and admin console
+        story: none
+
+  - id: external-approval-and-sla-providers
+    name: External approval and SLA providers
+    epic: TICK-24
+    weight: 2
+    pieces:
+      - name: Route approvals to external systems (such as Slack, Teams or ServiceNow) via callbacks
+        story: none
+      - name: Reconcile missing or delayed external approval answers periodically
+        story: none
+      - name: Apply tenant fallback and escalation policies when an external provider is down
+        story: none
+
+  - id: attachments
+    name: Attach files to tickets
+    epic: TICK-25
+    weight: 4
+    pieces:
+      - name: Upload files to tickets and download them via short-lived scoped signed URLs
+        story: none
+      - name: Enforce parent-record ACL rules on attachment listing and downloads
+        story: none
+      - name: Enforce content-type rules, storage quotas and malware-scan hooks
+        story: none
+      - name: Upload, preview and manage attachments in the portal and workspace
+        story: none
+
+  - id: graphql-api
+    name: Metadata-driven GraphQL API
+    epic: TICK-26
+    weight: 2
+    pieces:
+      - name: Generate a per-tenant GraphQL schema automatically from published record types
+        story: none
+      - name: Enforce ACLs, field masks, depth/cost limits and write-pipeline mutations in GraphQL
+        story: none
+      - name: Expose ctx.adapters.graphql for custom functions and frontends
+        story: none
+
+  - id: search-views-and-exports
+    name: Full-text search, saved views, reporting and exports
+    epic: TICK-27
+    weight: 4
+    pieces:
+      - name: Search tickets and knowledge articles by full text under tenant and ACL enforcement
+        story: none
+      - name: Save, share and reuse filtered ticket views
+        story: none
+      - name: Compute ACL-enforced aggregates and basic dashboard widgets
+        story: none
+      - name: Export filtered ticket lists with masked fields omitted
+        story: none
+      - name: Author and search knowledge articles
+        story: none
+
+  - id: ai-workflow-triage
+    name: AI models, workflow AI steps and suggestions
+    epic: TICK-28
+    weight: 4
+    pieces:
+      - name: Configure per-tenant AI model settings and installation model options
+        story: S37
+      - name: Connect customer-owned AI model keys
+        story: S86
+      - name: Support Azure OpenAI and Amazon Bedrock model providers
+        story: S44
+      - name: Execute AI agent steps durably inside workflow runs
+        story: S38
+      - name: Inspect what an AI workflow step read, proposed, did and cost via API
+        story: S39
+      - name: Run incident AI triage workflows and accept or reject suggestions via API
+        story: S40
+      - name: Add an AI step and its exit paths to a workflow on the screen
+        story: TICK-1871
+      - name: Manage AI models, connectors, AI runs and suggestions in the console
+        story: TICK-1872
+
+  - id: ai-agents-and-assist
+    name: AI agents, autonomous triage and assisted configuration
+    epic: TICK-28
+    weight: 3
+    pieces:
+      - name: Allow customer-owned agents to work tickets synchronously over A2A
+        story: S41
+      - name: Author and publish versioned acting AI agents behind an evaluation gate
+        story: S42
+      - name: Support long-running async customer agents via polling and doorbell callbacks (A2A)
+        story: S43
+      - name: Allow AI triage to act autonomously above a tested confidence threshold with shadow runs
+        story: S45
+      - name: Draft access rules and form layouts from plain-language descriptions
+        story: S56
+      - name: Suggest similar tickets, knowledge articles and assisted form values while typing
+        story: none
+
+  - id: requester-portal-and-workspace
+    name: Requester portal and fulfiller workspace
+    epic: TICK-29
+    weight: 5
+    pieces:
+      - name: Sign in, view profile info and sign out of the console
+        story: S46
+      - name: Choose a personal display time zone in the console
+        story: S58
+      - name: Raise and follow requests in the requester portal
+        story: S47
+      - name: Save a tenant brand theme and let requesters reopen or cancel requests via API
+        story: S50
+      - name: Use the branded requester portal with reopen and cancel actions
+        story: S52
+      - name: Pick up, add work notes, comment and resolve tickets in the fulfiller workspace
+        story: S48
+      - name: View and hand out tickets with no assigned group in the workspace queue
+        story: S76
+      - name: Render dynamic category-specific fields on ticket forms
+        story: S60
+
+  - id: admin-console
+    name: Self-service admin console
+    epic: TICK-29
+    weight: 4
+    pieces:
+      - name: Manage ticket types, access rules, access explainer and audit log in the admin console
+        story: S49
+      - name: Approve access changes, preview dry-run impact and arrange form layouts in the console
+        story: S55
+      - name: Set up ticket categories and their fields in the admin console
+        story: S61
+
+  - id: outside-support-portal
+    name: External customer support portal and company sharing
+    epic: TICK-1502
+    weight: 4
+    pieces:
+      - name: Exclude outside users from internal group sync
+        story: S68
+      - name: Limit outside users strictly to their own tickets
+        story: S69
+      - name: Allow outside customers to sign in with an emailed one-time code
+        story: S70
+      - name: Allow outside customers to sign in through their own company identity provider
+        story: S71
+      - name: Allow guests to raise and view a ticket using a secret access code
+        story: S72
+      - name: Manage outside access settings, invitations and approvals in the admin console
+        story: S74
+      - name: Share tickets across colleagues at one customer company through the API
+        story: S119
+      - name: Manage company ticket sharing on screens and email requesters when colleagues act
+        story: S120
+
+  - id: embedding-and-widgets
+    name: Embeddable widgets and host-app integration
+    epic: TICK-30
+    weight: 4
+    pieces:
+      - name: Register host web applications and permit cross-origin API calls per tenant
+        story: S23
+      - name: Require customer approval for every host sign-in address before it works
+        story: S118
+      - name: Embed a ticket list and detail view into another web page via <nava-records>
+        story: S26
+      - name: Embed the full requester screens in any web framework (widget v2)
+        story: S51
+
+  - id: ai-built-frontends
+    name: AI-built frontends and release pipeline
+    epic: TICK-30
+    weight: 2
+    pieces:
+      - name: Generate typed frontend applications from specifications against the SDK and design system
+        story: none
+      - name: Gate generated frontends on build, contract, accessibility, security and visual checks with previews
+        story: none
+      - name: Approve, release and roll back generated frontends in one step
+        story: none
+      - name: Preserve human edits during regeneration or surface merge conflicts
+        story: none
+
+  - id: configuration-lifecycle
+    name: Configuration change sets and environment promotion
+    epic: TICK-31
+    weight: 3
+    pieces:
+      - name: Bundle configuration changes (types, ACLs, rules, workflows) into validated change sets
+        story: none
+      - name: Review, approve and promote change sets between sandbox and production tenants
+        story: none
+      - name: Roll back promoted change sets while keeping full configuration audit history
+        story: none
+
+  - id: data-lifecycle-and-offboarding
+    name: Data retention, partitioning, export and offboarding
+    epic: TICK-33
+    weight: 4
+    pieces:
+      - name: Remove an offboarded tenant and all its data across the platform
+        story: S64
+      - name: Partition large audit and history tables by time to sustain query speed at scale
+        story: none
+      - name: Export a tenant's data and configuration logically and restore it cleanly
+        story: none
+      - name: Enforce retention policies and erase personal data while preserving audit chain validity
+        story: none
+
+  - id: tenant-onboarding-and-lifecycle
+    name: Operator tenant onboarding and lifecycle tools
+    epic: TICK-1475
+    weight: 4
+    pieces:
+      - name: Onboard a tenant via API so its first administrator can sign in
+        story: S4
+      - name: Record tenant onboarding and operator actions in a platform-only audit log
+        story: S33
+      - name: Onboard a tenant with one operator CLI command
+        story: S62
+      - name: List and inspect tenants via operator CLI
+        story: S63
+      - name: Suspend and reactivate a tenant
+        story: S67
+      - name: Cancel a tenant setup that failed halfway
+        story: S75
+      - name: Manage customers from the operator web application
+        story: S65
+
+  - id: support-and-operator-security
+    name: Support access governance and operator isolation
+    epic: none
+    weight: 4
+    pieces:
+      - name: Isolate the operator service so a break-in there cannot reach customer data
+        story: S95
+      - name: Allow support staff to request customer-approved temporary access
+        story: S100
+      - name: Allow approved support reads of customer tickets with every read visible to the customer
+        story: S101
+      - name: Restore a customer administrator safely when none is left
+        story: S102
+
+  - id: operability-and-quotas
+    name: Metering, quotas and tenant diagnostics
+    epic: TICK-34
+    weight: 3
+    pieces:
+      - name: Meter per-tenant usage across API, workflows, AI and storage
+        story: none
+      - name: Enforce per-tenant quotas to isolate noisy neighbours
+        story: none
+      - name: Expose tenant-scoped diagnostics (function logs, workflow runs, rule traces) to tenant developers
+        story: none
+      - name: Provide operator SLO dashboards and burn alerts with tenant and request IDs
+        story: none
+
+  - id: deployment-security-and-upgrades
+    name: Production security, staging rehearsals and on-premise upgrades
+    epic: TICK-35
+    weight: 3
+    pieces:
+      - name: Encrypt and verify all database and Keycloak connections
+        story: S104
+      - name: Enforce environment and pod labels on every database so programs refuse mismatched copies
+        story: S106
+      - name: Rehearse every release on an isolated staging copy before production
+        story: S107
+      - name: Practise restoring encrypted backups onto an isolated host that cannot send outbound traffic
+        story: S108
+      - name: Package the platform for clean and air-gapped on-premise installations
+        story: none
+      - name: Perform rolling backward-compatible upgrades across live tenants
+        story: none
+
+go_live:
+  - name: Database backups are designed, encrypted and restorable
+    issue: TICK-1732
+  - name: A break-in at the operator service no longer reaches customers' data
+    story: S95
+  - name: Connections to databases and the login server are encrypted and verified
+    story: S104
+  - name: Public entry point to core connection encryption is decided and secured
+    issue: TICK-1737
+  - name: Removing a tenant deletes all its data cleanly
+    story: S64
+  - name: Programs refuse databases belonging to another environment
+    story: S106
+  - name: Every release is rehearsed on an isolated staging copy
+    story: S107
+  - name: Backups are taken and a restore has been practised on an isolated host
+    story: S108
+  - name: Named production alert recipients and certificate key holders are configured
+    issue: TICK-1814
+  - name: Two people receive alerts within minutes when the workflow engine stops
+    story: S103
+  - name: Support access requires customer approval and customers see every read
+    story: S101
+
+not_counted:
+  - story: GO127
+    reason: Internal Go toolchain upgrade, UUIDv7 lint and strict JSON body check; no new product capability
+  - story: TICK-966
+    reason: Internal dependency cleanup (google/uuid to stdlib uuid) deferred from GO127; no product capability
+  - story: S24
+    reason: Withdrawn; superseded by ADR-007-A3 and replaced by S91
+  - story: S27
+    reason: Internal CI checks for ADR Competitive Gate and config-surface compatibility; no runtime product capability
+  - story: S28
+    reason: Time-to-first-workflow benchmark measurement (X1a); no standalone runtime capability
+  - story: S57
+    reason: Internal mock draft screens excluded from release builds; no live product capability
+  - story: HB2
+    reason: Product handbook and onboarding tour documentation; no runtime product capability
