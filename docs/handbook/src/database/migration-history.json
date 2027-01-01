@@ -2636,7 +2636,18 @@
       ]
     },
     {
-      "file": "20270101122217_external_identity_worker_select.sql",
+      "file": "20270101160000_app_installation_id_agent_key.sql",
+      "on_main": true,
+      "commit": "61c1356c24",
+      "date": "2027-01-02",
+      "pr": "1700",
+      "story": "",
+      "tickets": [
+        "TICK-1980"
+      ]
+    },
+    {
+      "file": "20270101214922_external_identity_worker_select.sql",
       "on_main": false
     }
   ]
