@@ -97,7 +97,10 @@ cancelled at 60 with no test failed. Case minutes in 11 full runs of
 | `stack`: every other `job=stack` case | 18 | 19 | 25 |
 
 Each job adds 3 to 12 minutes before its first case, by how the images are
-built, and `stack` about 3 for its second and third phases.
+built, and `stack` about 3 for its second and third phases. Two full runs of
+the split took 36.0 and 38.5 minutes (`stack`) and 33.2 and 29.4
+(`stack-stories`). `s88_workflow_retry` (102 s), which came later, is in
+`stack-stories` for that reason.
 
 - **Which job runs a case:** the `job=` of its header. A slow story kit that
   seeds its own data goes to the shorter job. When one job passes 40 minutes,
@@ -853,7 +856,7 @@ cannot read `env`, so the daily cron string is repeated where a job needs it
 | `isolation` job: `test-ci-isolated-down`, `test-integration-cleanup` | as the suite | yes |
 | `stack` phase 1: `tier=smoke` cases | yes, by area | yes, every area |
 | `stack` phase 1: every other case (CI-5 `identity_attacks`, CI-6 and CI-7 `sdk`, `temporal_custody`, `temporal_handshake`, `temporal_isolation`, `temporal_operator_reach`, `onboard`, `demo_outbox`, `s8_entity_types`, `s9_records`, `s14_*`, `keycloak_restart`, `trace`, `logs`, `redact`, `interpreter`, `pgbouncer`) and the `ci5-report` and `ci6-report` uploads | no (`STACK_TIER=smoke`) | yes (`STACK_TIER=all`) |
-| `stack-stories`: `console_e2e`, `s22_s29_acceptance`, `s78_date_triggers`, `s87_workflow_builder`, `s90_workflow_drafts` | no (job skipped) | yes |
+| `stack-stories`: `console_e2e`, `s22_s29_acceptance`, `s78_date_triggers`, `s87_workflow_builder`, `s88_workflow_retry`, `s90_workflow_drafts` | no (job skipped) | yes |
 | `stack` phase 2 (`stack-db`: `dbroles`, `hba`, `idempotent`) | no | yes |
 | `stack` phase 3 (`stack-internal`: the internal overlay) | no | yes |
 
