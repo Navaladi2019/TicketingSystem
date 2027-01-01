@@ -382,10 +382,17 @@ func (h *handlers) workflowRun(ctx context.Context, tx pgx.Tx, p identity.Princi
 	out.Workflow.Key, out.Workflow.Name = run.Version.Key, run.Version.Name
 	out.Workflow.Version, out.Workflow.CurrentVersion = run.Version.Number, run.Version.Current
 	out.Record.Entity, out.Record.Id, out.Record.Number, out.Record.Title = rec.EntityKey, rec.ID, rec.Number, title(rec)
+	aiRuns, err := h.aiRunIDs(ctx, tx, p, run.ID)
+	if err != nil {
+		return nil, err
+	}
 	for i, s := range page.Steps {
 		out.Steps[i] = api.WorkflowRunStep{
 			Key: s.Key, Label: s.Label, Type: string(s.Type), Status: api.WorkflowRunStepStatus(s.Status), At: s.At.UTC(),
 			Exit: s.Exit, ExitLabel: s.ExitLabel, WaitingUntil: utc(s.WaitingUntil),
+		}
+		if id, ok := aiRuns[s.Key]; ok {
+			out.Steps[i].AiRunId = &id
 		}
 	}
 	if f := page.Failure; f != nil {

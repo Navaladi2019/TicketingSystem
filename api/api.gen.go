@@ -55,6 +55,153 @@ func (e AIModelDetailState) Valid() bool {
 	}
 }
 
+// Defines values for AIRunAutonomy.
+const (
+	AIRunAct     AIRunAutonomy = "act"
+	AIRunApply   AIRunAutonomy = "apply"
+	AIRunSuggest AIRunAutonomy = "suggest"
+)
+
+// Valid indicates whether the value is a known member of the AIRunAutonomy enum.
+func (e AIRunAutonomy) Valid() bool {
+	switch e {
+	case AIRunAct:
+		return true
+	case AIRunApply:
+		return true
+	case AIRunSuggest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AIRunStatus.
+const (
+	AIRunStatusAIRunCancelled AIRunStatus = "cancelled"
+	AIRunStatusAIRunFailed    AIRunStatus = "failed"
+	AIRunStatusAIRunRunning   AIRunStatus = "running"
+	AIRunStatusAIRunStarting  AIRunStatus = "starting"
+	AIRunStatusAIRunSucceeded AIRunStatus = "succeeded"
+	AIRunStatusAIRunWaiting   AIRunStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the AIRunStatus enum.
+func (e AIRunStatus) Valid() bool {
+	switch e {
+	case AIRunStatusAIRunCancelled:
+		return true
+	case AIRunStatusAIRunFailed:
+		return true
+	case AIRunStatusAIRunRunning:
+		return true
+	case AIRunStatusAIRunStarting:
+		return true
+	case AIRunStatusAIRunSucceeded:
+		return true
+	case AIRunStatusAIRunWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AIRunActionPolicy.
+const (
+	AIActionAuto               AIRunActionPolicy = "auto"
+	AIActionAutoAboveThreshold AIRunActionPolicy = "auto_above_threshold"
+	AIActionNeedsApproval      AIRunActionPolicy = "needs_approval"
+)
+
+// Valid indicates whether the value is a known member of the AIRunActionPolicy enum.
+func (e AIRunActionPolicy) Valid() bool {
+	switch e {
+	case AIActionAuto:
+		return true
+	case AIActionAutoAboveThreshold:
+		return true
+	case AIActionNeedsApproval:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AIRunActionStatus.
+const (
+	AIActionApplied AIRunActionStatus = "applied"
+	AIActionStaged  AIRunActionStatus = "staged"
+	AIActionVoid    AIRunActionStatus = "void"
+)
+
+// Valid indicates whether the value is a known member of the AIRunActionStatus enum.
+func (e AIRunActionStatus) Valid() bool {
+	switch e {
+	case AIActionApplied:
+		return true
+	case AIActionStaged:
+		return true
+	case AIActionVoid:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AIRunItemStatus.
+const (
+	AIRunItemStatusAIRunCancelled AIRunItemStatus = "cancelled"
+	AIRunItemStatusAIRunFailed    AIRunItemStatus = "failed"
+	AIRunItemStatusAIRunRunning   AIRunItemStatus = "running"
+	AIRunItemStatusAIRunStarting  AIRunItemStatus = "starting"
+	AIRunItemStatusAIRunSucceeded AIRunItemStatus = "succeeded"
+	AIRunItemStatusAIRunWaiting   AIRunItemStatus = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the AIRunItemStatus enum.
+func (e AIRunItemStatus) Valid() bool {
+	switch e {
+	case AIRunItemStatusAIRunCancelled:
+		return true
+	case AIRunItemStatusAIRunFailed:
+		return true
+	case AIRunItemStatusAIRunRunning:
+		return true
+	case AIRunItemStatusAIRunStarting:
+		return true
+	case AIRunItemStatusAIRunSucceeded:
+		return true
+	case AIRunItemStatusAIRunWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AIRunSuggestionStatus.
+const (
+	AISuggestionAccepted AIRunSuggestionStatus = "accepted"
+	AISuggestionPending  AIRunSuggestionStatus = "pending"
+	AISuggestionRejected AIRunSuggestionStatus = "rejected"
+	AISuggestionTimedOut AIRunSuggestionStatus = "timed_out"
+)
+
+// Valid indicates whether the value is a known member of the AIRunSuggestionStatus enum.
+func (e AIRunSuggestionStatus) Valid() bool {
+	switch e {
+	case AISuggestionAccepted:
+		return true
+	case AISuggestionPending:
+		return true
+	case AISuggestionRejected:
+		return true
+	case AISuggestionTimedOut:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AbandonedTenantState.
 const (
 	AbandonedTenantStateAbandoned AbandonedTenantState = "abandoned"
@@ -1176,6 +1323,206 @@ type AIPerson struct {
 	// DisplayName Null when the directory has no name.
 	DisplayName *string            `json:"display_name"`
 	Id          openapi_types.UUID `json:"id"`
+}
+
+// AIRun defines model for AIRun.
+type AIRun struct {
+	// Actions What the AI proposed or did.
+	Actions *[]AIRunAction `json:"actions,omitempty"`
+	Agent   struct {
+		Key     string `json:"key"`
+		Version int    `json:"version"`
+	} `json:"agent"`
+
+	// Applied Whether an action of the run ran. Null means not recorded, as for a stopped run.
+	Applied  *bool          `json:"applied,omitempty"`
+	Autonomy *AIRunAutonomy `json:"autonomy,omitempty"`
+
+	// ChainHead The hash of the last turn, in hex; null for a run without turns.
+	ChainHead *string `json:"chain_head,omitempty"`
+
+	// ChainVerified False when a turn is missing or a stored value of one was changed. The texts themselves are not checked.
+	ChainVerified *bool `json:"chain_verified,omitempty"`
+
+	// ClosedAt Null while the run is open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// CostMicros In millionths of `currency`. Null means unknown, because the model had no price; 0 means free.
+	CostMicros *int64    `json:"cost_micros,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+
+	// Currency The installation's currency, null if it has none.
+	Currency *string `json:"currency,omitempty"`
+
+	// Exit The way out of the AI step, `next`, `on_rejected`, `on_timeout` or `on_error`; null while the run is open and for a stopped one.
+	Exit *string            `json:"exit,omitempty"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// InstallationModel The installation's name for the model; null for the tenant's own.
+	InstallationModel *string `json:"installation_model,omitempty"`
+
+	// Model The model's name; null for a model of the installation.
+	Model *string `json:"model,omitempty"`
+
+	// ModelVersion The version of the model, as in `getAIModel`.
+	ModelVersion *int `json:"model_version,omitempty"`
+
+	// OutcomeHidden True when a mask hides something from the caller. Then the members that are not always there are missing.
+	OutcomeHidden bool         `json:"outcome_hidden"`
+	Status        *AIRunStatus `json:"status,omitempty"`
+
+	// StepId The key of the AI step, as in the `steps` of `getWorkflowRun`.
+	StepId string `json:"step_id"`
+
+	// Suggestions The actions that waited for a person.
+	Suggestions *[]AIRunSuggestion `json:"suggestions,omitempty"`
+
+	// TextExpired True when the texts of the turns were deleted, after the tenant's `turn_text_retention_days`.
+	TextExpired *bool        `json:"text_expired,omitempty"`
+	Turns       *[]AIRunTurn `json:"turns,omitempty"`
+
+	// Usage The sums over the turns.
+	Usage *struct {
+		InputTokens  int64 `json:"input_tokens"`
+		OutputTokens int64 `json:"output_tokens"`
+	} `json:"usage,omitempty"`
+
+	// WorkflowId The id of the workflow run, as in `getWorkflowRun`. That run is deleted 30 days after it ended; the AI run stays.
+	WorkflowId openapi_types.UUID `json:"workflow_id"`
+}
+
+// AIRunAutonomy defines model for AIRun.Autonomy.
+type AIRunAutonomy string
+
+// AIRunStatus defines model for AIRun.Status.
+type AIRunStatus string
+
+// AIRunAction defines model for AIRunAction.
+type AIRunAction struct {
+	CallNo    int       `json:"call_no"`
+	CreatedAt time.Time `json:"created_at"`
+	Gate      *string   `json:"gate"`
+
+	// Name The key of the action.
+	Name   string            `json:"name"`
+	Policy AIRunActionPolicy `json:"policy"`
+	Status AIRunActionStatus `json:"status"`
+
+	// Title From the newest version of the record type's actions; null if it has no such action, or the action no title.
+	Title *string `json:"title"`
+}
+
+// AIRunActionPolicy defines model for AIRunAction.Policy.
+type AIRunActionPolicy string
+
+// AIRunActionStatus defines model for AIRunAction.Status.
+type AIRunActionStatus string
+
+// AIRunItem defines model for AIRunItem.
+type AIRunItem struct {
+	Agent struct {
+		Key     string `json:"key"`
+		Version int    `json:"version"`
+	} `json:"agent"`
+
+	// Applied Whether an action of the run ran. Null means not recorded, as for a stopped run.
+	Applied *bool `json:"applied,omitempty"`
+
+	// ClosedAt Null while the run is open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// CostMicros In millionths of `currency`. Null means unknown, because the model had no price; 0 means free.
+	CostMicros *int64    `json:"cost_micros,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+
+	// Currency The installation's currency, null if it has none.
+	Currency *string `json:"currency,omitempty"`
+
+	// Exit The way out of the AI step, `next`, `on_rejected`, `on_timeout` or `on_error`; null while the run is open and for a stopped one.
+	Exit *string            `json:"exit,omitempty"`
+	Id   openapi_types.UUID `json:"id"`
+
+	// OutcomeHidden True when a mask hides something from the caller. Then the members that are not always there are missing.
+	OutcomeHidden bool             `json:"outcome_hidden"`
+	Status        *AIRunItemStatus `json:"status,omitempty"`
+
+	// StepId The key of the AI step, as in the `steps` of `getWorkflowRun`.
+	StepId string `json:"step_id"`
+
+	// WorkflowId The id of the workflow run, as in `getWorkflowRun`. That run is deleted 30 days after it ended; the AI run stays.
+	WorkflowId openapi_types.UUID `json:"workflow_id"`
+}
+
+// AIRunItemStatus defines model for AIRunItem.Status.
+type AIRunItemStatus string
+
+// AIRunList defines model for AIRunList.
+type AIRunList struct {
+	Items []AIRunItem `json:"items"`
+}
+
+// AIRunMessage defines model for AIRunMessage.
+type AIRunMessage struct {
+	Role string  `json:"role"`
+	Text *string `json:"text"`
+
+	// ToolCallId For the result of a tool, the call it answers.
+	ToolCallId *string         `json:"tool_call_id"`
+	ToolCalls  []AIRunToolCall `json:"tool_calls"`
+}
+
+// AIRunSuggestion defines model for AIRunSuggestion.
+type AIRunSuggestion struct {
+	// CallNo The action it is about.
+	CallNo    int        `json:"call_no"`
+	DecidedAt *time.Time `json:"decided_at"`
+	DecidedBy *struct {
+		DisplayName *string            `json:"display_name"`
+		Id          openapi_types.UUID `json:"id"`
+	} `json:"decided_by"`
+	ExpiresAt time.Time             `json:"expires_at"`
+	Id        openapi_types.UUID    `json:"id"`
+	Status    AIRunSuggestionStatus `json:"status"`
+}
+
+// AIRunSuggestionStatus defines model for AIRunSuggestion.Status.
+type AIRunSuggestionStatus string
+
+// AIRunToolCall defines model for AIRunToolCall.
+type AIRunToolCall struct {
+	// Arguments What the model sent, any JSON value.
+	Arguments interface{} `json:"arguments"`
+	Id        string      `json:"id"`
+	Name      string      `json:"name"`
+}
+
+// AIRunTurn defines model for AIRunTurn.
+type AIRunTurn struct {
+	// CostMicros Null means unknown.
+	CostMicros *int64    `json:"cost_micros"`
+	CreatedAt  time.Time `json:"created_at"`
+
+	// Failure Why the run failed with this turn, a fixed word; null if it did not.
+	Failure *string `json:"failure"`
+
+	// Finish Why the model stopped.
+	Finish    *string `json:"finish"`
+	LatencyMs int64   `json:"latency_ms"`
+
+	// Messages What was sent to the model before its reply; null once the text has expired.
+	Messages *[]AIRunMessage `json:"messages"`
+
+	// Reply What the model answered. Null when there was no answer, or the text has expired.
+	Reply *AIRunMessage `json:"reply"`
+
+	// Reported False when the token counts are our own estimate.
+	Reported  bool   `json:"reported"`
+	Role      string `json:"role"`
+	TokensIn  int64  `json:"tokens_in"`
+	TokensOut int64  `json:"tokens_out"`
+
+	// TurnNo From 0.
+	TurnNo int `json:"turn_no"`
 }
 
 // AISettings defines model for AISettings.
@@ -3106,6 +3453,9 @@ type WorkflowRunState string
 
 // WorkflowRunStep defines model for WorkflowRunStep.
 type WorkflowRunStep struct {
+	// AiRunId The step's AI run, for `getAIRun`. Null for a step without one, and for a caller without the permission `ai.runs.read`.
+	AiRunId *openapi_types.UUID `json:"ai_run_id"`
+
 	// At When the run reached the step.
 	At time.Time `json:"at"`
 
@@ -3288,6 +3638,12 @@ type PutAIModelParams struct {
 	// IfMatch The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428.
 	IfMatch        *string `json:"If-Match,omitempty"`
 	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// ListAIRunsParams defines parameters for ListAIRuns.
+type ListAIRunsParams struct {
+	// WorkflowId The id of the workflow run, as in `getWorkflowRun`.
+	WorkflowId openapi_types.UUID `form:"workflow_id" json:"workflow_id"`
 }
 
 // PutAISettingsParams defines parameters for PutAISettings.
@@ -4036,6 +4392,12 @@ type ServerInterface interface {
 	// PutAIModel Change an AI model (tenant admin)
 	// (PUT /api/v1/ai/models/{id})
 	PutAIModel(w http.ResponseWriter, r *http.Request, id string, params PutAIModelParams)
+	// ListAIRuns The AI runs of one workflow run (tenant admin)
+	// (GET /api/v1/ai/runs)
+	ListAIRuns(w http.ResponseWriter, r *http.Request, params ListAIRunsParams)
+	// GetAIRun One AI run, with what the AI said and did (tenant admin)
+	// (GET /api/v1/ai/runs/{id})
+	GetAIRun(w http.ResponseWriter, r *http.Request, id string)
 	// GetAISettings Read whether the tenant uses AI, and where (tenant admin)
 	// (GET /api/v1/ai/settings)
 	GetAISettings(w http.ResponseWriter, r *http.Request)
@@ -4951,6 +5313,65 @@ func (siw *ServerInterfaceWrapper) PutAIModel(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAIModel(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAIRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListAIRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAIRunsParams
+
+	// ------------- Required query parameter "workflow_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "workflow_id", r.URL.Query(), &params.WorkflowId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "workflow_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "workflow_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAIRuns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAIRun operation middleware
+func (siw *ServerInterfaceWrapper) GetAIRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAIRun(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10132,6 +10553,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/model-options", wrapper.GetAIModelOptions)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/settings", wrapper.GetAISettings)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/ai/settings", wrapper.PutAISettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/runs", wrapper.ListAIRuns)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/runs/{id}", wrapper.GetAIRun)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.GetEmbeddingClient)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.PutEmbeddingClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/tenant/settings/time-zone", wrapper.GetTenantTimeZone)
@@ -12044,6 +12467,224 @@ func (response PutAIModel500ApplicationProblemPlusJSONResponse) VisitPutAIModelR
 type PutAIModel501ApplicationProblemPlusJSONResponse Problem
 
 func (response PutAIModel501ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRunsRequestObject struct {
+	Params ListAIRunsParams
+}
+
+type ListAIRunsResponseObject interface {
+	VisitListAIRunsResponse(w http.ResponseWriter) error
+}
+
+type ListAIRuns200JSONResponse AIRunList
+
+func (response ListAIRuns200JSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRuns400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListAIRuns400ApplicationProblemPlusJSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRuns401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIRuns401ApplicationProblemPlusJSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRuns403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIRuns403ApplicationProblemPlusJSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRuns429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIRuns429ApplicationProblemPlusJSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRuns500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIRuns500ApplicationProblemPlusJSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIRuns501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIRuns501ApplicationProblemPlusJSONResponse) VisitListAIRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRunRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetAIRunResponseObject interface {
+	VisitGetAIRunResponse(w http.ResponseWriter) error
+}
+
+type GetAIRun200JSONResponse AIRun
+
+func (response GetAIRun200JSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRun401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAIRun401ApplicationProblemPlusJSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRun403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIRun403ApplicationProblemPlusJSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRun404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response GetAIRun404ApplicationProblemPlusJSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRun429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIRun429ApplicationProblemPlusJSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRun500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIRun500ApplicationProblemPlusJSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIRun501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIRun501ApplicationProblemPlusJSONResponse) VisitGetAIRunResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -26398,6 +27039,12 @@ type StrictServerInterface interface {
 	// PutAIModel Change an AI model (tenant admin)
 	// (PUT /api/v1/ai/models/{id})
 	PutAIModel(ctx context.Context, request PutAIModelRequestObject) (PutAIModelResponseObject, error)
+	// ListAIRuns The AI runs of one workflow run (tenant admin)
+	// (GET /api/v1/ai/runs)
+	ListAIRuns(ctx context.Context, request ListAIRunsRequestObject) (ListAIRunsResponseObject, error)
+	// GetAIRun One AI run, with what the AI said and did (tenant admin)
+	// (GET /api/v1/ai/runs/{id})
+	GetAIRun(ctx context.Context, request GetAIRunRequestObject) (GetAIRunResponseObject, error)
 	// GetAISettings Read whether the tenant uses AI, and where (tenant admin)
 	// (GET /api/v1/ai/settings)
 	GetAISettings(ctx context.Context, request GetAISettingsRequestObject) (GetAISettingsResponseObject, error)
@@ -27126,6 +27773,58 @@ func (sh *strictHandler) PutAIModel(w http.ResponseWriter, r *http.Request, id s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAIModelResponseObject); ok {
 		if err := validResponse.VisitPutAIModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAIRuns operation middleware
+func (sh *strictHandler) ListAIRuns(w http.ResponseWriter, r *http.Request, params ListAIRunsParams) {
+	var request ListAIRunsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAIRuns(ctx, request.(ListAIRunsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAIRuns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAIRunsResponseObject); ok {
+		if err := validResponse.VisitListAIRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAIRun operation middleware
+func (sh *strictHandler) GetAIRun(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetAIRunRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAIRun(ctx, request.(GetAIRunRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAIRun")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAIRunResponseObject); ok {
+		if err := validResponse.VisitGetAIRunResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

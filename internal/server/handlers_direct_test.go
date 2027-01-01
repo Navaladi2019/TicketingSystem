@@ -38,6 +38,12 @@ type call struct {
 
 func tenantCalls() []call {
 	return []call{
+		{"GetAIRun", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAIRun(ctx, api.GetAIRunRequestObject{Id: uuid.NewString()})
+		}},
+		{"ListAIRuns", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListAIRuns(ctx, api.ListAIRunsRequestObject{})
+		}},
 		{"ListEntityTypes", func(ctx context.Context, h *handlers) (any, error) {
 			return h.ListEntityTypes(ctx, api.ListEntityTypesRequestObject{})
 		}},

@@ -278,7 +278,7 @@ func (r *Reader) load(ctx context.Context, runs []*Run) error {
 // loadVersions reads those of the versions that weren't read before.
 func (r *Reader) loadVersions(ctx context.Context, ids ...uuid.UUID) error {
 	if r.versions == nil {
-		r.versions, r.masks = map[uuid.UUID]*Version{}, map[string]visibility.Mask{}
+		r.versions = map[uuid.UUID]*Version{}
 	}
 	var missing []uuid.UUID
 	for _, id := range ids {
@@ -331,35 +331,55 @@ WHERE v.tenant_id = $1 AND `+cond, r.Tenant, arg)
 
 // see judges a run whose versions are loaded.
 func (r *Reader) see(ctx context.Context, run *Run) (*Visible, error) {
-	if run.version == nil || r.versions[*run.version] == nil {
-		return nil, nil //nolint:nilnil // hidden, as See says
-	}
-	v := r.versions[*run.version]
-	mask, err := r.mask(ctx, v.Entity)
+	v, seen, err := r.Judge(ctx, run.version, run.chain, run.starterVersions, run.starterSteps)
 	if err != nil {
 		return nil, err
 	}
-	chain := visibility.Chain{Recorded: run.chain && len(run.starterVersions) == len(run.starterSteps)}
-	if chain.Recorded {
-		for i, id := range run.starterVersions {
-			s := visibility.Starter{Step: run.starterSteps[i]}
-			if sv := r.versions[id]; sv != nil {
-				s.Version = &sv.Version
-				if s.Mask, err = r.mask(ctx, sv.Entity); err != nil {
-					return nil, err
-				}
-			}
-			chain.Starters = append(chain.Starters, s)
-		}
-	}
-	seen := visibility.Of(r.Types, &v.Version, mask, chain)
-	if seen.RunHidden {
+	if v == nil || seen.RunHidden {
 		return nil, nil //nolint:nilnil // hidden, as See says
 	}
 	return &Visible{Run: run, Version: v, seen: seen}, nil
 }
 
-func (r *Reader) mask(ctx context.Context, entity string) (visibility.Mask, error) {
+// Judge is what the reader may see of a run of version, which the steps
+// starterSteps of the versions starterVersions started, topmost first. chain
+// says that the starters were recorded. The Version is nil, and everything is
+// hidden, if version is nil or can't be read. It is for a caller with a copy of
+// these values, such as agent_run, because workflow_ref loses its rows.
+func (r *Reader) Judge(ctx context.Context, version *uuid.UUID, chain bool, starterVersions, starterSteps []uuid.UUID) (*Version, visibility.Result, error) {
+	hidden := visibility.Result{RunHidden: true}
+	if version == nil {
+		return nil, hidden, nil
+	}
+	if err := r.loadVersions(ctx, append([]uuid.UUID{*version}, starterVersions...)...); err != nil {
+		return nil, hidden, err
+	}
+	v := r.versions[*version]
+	if v == nil {
+		return nil, hidden, nil
+	}
+	mask, err := r.MaskOf(ctx, v.Entity)
+	if err != nil {
+		return nil, hidden, err
+	}
+	c := visibility.Chain{Recorded: chain && len(starterVersions) == len(starterSteps)}
+	if c.Recorded {
+		for i, id := range starterVersions {
+			s := visibility.Starter{Step: starterSteps[i]}
+			if sv := r.versions[id]; sv != nil {
+				s.Version = &sv.Version
+				if s.Mask, err = r.MaskOf(ctx, sv.Entity); err != nil {
+					return nil, hidden, err
+				}
+			}
+			c.Starters = append(c.Starters, s)
+		}
+	}
+	return v, visibility.Of(r.Types, &v.Version, mask, c), nil
+}
+
+// MaskOf is the reader's mask of a record type, read once.
+func (r *Reader) MaskOf(ctx context.Context, entity string) (visibility.Mask, error) {
 	if m, ok := r.masks[entity]; ok {
 		return m, nil
 	}
@@ -367,12 +387,18 @@ func (r *Reader) mask(ctx context.Context, entity string) (visibility.Mask, erro
 	if err != nil {
 		return visibility.Mask{}, err
 	}
+	if r.masks == nil {
+		r.masks = map[string]visibility.Mask{}
+	}
 	r.masks[entity] = m
 	return m, nil
 }
 
-// key is the key of the step with this id.
-func (v *Version) key(id uuid.UUID) (string, bool) {
+// StepKey is the key of the step with this id.
+func (v *Version) StepKey(id uuid.UUID) (string, bool) {
+	if v.Definition == nil {
+		return "", false
+	}
 	for i := range v.Definition.Steps {
 		if k := v.Definition.Steps[i].Key; v.StepIDs[k] == id {
 			return k, true
