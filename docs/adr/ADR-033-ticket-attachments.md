@@ -23,7 +23,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 **What you'll see when it's done:** you add a file to a ticket and it shows "Being checked", then a download button. A customer never sees, or sees counted, a file on a staff-only note. A file in which the check finds a virus can't be opened by anyone.
 
 **Codes used below**
-- **Store** = the program that keeps the files; it speaks **S3**, the common protocol for file storage. **Versity** = Versity S3 Gateway, the store we chose. **Object** = one file in the store. **Block** = 1 MiB of a file. **Scanner** = ClamAV, an open-source virus checker. **EICAR** = a harmless test string that every virus checker must detect. **Zip64** = the ZIP format for large archives.
+- **Store** = the program that keeps the files; it speaks **S3**, the common protocol for file storage. **Versity** = Versity S3 Gateway, the store we ship. **Port** = the one interface through which our code reaches a store; **adapter** = the code behind it that speaks to one kind of store. **Installation** = one running copy of our product; its **owner** is us, or a client who runs it on its own machines. **Object** = one file in the store; its **object name** is the path it is stored under. A **store key** = a login for the store. **Block** = 1 MiB of a file. **Scanner** = ClamAV, an open-source virus checker. **EICAR** = a harmless test string that every virus checker must detect. **Zip64** = the ZIP format for large archives.
 - **`nava-core`** = our API. **`nava-worker`** = runs background steps for **Temporal**, our workflow engine. **`nava-purge`** = deletes expired rows every hour; its `reconcile` command compares the store with the database. **`nava-offboard`** = the command that removes a tenant ([ADR-022](ADR-022-tenant-offboarding.md), not built yet). **`files-init`** = a one-time job that sets up the store. **Outbox** = our table of work to hand to Temporal.
 - **Tenant** = one customer organisation. **Outside user** = a tenant's own customer ([ADR-017](ADR-017-outside-users.md)). **Group** = staff, or outside users: their limits are kept apart. **Internal** = visible only to staff with the right `internal`. **Legal hold** = an order to keep a tenant's data; users must not notice it.
 - **`file_objects`**, **`attachment_uploads`**, **`attachments`** = the three new tables: what is in the store, uploads not finished yet, and what people see. **Reservation** = the row made before any byte is sent.
@@ -35,10 +35,10 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 
 | # | Decision |
 |---|---|
-| **D1 · through the API** | `nava-core` streams files in both directions. Access is checked when an upload is reserved, starts and finishes, and at the start of every download. No signed links. The store has no public address. |
+| **D1 · through the API** | `nava-core` streams files in both directions. Access is checked when an upload is reserved, starts and finishes, and at the start of every download. No signed links. The store we ship has no public address; for its own store, the owner must see to that. |
 | **D2 · two-step upload** | `POST` reserves name, size and visibility. `PUT …/content` sends the bytes. |
-| **D3 · store** | Versity 1.12.0 on our own machines, behind a small interface, `internal/files`. See "How the store runs". |
-| **D4 · keys** | `t/<tenant id>/<random id>`, built from the transaction's tenant, never taken from a request or stored as text. Every attempt gets a new id. |
+| **D3 · store** | Port and adapter. The port is the Go interface `files.Store` in `internal/files`; no other code talks to a store. The first and only adapter is `internal/files/s3store`, for stores that speak S3. **The store is chosen per installation, by configuration.** We ship Versity 1.12.0 as the default; an owner can use its own S3-compatible store without a code change. See "Using another store" and "How the default store runs". |
+| **D4 · object names** | `t/<tenant id>/<random id>`, built from the transaction's tenant, never taken from a request or stored as text. Every attempt gets a new id. |
 | **D4a · checked blocks** | The upload saves one SHA-256 per block (`block_hashes`, `NOT NULL`). A download checks each block before sending it, and the first before any header. |
 | **D5 · database first** | The `file_objects` row is committed before the object is written and deleted after the object is gone. |
 | **D6 · who may attach** | Whoever may add a comment of that visibility. Outside users: public files only. |
@@ -89,27 +89,63 @@ These are starting values, kept as settings in the existing table `tenant_limits
 
 - **Starting and finishing an upload both require `state = 'reserved' AND expires_at > now()`.** With the state alone, an old reservation would still work under a hold and fail without one.
 - **Only `reserved` rows expire.** Finishing clears `expires_at`, so a stored file always counts toward the storage limit.
+- These are the states of a `file_objects` row: `reserved`, then `stored`, and at the end `doomed`.
 - **Exactly one wins.** Purge first changes an expired row to `doomed`, which means "to be deleted". An upload must change exactly one `reserved` row to finish; otherwise everything rolls back.
 
-### How the store runs (D3)
+### Using another store (D3)
+
+"S3-compatible" isn't enough by itself. The store must meet every line below.
+
+| The store must | Because |
+|---|---|
+| Use TLS with a certificate we can verify | Files cross the network. The adapter refuses an address without `https` |
+| Refuse to write over an existing file when asked to (`If-None-Match: *`), also with 20 writers at once | A retry must never replace a file |
+| Offer separate store keys: one that writes and reads but can't delete or list, one that only reads, one that deletes and lists but can't read, and one for tenant removal that reads, lists and deletes | One stolen key must not open everything |
+| Return exactly the bytes written, up to 25 MiB, and keep nothing of a broken upload | The block check would refuse the file |
+| Show every write and delete in the listing at once, also beyond 1,000 files | Tenant removal proves deletion with an empty listing |
+| Really delete: no versions, no retention lock. Report each refused delete | Otherwise "deleted" files stay |
+| List and cancel unfinished multipart uploads | They don't show in the normal listing |
+
+**One test suite decides.** It is the package `internal/files/storetest`, and it runs against whatever store is configured.
+
+- **In CI** it runs against Versity, which must pass. For each rule, a deliberately broken store must fail.
+- **At an installation** the one-shot command `nava-files check` runs the same suite with the installation's four store keys. It touches only its own test files. For Versity, `files-init` runs it after the setup.
+- **A pass is required.** The command writes a pass record into the store, `check/<fingerprint>`. The fingerprint covers adapter, address, bucket and suite version. `nava-core` reads the record at start and every 5 minutes. Without it, new uploads are refused with 501. Files already stored can still be downloaded and deleted.
+- **Run it again** after every change or upgrade of the store. **We can't detect an upgrade, so this is the owner's duty.** A failed run removes the record. Our own upgrade needs a new run only when the suite's version changed.
+
+**What the owner of another store takes over.** The suite can't see these:
+- backups, encrypted and kept no longer than `offboard.backup_retention`, because the report on a removed tenant states when they expire;
+- disk safety: a confirmed write must survive a power cut, and the disk must not fill up;
+- updates, encryption of the disk, and no access from the internet;
+- creating the bucket, the store keys and their rights (we supply the policy as a template), and replacing keys;
+- no hidden trash or copies that outlive a delete;
+- running `nava-purge reconcile` after a crash or restore.
+
+**Changing the store later** doesn't move files. The owner switches attachments off, copies the files under the same object names with a tool of its own, changes the configuration and runs the check; `reconcile` then reports any that are missing.
+
+**This isn't [ADR-023](ADR-023-adapters-and-secrets.md)'s adapter catalogue.** There each tenant chooses an adapter and brings a secret. Here the installation has one store, and its keys are deployment settings.
+
+### How the default store runs (D3)
 
 - **`--fsync` is on.** Without it, Versity confirms a write before the file is safely on disk.
 - **`nava-purge reconcile` runs after every unclean restart of the store,** and after a restore. An alert reports the restart, and Operations starts the command as its runbook step; running it once too often does no harm. `--fsync` doesn't cover deletes, so a deleted file can come back after a power cut. For a tenant on hold it runs once the hold ends.
 - **The admin API is only on a local socket.** `files-init` mounts the socket's volume, runs as root and sends signed calls over it with its own small client, because Versity's command-line tool can't use a socket.
-- **Four narrow keys.** `nava-core` can't delete or list, the worker can only read, and only `files-init` is administrator. Tenant isolation never depends on the store: it comes from the database's tenant filter, D4 and D4a.
+- **Four narrow store keys,** for `nava-core` (write, read), the worker (read), `nava-purge` (delete, list) and `nava-offboard` (all three). The administrator's key is used only by `files-init`. Tenant isolation between users never depends on the store: it comes from the database's tenant filter, D4 and D4a.
 
 ### Order of work
 
-1. Tables, then store and scanner, then the worker, then the API, then a tenant's administrator can switch attachments on. Without a configured store the routes answer 501.
-2. **SP-F2, a `Design spike`, before the routes that carry content are built.** It asks whether 32 transfers at once slow down the creation of tickets (limit: 50 ms p95). It needs a CPU slot from the owner.
-3. **If SP-F2 fails, only the deployment changes:** `…/attachments/{aid}/content` goes to a second deployment of the same program, split by path. Its 4 database connections come from `nava-core`'s 20, so our total stays at 247, all that the database allows.
-4. If this ships before ADR-022, its migration adds `tenants.legal_hold`. **No tenant with files may be removed until the removal step exists.**
+1. Tables, then store and scanner, then the worker, then the API, then a tenant's administrator can switch attachments on. Without a configured store the routes answer 501. Without a passed store check, only new uploads answer 501.
+2. **The adapter and its test suite come with the store,** before anything uses them.
+3. **SP-F2, a `Design spike`, before the routes that carry content are built.** It asks whether 32 transfers at once slow down the creation of tickets (limit: 50 ms p95). It needs a CPU slot from the owner.
+4. **If SP-F2 fails, only the deployment changes, and SP-F2 runs again:** `…/attachments/{aid}/content` goes to a second deployment of the same program, split by path. Its 4 database connections come from `nava-core`'s 20, so our total stays at 247, all that the database allows.
+5. If this ships before ADR-022, its migration adds `tenants.legal_hold`. **No tenant with files may be removed until the removal step exists.**
 
 ## Consequences
 
 - Two new services to run: the store and a scanner that needs about 4 GiB of memory, about $30 a month per installation at the prices in `docs/quality/cost-model-x4.md`.
 - The epic's "signed, short-lived URLs" is replaced by D1.
 - Password-protected files, and mail files (EML, MSG), are refused in the first version.
+- **Left out of the first version:** adapters for stores that don't speak S3, such as Azure Blob (each needs a new adapter that passes the suite, and no other change), and **a bucket per tenant**. The latter would add stored keys per tenant, outgoing connections to addresses that tenants choose, and a security review. It would be a separate amendment.
 - Exported reports and mail attachments can use the same store later. Each needs its own table and access rule.
 
 ## API test scenarios
@@ -118,26 +154,27 @@ Base: `/api/v1/records/{entity}/{id}/attachments`. For every operation: another 
 
 | Operation | Scenarios |
 |---|---|
-| `POST /` | 201; 403; 422 for name, size, type, comment, and each limit (ticket, storage, day); 429; 503. The same `Idempotency-Key` twice: one reservation |
+| `POST /` | 201; 501 without a passed store check; 403; 422 for name, size, type, comment, and each limit (ticket, storage, day); 429; 503. The same `Idempotency-Key` twice: one reservation |
 | `PUT /{aid}/content` | 200; 409 in progress or expired; 422 wrong size or type; 429; 503. Sent twice: one file, one scan, one audit entry |
 | `GET /` | 200 with only what the caller may see, also in the count |
 | `GET /{aid}/content` | 200 and one audit entry; 409 not ready; 429; 503 with 0 bytes if the first block is wrong or the audit entry fails |
 | `DELETE /{aid}` | 204; 403 for a file the caller can see but not delete. Repeated with the same `Idempotency-Key`: 204, one audit entry |
 
-**Tests that came with the re-check** (CI-1 to CI-29 are in the RFC, section 11):
+**Tests added after the first review** (CI-1 to CI-29 are in the RFC, section 11):
 
 | Test | Case |
 |---|---|
 | **CI-12** | Upload and delete in a loop, uploads that store their file and never finish, and repeated attempts all stop at the daily limit, with the same answers with and without a hold |
 | **CI-19** | 20 internal files on a ticket: exactly 50 public ones still fit |
 | **CI-25** | Purge against a finishing upload, in both orders; start and finish after expiry, also under a hold |
+| **CI-14** | The store test suite passes against Versity, and each broken store fails its rule. Without a pass record, or with one for another address, bucket or suite version: 501 for new uploads, and stored files still open |
 | **CI-29** | The memory cases above, and as many of the largest allowed archives as the worker takes at once |
 
 ## Invariants
 
 All hold. Details: RFC section 8.
 
-- **I1 to I3** (tenant wall, verified tenant, least rights): forced row security and the tenant in every key. No new database role.
+- **I1 to I3** (tenant wall, verified tenant, least rights): forced row security and the tenant in every table key. No new database role.
 - **I4, I5** (one write path, one access layer): the ticket isn't written; the checks for comments are reused.
 - **I6, I7** (outbox, safe to repeat): the scan starts through the outbox; every step can run twice.
 - **I8, I9** (tenant code, chains): apps and AI have no route, and no event is sent.
@@ -149,6 +186,7 @@ All hold. Details: RFC section 8.
 | **R1** | The scanner misses new malware. "Clean" means "nothing known found", and the screen says so | Medium † | Security & Multi-Tenancy Reviewer | An infected file gets through |
 | **R5** | Whoever controls the store can read every tenant's files there | Medium † | Security & Multi-Tenancy Reviewer | First tenant with regulated data |
 | **R8** | No copies on other machines: a lost disk loses what was written since the last backup, as for the database today | Accepted (CTO) | Technical Lead | TICK-1732 (backups), before the first production tenant |
+| **R17** | An owner's store passes the check and behaves differently later, for example after an upgrade. Wrong bytes are still caught by D4a; lost files and deletes that don't delete are not | Medium † | Technical Lead | The first installation with its own store |
 | **R10** | Malware in a Zip64 archive inside a PDF or an old office file is checked only by ClamAV | Medium † | Security & Multi-Tenancy Reviewer | ClamAV fixes Zip64, or a report |
 | **R13** | Under a hold, a tenant's deleted files add up to 12 GiB a day to the shared disk | Accepted (CTO) | Operations | The disk is 70% full: add disk or lower that tenant's limits |
 | **R14** | Near a limit, an outside user can work out the total size of other customers' files. Not whose they are, and nothing about staff | Low | Security & Multi-Tenancy Reviewer | A tenant objects |
@@ -168,6 +206,7 @@ All hold. Details: RFC section 8.
 
 **Still untested:**
 - **The daily limit and the archive header check in the real program.** Nothing is built, and uploads at the same time weren't tried against the daily limit.
+- **Any store but Versity.** SeaweedFS passed the earlier checks by hand, not this suite, which isn't built. Whether Versity answers the question about versions is open too.
 - **The separate limits** for staff and outside users, and the worker's memory as a whole.
 - **`--fsync` across a real power cut.** A trace shows that it flushes writes. No planned test cuts the power.
 - **Speed:** SP-F2, and the cost of the daily sum.
@@ -182,6 +221,7 @@ All hold. Details: RFC section 8.
 | Files in PostgreSQL | One tenant's 10 GiB would nearly double the database |
 | A cloud provider's store | A new paid vendor: the owner's decision, if production moves to a cloud |
 | ClamAV alone | Misses EICAR in Zip64 archives |
+| "Any S3-compatible store", without a check | Stores differ. In Garage, for example, we found no key that can write but not delete |
 | One limit for everyone | A refusal would tell a customer that staff files exist |
 | Only hourly limits, or an alert, against a full disk | They slow it down but don't stop it |
 | Counting the day from `file_objects` | Purge removes those rows only without a hold, so the count would reveal it |

@@ -26,16 +26,16 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
 <span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-033 · issue TICK-1998 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
 <h1>Files on tickets</h1>
-<blockquote><strong>The decision.</strong> People can attach files to tickets and comments. Every file goes through our own program, is checked for viruses before anyone can open it, and is kept on our own machines. Limits are set up so that a company's customers can't learn from them that staff-only files exist.</blockquote>
+<blockquote><strong>The decision.</strong> People can attach files to tickets and comments. Every file goes through our own program, is checked for viruses before anyone can open it, and is kept in a file store that belongs to the installation: the one we deliver, or the client's own. Limits are set up so that a company's customers can't learn from them that staff-only files exist.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>People should be able to add a screenshot, a contract or an identity document to a ticket. Only those who may see it should be able to open it.</td></tr>
 <tr><td><strong>Today</strong></td><td>The product can't store files. They have to travel some other way, outside the ticket, and the product can't check who sees them.</td></tr>
-<tr><td><strong>What's new</strong></td><td>A file is added in the ticket, shows "Being checked", and then gets a download button. Our program checks the person's right to see it on every download, so a right that was removed counts at once. We expect this to hold because there is no second way to a file: the place where files are kept can't be reached from the internet.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A file is added in the ticket, shows "Being checked", and then gets a download button. Our program checks the person's right to see it on every download, so a right that was removed counts at once. We expect this to hold because there is no second way to a file: the file store we deliver can't be reached from the internet. A client with its own store must make sure of that itself.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Staff</strong> and <strong>our clients' own customers</strong> can add and open files. Customers never see, or see counted, a file on a staff-only note. <strong>Our operations team</strong> runs two more programs: one keeps the files, one checks them for viruses. <strong>Companies that don't switch it on</strong> notice nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>A virus checker finds only what is known, so a very new virus can pass. Files are kept on one machine only, so a broken disk loses what came in since the last backup. That is also true of our database today.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A virus checker finds only what is known, so a very new virus can pass. The file store we deliver keeps files on one machine only, so a broken disk loses what came in since the last backup. That is also true of our database today.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>Before we build the upload and download, we measure whether many uploads and downloads at once slow down the creation of tickets. While we build, tests try to open files without the right to, and must fail each time. At the end, someone adds a harmless test file that every virus checker must recognise, and nobody can open it.</td></tr>
 </table>
 
@@ -60,12 +60,27 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <figcaption>1 GiB is about a thousand photos of 1 MB. The 12 GiB are 10 for staff and 2 for the company's own customers.</figcaption>
 </figure>
 
-<h2>5. Options considered</h2>
+<h2>5. Can a client use its own file store?</h2>
+<p><strong>Yes, if the client runs our product on its own machines.</strong> Our program reaches the file store through one fixed connection point. A store that speaks S3, a widely used language for file storage, can be connected there by changing settings, not our program. Versity is the file store we deliver if the client brings nothing.</p>
+<figure>
+<svg viewBox="0 0 800 190" role="img" aria-label="Our program uses one connection point. Versity or the client's own store can be connected, after passing the same test."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="50" width="160" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="85" y="88" font-weight="600">Our program</text><text x="85" y="108">never changes</text><path d="M165,92 L203,92" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="205" y="50" width="170" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="290" y="88" font-weight="600">Connection point</text><text x="290" y="108">speaks S3</text><path d="M375,92 L413,92" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="415" y="50" width="150" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="490" y="80" font-weight="600">Same test</text><text x="490" y="100">not passed:</text><text x="490" y="118">no uploads</text><path d="M565,80 L608,48" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M565,105 L608,138" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="610" y="10" width="185" height="70" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="702" y="40" font-weight="600">Versity</text><text x="702" y="60">delivered by us</text><rect x="610" y="105" width="185" height="70" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="702" y="135" font-weight="600">The client's own store</text><text x="702" y="155">chosen in the settings</text></g></svg>
+<figcaption>One store per running copy of our product. Whoever runs it starts the test before the first upload, and again after every change to the store.</figcaption>
+</figure>
+<p><strong>Not every such store is good enough.</strong> It must, for example, never replace an existing file, really delete what we delete, and offer separate passwords for writing, checking and deleting, so that one stolen password doesn't open everything. The test checks this.</p>
+<p><strong>The client then looks after its store:</strong> backups, disk space, safety in a power cut, updates, passwords, and keeping it off the internet. Our test can't see those.</p>
+<table>
+<tr><th>Case</th><th>In the first version?</th></tr>
+<tr><td>A client runs our product and uses its own S3 store</td><td><span class="good">Yes</span>, once the store passes the test</td></tr>
+<tr><td>The store speaks another language, such as Microsoft's Azure Blob</td><td><span class="warn">No.</span> It needs a new connector; the rest of our program stays the same</td></tr>
+<tr><td>Several clients share our copy, and each brings its own store</td><td><span class="warn">No.</span> We would have to keep each client's passwords and connect to addresses they choose. That needs its own decision and security review</td></tr>
+</table>
+
+<h2>6. Options considered</h2>
 <table>
 <tr><th>Option</th><th>Verdict</th></tr>
 <tr><td>Every file goes through our program</td><td><span class="good">Chosen.</span> The right to see it is checked every time</td></tr>
 <tr><td>A link that works by itself for a minute</td><td><span class="bad">Rejected.</span> Whoever gets the link can use it, even if they may not see the file. Our original plan named this option; the security review rules it out</td></tr>
-<tr><td>Keep files with Versity, a free program, on our own machines</td><td><span class="good">Chosen.</span> Small, still maintained, no fee</td></tr>
+<tr><td>Deliver Versity, a free program, as the file store</td><td><span class="good">Chosen.</span> Small, still maintained, no fee</td></tr>
 <tr><td>SeaweedFS, also free</td><td><span class="warn">Runner-up.</span> It can keep copies on several machines, but had many more security problems this past year and is safe only in a more complicated setup</td></tr>
 <tr><td>MinIO, named in our original plan</td><td><span class="bad">Rejected.</span> It no longer gets security fixes</td></tr>
 <tr><td>Keep files in our database</td><td><span class="bad">Rejected.</span> One company's files could nearly double it</td></tr>
@@ -73,20 +88,21 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Only raise an alarm when the disk fills up</td><td><span class="bad">Rejected.</span> Somebody has to react in time, and every company would be affected</td></tr>
 </table>
 
-<h2>6. What changes, and what we accept</h2>
+<h2>7. What changes, and what we accept</h2>
 <p><strong>Existing tickets stay as they are</strong> and start with no files. Each company switches files on, separately for its own customers. If we switch it off again, stored files stay. The two new programs cost about $30 a month per installation, plus disk space.</p>
 <table>
 <tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
 <tr><td>A very new virus can pass. The screen says "nothing known found", not "safe"</td><td>Medium</td><td>It happens</td></tr>
 <tr><td>Someone who takes over the file store itself can read the files in it</td><td>Medium</td><td>A client with specially protected data joins</td></tr>
-<tr><td>Files are on one machine only</td><td>Accepted by the CTO</td><td>Backups are designed, before the first real client</td></tr>
+<tr><td>A client's own store passes the test and behaves differently later, for example after an update</td><td>Medium</td><td>The first client uses its own store</td></tr>
+<tr><td>With the store we deliver, files are on one machine only</td><td>Accepted by the CTO</td><td>Backups are designed, before the first real client</td></tr>
 <tr><td>While a company's data must be kept, its deleted files can add up to 12 GiB a day</td><td>Accepted by the CTO</td><td>The disk is 70% full</td></tr>
 <tr><td>Five customers of a company can together use up the day's room for its other customers. Staff aren't affected</td><td>Accepted by the CTO</td><td>A company reports it</td></tr>
 <tr><td>By filling the room themselves, a customer can work out how much the company's other customers have stored in total. Not who, and nothing about staff</td><td>Low</td><td>A company objects</td></tr>
 <tr><td>Files with a password are refused, because they can't be checked. So are saved emails</td><td>Inconvenient</td><td>Customers complain</td></tr>
 </table>
 
-<h2>7. The evidence</h2>
+<h2>8. The evidence</h2>
 <table>
 <tr><th>Experiment</th><th>First version</th><th>As decided</th></tr>
 <tr><td>The file store returns another company's file</td><td><span class="bad">About 26 MB of it were sent</span></td><td><span class="good">Nothing was sent</span></td></tr>
@@ -99,6 +115,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul>
 <li>The daily limit and the ZIP check in the real product. Both were tried only in small models, because nothing is built.</li>
 <li>The separate limits for staff and customers.</li>
+<li>The test for file stores, which isn't built yet, and any client's own store.</li>
 <li>A real power cut. The file store is set to write every file safely to disk first, and we saw it do so, but nobody has pulled the plug.</li>
 <li>Speed. That test comes before the upload and download are built. If it fails, they move to a second copy of our program; nothing else changes. It needs computer time that the owner has to allot.</li>
 </ul>
