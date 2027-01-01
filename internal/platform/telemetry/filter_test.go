@@ -167,11 +167,30 @@ func TestGenAIAttributes(t *testing.T) {
 	}
 }
 
+// The model config of an agent's turn is named by its id and version
+// (TICK-1354); the id is exported only if it has the shape of one.
+func TestModelConfigAttributes(t *testing.T) {
+	t.Parallel()
+	const id, version = attribute.Key("nava.ai_model_config_id"), attribute.Key("nava.ai_model_config_version")
+	for value, want := range map[string]string{
+		"0190d3c4-1111-7000-8000-000000000001": "0190d3c4-1111-7000-8000-000000000001",
+		"gpt-alice@tenant-a.test":              "_OTHER",
+	} {
+		tel, exp := newExported(t)
+		_, span := tel.TracerProvider.Tracer("ai").Start(t.Context(), "op")
+		span.SetAttributes(id.String(value), version.Int(3))
+		span.End()
+		if got, want := exp.GetSpans()[0].Attributes, []attribute.KeyValue{id.String(want), version.Int64(3)}; !slices.Equal(got, want) {
+			t.Errorf("exported %v, want %v", got, want)
+		}
+	}
+}
+
 // A token key is exported only as an integer, so no library can put text under
 // a key the allow-list lets through.
 func TestGenAITokenKeysOnlyAsIntegers(t *testing.T) {
 	t.Parallel()
-	for _, key := range []attribute.Key{"gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens"} {
+	for _, key := range []attribute.Key{"gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "nava.ai_model_config_version"} {
 		tel, exp := newExported(t)
 		_, span := tel.TracerProvider.Tracer("ai").Start(t.Context(), "op")
 		span.SetAttributes(key.String("alice@tenant-a.test"))

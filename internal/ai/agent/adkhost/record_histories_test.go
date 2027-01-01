@@ -19,6 +19,9 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
+// recordedKey is the key of every recorded run: no secret, and it looks like none.
+const recordedKey = "made-up key of a recorded run..."
+
 // TestRecordHistories (`make agent-record-histories`) writes the recordings that
 // TestReplayRecordedRuns needs and that aren't there yet.
 func TestRecordHistories(t *testing.T) {

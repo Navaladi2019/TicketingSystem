@@ -24,6 +24,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflowruns"
 )
 
 const testPin = "test"
@@ -95,20 +96,16 @@ func (w *world) ran(run RunRef, callNo int) {
 	w.Exec("UPDATE agent_action SET status = 'applied' WHERE run_id = $1 AND call_no = $2", run.ID, callNo)
 }
 
-// stop is ADR-024-E1 E1-3 for one agent, as the API does it.
+// stop stops the run's parent, and with it the run, as the API does it.
 func (w *world) stop(run RunRef) error {
-	return tenancy.InTenantTx(context.Background(), w.app, run.Tenant, func(tx pgx.Tx) error {
-		for _, sql := range []string{
-			"SELECT 1 FROM workflow_ref WHERE outbox_id = $1 AND closed_at IS NULL FOR UPDATE",
-			"SELECT 1 FROM agent_run WHERE id = $1 AND closed_at IS NULL FOR UPDATE",
-			"UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped' WHERE outbox_id = $1 AND closed_at IS NULL",
-			"UPDATE agent_run SET closed_at = now(), status = 'cancelled' WHERE id = $1 AND closed_at IS NULL",
-		} {
-			if _, err := tx.Exec(context.Background(), sql, run.ID); err != nil {
-				return err
-			}
+	ctx := context.Background()
+	return tenancy.InTenantTx(ctx, w.app, run.Tenant, func(tx pgx.Tx) error {
+		var parentID string
+		if err := tx.QueryRow(ctx, "SELECT workflow_id FROM agent_run WHERE id = $1", run.ID).Scan(&parentID); err != nil {
+			return err
 		}
-		return nil
+		_, parent, _ := workerguard.InterpreterRunOf(parentID)
+		return workflowruns.Stop(ctx, tx, run.Tenant, parent)
 	})
 }
 

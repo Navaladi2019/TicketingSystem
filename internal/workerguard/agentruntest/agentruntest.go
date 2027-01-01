@@ -1,6 +1,6 @@
 // Package agentruntest writes the rows of an AI agent's run for tests, as
-// ADR-024-E1 describes them. Nothing creates such a run yet: TICK-1354 builds
-// the activity that does, and replaces this package.
+// ADR-024-E1 describes them, in any state: ended, 2 hours old, or without a
+// workflow_ref row. agent.Runs.Create creates a real run, always a new one.
 package agentruntest
 
 import (

@@ -13,6 +13,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.temporal.io/googleadk"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
@@ -20,6 +23,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/model/fake"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
@@ -292,6 +296,26 @@ func TestPinnedModel(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The span of a turn names the model by its config's id and version: a tenant
+// types its model's name, so the name is never there.
+func TestTurnSpanNamesTheModelConfig(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	r := newRig(t, db, step{}, says("ok"))
+	r.create()
+	ended := tracetest.NewSpanRecorder()
+	ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(ended)).Tracer("test").Start(r.as(), "RunActivity:turn")
+	turns := agent.Turns{Runs: r.runs, Provider: r.wire, Tools: r.tools}
+	if _, err := turns.Ask(ctx, r.run, agent.Question{}); err != nil {
+		t.Fatal(err)
+	}
+	span.End()
+	want := []attribute.KeyValue{telemetry.ModelConfigIDKey.String(aitest.TenantA.String()), telemetry.ModelConfigVersionKey.Int(1)}
+	if got := ended.Ended()[0].Attributes(); !slices.Equal(got, want) {
+		t.Errorf("the turn's span has %v, want %v", got, want)
+	}
 }
 
 // What jsonb can't hold never reaches PostgreSQL, whose error would quote it.

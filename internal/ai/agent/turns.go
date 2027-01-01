@@ -11,10 +11,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/claimcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
+	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
@@ -137,12 +139,14 @@ type plan struct {
 	offer    Offer
 	stepID   uuid.UUID
 	autonomy def.Autonomy
+	config   uuid.UUID // the row of ai_model_config, with its version
+	version  int
 }
 
 const (
 	planSQL = `SELECT r.step_id, r.autonomy, r.usage, r.cost_micros, r.chain_head, coalesce(r.offered_actions, '{}'), coalesce(r.actions_left_out, false),
     v.spec, d.body::text, d.step_ids,
-    m.adapter, m.base_url, m.model, m.installation_model, m.region, m.price_input_micros, m.price_output_micros
+    m.id, m.version, m.adapter, m.base_url, m.model, m.installation_model, m.region, m.price_input_micros, m.price_output_micros
 FROM agent_run r
 JOIN agent_version v ON v.tenant_id = r.tenant_id AND v.agent_key = r.agent_key AND v.version = r.agent_version
 JOIN ai_model_config m ON m.tenant_id = r.tenant_id AND m.id = r.model_config_id AND m.version = r.model_config_version
@@ -176,7 +180,7 @@ func (r Runs) readPlan(ctx context.Context, tx pgx.Tx, run RunRef) (plan, error)
 		priceIn, priceOut                 *int64
 	)
 	switch err := tx.QueryRow(ctx, planSQL, run.Tenant, run.ID).Scan(&p.stepID, &autonomy, &use, &p.cost, &p.head, &p.offer.Actions, &p.offer.LeftOut,
-		&spec, &body, &ids, &p.adapter, &baseURL, &name, &inst, &region, &priceIn, &priceOut); {
+		&spec, &body, &ids, &p.config, &p.version, &p.adapter, &baseURL, &name, &inst, &region, &priceIn, &priceOut); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return plan{}, workerguard.NoRow()
 	case err != nil:
@@ -248,6 +252,9 @@ func (a *asking) prepare(ctx context.Context, tx pgx.Tx, tools []model.ToolSpec)
 	} else if err != nil {
 		return err
 	}
+	// On the activity's span, which the tracing interceptor started.
+	trace.SpanFromContext(ctx).SetAttributes(
+		telemetry.ModelConfigIDKey.String(a.plan.config.String()), telemetry.ModelConfigVersionKey.Int(a.plan.version))
 	u := &a.plan.usage
 	if u.Open != nil { // the attempt before died, and may have cost all of it
 		u.Attempts++

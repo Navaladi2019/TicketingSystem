@@ -56,7 +56,7 @@ const recordingsDir = "testdata/histories"
 type recording struct {
 	RunID      uuid.UUID         `json:"run_id"`
 	MaxHistory int               `json:"max_history,omitempty"` // Host.maxHistory, if it wasn't the default
-	Key        string            `json:"key"`                   // recordedKey
+	Key        string            `json:"key"`                   // made up, no secret
 	Texts      []recordedText    `json:"texts"`
 	Histories  []json.RawMessage `json:"histories"`
 }
@@ -66,9 +66,6 @@ type recordedText struct {
 	Encoding string `json:"encoding"`
 	Text     string `json:"text"` // base64
 }
-
-// recordedKey is the key of every recorded run: no secret, and it looks like none.
-const recordedKey = "made-up key of a recorded run..."
 
 // load puts the recording's texts into the database and returns its histories.
 func (rec recording) load(db *aitest.Database) (hs []*historypb.History) {

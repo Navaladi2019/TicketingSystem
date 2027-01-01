@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -29,6 +30,10 @@ const (
 	RequestIDKey = attribute.Key("nava.request_id")
 	// OutboxIDKey is the id of an outbox row the platform created.
 	OutboxIDKey = attribute.Key("nava.outbox_id")
+	// ModelConfigIDKey and ModelConfigVersionKey name the ai_model_config row
+	// that an agent's turn used. Never the model's name: a tenant types it.
+	ModelConfigIDKey      = attribute.Key("nava.ai_model_config_id")
+	ModelConfigVersionKey = attribute.Key("nava.ai_model_config_version")
 )
 
 // The Temporal SDK's own keys for the workflow and run ids. The workflow id
@@ -88,11 +93,11 @@ func spanAttributeAllowed(kv attribute.KeyValue) bool {
 		"db.namespace",
 		"db.operation.name",
 		"db.operation.batch.size",
-		TenantIDKey, RequestIDKey, OutboxIDKey,
+		TenantIDKey, RequestIDKey, OutboxIDKey, ModelConfigIDKey,
 		GenAIModelKey,
 		temporalWorkflowIDKey, temporalRunIDKey:
 		return true
-	case GenAIInputTokensKey, GenAIOutputTokensKey:
+	case GenAIInputTokensKey, GenAIOutputTokensKey, ModelConfigVersionKey:
 		return kv.Value.Type() == attribute.INT64
 	}
 	return false
@@ -123,6 +128,11 @@ func boundAttribute(kv attribute.KeyValue) attribute.KeyValue {
 		return kv.Key.String(otherValue)
 	case GenAIModelKey:
 		if kv.Value.Type() == attribute.STRING && modelName.MatchString(kv.Value.AsString()) {
+			return kv
+		}
+		return kv.Key.String(otherValue)
+	case ModelConfigIDKey:
+		if _, err := uuid.Parse(kv.Value.String()); err == nil {
 			return kv
 		}
 		return kv.Key.String(otherValue)

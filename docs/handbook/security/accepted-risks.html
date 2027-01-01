@@ -442,10 +442,10 @@ recorded mitigation does not hold as written; re-decide).</p>
 <tr>
 <td>AR-042</td>
 <td>🟡 Low</td>
-<td>A workflow panic's value and stack are recorded in <code>WorkflowTaskFailed</code>. The worker guard cannot recover it without turning a task retry into a workflow failure, so a panic value built from record data would reach the history. Review rule instead: workflow code never panics with a value built from data. No feature workflow exists yet.</td>
-<td>Accepted</td>
+<td><strong>Closed.</strong> A workflow panic's value and stack were recorded in <code>WorkflowTaskFailed</code>, because the worker guard can't recover a panic without turning a task retry into a workflow failure. A panic value built from record data would have reached the history.</td>
+<td>Closed by TICK-1354: the claim-check failure converter, which <code>nava-worker</code> sets on its client, gives every failed workflow task a fixed text. <code>TestAgentTextsStayOutOfTheHistory</code> proves it on the worker's real setup. The SDK still logs the value, except for <code>nava.agent</code>, so the "Workflow panics" row of <a href="../../../docs/delivery/review-standard-core.md#what-a-core-review-checks">review-standard-core.md</a> stays</td>
 <td>Security &amp; Multi-Tenancy Reviewer</td>
-<td>Checked in every review of <code>internal/workflow/</code> under the "Workflow panics" row of <a href="../../../docs/delivery/review-standard-core.md#what-a-core-review-checks">review-standard-core.md</a> (P3-26, TICK-362); revisit if a review finds a panic built from data</td>
+<td><code>nava-worker</code> or another worker runs without the claim-check failure converter</td>
 <td>TICK-245 Security triage, row 7a; <a href="../../../docs/security/temporal-ci6.md#remaining-history-write-paths-tick-245-t32h">temporal-ci6.md</a></td>
 </tr>
 <tr>
