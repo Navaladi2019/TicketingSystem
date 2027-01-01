@@ -468,7 +468,10 @@ stories:
   - id: S39
     issue: TICK-1332
     title: See what an AI step read, said, did and cost
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2027-01-02
+    verdict_comment: "TICK-1332 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s39 on the story PR into main"
     bruno: [S39, S39-kit]
     evidence:
       - docs/acceptance/S39/README.md
