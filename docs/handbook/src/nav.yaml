@@ -475,6 +475,8 @@
             label: "A3: actions and rules on each record type"
           - page: adr/adr-019-e2.md
             label: "E2: limits, version check, switched-off workflows, null"
+          - page: adr/adr-019-e3.md
+            label: "E3: a workflow's refused action, and who sees it"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
