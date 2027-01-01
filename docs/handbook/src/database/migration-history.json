@@ -2636,15 +2636,7 @@
       ]
     },
     {
-      "file": "20270101105600_ai_run_view.sql",
-      "on_main": false
-    },
-    {
-      "file": "20270101105700_agent_run_workflow_index.sql",
-      "on_main": false
-    },
-    {
-      "file": "20270101105800_agent_run_record_index.sql",
+      "file": "20270101160000_app_installation_id_agent_key.sql",
       "on_main": false
     }
   ]
