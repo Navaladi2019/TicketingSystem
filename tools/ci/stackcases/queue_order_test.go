@@ -41,6 +41,7 @@ type stackCase struct {
 	name, mode string
 	order      int
 	jobs       []string
+	smoke      bool
 }
 
 // registry parses `run-cases.sh registry` for the real cases.
@@ -72,6 +73,8 @@ func registry(t *testing.T) map[string]stackCase {
 			c.order = n
 		case "ci_jobs":
 			c.jobs = strings.Split(strings.Trim(v, "[]"), ",")
+		case "tier":
+			c.smoke = v == "smoke"
 		}
 		if c != nil {
 			cases[c.name] = *c

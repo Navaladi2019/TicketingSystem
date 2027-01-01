@@ -32,7 +32,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Amended by [ADR-031](ADR-031-restore-an-administrator.md)** (ACCEPTED, 2027-01-01; not built yet). The table `admin_restore` is exported and deleted with the tenant, without the two references and the operators' addresses in the export.
 
-> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (PROPOSED, 2027-01-01; not built yet). The table `move_guard` is exported and deleted with the tenant.
+> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). The table `move_guard` is exported and deleted with the tenant.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 

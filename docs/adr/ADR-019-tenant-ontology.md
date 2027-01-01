@@ -26,7 +26,7 @@ amends: "ADR-001-A5 A5-6 (a second constructor, ClaimRootStart, for the date swe
 
 > **Amended by [ADR-012-A3](ADR-012-A3-one-exit-from-an-ai-step.md) (ACCEPTED 2026-12-28).** D12: `decisions` leaves out every entry of an AI run, also an action that a person accepted, for readers from whom any field is hidden.
 
-> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (PROPOSED, 2027-01-01; not built yet). D10: a third start event, `record.entered_state`, starts a workflow when a ticket arrives in a state.
+> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). D10: a third start event, `record.entered_state`, starts a workflow when a ticket arrives in a state.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead. Touched: I1, I4, I5, I6, I7, I8, I9. None is weakened.
 
