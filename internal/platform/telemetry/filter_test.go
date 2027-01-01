@@ -172,15 +172,20 @@ func TestGenAIAttributes(t *testing.T) {
 func TestModelConfigAttributes(t *testing.T) {
 	t.Parallel()
 	const id, version = attribute.Key("nava.ai_model_config_id"), attribute.Key("nava.ai_model_config_version")
-	for value, want := range map[string]string{
-		"0190d3c4-1111-7000-8000-000000000001": "0190d3c4-1111-7000-8000-000000000001",
-		"gpt-alice@tenant-a.test":              "_OTHER",
+	const uuid = "0190d3c4-1111-7000-8000-000000000001"
+	for _, tc := range []struct {
+		model attribute.KeyValue
+		want  string
+	}{
+		{id.String(uuid), uuid},
+		{id.String("gpt-alice@tenant-a.test"), "_OTHER"},
+		{id.StringSlice([]string{uuid}), "_OTHER"},
 	} {
 		tel, exp := newExported(t)
 		_, span := tel.TracerProvider.Tracer("ai").Start(t.Context(), "op")
-		span.SetAttributes(id.String(value), version.Int(3))
+		span.SetAttributes(tc.model, version.Int(3))
 		span.End()
-		if got, want := exp.GetSpans()[0].Attributes, []attribute.KeyValue{id.String(want), version.Int64(3)}; !slices.Equal(got, want) {
+		if got, want := exp.GetSpans()[0].Attributes, []attribute.KeyValue{id.String(tc.want), version.Int64(3)}; !slices.Equal(got, want) {
 			t.Errorf("exported %v, want %v", got, want)
 		}
 	}

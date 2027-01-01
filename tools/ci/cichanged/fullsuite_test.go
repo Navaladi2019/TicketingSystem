@@ -212,7 +212,7 @@ func TestFullSuiteWidget(t *testing.T) {
 // TICK-1979: stack-stories may be skipped only when the changes job decided
 // that this run needs no story cases (STACK_STORIES=false, a fast run).
 func TestFullSuiteStackStories(t *testing.T) {
-	const others = "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	const others = "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
 	for _, tc := range []struct {
 		result, need string
 		ok           bool
