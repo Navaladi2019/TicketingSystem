@@ -24,8 +24,8 @@ const (
 
 // Action is audit_log.action, the closed R2 list with ADR-004-E1's two
 // cascade actions, ADR-004-E9's number_space_exhausted, TICK-1025's
-// policy_ref_refused, ADR-019 D11's restart and D12's run, and ADR-024 D11's
-// stop.
+// policy_ref_refused, ADR-019 D11's restart and D12's run, ADR-024 D11's stop
+// and D9's retry.
 // audit_log_action_check mirrors it (TestP510bSubjectTypesMirrorRegistry).
 type Action string
 
@@ -66,6 +66,9 @@ const (
 	// ActionStop records an admin's stop of a workflow run (ADR-024 D11;
 	// TICK-1958): subject workflow_run, subject_id the run's id.
 	ActionStop Action = "stop"
+	// ActionRetry records an admin's retry of a failed workflow run (ADR-024 D9;
+	// TICK-1968): subject workflow_run, subject_id the failed run's id.
+	ActionRetry Action = "retry"
 )
 
 // Source is audit_log.source, the closed R2 channel list.
@@ -91,7 +94,7 @@ func Actions() []Action {
 		ActionCreate, ActionUpdate, ActionPublish, ActionEnable, ActionDisable, ActionDelete,
 		ActionPromote, ActionRollback, ActionStateChange, ActionExport, ActionErase, ActionReseed,
 		ActionCascadeCycle, ActionCascadeTooDeep, ActionNumberSpaceExhausted, ActionPolicyRefRefused,
-		ActionRead, ActionRestart, ActionRun, ActionStop,
+		ActionRead, ActionRestart, ActionRun, ActionStop, ActionRetry,
 	}
 }
 

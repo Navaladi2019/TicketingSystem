@@ -6,6 +6,8 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2027-01-01: S88 as built: auditors get the audit log on screen, and Retry learns about AI steps in S38](decisions/2027-01-01-s88-as-built.md)
+- [2027-01-01: PLAN-031: ADR-031 (a customer gets an administrator again) lands as S102 after S95 and S100](decisions/2027-01-01-plan-031-adr-031.md)
 - [2026-12-31: Up to five stories may be open at once, and paused work resumes](decisions/2026-12-31-five-open-stories.md)
 - [2026-12-31: AI triage only suggests at first, and AI that acts by itself comes before the freer kind](decisions/2026-12-31-ai-triage-only-suggests-first.md)
 - [2026-12-30: S89 accepts two small risks, and "needs attention" means five failed tries](decisions/2026-12-30-s89-accepted-risks.md)

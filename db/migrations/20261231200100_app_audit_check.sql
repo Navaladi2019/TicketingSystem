@@ -2,9 +2,9 @@
 -- app_installation (subject_id is the installation's id). The CHECK mirrors
 -- internal/audit/subjects.
 --
--- The CHECK is replaced as a whole. If another story's migration replaces it too
--- (S37, TICK-1330), the one merged second lists the values of both, in Up and in
--- Down, and runs after the other.
+-- The CHECK is replaced as a whole, so Up and Down list every older type, those of
+-- S37 (20261231010000) included. If another story's migration replaces it too, the
+-- one merged second lists the values of both and runs after the other.
 --
 -- A file, so a transaction, of its own: it takes ACCESS EXCLUSIVE on audit_log
 -- and its partitions, and on no other table, until COMMIT. Up reads no row,
@@ -25,7 +25,7 @@ ALTER TABLE audit_log ADD CONSTRAINT audit_log_subject_type_check CHECK (subject
     'audit_chain', 'erasure_request', 'access_change_request', 'date_sweep', 'external_access_settings',
     'external_customer', 'external_user', 'external_invitation', 'external_connection',
     'tenant_secret', 'tenant_adapter', 'entity_actions', 'action_run', 'workflow_run',
-    'app_installation')) NOT VALID;
+    'tenant_ai_settings', 'ai_model_config', 'agent_version', 'app_installation')) NOT VALID;
 
 -- +goose Down
 
@@ -52,4 +52,5 @@ ALTER TABLE audit_log ADD CONSTRAINT audit_log_subject_type_check CHECK (subject
     'tenant_setting', 'tenant_limits', 'comment', 'record_link', 'embedding_client', 'audit_export',
     'audit_chain', 'erasure_request', 'access_change_request', 'date_sweep', 'external_access_settings',
     'external_customer', 'external_user', 'external_invitation', 'external_connection',
-    'tenant_secret', 'tenant_adapter', 'entity_actions', 'action_run', 'workflow_run')) NOT VALID;
+    'tenant_secret', 'tenant_adapter', 'entity_actions', 'action_run', 'workflow_run',
+    'tenant_ai_settings', 'ai_model_config', 'agent_version')) NOT VALID;

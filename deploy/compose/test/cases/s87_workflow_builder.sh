@@ -1,5 +1,5 @@
 #!/bin/sh
-# stack-case: job=stack order=76 mode=serial
+# stack-case: job=stack-stories order=76 mode=serial
 # Story S87's six acceptance checks and its isolation check (TICK-1961, ADR-024) in Chromium on the running stack: the
 # workflow builder on the real API. scripts/acceptance/s87.sh says what is asserted where.
 # Order 76: after s90_workflow_drafts (75), for the same reason that one is last: it gives tenant A a second

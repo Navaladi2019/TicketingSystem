@@ -28,7 +28,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 
 <h1>Draw a workflow, see what it did, and stop or retry it</h1>
 <p class="src"><strong>Added on 2026-12-30 by <a href="ADR-019-E2-explained.html">ADR-019-E2</a>:</strong> if a person runs an action that should start a switched-off workflow, the action still works and the workflow doesn't start.</p>
+<p class="src"><strong>Added on 2026-12-31 by <a href="ADR-019-E3-explained.html">ADR-019-E3</a>:</strong> what follows a step that runs an action, or picks one from a table of rules, is hidden from every administrator who may not see all fields of the ticket.</p>
 <p class="src"><strong>Corrected on 2026-12-30 by <a href="ADR-024-E4-explained.html">ADR-024-E4</a>:</strong> the page of a failed workflow ends before the first decision that depends on information the reader may not see.</p>
+<p class="src"><strong>Extended on 2027-01-01 by <a href="ADR-024-A2-explained.html">ADR-024-A2</a>:</strong> one page per ticket with everything that workflows did on it, and the workflow's name in the ticket's history. Not built yet.</p>
 <p class="src"><strong>Changed on 2026-12-28 by <a href="ADR-012-A3-explained.html">ADR-012-A3</a>:</strong> a workflow is also hidden from a person if the step that started it depends on a field they may not see. A failed workflow can't be retried from an AI step that had already begun.</p>
 <p class="src"><strong>Corrected on 2026-12-28 by <a href="ADR-024-E3-explained.html">ADR-024-E3</a>:</strong> if a workflow has to repeat a decision, it keeps the one it stored first. So an app never acts for a path that the workflow did not take.</p>
 <p class="src"><strong>Corrected on 2026-12-28 by <a href="ADR-024-E2-explained.html">ADR-024-E2</a>:</strong> a few delayed saves are accepted, but they only save the same step again. Also, only the hourly check decides whether a run "needs attention".</p>

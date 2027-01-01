@@ -84,13 +84,17 @@ func TestValidate(t *testing.T) {
 		edit func(*model.ChatRequest)
 		want model.ErrorCode
 	}{
-		"valid":           {func(*model.ChatRequest) {}, ""},
-		"installation":    {func(r *model.ChatRequest) { r.Model.Origin = model.OriginInstallation }, ""},
-		"no origin":       {func(r *model.ChatRequest) { r.Model.Origin = "" }, model.CodeBadRequest},
-		"unknown origin":  {func(r *model.ChatRequest) { r.Model.Origin = "x" }, model.CodeBadRequest},
-		"no model name":   {func(r *model.ChatRequest) { r.Model.Name = "" }, model.CodeBadRequest},
-		"negative price":  {func(r *model.ChatRequest) { r.Model.Price.Output = -1 }, model.CodeBadRequest},
-		"absurd price":    {func(r *model.ChatRequest) { r.Model.Price.Input = 1 << 40 }, model.CodeBadRequest},
+		"valid":          {func(*model.ChatRequest) {}, ""},
+		"installation":   {func(r *model.ChatRequest) { r.Model.Origin = model.OriginInstallation }, ""},
+		"no origin":      {func(r *model.ChatRequest) { r.Model.Origin = "" }, model.CodeBadRequest},
+		"unknown origin": {func(r *model.ChatRequest) { r.Model.Origin = "x" }, model.CodeBadRequest},
+		"no model name":  {func(r *model.ChatRequest) { r.Model.Name = "" }, model.CodeBadRequest},
+		"negative price": {func(r *model.ChatRequest) { r.Model.Price = &model.Price{Output: -1} }, model.CodeBadRequest},
+		"no price":       {func(r *model.ChatRequest) { r.Model.Price = nil }, ""},
+		"highest price": {func(r *model.ChatRequest) {
+			r.Model.Price = &model.Price{Input: model.MaxPrice, Output: model.MaxPrice}
+		}, ""},
+		"absurd price":    {func(r *model.ChatRequest) { r.Model.Price = &model.Price{Input: model.MaxPrice + 1} }, model.CodeBadRequest},
 		"no messages":     {func(r *model.ChatRequest) { r.Messages = nil }, model.CodeBadRequest},
 		"unknown role":    {func(r *model.ChatRequest) { r.Messages[0].Role = "root" }, model.CodeBadRequest},
 		"tool without id": {func(r *model.ChatRequest) { r.Messages[0].Role = model.RoleTool }, model.CodeBadRequest},

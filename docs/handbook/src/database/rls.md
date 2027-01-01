@@ -3,8 +3,8 @@ title: "Row-level security"
 section: database
 status: delivered
 sources: [docs/handbook/src/database/schema.json, internal/db/catalog/policy.go, docs/adr/ADR-001-platform-blueprint.md, db/audited-tables.yaml]
-adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021, ADR-023, ADR-024, ADR-019-A3]
-stories: [S36, S63, S68, S75, S70, S85, S90, S80, S89]
+adrs: [ADR-001, ADR-004, ADR-016, ADR-017, ADR-018, ADR-017-E2, ADR-012, ADR-021, ADR-023, ADR-024, ADR-019-A3, ADR-012-E6, ADR-012-A3, ADR-024-E1]
+stories: [S36, S63, S68, S75, S70, S85, S90, S80, S89, S37]
 packages: [internal/db/catalog]
 ---
 
@@ -75,6 +75,18 @@ closed now as `stopped`
 adds `workflow_walk_log` with a read policy for `nava_app` and `nava_worker`,
 and insert and update policies for `nava_worker`. All three are the plain
 tenant predicate.
+
+[S37](../stories/s37.md) (PR #1634) adds the policies of the nine
+[AI tables](ai.md). Most are the plain tenant predicate. The others:
+
+- **Pinned, inside the tenant:** `agent_run_insert` and `ai_suggestion_insert`
+  (`nava_worker` adds only open rows), `agent_run_app_stop` and
+  `ai_suggestion_app_decide` (`nava_app` stops an open run now, or decides an
+  open suggestion before it expires), and `agent_run_key_open_run`, the only
+  `RESTRICTIVE` policy: no key for an ended run.
+- **Across tenants:** twelve for `nava_purge`. Eleven cover only ended runs
+  whose retention is over; `tenant_ai_settings_purge_select` shows it every
+  tenant's retention days ([list](../security/04-database.md#enforcement-point)).
 
 S90 (PR #1556) adds `workflow_drafts` with four policies, one each for
 `SELECT`, `INSERT`, `UPDATE` and `DELETE`. All are the plain tenant predicate,

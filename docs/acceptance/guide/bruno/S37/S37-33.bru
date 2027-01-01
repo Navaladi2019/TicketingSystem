@@ -1,0 +1,25 @@
+meta {
+  name: S37.33 getAIModel 404: tenant B's model, as tenant A
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model_b}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('not_found', () => expect(N.json().code).to.eql('not_found'));
+}
+
+docs {
+  Check 5.
+}

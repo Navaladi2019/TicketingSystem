@@ -1,0 +1,593 @@
+# Path group /api/v1/ai (TICK-1350, S37; ADR-012 D7, D-13-21, D-13-22). Shared
+# schemas (Problem) are in ../openapi.yaml.
+paths:
+  /api/v1/ai/models:
+    get:
+      operationId: listAIModels
+      summary: List the tenant's AI models (tenant admin)
+      description: >
+        The version in use of each model, sorted by `role`, not paged: a job has
+        at most one model. Only a tenant admin who is a person; everyone else, an
+        app or an AI included, gets 403.
+      responses:
+        "200":
+          description: The models.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIModelList"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    post:
+      operationId: createAIModel
+      summary: Set the model for a job (tenant admin)
+      description: >
+        Stores version 1 of a model. Only a tenant admin who is a person;
+        everyone else gets 403 `forbidden`, and so does a person whose token
+        comes through a host app of any kind. Name exactly one of `base_url`, with
+        `model`, and `installation_model`. Refusals, all 422 with
+        `errors[].pointer`: `unknown_ai_role`; `unknown_region` for a region that
+        `GET /api/v1/ai/model-options` does not list; `region_not_allowed` and
+        `price_not_allowed` for a region or a price sent with
+        `installation_model`; `price_not_allowed` also when the installation has
+        no currency; `unknown_installation_model`; `ai_model_url_refused` when
+        `base_url` is not a public https address on port 443 or 8443, with the
+        same answer for a private address and for a name that can't be found;
+        `ai_model_invalid` for anything else, such as both or neither target, only
+        one price, or a price below 0 or above `max_price_micros`. A key can't be
+        stored yet: a body with a `credential` other than null answers 422
+        `secret_store_not_available`. Any other member is 400 `unknown_field`.
+        A job that has a model answers 409 `ai_role_taken`, also to one of two
+        requests at the same time. A refused request writes nothing. An accepted
+        one writes one audit entry.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AIModelRequest"
+      responses:
+        "201":
+          description: The model, at version 1.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIModel"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/ai/models/{id}:
+    get:
+      operationId: getAIModel
+      summary: Read one AI model and its versions (tenant admin)
+      description: >
+        The newest version, and in `versions` the newest 100 with who made each.
+        For the callers of `listAIModels`. An unknown id and another tenant's
+        answer the same 404.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The model's id. Anything that is not an id answers 404.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The model.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIModelDetail"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putAIModel
+      summary: Change an AI model (tenant admin)
+      description: >
+        Stores the body as the model's next version. It keeps nothing: a region
+        or a price that is left out is then unknown, also when the address did
+        not change. A run that has started keeps the version it started with. The
+        rules are those of `createAIModel`, with one difference for a host app: a
+        person whose token comes through one gets 403 `forbidden` only when the
+        `role`, the `base_url`, the `installation_model`, the region or a price
+        would be stored differently from the current version. That includes a
+        region or a price left out where one is stored, and an installation model
+        that now runs in another region. Check order: the caller, the body, the model (404), the host app,
+        `If-Match` (always required, 428 `if_match_required`; another version is
+        412 `version_conflict` with the current `ETag`), the address, and last
+        whether the job has another model (409 `ai_role_taken`). A refused request
+        writes nothing. An accepted one writes one audit entry and raises
+        `version`, also when nothing changes.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The model's id. Anything that is not an id answers 404.
+          schema:
+            type: string
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The version the change is based on, `W/"<version>"`. Optional in
+            the contract only so that its absence is the registered 428.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AIModelRequest"
+      responses:
+        "200":
+          description: The new version.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIModel"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The `If-Match` version is not the current one; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/ai/model-options:
+    get:
+      operationId: getAIModelOptions
+      summary: List what an AI model can be set to (tenant admin)
+      description: >
+        The choices for `createAIModel` and `putAISettings`: the jobs, and the
+        regions, models and currency of this installation. It never has the
+        address, the provider's model name or the price of an installation model.
+        For the callers of `listAIModels`.
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIModelOptions"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/ai/settings:
+    get:
+      operationId: getAISettings
+      summary: Read whether the tenant uses AI, and where (tenant admin)
+      description: >
+        A tenant that never changed its settings has `version` 0, `opt_in` false,
+        no `residency` and 30 days. For the callers of `listAIModels`.
+      responses:
+        "200":
+          description: The settings.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AISettings"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+    put:
+      operationId: putAISettings
+      summary: Switch AI on or off and choose its region (tenant admin)
+      description: >
+        Sets `{opt_in, residency, turn_text_retention_days}`, all required. Only a
+        tenant admin who is a person; everyone else gets 403 `forbidden`. A person
+        whose token comes through a host app of any kind gets 403 too when the
+        change switches `opt_in` on, or changes `residency` or
+        `turn_text_retention_days`; switching off with the rest unchanged is
+        allowed. With a `residency`, a run starts only with a model whose `region`
+        is exactly that one; saving is allowed either way. A `residency` that
+        `GET /api/v1/ai/model-options` does not list is 422 `unknown_region`, but
+        the stored one may stay while `opt_in` is false. Other refused values are
+        422 `ai_settings_invalid`. `If-Match` is always required (428
+        `if_match_required`), `W/"0"` for the first change; another version is 412
+        `version_conflict` with the current `ETag`. A refused request writes
+        nothing. An accepted one writes one audit entry. Any other member is 400
+        `unknown_field`.
+      parameters:
+        - name: If-Match
+          in: header
+          required: false
+          description: >
+            The version the change is based on, `W/"<version>"`. Optional in
+            the contract only so that its absence is the registered 428.
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PutAISettingsRequest"
+      responses:
+        "200":
+          description: The settings after the write.
+          headers:
+            ETag:
+              required: true
+              description: Weak ETag of the version, `W/"<version>"`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AISettings"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "412":
+          description: The `If-Match` version is not the current one; the current `ETag` is in the header.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/Problem"
+        "422":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "428":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  schemas:
+    AIModelRequest:
+      type: object
+      description: >
+        A whole model: `role` is required, and what is left out or null is empty. Kept as the request
+        bytes (`json.RawMessage`): the server checks it after the admin check.
+      x-go-type: json.RawMessage
+      properties:
+        role:
+          type: string
+          description: >
+            The job, from `roles` of the options.
+        adapter:
+          type: string
+          enum: [ai.openai_compatible]
+          description: >
+            The only one, and the default.
+        base_url:
+          type: [string, "null"]
+          minLength: 1
+          description: >
+            The API root at your own provider, such as `https://models.example.com/v1`, without credentials, query or fragment. At most 2048 characters.
+        model:
+          type: [string, "null"]
+          minLength: 1
+          description: >
+            The provider's name for the model, at most 256 characters. Required with `base_url`, refused without.
+        installation_model:
+          type: [string, "null"]
+          minLength: 1
+          description: >
+            The name of one of the installation's models.
+        region:
+          type: [string, "null"]
+          minLength: 1
+          description: >
+            Only with `base_url`: the region your administrator declares for that address. We don't verify it.
+        price_input_micros:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Only with `base_url`, and only together with `price_output_micros`: millionths of the installation's currency per million tokens read. Left out is unknown, 0 is free.
+        price_output_micros:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            The same for tokens written.
+    AIPerson:
+      type: object
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: [string, "null"]
+          description: >
+            Null when the directory has no name.
+    AIModel:
+      type: object
+      description: One version of a model.
+      required: [id, version, role, adapter, base_url, model, installation_model, region, price_input_micros, price_output_micros, state, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+        role:
+          type: string
+        adapter:
+          type: string
+        base_url:
+          type: [string, "null"]
+        model:
+          type: [string, "null"]
+        installation_model:
+          type: [string, "null"]
+        region:
+          type: [string, "null"]
+          description: >
+            Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's.
+        price_input_micros:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+        price_output_micros:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            The same for tokens written.
+        state:
+          type: string
+          enum: [active, superseded]
+          description: >
+            `active` is the version new runs use.
+        created_by:
+          $ref: "#/components/schemas/AIPerson"
+        created_at:
+          type: string
+          format: date-time
+    AIModelDetail:
+      type: object
+      description: The newest version of a model, and its history.
+      required: [id, version, role, adapter, base_url, model, installation_model, region, price_input_micros, price_output_micros, state, created_by, created_at, versions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          format: int64
+        role:
+          type: string
+        adapter:
+          type: string
+        base_url:
+          type: [string, "null"]
+        model:
+          type: [string, "null"]
+        installation_model:
+          type: [string, "null"]
+        region:
+          type: [string, "null"]
+          description: >
+            Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's.
+        price_input_micros:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+        price_output_micros:
+          type: [integer, "null"]
+          format: int64
+          description: >
+            The same for tokens written.
+        state:
+          type: string
+          enum: [active, superseded]
+          description: >
+            `active` is the version new runs use.
+        created_by:
+          $ref: "#/components/schemas/AIPerson"
+        created_at:
+          type: string
+          format: date-time
+        versions:
+          type: array
+          description: The newest first, at most 100.
+          items:
+            $ref: "#/components/schemas/AIModel"
+    AIModelList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIModel"
+    AIModelOptions:
+      type: object
+      required: [roles, regions, installation_models, currency, max_price_micros]
+      properties:
+        roles:
+          type: array
+          items:
+            type: string
+        regions:
+          type: array
+          items:
+            type: string
+        installation_models:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIInstallationModel"
+        currency:
+          type: [string, "null"]
+          description: >
+            The ISO 4217 code of every price. Null when the installation has none: prices are then refused.
+        max_price_micros:
+          type: integer
+          format: int64
+          description: >
+            The highest price accepted.
+    AIInstallationModel:
+      type: object
+      required: [name, region]
+      properties:
+        name:
+          type: string
+        region:
+          type: [string, "null"]
+          description: >
+            Null when the installation states none.
+    PutAISettingsRequest:
+      type: object
+      description: >
+        All required. Kept as the request bytes (`json.RawMessage`): the server
+        checks it after the admin check.
+      x-go-type: json.RawMessage
+      properties:
+        opt_in:
+          type: boolean
+        residency:
+          type: [string, "null"]
+          minLength: 1
+          description: >
+            The one region AI may run in; null is no restriction.
+        turn_text_retention_days:
+          type: integer
+          description: >
+            How long the text of AI runs is kept, 0 to 36500 days.
+    AISettings:
+      type: object
+      required: [opt_in, residency, turn_text_retention_days, version]
+      properties:
+        opt_in:
+          type: boolean
+          description: >
+            No AI runs while it is false.
+        residency:
+          type: [string, "null"]
+          description: >
+            The one region AI may run in; null is no restriction.
+        turn_text_retention_days:
+          type: integer
+        version:
+          type: integer
+          format: int64
+          description: >
+            For `If-Match`; 0 when the tenant never changed its settings.

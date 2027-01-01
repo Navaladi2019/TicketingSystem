@@ -46,7 +46,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		VALUES ($1, 'refused_publish', gen_random_uuid(), $2::text::json, 0, $3, $3)`, e.a.id, wfBody("ticket", "short_description"), e.a.admin.PrincipalID); err != nil {
 		panic(err)
 	}
-	run := e.refusedRun(id)
+	run, failed := e.refusedRuns(id)
 	return []refusalOp{
 		{id: "listEntityTypes", method: http.MethodGet, path: "/api/v1/entity-types", want: http.StatusOK},
 		{id: "createEntityType", method: http.MethodPost, path: "/api/v1/entity-types", write: true, want: http.StatusCreated,
@@ -86,6 +86,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "getWorkflowDefinition", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow", want: http.StatusOK},
 		{id: "listWorkflowDefinitions", method: http.MethodGet, path: "/api/v1/workflow-definitions", want: http.StatusOK},
 		{id: "listWorkflowDefinitionVersions", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/versions", want: http.StatusOK},
+		{id: "getWorkflowBoard", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/board", want: http.StatusOK},
 		{id: "getWorkflowDefinitionVersion", method: http.MethodGet, path: "/api/v1/workflow-definitions/refused_flow/versions/1", want: http.StatusOK},
 		{id: "putWorkflowDefinitionState", method: http.MethodPut, path: "/api/v1/workflow-definitions/refused_flow/state", write: true,
 			want: http.StatusOK, body: `{"enabled": false}`},
@@ -99,6 +100,7 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "listRecordRuns", method: http.MethodGet, path: "/api/v1/records/ticket/" + id + "/runs", want: http.StatusOK},
 		{id: "getWorkflowRun", method: http.MethodGet, path: "/api/v1/workflow-runs/" + run, want: http.StatusOK},
 		{id: "stopWorkflowRun", method: http.MethodPost, path: "/api/v1/workflow-runs/" + run + ":stop", write: true, want: http.StatusOK},
+		{id: "retryWorkflowRun", method: http.MethodPost, path: "/api/v1/workflow-runs/" + failed + ":retry", write: true, want: http.StatusOK},
 		// A check writes nothing and takes no key.
 		{id: "checkWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:check", want: http.StatusOK},
 		{id: "publishWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:publish", write: true,
@@ -106,10 +108,10 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 	}
 }
 
-// refusedRun inserts a published workflow and an open run of it on tenant A's
-// record: rows, because no operation in the list starts a run.
-func (e *etEnv) refusedRun(record string) string {
-	run := uuid.NewString()
+// refusedRuns inserts a published workflow, and an open and a failed run of it on
+// tenant A's record: rows, because no operation in the list makes either.
+func (e *etEnv) refusedRuns(record string) (open, failed string) {
+	open, failed = uuid.NewString(), uuid.NewString()
 	if _, err := e.super.Exec(context.Background(), `WITH w AS (
     INSERT INTO workflow_definitions (tenant_id, id, key, entity_definition_id, current_version, created_by)
     SELECT $1::uuid, gen_random_uuid(), 'refused_run', id, 1, $2::uuid FROM entity_definitions WHERE tenant_id = $1 AND key = 'ticket'
@@ -123,12 +125,15 @@ func (e *etEnv) refusedRun(record string) string {
     INSERT INTO audit_log (tenant_id, id, domain, action, subject_type, subject_id, version_after, actor_system, source, content_sha256)
     SELECT tenant_id, gen_random_uuid(), 'config', 'publish', 'workflow_definition', definition_id, 1, 'system', 'system', sha256(''::bytea) FROM v
 )
-INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id, step_id, starter_version_ids, starter_step_ids)
-SELECT tenant_id, $4::uuid, $5::uuid, 'nava.interpreter', definition_id, id, (step_ids->>'wait')::uuid, '{}', '{}' FROM v`,
-		e.a.id, e.a.admin.PrincipalID, wfBody("ticket", "short_description"), run, record); err != nil {
+INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id, step_id, starter_version_ids, starter_step_ids,
+    closed_at, outcome, failure_code, failed_step_id)
+SELECT tenant_id, r.id, $5::uuid, 'nava.interpreter', definition_id, v.id, (step_ids->>'wait')::uuid, '{}', '{}',
+       r.closed, r.outcome, r.code, CASE WHEN r.code IS NOT NULL THEN (step_ids->>'wait')::uuid END
+FROM v, (VALUES ($4::uuid, NULL::timestamptz, NULL, NULL), ($6::uuid, now(), 'failed', 'validation')) r (id, closed, outcome, code)`,
+		e.a.id, e.a.admin.PrincipalID, wfBody("ticket", "short_description"), open, record, failed); err != nil {
 		panic(err)
 	}
-	return run
+	return open, failed
 }
 
 // draftETag is the ETag of tenant A's draft, read from its row because the API
@@ -259,6 +264,7 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: listWorkflowDefinitions 401
 // covers: listWorkflowDefinitionVersions 401
 // covers: getWorkflowDefinitionVersion 401
+// covers: getWorkflowBoard 401
 // covers: putWorkflowDefinitionDraft 401
 // covers: getWorkflowDefinitionDraft 401
 // covers: deleteWorkflowDefinitionDraft 401
@@ -267,6 +273,7 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: listRecordRuns 401
 // covers: getWorkflowRun 401
 // covers: stopWorkflowRun 401
+// covers: retryWorkflowRun 401
 // covers: checkWorkflowDefinitionDraft 401
 // covers: publishWorkflowDefinitionDraft 401
 func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
@@ -298,6 +305,7 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: listWorkflowDefinitions 429
 // covers: listWorkflowDefinitionVersions 429
 // covers: getWorkflowDefinitionVersion 429
+// covers: getWorkflowBoard 429
 // covers: putWorkflowDefinitionDraft 429
 // covers: getWorkflowDefinitionDraft 429
 // covers: deleteWorkflowDefinitionDraft 429
@@ -306,6 +314,7 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: listRecordRuns 429
 // covers: getWorkflowRun 429
 // covers: stopWorkflowRun 429
+// covers: retryWorkflowRun 429
 // covers: checkWorkflowDefinitionDraft 429
 // covers: publishWorkflowDefinitionDraft 429
 func TestEveryTenantOperationOverTheLimitIs429AndWritesNothing(t *testing.T) {
@@ -349,6 +358,7 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: listWorkflowDefinitions 500
 // covers: listWorkflowDefinitionVersions 500
 // covers: getWorkflowDefinitionVersion 500
+// covers: getWorkflowBoard 500
 // covers: putWorkflowDefinitionDraft 500
 // covers: getWorkflowDefinitionDraft 500
 // covers: deleteWorkflowDefinitionDraft 500
@@ -357,6 +367,7 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: listRecordRuns 500
 // covers: getWorkflowRun 500
 // covers: stopWorkflowRun 500
+// covers: retryWorkflowRun 500
 // covers: checkWorkflowDefinitionDraft 500
 // covers: publishWorkflowDefinitionDraft 500
 func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.T) {
@@ -389,6 +400,7 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"listWorkflowDefinitions":          "workflow_definitions",
 		"listWorkflowDefinitionVersions":   "workflow_definitions",
 		"getWorkflowDefinitionVersion":     "workflow_definitions",
+		"getWorkflowBoard":                 "workflow_ref",
 		"putWorkflowDefinitionState":       "workflow_definitions",
 		"putWorkflowDefinitionDraft":       "workflow_drafts",
 		"getWorkflowDefinitionDraft":       "workflow_drafts",
@@ -397,6 +409,7 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"listRecordRuns":                   "workflow_ref",
 		"getWorkflowRun":                   "workflow_ref",
 		"stopWorkflowRun":                  "workflow_ref",
+		"retryWorkflowRun":                 "workflow_ref",
 		"checkWorkflowDefinitionDraft":     "workflow_drafts",
 		"publishWorkflowDefinitionDraft":   "workflow_drafts",
 	}

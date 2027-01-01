@@ -335,6 +335,13 @@ INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by,
     ('0b000000-0000-4000-8000-00000000000b', 'escalate', '0b000000-0000-4000-8000-0000000018b2', '{}', 0,
         '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1');
 
+-- A failed run of tenant B that can be retried (TICK-1968, ADR-024 D9).
+INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id, closed_at, outcome,
+                          failed_step_id, failure_code) VALUES
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000019b1', '0b000000-0000-4000-8000-0000000000b1',
+        'nava.interpreter', '0d000000-0000-4000-8000-0000000009d2', '0b000000-0000-4000-8000-0000000012b1', now(), 'failed',
+        '0d000000-0000-4000-8000-0000000019d1', 'validation');
+
 -- workflow_cause (P3-40, D-3-29): outbox id 0d…9d5 is a delivery in both
 -- tenants, so a lookup by it alone would find tenant B's row. Each names its
 -- own tenant's seeded workflow_ref.
@@ -669,6 +676,40 @@ INSERT INTO tenant_adapter (tenant_id, adapter_key, id, enabled, adapter_version
     ('0b000000-0000-4000-8000-00000000000b', 'webhook.generic', '0b000000-0000-4000-8000-0000000029b1', true, 1);
 ALTER TABLE tenant_secret ENABLE TRIGGER tenant_secret_audit_commit_check;
 ALTER TABLE tenant_adapter ENABLE TRIGGER tenant_adapter_audit_commit_check;
+COMMIT;
+
+-- TICK-1348 (S37 P13-10): each tenant's AI settings, model, agent and one open
+-- agent run with everything a run can have, all under the same names. Tenant B
+-- has a second run (...30b2). Not real keys or hashes. The runs are open, so
+-- nava_purge must see none of it.
+BEGIN;
+ALTER TABLE tenant_ai_settings DISABLE TRIGGER tenant_ai_settings_audit_commit_check;
+ALTER TABLE ai_model_config DISABLE TRIGGER ai_model_config_audit_commit_check;
+ALTER TABLE agent_version DISABLE TRIGGER agent_version_audit_commit_check;
+INSERT INTO tenant_ai_settings (tenant_id, turn_text_retention_days) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 0),
+    ('0b000000-0000-4000-8000-00000000000b', 0);
+INSERT INTO ai_model_config (tenant_id, id, version, role, adapter, base_url, model, created_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000031a1', 1, 'triage', 'ai.openai_compatible', 'https://models.example.test', 'm', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000031b1', 1, 'triage', 'ai.openai_compatible', 'https://models.example.test', 'm', '0b000000-0000-4000-8000-0000000003b1');
+INSERT INTO agent_version (tenant_id, agent_key, version, id, source, spec) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'triage', 1, '0a000000-0000-4000-8000-0000000032a1', 'tenant', '{}'),
+    ('0b000000-0000-4000-8000-00000000000b', 'triage', 1, '0b000000-0000-4000-8000-0000000032b1', 'tenant', '{}');
+INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version, model_config_id, model_config_version, autonomy) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000030a1', 'shared-run-key', 'shared-workflow', '0d000000-0000-4000-8000-0000000030d1', '0a000000-0000-4000-8000-0000000000a1', 'triage', 1, '0a000000-0000-4000-8000-0000000031a1', 1, 'suggest'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b1', 'shared-run-key', 'shared-workflow', '0d000000-0000-4000-8000-0000000030d1', '0b000000-0000-4000-8000-0000000000b1', 'triage', 1, '0b000000-0000-4000-8000-0000000031b1', 1, 'suggest'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b2', 'second-run-key', 'shared-workflow', '0d000000-0000-4000-8000-0000000030d1', '0b000000-0000-4000-8000-0000000000b1', 'triage', 1, '0b000000-0000-4000-8000-0000000031b1', 1, 'suggest');
+INSERT INTO agent_run_key (tenant_id, run_id, key) SELECT tenant_id, id, sha256('key') FROM agent_run;
+INSERT INTO agent_payload (tenant_id, run_id, mac, encoding, bytes) SELECT tenant_id, id, sha256('mac'), 'json/plain', 'text' FROM agent_run;
+INSERT INTO agent_turn (tenant_id, run_id, turn_no, role, content, content_hash, prev_hash, hash)
+    SELECT tenant_id, id, 1, 'assistant', '"text"', sha256('c'), sha256('p'), sha256('h') FROM agent_run;
+INSERT INTO agent_action (tenant_id, run_id, call_no, kind, target, policy, idempotency_key)
+    SELECT tenant_id, id, 1, 'record.update', '{}', 'needs_approval', run_key || ':1' FROM agent_run;
+INSERT INTO ai_suggestion (tenant_id, id, run_id, call_no, payload, expires_at)
+    SELECT tenant_id, id, id, 1, '{}', now() + interval '1 day' FROM agent_run;
+ALTER TABLE tenant_ai_settings ENABLE TRIGGER tenant_ai_settings_audit_commit_check;
+ALTER TABLE ai_model_config ENABLE TRIGGER ai_model_config_audit_commit_check;
+ALTER TABLE agent_version ENABLE TRIGGER agent_version_audit_commit_check;
 COMMIT;
 
 -- TICK-1684 (S20 P25-01): one app with a key and one agent per tenant, all under

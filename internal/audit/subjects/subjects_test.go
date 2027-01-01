@@ -45,6 +45,11 @@ func TestAll(t *testing.T) {
 	if !Type("workflow_run").Valid() {
 		t.Error("workflow_run is not registered (TICK-1958, ADR-024 D11)")
 	}
+	for _, s := range []Type{"tenant_ai_settings", "ai_model_config", "agent_version"} {
+		if !s.Valid() {
+			t.Errorf("%q is not registered (TICK-1348, ADR-012 D7, D10)", s)
+		}
+	}
 	if !Type("app_installation").Valid() {
 		t.Error("app_installation is not registered (TICK-1684, ADR-025 D15)")
 	}

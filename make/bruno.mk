@@ -83,3 +83,11 @@ acceptance-s90: bruno-cli
 ## and the kits S36 and S90 once). Needs `make console-browsers CONSOLE_BROWSERS=chromium` once. S89_OUT names the transcript. The GitHub workflow acceptance-s89 runs it.
 acceptance-s89: bruno-cli
 	sh docs/acceptance/S89/tools/run-kit.sh
+
+.PHONY: acceptance-s88
+
+## Story S88 acceptance kit (TICK-1971) on a fresh stack: docs/acceptance/S88/tools/run-kit.sh
+## (deletes the stack's volumes first, then runs scripts/acceptance/s88.sh twice and the kits S36, S87, S89
+## and S90 once). Needs `make console-browsers CONSOLE_BROWSERS=chromium` once. S88_OUT names the transcript. The GitHub workflow acceptance-s88 runs it.
+acceptance-s88: bruno-cli
+	sh docs/acceptance/S88/tools/run-kit.sh

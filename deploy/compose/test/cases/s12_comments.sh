@@ -6,8 +6,8 @@
 # (docs/acceptance/S12/README.md). Reports go to
 # docs/acceptance/guide/reports/S12.{junit.xml,html,json}; CI uploads them.
 #
-# Order 63: after every read-only and story case up to dbroles (62), before
-# s22_s29_acceptance (70). It writes two tenant A incidents, two comments and
+# Order 63: after every read-only and story case up to dbroles (62).
+# It writes two tenant A incidents, two comments and
 # a link per run, and nothing those cases read. Serial.
 #
 # Until the S12 feature tasks (TICK-905: tables, pipeline and routes) are on

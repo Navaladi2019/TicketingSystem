@@ -11,20 +11,24 @@ import (
 	"testing"
 )
 
-// ADR-019 D11 (I9) and annex 2, "Also in the migration": only the date sweep
-// begins a new cascade count. The check is static and runs in `task test`: it
-// parses every non-test Go file of the root module and reports each use of a
-// name ClaimRootStart, a call or a value passed on, outside the one file
-// allowed. The cascade package declares it and is not a use.
+// ADR-019 D11 (I9) and annex 2, "Also in the migration", and ADR-024 D9: only the
+// date sweep and a person's retry begin a new cascade count. The check is static
+// and runs in `task test`: it parses every non-test Go file of the root module and
+// reports each use of the name of such a claim, a call or a value passed on,
+// outside the one file allowed. The cascade package declares it and is not a use.
 
-// rootStartAllowed is the one file outside this package that may name
-// ClaimRootStart: the sweep's per-record transaction.
-const rootStartAllowed = "internal/datesweep/sweep.go"
+const (
+	// rootStartAllowed is the one file outside this package that may name
+	// ClaimRootStart: the sweep's per-record transaction.
+	rootStartAllowed = "internal/datesweep/sweep.go"
+	// retryStartAllowed is the same for ClaimRetryStart: the retry route's handler.
+	retryStartAllowed = "internal/server/workflowrunretry.go"
+)
 
-// rootStartUses returns the position of every reference to ClaimRootStart in
-// src, a file at rel: a selector x.ClaimRootStart, or the bare name inside
-// package cascade other than its declaration.
-func rootStartUses(t *testing.T, rel, src string) []string {
+// claimUses returns the position of every reference to the claim called claim in
+// src, a file at rel: a selector x.<claim>, or the bare name inside package
+// cascade other than its declaration.
+func claimUses(t *testing.T, claim, rel, src string) []string {
 	t.Helper()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, rel, src, parser.SkipObjectResolution)
@@ -35,11 +39,11 @@ func rootStartUses(t *testing.T, rel, src string) []string {
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncDecl:
-			if x.Recv == nil && x.Name.Name == "ClaimRootStart" {
+			if x.Recv == nil && x.Name.Name == claim {
 				// The declaration's name is not a use; its body is still walked.
 				if x.Body != nil {
 					ast.Inspect(x.Body, func(m ast.Node) bool {
-						if id, ok := m.(*ast.Ident); ok && id.Name == "ClaimRootStart" {
+						if id, ok := m.(*ast.Ident); ok && id.Name == claim {
 							out = append(out, fset.Position(id.Pos()).String())
 						}
 						return true
@@ -48,12 +52,12 @@ func rootStartUses(t *testing.T, rel, src string) []string {
 				return false
 			}
 		case *ast.SelectorExpr:
-			if x.Sel.Name == "ClaimRootStart" {
+			if x.Sel.Name == claim {
 				out = append(out, fset.Position(x.Pos()).String())
 			}
 			return false
 		case *ast.Ident:
-			if x.Name == "ClaimRootStart" {
+			if x.Name == claim {
 				out = append(out, fset.Position(x.Pos()).String())
 			}
 		}
@@ -63,6 +67,15 @@ func rootStartUses(t *testing.T, rel, src string) []string {
 }
 
 func TestClaimRootStartOnlyInSweep(t *testing.T) {
+	onlyUsedIn(t, "ClaimRootStart", rootStartAllowed)
+}
+
+func TestClaimRetryStartOnlyInItsRoute(t *testing.T) {
+	onlyUsedIn(t, "ClaimRetryStart", retryStartAllowed)
+}
+
+func onlyUsedIn(t *testing.T, claim, allowed string) {
+	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -101,12 +114,12 @@ func TestClaimRootStartOnlyInSweep(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if !strings.Contains(string(src), "ClaimRootStart") {
+		if !strings.Contains(string(src), claim) {
 			return nil
 		}
-		uses := rootStartUses(t, rel, string(src))
+		uses := claimUses(t, claim, rel, string(src))
 		switch {
-		case rel == rootStartAllowed:
+		case rel == allowed:
 			allowedSeen = len(uses) > 0
 		case len(uses) > 0:
 			bad = append(bad, uses...)
@@ -117,32 +130,33 @@ func TestClaimRootStartOnlyInSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, b := range bad {
-		t.Errorf("%s: only %s may use cascade.ClaimRootStart (ADR-019 D11, I9)", b, rootStartAllowed)
+		t.Errorf("%s: only %s may use cascade.%s (ADR-019 D11, ADR-024 D9, I9)", b, allowed, claim)
 	}
 	if !allowedSeen {
-		t.Errorf("%s does not use cascade.ClaimRootStart: the check would pass on nothing", rootStartAllowed)
+		t.Errorf("%s does not use cascade.%s: the check would pass on nothing", allowed, claim)
 	}
 }
 
 // The check catches a call, and a value passed on, in any other file.
-func TestClaimRootStartCheckCatchesOtherUses(t *testing.T) {
-	for name, src := range map[string]string{
-		"call": `package eventsink
+func TestClaimStartChecksCatchOtherUses(t *testing.T) {
+	for _, claim := range []string{"ClaimRootStart", "ClaimRetryStart"} {
+		for name, src := range map[string]string{
+			"call": `package eventsink
 import "x/cascade"
-func f() { cascade.ClaimRootStart(nil, nil, cascade.Key{}) }`,
-		"value": `package eventsink
+func f() { cascade.CLAIM(nil, nil, cascade.Key{}) }`,
+			"value": `package eventsink
 import "x/cascade"
-var claim = cascade.ClaimRootStart`,
-		"inside cascade": `package cascade
-func ClaimStart() { _ = ClaimRootStart }
-func ClaimRootStart() {}`,
-	} {
-		if uses := rootStartUses(t, "internal/x/x.go", src); len(uses) != 1 {
-			t.Errorf("%s: %d uses found, want 1", name, len(uses))
+var claim = cascade.CLAIM`,
+			"inside cascade": `package cascade
+func ClaimStart() { _ = CLAIM }
+func CLAIM() {}`,
+		} {
+			if uses := claimUses(t, claim, "internal/x/x.go", strings.ReplaceAll(src, "CLAIM", claim)); len(uses) != 1 {
+				t.Errorf("%s, %s: %d uses found, want 1", claim, name, len(uses))
+			}
 		}
-	}
-	if uses := rootStartUses(t, "internal/records/cascade/cascade.go", `package cascade
-func ClaimRootStart() {}`); len(uses) != 0 {
-		t.Errorf("the declaration counted as a use: %v", uses)
+		if uses := claimUses(t, claim, "internal/records/cascade/cascade.go", "package cascade\nfunc "+claim+"() {}"); len(uses) != 0 {
+			t.Errorf("the declaration counted as a use: %v", uses)
+		}
 	}
 }

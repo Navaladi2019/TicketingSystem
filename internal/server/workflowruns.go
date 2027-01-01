@@ -25,6 +25,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/idempotency"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/requestid"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/cascade"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
@@ -34,7 +35,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflowruns"
 )
 
-// The workflow runs of a record, one run, and the stop (ADR-024 D7, D8, D11,
+// The workflow runs of a record, one run, and the stop; the retry is in
+// workflowrunretry.go (ADR-024 D7, D8, D11,
 // D12; TICK-1958). What a reader may see of a run is decided by
 // internal/workflow/visibility and nowhere else.
 
@@ -48,6 +50,9 @@ func (r *notFoundResponse) VisitGetWorkflowRunResponse(w http.ResponseWriter) er
 	return r.write(w)
 }
 func (r *notFoundResponse) VisitStopWorkflowRunResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
+func (r *notFoundResponse) VisitRetryWorkflowRunResponse(w http.ResponseWriter) error {
 	return r.write(w)
 }
 
@@ -116,7 +121,10 @@ func (h *handlers) ListRecordRuns(ctx context.Context, req api.ListRecordRunsReq
 	page := runs[:min(len(runs), limit)]
 	out := api.ListRecordRuns200JSONResponse{Items: make([]api.RecordRun, len(page))}
 	for i, r := range page {
-		item := api.RecordRun{Id: r.ID, State: api.WorkflowRunState(r.State(privileged)), Result: runResult(r), CanOpen: privileged}
+		item := api.RecordRun{Id: r.ID, State: api.WorkflowRunState(r.State(privileged)), Result: runResult(r), CanOpen: privileged, RetryOf: r.RetryOf()}
+		if privileged {
+			item.StartedAt = utc(&r.StartedAt)
+		}
 		item.Workflow.Key, item.Workflow.Name = r.Version.Key, r.Version.Name
 		out.Items[i] = item
 	}
@@ -219,12 +227,18 @@ func auditStop(ctx context.Context, tx pgx.Tx, p identity.Principal, run uuid.UU
 	if err != nil {
 		return err
 	}
+	return auditRun(ctx, tx, p, audit.ActionStop, run, rec, after)
+}
+
+// auditRun writes the entry of what a person did to a run; after is the JSON
+// object the diff shows as added.
+func auditRun(ctx context.Context, tx pgx.Tx, p identity.Principal, action audit.Action, run uuid.UUID, rec *pipeline.Record, after []byte) error {
 	diff, err := jsondiff.Diff(nil, after)
 	if err != nil {
 		return err
 	}
 	e := audit.Entry{
-		Domain: audit.DomainRecord, Action: audit.ActionStop, SubjectType: subjects.WorkflowRun, SubjectID: run,
+		Domain: audit.DomainRecord, Action: action, SubjectType: subjects.WorkflowRun, SubjectID: run,
 		EntityDefinitionID: &rec.EntityDefinitionID,
 		Actor:              audit.Actor{PrincipalID: &p.PrincipalID}, Source: audit.SourceUser, Diff: diff,
 	}
@@ -232,7 +246,7 @@ func auditStop(ctx context.Context, tx pgx.Tx, p identity.Principal, run uuid.UU
 		e.RequestID = &id
 	}
 	if _, err := audit.Append(ctx, tx, e); err != nil {
-		return fmt.Errorf("audit the stop of a workflow run: %w", err)
+		return fmt.Errorf("audit the %s of a workflow run: %w", action, err)
 	}
 	return nil
 }
@@ -276,6 +290,26 @@ func (h *handlers) runReader(tx pgx.Tx, p identity.Principal) *workflowruns.Read
 			}
 			return visibility.Mask{}, err
 		},
+		Read: func(ctx context.Context, entity string, argBase int) (authz.ListRead, error) {
+			_, _, err := h.currentType(ctx, tx, p, entity)
+			if err == nil {
+				var pol *authz.Policy
+				if pol, err = h.policy(ctx, tx, p, entity); err == nil {
+					pol, err = authz.ResolveUnder(ctx, tx, pol, p)
+				}
+				if err == nil {
+					return authz.ReadList(pol, p, "r", argBase), nil
+				}
+			}
+			if isNotFound(err) {
+				return authz.ListRead{CountWhere: "false"}, nil
+			}
+			return authz.ListRead{}, err
+		},
+		NothingMasked: func(ctx context.Context) (bool, error) {
+			masks, err := h.acl.ReadMasks(ctx, tx, p)
+			return err == nil && len(masks) == 0, err
+		},
 	}
 }
 
@@ -307,7 +341,7 @@ func (h *handlers) workflowRun(ctx context.Context, tx pgx.Tx, p identity.Princi
 	if err != nil {
 		return nil, err
 	}
-	title, err := h.recordTitle(ctx, tx, p, rec)
+	title, err := h.titles(ctx, tx, p, rec.EntityKey)
 	if err != nil {
 		return nil, err
 	}
@@ -315,24 +349,39 @@ func (h *handlers) workflowRun(ctx context.Context, tx pgx.Tx, p identity.Princi
 	if err := tx.QueryRow(ctx, `SELECT state FROM tenants WHERE id = $1`, p.TenantID).Scan(&tenantState); err != nil {
 		return nil, fmt.Errorf("read the tenant's state: %w", err)
 	}
-	canStop := false
-	if run.Open() && p.Kind == identity.PrincipalKindUser {
+	mayAct := false // whether the caller may stop and retry runs
+	if (run.Open() || run.Failed()) && p.Kind == identity.PrincipalKindUser {
 		err := authz.RequireTenantAdminTx(ctx, tx, p)
 		if err != nil && !errors.Is(err, authz.ErrForbidden) {
 			return nil, err
 		}
-		canStop = err == nil
+		mayAct = err == nil
 	}
 	page := r.Page(run, walks)
+	retryOf, retriedBy, err := r.Links(ctx, run.Run)
+	if err != nil {
+		return nil, err
+	}
 	out := &api.WorkflowRun{
 		Id: run.ID, State: api.WorkflowRunState(run.State(true)), Result: runResult(run), StartedAt: run.StartedAt.UTC(), EndedAt: utc(run.EndedAt()),
-		StartedBy: api.WorkflowRunStartedBy(run.StartedBy()), OnHold: tenantState == stateSuspended, CanStop: canStop,
+		StartedBy: api.WorkflowRunStartedBy(run.StartedBy()), OnHold: tenantState == stateSuspended, CanStop: run.Open() && mayAct,
 		EarlierStepsMissing: page.EarlierMissing, FurtherStepsHidden: page.FurtherHidden,
-		Steps: make([]api.WorkflowRunStep, len(page.Steps)),
+		Steps:   make([]api.WorkflowRunStep, len(page.Steps)),
+		RetryOf: runLink(retryOf), RetriedBy: runLink(retriedBy),
+	}
+	if run.Failed() {
+		refusal, err := cascade.RetryRefusal(ctx, tx, run.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.Retry = &struct {
+			Allowed bool                        `json:"allowed"`
+			Reason  *api.WorkflowRunRetryReason `json:"reason"`
+		}{refusal == "" && mayAct, retryReason(refusal, page.Failure != nil)}
 	}
 	out.Workflow.Key, out.Workflow.Name = run.Version.Key, run.Version.Name
 	out.Workflow.Version, out.Workflow.CurrentVersion = run.Version.Number, run.Version.Current
-	out.Record.Entity, out.Record.Id, out.Record.Number, out.Record.Title = rec.EntityKey, rec.ID, rec.Number, title
+	out.Record.Entity, out.Record.Id, out.Record.Number, out.Record.Title = rec.EntityKey, rec.ID, rec.Number, title(rec)
 	for i, s := range page.Steps {
 		out.Steps[i] = api.WorkflowRunStep{
 			Key: s.Key, Label: s.Label, Type: string(s.Type), Status: api.WorkflowRunStepStatus(s.Status), At: s.At.UTC(),
@@ -347,6 +396,13 @@ func (h *handlers) workflowRun(ctx context.Context, tx pgx.Tx, p identity.Princi
 		}{f.Code, f.Exact, f.Step}
 	}
 	return out, nil
+}
+
+func runLink(l *workflowruns.Link) *api.WorkflowRunLink {
+	if l == nil {
+		return nil
+	}
+	return &api.WorkflowRunLink{Id: l.ID, StartedAt: utc(l.StartedAt)}
 }
 
 func runResult(r *workflowruns.Visible) *api.WorkflowRunResult {
@@ -365,32 +421,34 @@ func utc(t *time.Time) *time.Time {
 	return &u
 }
 
-// recordTitle is the record's one-line title, found as the ticket page finds it
-// (summaryOf in console/src/shared/raise/data.ts): the first text property, in
-// the order of the schema, that has a value. It is nil if there is none, or if
-// a property before it is hidden from the caller.
-func (h *handlers) recordTitle(ctx context.Context, tx pgx.Tx, p identity.Principal, rec *pipeline.Record) (*string, error) {
-	pol, err := h.policy(ctx, tx, p, rec.EntityKey)
+// titles returns what gives a record of the type its one-line title, found as
+// the ticket page finds it (summaryOf in console/src/shared/raise/data.ts): the
+// first text property, in the order of the schema, that has a value. It is nil
+// if there is none, or if a property before it is hidden from the caller.
+func (h *handlers) titles(ctx context.Context, tx pgx.Tx, p identity.Principal, entity string) (func(*pipeline.Record) *string, error) {
+	pol, err := h.policy(ctx, tx, p, entity)
 	if err != nil {
 		return nil, err
 	}
-	cur, err := h.store.GetCurrent(ctx, tx, rec.EntityKey)
+	cur, err := h.store.GetCurrent(ctx, tx, entity)
 	if err != nil {
 		return nil, err
 	}
 	names, err := textProperties(cur.Schema)
 	if err != nil {
-		return nil, fmt.Errorf("read the schema of %s: %w", rec.EntityKey, err)
+		return nil, fmt.Errorf("read the schema of %s: %w", entity, err)
 	}
-	for _, name := range names {
-		if !authz.Readable(pol, p, name) {
-			return nil, nil //nolint:nilnil // no title
+	return func(rec *pipeline.Record) *string {
+		for _, name := range names {
+			if !authz.Readable(pol, p, name) {
+				return nil
+			}
+			if s, ok := rec.Data[name].(string); ok && s != "" {
+				return &s
+			}
 		}
-		if s, ok := rec.Data[name].(string); ok && s != "" {
-			return &s, nil
-		}
-	}
-	return nil, nil //nolint:nilnil // no title
+		return nil
+	}, nil
 }
 
 // textProperties lists the schema's plain text properties in written order:

@@ -178,15 +178,16 @@ func TestP511CatalogueCIA3(t *testing.T) {
 	// access_change_request (TICK-1419), external_access_settings (TICK-1512),
 	// external_customer and external_customer_domain (TICK-1534),
 	// external_connection (TICK-1639), tenant_adapter and tenant_secret (TICK-1664),
-	// entity_action_versions (TICK-1644).
+	// entity_action_versions (TICK-1644), agent_version, ai_model_config and tenant_ai_settings (TICK-1348).
 	const wantTriggers = "access_change_request:access_change_request_audit_commit_check:O," +
-		"acl_versions:acl_versions_audit_commit_check:O,app_installation:app_installation_audit_commit_check:O,comments:comments_audit_commit_check:O," +
+		"acl_versions:acl_versions_audit_commit_check:O,agent_version:agent_version_audit_commit_check:O,ai_model_config:ai_model_config_audit_commit_check:O,app_installation:app_installation_audit_commit_check:O,comments:comments_audit_commit_check:O," +
 		"embedding_client:embedding_client_audit_commit_check:O," +
 		"entity_action_versions:entity_action_versions_audit_commit_check:O," +
 		"entity_definition_versions:entity_definition_versions_audit_commit_check:O," +
 		"entity_definitions:entity_definitions_audit_commit_check:O,external_access_settings:external_access_settings_audit_commit_check:O,external_connection:external_connection_audit_commit_check:O,external_customer:external_customer_audit_commit_check:O,external_customer_domain:external_customer_domain_audit_commit_check:O,record_links:record_links_audit_commit_check:O," +
 		"records:records_audit_commit_check:O," +
 		"tenant_adapter:tenant_adapter_audit_commit_check:O," +
+		"tenant_ai_settings:tenant_ai_settings_audit_commit_check:O," +
 		"tenant_limits:tenant_limits_audit_commit_check:O," +
 		"tenant_secret:tenant_secret_audit_commit_check:O," +
 		"tenant_theme:tenant_theme_audit_commit_check:O," +
