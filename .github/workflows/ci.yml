@@ -272,6 +272,8 @@ jobs:
       images: ${{ steps.stages.outputs.images }}
       # Whether the temporal-server job runs (TICK-641).
       temporal_server: ${{ steps.tsrv.outputs.temporal_server }}
+      # Whether the agent-temporal job runs (TICK-1354).
+      agent_temporal: ${{ steps.agent.outputs.agent_temporal }}
       # Whether the sdk job runs (TICK-827).
       sdk: ${{ steps.sdk.outputs.sdk }}
       # Whether the widget job runs (TICK-832).
@@ -358,6 +360,17 @@ jobs:
           CI_LINT_ONLY: ${{ github.event_name == 'pull_request' && !startsWith(github.base_ref, 'TICK-') && !contains(github.event.pull_request.labels.*.name, 'ci:run') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '1' || '' }}
           PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: make ci-temporal-server-changed
+      # TICK-1354: the agent-temporal job only when the agent host, what starts
+      # it or go.mod changed; same inputs and story-branch rule as tsrv above.
+      - name: Does the agent host need its job
+        id: agent
+        env:
+          BASE: origin/${{ github.base_ref || 'main' }}
+          CI_ALL: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && '1' || '' }}
+          CI_FULL: ${{ env.CI_FULL == 'true' && '1' || '' }}
+          CI_LINT_ONLY: ${{ github.event_name == 'pull_request' && !startsWith(github.base_ref, 'TICK-') && !contains(github.event.pull_request.labels.*.name, 'ci:run') && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '1' || '' }}
+          PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: make ci-agent-temporal-changed
       # TICK-827: the sdk job only when api/, sdk/, make/sdk.mk, its script or
       # this workflow changed; same inputs and story-branch rule as tsrv above.
       - name: Does the sdk need its job
@@ -646,6 +659,39 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/golangci-lint
           key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  agent-temporal:
+    # TICK-1354: the agent host on a real Temporal server of the pinned version.
+    # The tests take 1 to 2 min; the rest is the build and the server's start.
+    needs: [runner, changes]
+    if: needs.changes.outputs.agent_temporal == 'true'
+    runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 20 || 10 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Per-run Docker names (self-hosted)
+        if: needs.runner.outputs.self_hosted == 'true'
+        env:
+          ID: ci-${{ github.run_id }}
+        run: make ci-self-hosted-env
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The integration job's cache, read only: it builds the same packages.
+      - name: Restore the Go build cache
+        if: needs.runner.outputs.self_hosted != 'true'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-integration-${{ hashFiles('**/go.sum', '**/go.mod') }}-${{ needs.runner.outputs.cache_day }}
+          restore-keys: |
+            go-integration-${{ hashFiles('**/go.sum', '**/go.mod') }}-
+            go-integration-
+      - name: The agent host on a real Temporal server
+        run: make agent-temporal-test
 
   integration:
     needs: [runner, changes]
@@ -1364,7 +1410,7 @@ jobs:
     # CI_BUILDX_KEEP_GB (repository variable, default 20). Workspace leftovers
     # (.ci-bin, coverage files, certificates) go with the next job's checkout,
     # which cleans the workspace.
-    needs: [runner, integration, integration-solo, isolation, stack, stack-stories]
+    needs: [runner, agent-temporal, integration, integration-solo, isolation, stack, stack-stories]
     if: always() && needs.runner.outputs.self_hosted == 'true'
     runs-on: [self-hosted, wsl]
     timeout-minutes: 10
@@ -1657,8 +1703,9 @@ jobs:
     # and the SDK did not change (SDK=false), and a skipped widget when widget/ and sdk/ts/ did not (WIDGET=false). TICK-1003: likewise a skipped
     # isolation when the changes job's full output is false; on a story-branch
     # pull request it is always true (TICK-1031), so isolation must succeed.
+    # TICK-1354: likewise a skipped agent-temporal when AGENT_TEMPORAL=false.
     # TICK-1979: likewise a skipped stack-stories when this is not a full run (STACK_STORIES=false).
-    needs: [changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, stack-stories, coverage, sdk, widget, console]
+    needs: [changes, lint, unit, temporal-server, agent-temporal, integration, integration-solo, isolation, commit-check-budget, stack, stack-stories, coverage, sdk, widget, console]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && startsWith(github.base_ref, 'TICK-') && (github.event.action != 'labeled' || github.event.label.name == 'ci:run' || github.event.label.name == 'ci:full') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1667,11 +1714,12 @@ jobs:
       - name: Every suite job succeeded
         env:
           TEMPORAL_SERVER: ${{ needs.changes.outputs.temporal_server }}
+          AGENT_TEMPORAL: ${{ needs.changes.outputs.agent_temporal }}
           SDK: ${{ needs.changes.outputs.sdk }}
           WIDGET: ${{ needs.changes.outputs.widget }}
           FULL: ${{ needs.changes.outputs.full }}
           STACK_STORIES: ${{ needs.changes.outputs.stack_stories }}
-          RESULTS: changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} unit=${{ needs.unit.result }} temporal-server=${{ needs.temporal-server.result }} integration=${{ needs.integration.result }} integration-solo=${{ needs.integration-solo.result }} isolation=${{ needs.isolation.result }} commit-check-budget=${{ needs.commit-check-budget.result }} stack=${{ needs.stack.result }} stack-stories=${{ needs.stack-stories.result }} coverage=${{ needs.coverage.result }} sdk=${{ needs.sdk.result }} widget=${{ needs.widget.result }} console=${{ needs.console.result }}
+          RESULTS: changes=${{ needs.changes.result }} lint=${{ needs.lint.result }} unit=${{ needs.unit.result }} temporal-server=${{ needs.temporal-server.result }} agent-temporal=${{ needs.agent-temporal.result }} integration=${{ needs.integration.result }} integration-solo=${{ needs.integration-solo.result }} isolation=${{ needs.isolation.result }} commit-check-budget=${{ needs.commit-check-budget.result }} stack=${{ needs.stack.result }} stack-stories=${{ needs.stack-stories.result }} coverage=${{ needs.coverage.result }} sdk=${{ needs.sdk.result }} widget=${{ needs.widget.result }} console=${{ needs.console.result }}
         run: make check-full-suite
 
   story-branches:
@@ -1743,7 +1791,7 @@ jobs:
     # names the event (EVENT). A skipped job is not a failure; a cancelled run
     # does not fire this. The govulncheck workflow has its own, named
     # vulncheck-main-red (TICK-641, TICK-1145).
-    needs: [runner, changes, lint, unit, temporal-server, integration, integration-solo, isolation, commit-check-budget, stack, stack-stories, coverage, sdk, widget, console]
+    needs: [runner, changes, lint, unit, temporal-server, agent-temporal, integration, integration-solo, isolation, commit-check-budget, stack, stack-stories, coverage, sdk, widget, console]
     if: failure() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.schedule == '41 2 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 5
