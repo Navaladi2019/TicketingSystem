@@ -1,0 +1,12 @@
+{
+  "format": "nava.workflow/v1",
+  "trigger": { "on": "record.created", "entity": "ticket" },
+  "start": "pause",
+  "steps": [
+    { "key": "pause", "type": "timer", "duration": "PT1S", "next": "resolve" },
+    { "key": "resolve", "type": "update_record", "set": { "state": "resolved" }, "next": "resolved", "on_rejected": "flag" },
+    { "key": "flag", "type": "update_record", "set": { "flagged": true }, "next": "refused" },
+    { "key": "resolved", "type": "end", "result": "resolved" },
+    { "key": "refused", "type": "end", "result": "refused" }
+  ]
+}

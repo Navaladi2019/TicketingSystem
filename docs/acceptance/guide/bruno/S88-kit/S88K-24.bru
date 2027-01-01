@@ -1,0 +1,31 @@
+meta {
+  name: S88K.24 Check 1: the board: 3 failed, 20 and 10 waiting
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_board_{{s88k_run}}/board
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/workflow-definitions/s88k_board_{{s88k_run}}/board', b => b.failed.count === 3 && b.steps.reduce((n, s) => n + s.runs.count, 0) === 30 && b.steps.every(s => s.key !== 'sort' || s.runs.count === 0));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const count = (c) => c === null ? null : c.not_all_counted ? (c.count === null ? 'many' : 'a number and not all') : c.count;
+  const b = N.json();
+  test('the counts, step by step', () => expect([count(b.failed), b.steps.map(s => [s.key, count(s.runs)]), count(b.hidden)]).to.eql([3, [["sort", 0], ["at_desk", 20], ["at_lab", 10], ["place_order", 0], ["done", 0]], null]));
+  bru.setVar('s88k_desk', b.steps[1].id);
+  bru.setVar('s88k_lab', b.steps[2].id);
+}

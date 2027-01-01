@@ -2,7 +2,9 @@
 title: "Traces, logs and metrics"
 section: operations
 status: delivered
-sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go]
+sources: [compose.yaml, deploy/compose/README.md, deploy/compose/otel-collector/config.yaml, internal/platform/telemetry/telemetry.go, deploy/compose/prometheus/prometheus.yml, deploy/compose/prometheus/rules/audit.yml, deploy/compose/prometheus/rules/runcheck.yml, deploy/compose/prometheus/rules/authz.yml, deploy/compose/prometheus/rules/groupsync.yml, deploy/compose/prometheus/rules/datesweep.yml, docs/operator/date-sweep.md, docs/architecture/observability-notes.md, docs/architecture/nava-core-skeleton.md, .env.example, deploy/compose/prometheus/rules/operator.yml, internal/server/operator_tenant_state.go, deploy/compose/prometheus/rules/relay.yml, deploy/compose/alertmanager/alertmanager.yml, docs/operator/temporal-outage.md, cmd/nava-core/secrets.go]
+adrs: [ADR-027]
+stories: [S103, S85]
 ---
 
 Every nava service emits three signals. Locally, all of them land in two browser UIs that `task stack:up` starts (profile `operator`).
@@ -20,6 +22,8 @@ flowchart LR
   svc[nava services] -- OTLP traces and logs --> col[otel-collector]
   col -- tail-sampled --> oo[OpenObserve :5080]
   prom[Prometheus :9091] -- scrape :9090/metrics over internal --> svc
+  prom -- firing alerts --> am[Alertmanager :9093]
+  am -- email --> you
   you([You]) --> oo
   you --> prom
 ```
@@ -56,7 +60,8 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 
 - **Targets.** Prometheus, Status > Targets, job `nava`: the admin listeners of nava-core, nava-worker, nava-relay, nava-groupsync, nava-purge, nava-onboard and nava-portal. A target that is down means the service is down or its admin listener is unreachable.
 - **Labels are bounded.** Metrics carry the HTTP method, status, route pattern (never the raw path), scheme, protocol and `error.type`. Tenant and user ids are never labels: to find the tenant, follow the log line.
-- **Alert rules** live in `deploy/compose/prometheus/rules/`. There is no Alertmanager locally, so a firing alert shows on Prometheus's Alerts page.
+- **Alert rules** live in `deploy/compose/prometheus/rules/`. A firing alert shows on Prometheus's Alerts page and goes to [Alertmanager](../system/alertmanager.md) (`http://127.0.0.1:9093`), which emails two test addresses. The emails arrive only when the stack runs with the mail catcher of `deploy/compose/compose.portal.yaml`.
+- **Workflows can't run?** Those eight alerts have [their own table](#outage-alerts-s103) and a runbook.
 
 | Alert | Fires when | Where to look |
 |---|---|---|
@@ -67,6 +72,9 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 | `DateSweepChainDead` (critical) | `max(date_sweep_dead_chains) > 0`: a tenant's next date-sweep run is more than 10 minutes late, so no date workflow fires for it (S77, ADR-019 D11) | The nava-purge `date sweep chain dead` log line names the tenant. Fix the cause, then the tenant's admin calls `POST /api/v1/workflows/date-sweep:restart`. Runbook: `docs/operator/date-sweep.md`; see [Date sweep](../workflows/date-sweep.md#restart-alerts-and-metrics) |
 | `DateSweepStuck` (critical) | `max(date_sweep_oldest_completed_seconds) > 10800`: a date trigger has had no completed sweep for 3 hours; a record keeps failing (or a first sweep of more than 60,000 due records is still catching up) | The nava-worker `date sweep: record not fired` line gives tenant, definition, record and reason. A restart does not help |
 | `DateSweepCheckDown` (warning) | either date-sweep series is absent for 5 minutes, so the two alerts above are blind | The `date sweep dead chain check failed` line, `nava_purge`'s grant on `date_sweep_head`, and that nava-purge and nava-worker are up and scraped |
+| `WorkflowRunNeedsAttention` (critical) | `max(run_check_need_attention) > 0`: Temporal has failed at least 5 times to continue a workflow run (ADR-024 D7) | The nava-worker `Temporal keeps failing to continue this workflow run` log line names the tenant and the run. See `docs/operator/run-check.md` |
+| `RunCheckNoAnswer` (warning) | Temporal refused or did not answer a question of the hourly run check in the last 2 hours | The kind of error on the `run check: no answer from Temporal` log line |
+| `RunCheckFailing` (warning) | more than 2 failed attempts of the hourly run check in 2 hours | The reason on the `run check failed` log line |
 | `AuthzPolicyInvalid` (warning) | `authz_policy_invalid_total` grew in the last 10 minutes for an entity type: a stored access policy was voided and grants nothing (ADR-010 R7, S30) | The nava-core log line `authz: access policy voided, it grants nothing` names the entity type and ACL version; the explainer's `invalid` list gives the policy and pointer. Republish a valid document and file a bug on the check that let it through. Its sibling `authz_read_branches_fallback_total` has no alert; see [Core: record ACL](../system/core-acl.md#the-sp-2-branch-threshold-adr-010-d6) |
 | `EntityRecordEstimatesStale` (warning) | `authz_under_estimate_age_seconds` above 10,800 s (3 hours) for 15 minutes: the nava-worker estimates job has not refreshed some tenant (S31, ADR-010-A2 A2-R3). Cost only, never rows | `entity_record_estimates_refresh_failures_total` and the nava-worker log, which names the failing tenant. With `NAVA_ESTIMATES_REFRESH_INTERVAL=0` it fires by design. See [nava-worker](../system/nava-worker.md#the-estimates-refresh-job-s31) |
 | `GroupsyncOrgUnitsAboveCertified` (warning) | `groupsync_org_units_live_max` above 10,111 for 10 minutes: a tenant's live org-unit tree is larger than ADR-010-A2 is certified for (A2-7, A2-R6). Region-only lists may exceed 150 ms | Find the tenant in the nava-groupsync log line "largest live org-unit tree" (`tenant_id`, `live_org_units`), logged at INFO when the largest tenant or its count changes (TICK-1132). The line names only the largest tenant; to list all of them, as the database superuser: `SELECT tenant_id, count(*) FROM org_units WHERE deleted_at IS NULL GROUP BY 1 HAVING count(*) > 10111` (row-level security hides other tenants from the service roles). Re-decide A2-R6 with the Solution Architect. Never refuse the sync. See [nava-groupsync](../system/nava-groupsync.md#org-units-s31) |
@@ -75,6 +83,13 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 | `GroupsyncTenantLagHigh` (warning) | `groupsync_lag_seconds` had an observation over 600 s in the last 5 minutes, for 15 minutes: some tenant's sync is failing or stuck (TICK-1166). While it fails the tenant's closure is not compared with the live tree, so the 1-hour limit of AR-TICK-1118-01 does not hold. The metric has no tenant label | The nava-groupsync WARN line `group sync lag over 10 minutes` names the tenant; the error line before it says why |
 
 `authz_policy_ref_missing_total{entity_type}` (nava-worker, S32) counts workflow named-policy tests that named no policy, so denied. It has no alert and should stay at zero; a rise means a workflow names a removed or misspelt policy (ADR-010 R5). The nava-worker warning `authz: workflow policy reference names no policy, it denies` gives `entity_type`, `ref_entity_type` and `policy`, and each one has a `policy_ref_refused` audit entry ([S32](../stories/s32.md#finding-the-missing-policy-entry)).
+
+**Secret store metrics (S85).** No tenant label, and no alert yet.
+
+| Metric | Service | What it is |
+|---|---|---|
+| `nava.secrets.sealing_key` (Prometheus: `nava_secrets_sealing_key`), labels `pair` and `kek_id` | nava-core | 1 for the master key this process locks new secrets with. During a [rotation](../system/nava-secrets.md), wait until every `nava-core` shows the new id |
+| `nava.secrets.no_wrap` (`nava_secrets_no_wrap_total`), by kind | none yet | A secret was asked for that nobody can open, because its wraps are gone. **Not exported yet:** the first service that opens secrets (S34, S86) must call `otel.SetMeterProvider`. Until then, `nava-secrets status` finds these |
 
 **Region access metrics (S31).** None carries a tenant label.
 
@@ -89,6 +104,25 @@ If OpenObserve is not running (a stack without the `operator` profile), the Coll
 | `groupsync_org_units_live_max` | nava-groupsync | Largest live-unit count of any tenant in the cycle |
 | `groupsync_org_closure_unrooted_units` | nava-groupsync | Live units with no closure self row, so outside every region. Alert: `GroupsyncOrgUnitsUnrooted`, on the counter. The WARN line repeats every cycle |
 | `groupsync_org_closure_drift_repairs` | nava-groupsync | Times the stored closure differed from the live tree and was repaired (not a first import, not a delta). No tenant label. Alert: `GroupsyncOrgClosureDriftRepaired` |
+
+### Outage alerts (S103)
+
+They say that workflows can't run ([S103](../stories/s103.md), ADR-027 D7). All eight are critical, and each email names the runbook, [`docs/operator/temporal-outage.md`](../../../operator/temporal-outage.md): **start there**. It has the steps for each alert and the time left before work is lost.
+
+| Alert | Fires when | Look first at |
+|---|---|---|
+| `TemporalUnreachable` | No relay in the pod has reached Temporal for 5 minutes | Temporal, then PostgreSQL |
+| `RelayLoopStalled` | The relay's last poll returned over 3 minutes ago, for 2 more minutes | Save the relay's log, then restart it |
+| `RelayCheckDown` | For 5 minutes the pod has no relay, or the relay can't read the outbox. The other alerts may not see this pod meanwhile | nava-relay, then PostgreSQL |
+| `RelayNotSending` | The oldest due row is over 30 minutes late and nothing was sent for 30 minutes, for 5 minutes | `outbox relay poll failed` in the relay's log; a lock on `outbox` |
+| `OutboxRedeliveryLate` | A row that failed at least once is over 2 hours old, for 5 minutes | `outbox dispatch failed; row backed off` in the relay's log; Temporal's own database |
+| `OutboxRedeliveryUrgent` | The same row is over 12 hours old | Decide whether the repair will be done before the row is 20 hours old |
+| `OutboxOverdue` | The oldest due row is over 12 hours late, even if others go out | A very large import, or one tenant's stuck rows |
+| `OutboxRowsDead` | A row was thrown away at 24 hours: the count of dead rows rose in the last 15 minutes, or a relay came back after more than 15 minutes with rows already dead | Count the dead rows; restart sealing and date sweeps |
+
+- `AlertEmailTest` (severity `test`) is true on the 1st of each month from 08:00 to 08:59 UTC. Both people reply to its email.
+- `OutboxRowsDead` can repeat an earlier loss once if Prometheus itself was down for over 15 minutes.
+- The metrics behind them are on [nava-relay](../system/nava-relay.md#what-it-reports-s103). Rule tests: `deploy/compose/prometheus/tests/relay_test.yml`, run by `lineage.TestAlertRules`.
 
 ### Field index (S21, story branch)
 

@@ -11,6 +11,10 @@ owner: Technical Lead
 
 # PLAN-025: app accounts and keys
 
+> **Changed on 2026-12-28 by [PLAN-007-A3](plan-adr-007-a3.md):** S20 starts after S85 and S81, S91 after S20 and S88, and both come before S40 (replaces D-25-5). S20 also returns whether a key's issuer is still an administrator, and S92 shows it.
+
+> **Changed by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md)** (ACCEPTED, 2026-12-31): the agent part of S20 and S91 comes first, in two releases. The Technical Lead updates this plan in PR #1653.
+
 ## Summary
 
 **Decided: number formats first, tickets second, screens third.** The first story gives apps an account, a key and one job that reaches no ticket. Everything that decides who sees a ticket comes in the second story, in one merge.
@@ -60,7 +64,7 @@ flowchart LR
 | P25-03 | TICK-1686 | S20 | `backend-dev` | Install, change, uninstall; issue, rotate, revoke | P25-01, P25-02 |
 | P25-04 | TICK-1687 | S20 | `backend-dev` | Number formats open to apps; the audit log names the app; rules refuse app ids | P25-02 |
 | P25-05, 06 | TICK-1688, 1689 | S20 | `qa`, Technical Lead | Kit, handbook | all of S20 |
-| P25-07 | TICK-1690 | S91 | `postgres-dev` | Request kind `app_access`; the trigger allows `used_at` once; the database accepts app ids in rules again | S20 |
+| P25-07 | TICK-1690 | S91 | `postgres-dev` | Request kind `app_access`; the trigger allows `used_at` once; the database accepts app ids in rules again; `records_ever` (ADR-026 D4a, added by PLAN-026) | S20 |
 | P25-08 | TICK-1691 | S91 | `core-dev` | D13 and D14 in one PR | P25-07 |
 | P25-09 | TICK-1692 | S91 | `backend-dev` | D16; apps may hold ticket scopes; data for the approval screen | P25-07, P25-08 |
 | P25-10 | TICK-1693 | S91 | `core-dev` | Ticket operations open to apps; the 21 places by hand | P25-08, P25-09 |

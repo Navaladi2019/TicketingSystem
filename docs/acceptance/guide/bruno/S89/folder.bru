@@ -1,0 +1,8 @@
+meta {
+  name: S89 a ticket's workflow runs
+  seq: 53
+}
+
+docs {
+  Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it; the refusals of a retry (S88, ADR-024 D9; TICK-1968); and the board (S88; TICK-1969). Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).
+}

@@ -10,9 +10,14 @@
 //   - NextStep loads the definition version and the record for the tenant of
 //     the nava-tenant header, resolves condition and branch steps, and returns
 //     the first step that needs the workflow (timer, wait_signal,
-//     update_record, end) as a Directive;
+//     update_record, apply, end) as a Directive;
 //   - ApplyStep performs an update_record step through RecordWriter, with the
-//     idempotency key wf:<workflow id>:<step id> (D-3-13).
+//     idempotency key wf:<workflow id>:<step id> (D-3-13). For apply, an
+//     update_record step with on_rejected, it also answers where the run goes
+//     on (ApplyResult).
+//
+// What a step type does is in its own package below internal/workflow/steptype;
+// this package finds it through steptype/registry (ADR-024 D13).
 //
 // Only NextStep builds a Directive, and every Directive value comes from the
 // published definition and its step-id map, never from a record field.
@@ -60,12 +65,31 @@ const SignalName = outbox.InterpreterSignalKind
 // resumed the run (D-3-29). It is a reference only: a writer reads the
 // workflow_cause row it names, under RLS, and refuses a row that is not this
 // run's (workerguard.ResolveCause). Nothing trusts a value carried here.
+//
+// The last three are set only on a NextStep call, and only when there is
+// something to say (TICK-1589). Taken is the outbox id of the last delivery
+// waitSignal received since the previous NextStep, used or dropped, also when
+// the wait then timed out. From is the step the run just left (Directive.Step)
+// and FromExit the way it left it (workerguard.ExitID); the first NextStep of a
+// run, and of a run that continued as new, has neither.
 type StepRef struct {
 	DefinitionVersionID uuid.UUID  `json:"definition_version_id"`
 	RecordID            uuid.UUID  `json:"record_id"`
 	Step                uuid.UUID  `json:"step"`
 	Signal              *uuid.UUID `json:"signal,omitempty"`
 	Cause               uuid.UUID  `json:"cause"`
+	Taken               *uuid.UUID `json:"taken,omitempty"`
+	From                *uuid.UUID `json:"from_step_id,omitempty"`
+	FromExit            *uuid.UUID `json:"from_exit,omitempty"`
+}
+
+// ApplyResult is where a run goes on after an apply Directive (ADR-024 D14):
+// the next step, and the way out that leads there (workerguard.ExitID). It holds
+// UUIDs only, so the worker guard records it. For an update_record Directive
+// ApplyStep returns none, and the run follows the Directive's Next.
+type ApplyResult struct {
+	Next uuid.UUID `json:"next"`
+	Exit uuid.UUID `json:"exit"`
 }
 
 // RecordChangedSignal is the wait_signal name a run waits on to hear about a
@@ -104,10 +128,22 @@ type RecordReader interface {
 // records pipeline as the workflow actor (P3-43). cause is StepRef.Cause, the
 // workflow_cause row the adapter takes the write's causation from; it is the
 // only causation input. Business rejections wrap
-// ErrValidation, ErrIllegalTransition or ErrForbidden; a missing record wraps
-// ErrNotFound.
+// ErrValidation, ErrIllegalTransition, ErrForbidden or ErrLoopLimit; a missing
+// record wraps ErrNotFound; a run that is closed when the write would happen
+// wraps ErrRunClosed.
+//
+// idempotencyKey is the run's own key for stepID. At the start step of a retried
+// run the adapter uses the key of the first run that tried the step instead
+// (ADR-024 D9), which only the database knows.
+//
+// Apply is Write for a step with on_rejected (ADR-024 D14). It returns the way
+// out the run takes: ExitNext if the change was saved, ExitOnRejected if the
+// record's own rules refused it. The way out is stored with the key, so a second
+// call with the same key returns it and evaluates nothing, whatever became of
+// the record since. Every other refusal is an error, as from Write.
 type RecordWriter interface {
 	Write(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) error
+	Apply(ctx context.Context, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) (workerguard.Exit, error)
 }
 
 // Port errors. Adapters wrap them; the activities map each to a fixed
@@ -117,6 +153,12 @@ var (
 	ErrValidation        = errors.New("interp: record write failed validation")
 	ErrIllegalTransition = errors.New("interp: record write is an illegal transition")
 	ErrForbidden         = errors.New("interp: record write is forbidden")
+	// ErrLoopLimit: the write is past the depth limit of a chain of workflows
+	// that set each other off (I9).
+	ErrLoopLimit = errors.New("interp: record write is past the loop limit")
+	// ErrRunClosed: the run's workflow_ref row is closed or gone, so the write
+	// was refused and nothing was written (ADR-024 "Stop and retry").
+	ErrRunClosed = errors.New("interp: the run is closed")
 	// ErrStaleCause is the ErrForbidden of a write whose cause is not the
 	// run's newest workflow_cause row and whose key never committed: a newer
 	// delivery reached the run mid-step. ApplyStep retries it with the run's
@@ -134,15 +176,16 @@ type CauseSource interface {
 	NewestCause(ctx context.Context, tenantID uuid.UUID) (uuid.UUID, error)
 }
 
-// WaitTracker records, for the run the activity belongs to, the
-// record_changed signal id it waits on, or nil when it waits on none
-// (workflow_ref.record_changed_signal_id). The run is the one the workflow id
-// names, never an argument. A non-nil signal is set only if the record is
-// still at version, the one the walk read; otherwise the adapter returns a
-// retryable error and NextStep re-walks. A nil signal clears the wait with no
-// check. The real adapter is workerguard.WaitTracker.
+// WaitTracker saves where the run the activity belongs to is, on its
+// workflow_ref row: its position, and the record_changed signal id it waits on
+// or nil when it waits on none. The run is the one the workflow id names, never
+// an argument. A non-nil RecordChanged is set only if the record is still at
+// p.RecordVersion, the one the walk read; otherwise the adapter returns
+// workerguard.ErrRecordMoved and NextStep re-walks. An attempt that is late is
+// refused and changes nothing (ADR-021-E1). The real adapter is
+// workerguard.WaitTracker.
 type WaitTracker interface {
-	SetRecordChangedWait(ctx context.Context, tenantID, recordID uuid.UUID, signal *uuid.UUID, version int64) error
+	SavePosition(ctx context.Context, tenantID, recordID uuid.UUID, p workerguard.Position) error
 }
 
 // IdempotencyKey is the key ApplyStep writes a step with (D-3-13). The

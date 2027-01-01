@@ -333,7 +333,7 @@ func newSvc(t *testing.T) (*Service, *fakeStore, *fakeDir) {
 	st := newStore()
 	specs := NewSpecs()
 	dir := &fakeDir{orgs: map[uuid.UUID]string{}, specs: specs}
-	svc, err := New(Options{Store: st, Directory: dir, Finder: dir, Domains: st, ACL: &fakeACL{}, Index: noIndex{}, Specs: specs, Resolver: okResolver,
+	svc, err := New(Options{Store: st, Directory: dir, Finder: dir, Domains: st, ACL: &fakeACL{}, Actions: &fakeActions{}, Index: noIndex{}, Specs: specs, Resolver: okResolver,
 		Issuer: "https://kc/realms/nava", Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
@@ -958,5 +958,40 @@ func TestOnboardDisplayName(t *testing.T) {
 				t.Error("something was written or created for a refused name: no row, no Keycloak call")
 			}
 		})
+	}
+}
+
+// TICK-1639 (ADR-017 D11): the issuer of a support page's company sign-in.
+func TestCheckIssuer(t *testing.T) {
+	t.Parallel()
+	hosts := []string{"keycloak:8080"}
+	for issuer, ok := range map[string]bool{
+		"https://idp.example.org":                              true,
+		"https://idp.example.org/tenant/":                      true,
+		"http://idp.example.org":                               false,
+		"https://idp.example.org?x":                            false,
+		"https://idp.example.org#":                             false,
+		"https://u@idp.example.org":                            false,
+		"https://idp.example.org/a b":                          false,
+		"https://internal.example.org":                         false,
+		"https://meta.example.org":                             false,
+		"https://169.254.169.254":                              false,
+		"https://localhost":                                    false,
+		"https://nowhere.example.org":                          false,
+		"https:idp.example.org":                                false,
+		"http://keycloak:8080/realms/standin-company":          true,
+		"http://keycloak:8080/realms/standin-company/":         true,
+		"http://keycloak:8080/realms/standin-company-2":        false,
+		"http://keycloak:8080/realms/standin-company/../nava":  false,
+		"http://keycloak:8080/realms/nava":                     false,
+		"http://keycloak:8080":                                 false,
+		"http://keycloak:8080/realms/standin-company?realms=x": false,
+	} {
+		if err := CheckIssuer(t.Context(), okResolver, hosts, issuer); (err == nil) != ok {
+			t.Errorf("CheckIssuer(%q) = %v, want accepted %v", issuer, err, ok)
+		}
+		if ok && strings.HasPrefix(issuer, "http://") && CheckIssuer(t.Context(), okResolver, nil, issuer) == nil {
+			t.Errorf("CheckIssuer(%q) accepted with no development host", issuer)
+		}
 	}
 }

@@ -1,7 +1,9 @@
 // Package purge deletes expired rows from idempotency_keys, outbox,
 // workflow_ref, record_counters and the outside users' sign-in tables
-// (external_challenge, external_bot_proof, external_session), connected as
-// nava_purge (ADR-001 A.3, D28; ADR-005 §4.3; ADR-017-E2 E2-1). The role can
+// (external_challenge, external_bot_proof, external_session,
+// external_login_state), and the texts and secret keys of AI agents' runs
+// (agent.go), connected as
+// nava_purge (ADR-001 A.3, D28; ADR-005 §4.3; ADR-017-E2 E2-1; ADR-012-E6 E6-5). The role can
 // select only the key and expiry columns and delete only the rows its paired
 // *_purge policies match, so the windows here can narrow what is deleted but
 // never widen it.
@@ -13,12 +15,18 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 )
+
+// interpreterKey starts the target_key of every row addressed to an
+// interpreter run; the run's own id follows.
+const interpreterKey = outbox.InterpreterKind + ":"
 
 // MaxBatch is the most rows one DELETE statement removes.
 const MaxBatch = 1000
@@ -33,6 +41,12 @@ const (
 	TableExternalChallenge = "external_challenge"
 	TableExternalBotProof  = "external_bot_proof"
 	TableExternalSession   = "external_session"
+	TableExternalLogin     = "external_login_state"
+	TableAgentPayload      = "agent_payload"
+	TableAgentTurn         = "agent_turn"
+	TableAISuggestion      = "ai_suggestion"
+	TableAgentAction       = "agent_action"
+	TableAgentRunKey       = "agent_run_key"
 )
 
 // Beginner starts the transaction of one batch. *pgxpool.Pool and *pgx.Conn
@@ -66,7 +80,9 @@ type Options struct {
 
 // Result is what one run did to one table.
 type Result struct {
-	Table   string
+	Table string
+	// Deleted counts the rows deleted or, in agent_turn, ai_suggestion and
+	// agent_action, emptied of their text.
 	Deleted int64
 	// Skipped is true when another purger held the table's advisory lock, so
 	// this run stopped without deleting more.
@@ -105,7 +121,7 @@ func New(db Beginner, mp metric.MeterProvider, log *slog.Logger, opts Options) (
 		opts.Windows = DefaultWindows()
 	}
 	c, err := mp.Meter("nava-purge").Int64Counter("nava.purge.deleted_rows",
-		metric.WithDescription("Rows nava-purge deleted, by table."), metric.WithUnit("{row}"))
+		metric.WithDescription("Rows nava-purge deleted, or emptied of an AI text, by table."), metric.WithUnit("{row}"))
 	if err != nil {
 		return nil, fmt.Errorf("purge: %w", err)
 	}
@@ -123,19 +139,40 @@ func targetList() []target {
 		},
 		{
 			table: TableOutbox,
+			// A signal to an interpreter run goes only once the run took it
+			// or closed (TICK-1589). The rule is the outbox_purge policies'
+			// (20261227190100), repeated here so that the statement asks for
+			// no more than they allow.
 			sql: `DELETE FROM outbox WHERE (tenant_id, id) IN (
-			        SELECT tenant_id, id FROM outbox
-			        WHERE dispatched_at < now() - make_interval(secs => $2)
-			           OR dead_at < now() - make_interval(secs => $3) LIMIT $1)`,
+			        SELECT o.tenant_id, o.id FROM outbox o
+			        WHERE o.dead_at < now() - make_interval(secs => $3)
+			           OR (o.dispatched_at < now() - make_interval(secs => $2) AND CASE
+			               WHEN o.kind = '` + outbox.InterpreterSignalKind + `' AND starts_with(o.target_key, '` + interpreterKey + `') THEN
+			                 COALESCE((SELECT w.closed_at IS NOT NULL OR o.target_seq <= w.signal_taken_seq
+			                           FROM workflow_ref w
+			                           WHERE w.tenant_id = o.tenant_id
+			                             AND w.outbox_id = CASE WHEN o.target_key ~ '^nava\.interpreter:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+			                                                    THEN substr(o.target_key, 18)::uuid END), false)
+			               ELSE true END)
+			        LIMIT $1)`,
 			args: func(batch int, w Windows) []any {
 				return []any{batch, secs(w.OutboxDispatched), secs(w.OutboxDead)}
 			},
 		},
 		{
 			table: TableWorkflowRef,
+			// A run with a signal the outbox purge can still see stays until
+			// that is gone: without its run a signal is never deleted
+			// (TICK-1589). The LIKE is the predicate of the partial index
+			// outbox_interpreter_target_seq.
 			sql: `DELETE FROM workflow_ref WHERE (tenant_id, outbox_id) IN (
-			        SELECT tenant_id, outbox_id FROM workflow_ref
-			        WHERE closed_at < now() - make_interval(secs => $2) LIMIT $1)`,
+			        SELECT w.tenant_id, w.outbox_id FROM workflow_ref w
+			        WHERE w.closed_at < now() - make_interval(secs => $2)
+			          AND (SELECT true FROM outbox o
+			               WHERE o.tenant_id = w.tenant_id AND o.target_key = '` + interpreterKey + `' || w.outbox_id::text
+			                 AND o.target_key LIKE '` + interpreterKey + `%' AND o.kind = '` + outbox.InterpreterSignalKind + `'
+			               LIMIT 1) IS NULL
+			        LIMIT $1)`,
 			args: func(batch int, w Windows) []any { return []any{batch, secs(w.WorkflowRef)} },
 		},
 		{
@@ -154,7 +191,7 @@ func targetList() []target {
 		{
 			// TICK-1534 (ADR-017-E2 E2-1): a challenge counts against the
 			// daily code limits for 24 hours, whenever its code expired. This
-			// window and the two below are fixed, as their policies are.
+			// window and the three below are fixed, as their policies are.
 			table: TableExternalChallenge,
 			sql: `DELETE FROM external_challenge WHERE (tenant_id, id) IN (
 			        SELECT tenant_id, id FROM external_challenge
@@ -175,25 +212,37 @@ func targetList() []target {
 			        WHERE expires_at < now() LIMIT $1)`,
 			args: func(batch int, _ Windows) []any { return []any{batch} },
 		},
+		{
+			table: TableExternalLogin, // TICK-1639
+			sql: `DELETE FROM external_login_state WHERE (tenant_id, state_hash) IN (
+			        SELECT tenant_id, state_hash FROM external_login_state
+			        WHERE expires_at < now() LIMIT $1)`,
+			args: func(batch int, _ Windows) []any { return []any{batch} },
+		},
+		agentPayloadTarget(),
+		emptyTarget(TableAgentTurn, "content", "run_id", "turn_no"),
+		emptyTarget(TableAISuggestion, "payload", "id"),
+		emptyTarget(TableAgentAction, "target", "run_id", "call_no"),
 	}
 }
 
-// Statement is one table's batch DELETE with its arguments.
+// Statement is one table's batch statement with its arguments.
 type Statement struct {
 	Table string
 	SQL   string
 	Args  []any
 }
 
-// Statements are the batch DELETEs a run executes, in order, for EXPLAIN in
-// tests (TICK-146: each must be able to use its purge index).
+// Statements are the batch statements a run executes, in order, for EXPLAIN in
+// tests (TICK-146: each must be able to use its purge index). For the runs' keys
+// it is the one that finds them.
 func Statements(batch int, w Windows) []Statement {
 	ts := targetList()
 	out := make([]Statement, 0, len(ts))
 	for _, t := range ts {
 		out = append(out, Statement{Table: t.table, SQL: t.sql, Args: t.args(batch, w)})
 	}
-	return out
+	return append(out, Statement{Table: TableAgentRunKey, SQL: keysSQL, Args: []any{keyBatch, uuid.Nil, uuid.Nil}})
 }
 
 // LockName is the text whose hash is the advisory lock key of table's batches.
@@ -202,23 +251,28 @@ func LockName(table string) string { return "nava-purge:" + table }
 // Once purges every table, batch by batch, and returns one Result per table.
 // A failing table does not stop the others; its error is in its Result.
 func (p *Purger) Once(ctx context.Context) []Result {
-	out := make([]Result, 0, len(p.targets))
+	out := make([]Result, 0, len(p.targets)+1)
 	for _, t := range p.targets {
-		r := p.purgeTable(ctx, t)
-		p.deleted.Add(ctx, r.Deleted, metric.WithAttributes(attribute.String("table", t.table)))
-		switch {
-		case r.Err != nil:
-			p.log.ErrorContext(ctx, "purge failed", slog.String("table", t.table),
-				slog.Int64("deleted", r.Deleted), slog.Any("error", r.Err))
-		case r.Skipped:
-			p.log.InfoContext(ctx, "purge skipped: another purger holds the table",
-				slog.String("table", t.table), slog.Int64("deleted", r.Deleted))
-		default:
-			p.log.InfoContext(ctx, "purged", slog.String("table", t.table), slog.Int64("deleted", r.Deleted))
-		}
-		out = append(out, r)
+		out = append(out, p.report(ctx, p.purgeTable(ctx, t)))
 	}
-	return out
+	// Last: a run's key goes only after its texts (ADR-012-E6 E6-5).
+	return append(out, p.report(ctx, p.purgeKeys(ctx)))
+}
+
+// report counts and logs r, and returns it.
+func (p *Purger) report(ctx context.Context, r Result) Result {
+	p.deleted.Add(ctx, r.Deleted, metric.WithAttributes(attribute.String("table", r.Table)))
+	switch {
+	case r.Err != nil:
+		p.log.ErrorContext(ctx, "purge failed", slog.String("table", r.Table),
+			slog.Int64("deleted", r.Deleted), slog.Any("error", r.Err))
+	case r.Skipped:
+		p.log.InfoContext(ctx, "purge skipped: another purger holds the table",
+			slog.String("table", r.Table), slog.Int64("deleted", r.Deleted))
+	default:
+		p.log.InfoContext(ctx, "purged", slog.String("table", r.Table), slog.Int64("deleted", r.Deleted))
+	}
+	return r
 }
 
 func (p *Purger) purgeTable(ctx context.Context, t target) Result {
@@ -245,18 +299,11 @@ func (p *Purger) purgeTable(ctx context.Context, t target) Result {
 // batch deletes up to BatchSize rows in one transaction that holds the table's
 // advisory lock. locked is false when another transaction holds it.
 func (p *Purger) batch(ctx context.Context, t target) (n int64, locked bool, err error) {
-	tx, err := p.db.Begin(ctx)
-	if err != nil {
-		return 0, false, fmt.Errorf("begin: %w", err)
+	tx, locked, err := p.begin(ctx, t.table)
+	if err != nil || !locked {
+		return 0, false, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
-	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`,
-		LockName(t.table)).Scan(&locked); err != nil {
-		return 0, false, fmt.Errorf("advisory lock: %w", err)
-	}
-	if !locked {
-		return 0, false, nil
-	}
 	tag, err := tx.Exec(ctx, t.sql, t.args(p.opts.BatchSize, p.opts.Windows)...)
 	if err != nil {
 		return 0, true, fmt.Errorf("delete: %w", err)
@@ -265,6 +312,23 @@ func (p *Purger) batch(ctx context.Context, t target) (n int64, locked bool, err
 		return 0, true, fmt.Errorf("commit: %w", err)
 	}
 	return tag.RowsAffected(), true, nil
+}
+
+// begin starts a transaction that holds table's advisory lock. The caller ends
+// it, unless locked is false.
+func (p *Purger) begin(ctx context.Context, table string) (tx pgx.Tx, locked bool, err error) {
+	tx, err = p.db.Begin(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("begin: %w", err)
+	}
+	err = tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, LockName(table)).Scan(&locked)
+	if err != nil || !locked {
+		_ = tx.Rollback(context.WithoutCancel(ctx))
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("advisory lock: %w", err)
+	}
+	return tx, locked, nil
 }
 
 // Run purges once at once, then every Interval, until ctx is cancelled.

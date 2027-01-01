@@ -54,6 +54,7 @@ ALTER TABLE entity_definition_versions DISABLE TRIGGER entity_definition_version
 ALTER TABLE acl_versions DISABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE workflow_definitions DISABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions DISABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE entity_action_versions DISABLE TRIGGER entity_action_versions_audit_commit_check;
 ALTER TABLE comments DISABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links DISABLE TRIGGER record_links_audit_commit_check;
 
@@ -324,6 +325,23 @@ FROM (VALUES
         '{"format": "v1"}', '0b000000-0000-4000-8000-0000000006b2', '0b000000-0000-4000-8000-0000000003b1')
 ) AS v (tenant_id, id, definition_id, version, body, entity, published_by);
 
+-- workflow_drafts (TICK-1882, ADR-024 D5): both tenants have a draft of triage,
+-- with the same id, and only tenant B has one of escalate.
+INSERT INTO workflow_drafts (tenant_id, key, id, body, base_version, created_by, updated_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 1,
+        '0a000000-0000-4000-8000-0000000003a1', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'triage', '0d000000-0000-4000-8000-0000000018d1', '{"format": "v1"}', 2,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', 'escalate', '0b000000-0000-4000-8000-0000000018b2', '{}', 0,
+        '0b000000-0000-4000-8000-0000000003b1', '0b000000-0000-4000-8000-0000000003b1');
+
+-- A failed run of tenant B that can be retried (TICK-1968, ADR-024 D9).
+INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id, closed_at, outcome,
+                          failed_step_id, failure_code) VALUES
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000019b1', '0b000000-0000-4000-8000-0000000000b1',
+        'nava.interpreter', '0d000000-0000-4000-8000-0000000009d2', '0b000000-0000-4000-8000-0000000012b1', now(), 'failed',
+        '0d000000-0000-4000-8000-0000000019d1', 'validation');
+
 -- workflow_cause (P3-40, D-3-29): outbox id 0d…9d5 is a delivery in both
 -- tenants, so a lookup by it alone would find tenant B's row. Each names its
 -- own tenant's seeded workflow_ref.
@@ -334,6 +352,14 @@ INSERT INTO workflow_cause (tenant_id, outbox_id, ref_outbox_id, causation_origi
         '0d000000-0000-4000-8000-0000000009d1', 1),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000012b5', '0b000000-0000-4000-8000-0000000001b2',
         '0d000000-0000-4000-8000-0000000009d1', 2);
+
+-- workflow_walk_log (TICK-1957, ADR-024 D6): run a1 and run b1 each walked a
+-- step of the same id.
+INSERT INTO workflow_walk_log (tenant_id, run_id, walk_step_id, steps) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000001a1', '0d000000-0000-4000-8000-0000000019d1',
+        '{0d000000-0000-4000-8000-0000000019d1}'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000001b1', '0d000000-0000-4000-8000-0000000019d1',
+        '{0d000000-0000-4000-8000-0000000019d1}');
 
 -- One open waiting run per tenant (the D-3-29 waiting state), on the same
 -- signal id, so a lookup by it alone would find both tenants' refs.
@@ -422,6 +448,12 @@ INSERT INTO rfv_bool (tenant_id, field_id, record_id, ord, value) VALUES
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0a000000-0000-4000-8000-0000000000a1', 0, true),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000014b4', '0b000000-0000-4000-8000-0000000000b1', 0, false);
 
+-- TICK-1644 (ADR-019-A3): one version of the ticket type's action document in
+-- tenant A and two in tenant B.
+INSERT INTO entity_action_versions (tenant_id, entity_definition_id, version, doc, doc_sha256, published_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000006a1', 1, '{"actions": {}}', sha256('{"actions": {}}'), '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000006b1', 1, '{"actions": {}}', sha256('{"actions": {}}'), '0b000000-0000-4000-8000-0000000003b1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000006b1', 2, '{"actions": {"b": {}}}', sha256('{"actions": {"b": {}}}'), '0b000000-0000-4000-8000-0000000003b1');
 -- Comments and links (S12 P3-50, TICK-902). Tenant B comments on and links
 -- its own record whose id is tenant A's record a1, so a lookup by record id
 -- alone reaches tenant B's rows.
@@ -447,6 +479,7 @@ ALTER TABLE acl_versions ENABLE TRIGGER acl_versions_audit_commit_check;
 ALTER TABLE entity_definition_versions ENABLE TRIGGER entity_definition_versions_audit_commit_check;
 ALTER TABLE workflow_definitions ENABLE TRIGGER workflow_definitions_audit_commit_check;
 ALTER TABLE workflow_definition_versions ENABLE TRIGGER workflow_definition_versions_audit_commit_check;
+ALTER TABLE entity_action_versions ENABLE TRIGGER entity_action_versions_audit_commit_check;
 ALTER TABLE comments ENABLE TRIGGER comments_audit_commit_check;
 ALTER TABLE record_links ENABLE TRIGGER record_links_audit_commit_check;
 COMMIT;
@@ -492,7 +525,7 @@ INSERT INTO platform_audit_log (id, action, subject_type, subject_key, actor_sys
 RESET ROLE;
 INSERT INTO embedding_client_registry (client_id, display_name, kind, created_by) VALUES
     ('host-shared', 'Shared host app', 'browser', 'seed-operator'),
-    ('host-b-only', 'Sample host app', 'integration', 'seed-operator');
+    ('host-b-only', 'Sample host app', 'browser', 'seed-operator');
 COMMIT;
 -- TICK-815: the commit check on embedding_client is off for these bare fixture rows,
 -- in their own transaction, and back on before it commits.
@@ -574,8 +607,11 @@ INSERT INTO date_trigger_fired (tenant_id, record_id, definition_id, due_value, 
 -- rows, in their own transaction.
 BEGIN;
 ALTER TABLE portal_address DISABLE TRIGGER portal_address_platform_audit_commit_check;
+-- A sign-in under way lives ten minutes: these begin tomorrow, so that they
+-- outlive the run (TICK-1639).
 ALTER TABLE external_customer DISABLE TRIGGER external_customer_audit_commit_check;
 ALTER TABLE external_customer_domain DISABLE TRIGGER external_customer_domain_audit_commit_check;
+ALTER TABLE external_connection DISABLE TRIGGER external_connection_audit_commit_check;
 INSERT INTO principals (tenant_id, id, kind, email, enabled, synced_at) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000022a1', 'external', 'pat@outside.example.test', true, now()),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000022b1', 'external', 'pat@outside.example.test', true, now());
@@ -588,6 +624,12 @@ INSERT INTO external_customer (tenant_id, id, name) VALUES
 INSERT INTO external_customer_domain (tenant_id, domain, customer_id) VALUES
     ('0a000000-0000-4000-8000-00000000000a', 'outside.example.test', '0a000000-0000-4000-8000-0000000023a1'),
     ('0b000000-0000-4000-8000-00000000000b', 'outside.example.test', '0b000000-0000-4000-8000-0000000023b1');
+INSERT INTO external_connection (tenant_id, id, customer_id, label, issuer, client_id, client_secret_ref) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000027a1', '0a000000-0000-4000-8000-0000000023a1', 'Shared Customer', 'https://idp.outside.example.test', 'nava', 'shared-customer'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000027b1', '0b000000-0000-4000-8000-0000000023b1', 'Shared Customer', 'https://idp.outside.example.test', 'nava', 'shared-customer');
+INSERT INTO external_login_state (tenant_id, state_hash, connection_id, browser_hash, nonce, code_verifier, created_at, expires_at) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', sha256('state'), '0a000000-0000-4000-8000-0000000027a1', sha256('browser'), 'nonce', 'verifier', now() + interval '1 day', now() + interval '1 day'),
+    ('0b000000-0000-4000-8000-00000000000b', sha256('state'), '0b000000-0000-4000-8000-0000000027b1', sha256('browser'), 'nonce', 'verifier', now() + interval '1 day', now() + interval '1 day');
 INSERT INTO external_identity (tenant_id, id, principal_id, method, subject, customer_id, email_domain, state) VALUES
     ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000024a1', '0a000000-0000-4000-8000-0000000022a1', 'email', 'pat@outside.example.test', '0a000000-0000-4000-8000-0000000023a1', 'outside.example.test', 'active'),
     ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000024b1', '0b000000-0000-4000-8000-0000000022b1', 'email', 'pat@outside.example.test', '0b000000-0000-4000-8000-0000000023b1', 'outside.example.test', 'active');
@@ -612,4 +654,60 @@ INSERT INTO external_consent (tenant_id, identity_id, version) VALUES
 ALTER TABLE portal_address ENABLE TRIGGER portal_address_platform_audit_commit_check;
 ALTER TABLE external_customer ENABLE TRIGGER external_customer_audit_commit_check;
 ALTER TABLE external_customer_domain ENABLE TRIGGER external_customer_domain_audit_commit_check;
+ALTER TABLE external_connection ENABLE TRIGGER external_connection_audit_commit_check;
+COMMIT;
+
+-- TICK-1664 (S85 P23-02): one secret, one wrap and one connector per tenant,
+-- all under the same key and names. Not real ciphertext.
+-- Tenant B's second secret (...28b2) has no wrap (TICK-1665), so that no foreign
+-- key refuses its delete: only the tenant check can.
+BEGIN;
+ALTER TABLE tenant_secret DISABLE TRIGGER tenant_secret_audit_commit_check;
+ALTER TABLE tenant_adapter DISABLE TRIGGER tenant_adapter_audit_commit_check;
+INSERT INTO tenant_secret (tenant_id, id, kind, version, ciphertext) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound_hmac', 1, sha256('value')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b2', 'inbound_hmac', 1, sha256('value'));
+INSERT INTO tenant_secret_key (tenant_id, secret_id, kek_id, secret_version, wrapped_dek) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000028a1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key')),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000028b1', 'inbound:local:s1:00000000000000000000000000000001', 1, sha512('key'));
+INSERT INTO tenant_adapter (tenant_id, adapter_key, id, enabled, adapter_version) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'webhook.generic', '0a000000-0000-4000-8000-0000000029a1', true, 1),
+    ('0b000000-0000-4000-8000-00000000000b', 'webhook.generic', '0b000000-0000-4000-8000-0000000029b1', true, 1);
+ALTER TABLE tenant_secret ENABLE TRIGGER tenant_secret_audit_commit_check;
+ALTER TABLE tenant_adapter ENABLE TRIGGER tenant_adapter_audit_commit_check;
+COMMIT;
+
+-- TICK-1348 (S37 P13-10): each tenant's AI settings, model, agent and one open
+-- agent run with everything a run can have, all under the same names. Tenant B
+-- has a second run (...30b2). Not real keys or hashes. The runs are open, so
+-- nava_purge must see none of it.
+BEGIN;
+ALTER TABLE tenant_ai_settings DISABLE TRIGGER tenant_ai_settings_audit_commit_check;
+ALTER TABLE ai_model_config DISABLE TRIGGER ai_model_config_audit_commit_check;
+ALTER TABLE agent_version DISABLE TRIGGER agent_version_audit_commit_check;
+INSERT INTO tenant_ai_settings (tenant_id, turn_text_retention_days) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 0),
+    ('0b000000-0000-4000-8000-00000000000b', 0);
+INSERT INTO ai_model_config (tenant_id, id, version, role, adapter, base_url, model, created_by) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000031a1', 1, 'triage', 'ai.openai_compatible', 'https://models.example.test', 'm', '0a000000-0000-4000-8000-0000000003a1'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000031b1', 1, 'triage', 'ai.openai_compatible', 'https://models.example.test', 'm', '0b000000-0000-4000-8000-0000000003b1');
+INSERT INTO agent_version (tenant_id, agent_key, version, id, source, spec) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', 'triage', 1, '0a000000-0000-4000-8000-0000000032a1', 'tenant', '{}'),
+    ('0b000000-0000-4000-8000-00000000000b', 'triage', 1, '0b000000-0000-4000-8000-0000000032b1', 'tenant', '{}');
+INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version, model_config_id, model_config_version, autonomy) VALUES
+    ('0a000000-0000-4000-8000-00000000000a', '0a000000-0000-4000-8000-0000000030a1', 'shared-run-key', 'shared-workflow', '0d000000-0000-4000-8000-0000000030d1', '0a000000-0000-4000-8000-0000000000a1', 'triage', 1, '0a000000-0000-4000-8000-0000000031a1', 1, 'suggest'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b1', 'shared-run-key', 'shared-workflow', '0d000000-0000-4000-8000-0000000030d1', '0b000000-0000-4000-8000-0000000000b1', 'triage', 1, '0b000000-0000-4000-8000-0000000031b1', 1, 'suggest'),
+    ('0b000000-0000-4000-8000-00000000000b', '0b000000-0000-4000-8000-0000000030b2', 'second-run-key', 'shared-workflow', '0d000000-0000-4000-8000-0000000030d1', '0b000000-0000-4000-8000-0000000000b1', 'triage', 1, '0b000000-0000-4000-8000-0000000031b1', 1, 'suggest');
+INSERT INTO agent_run_key (tenant_id, run_id, key) SELECT tenant_id, id, sha256('key') FROM agent_run;
+INSERT INTO agent_payload (tenant_id, run_id, mac, encoding, bytes) SELECT tenant_id, id, sha256('mac'), 'json/plain', 'text' FROM agent_run;
+INSERT INTO agent_turn (tenant_id, run_id, turn_no, role, content, content_hash, prev_hash, hash)
+    SELECT tenant_id, id, 1, 'assistant', '"text"', sha256('c'), sha256('p'), sha256('h') FROM agent_run;
+INSERT INTO agent_action (tenant_id, run_id, call_no, kind, target, policy, idempotency_key)
+    SELECT tenant_id, id, 1, 'record.update', '{}', 'needs_approval', run_key || ':1' FROM agent_run;
+INSERT INTO ai_suggestion (tenant_id, id, run_id, call_no, payload, expires_at)
+    SELECT tenant_id, id, id, 1, '{}', now() + interval '1 day' FROM agent_run;
+ALTER TABLE tenant_ai_settings ENABLE TRIGGER tenant_ai_settings_audit_commit_check;
+ALTER TABLE ai_model_config ENABLE TRIGGER ai_model_config_audit_commit_check;
+ALTER TABLE agent_version ENABLE TRIGGER agent_version_audit_commit_check;
 COMMIT;

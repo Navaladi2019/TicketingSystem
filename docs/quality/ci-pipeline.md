@@ -71,8 +71,9 @@ module. Remove the ratchet (`TSRV_LINT_NEW`) when the backlog below is fixed.
 | nolintlint | 1 | `authz/workload_a2_test.go` 60 (unused `//nolint:staticcheck`) |
 | staticcheck | 1 | `authz/policy_test.go` 229 (QF1002 tagged switch) |
 `lint`, `unit`, `temporal-server`, `integration`, `commit-check-budget`
-and `stack` run as six parallel jobs (the ones a pull request needs, see "In
-GitHub" below), each a separate check (decision log, 2026-10-20). Inside each job, steps follow the
+`stack` and `stack-stories` run as seven parallel jobs (the ones a pull request needs, see "In
+GitHub" below), each a separate check (decision log, 2026-10-20) but the last two, which
+share the check `stack` ("The stack cases in two jobs" below). Inside each job, steps follow the
 order above and the first failure stops the job, with one exception in
 `stack`. The `stack` job builds the images once (`make image-ci`) and then runs
 three phases in turn, each on a fresh compose stack that is torn down
@@ -82,6 +83,47 @@ cases (idempotent, dbroles, hba) and the `job=stack-internal` case (the
 internal overlay). The second and third phases run even when an earlier phase
 failed, so one red run reports all three. Until TICK-563 the last two were the
 jobs `stack-db` and `stack-internal`, which each rebuilt the same images.
+
+**The stack cases in two jobs (TICK-1979).** On a full run the slowest story
+cases (`job=stack-stories`) run in the job `stack-stories`, beside `stack`, on
+a runner and a fresh stack of their own. In one job, all cases took 35 to 51
+minutes by runner speed alone, and runs 52942553223 and 52987168200 were
+cancelled at 60 with no test failed. Case minutes in 11 full runs of
+2026-12-31, if they had been split this way:
+
+| | Fastest run | Median | Slowest run |
+|---|---|---|---|
+| `stack-stories`: `console_e2e`, `s78_date_triggers`, `s22_s29_acceptance`, `s90_workflow_drafts`, `s87_workflow_builder` | 17 | 19 | 26 |
+| `stack`: every other `job=stack` case | 18 | 19 | 25 |
+
+Each job adds 3 to 12 minutes before its first case, by how the images are
+built, and `stack` about 3 for its second and third phases. Three full
+runs of the split took 36.0, 38.5 and 39.5 minutes (`stack`) and 33.2, 29.4 and
+30.2 (`stack-stories`). So `s88_workflow_retry` (103 s), which came later, and
+`s89_workflow_runs` (210 s) moved to `stack-stories` too.
+
+- **Which job runs a case:** the `job=` of its header. A slow story kit that
+  seeds its own data goes to the shorter job. When one job passes 40 minutes,
+  move a case; don't raise the limit.
+- **A case brings its own data:** the cases of the other job never ran on its
+  stack. The first full run of the split failed for this in the cross-role
+  journey of `console_e2e`: it needed another open ticket in the fulfiller's
+  queue, which earlier cases used to leave there. It now creates one.
+- **No case is lost:** `TestEveryCaseRunsOnceInAFullRun` fails when a case would
+  run in no job or in two, and when a smoke case would leave the fast runs.
+- **What blocks a merge:** `main` requires the check `stack`. The job
+  `stack-verdict` reports it and is red unless both jobs did what the `changes`
+  job decided (`scripts/ci/stack-verdict.sh`). The `stack` job's own check is
+  named `stack-platform`.
+- **A lint-only run reports no `stack`:** a pull request into `main` needs
+  `ci:run` or `ci:full` before `stack` appears, unless its diff is docs-only.
+  Otherwise that run's green `stack` would open the merge while a full run on
+  the same commit is going. The name is computed, as for `isolation`
+  (TICK-1146), and `required.yaml` pins it.
+- **Failure output:** the traces are in the artifact `stack-playwright-report` or
+  `stack-stories-playwright-report`, the container logs in the job's step "Logs
+  on failure".
+
 `commit-check-budget` runs `TestCommitCheckBudget` alone on a runner of its
 own (`make test-commit-check-budget`, `scripts/ci/commit-check-budget.sh`),
 whenever `integration` runs. The test measures ADR-004-E3's absolute µs
@@ -118,7 +160,7 @@ there; production files never set them.
 
 **Time budget: under 5 minutes wall clock on a warm cache.** What keeps it there:
 - Each job restores its own Go module and build cache (`actions/cache`, key per
-  job and commit, falling back to the newest entry), so `go vet`, `go test` and
+  job, `go.sum`, `go.mod` and UTC day, falling back to the newest entry, TICK-1890), so `go vet`, `go test` and
   the temporal-server tests compile only what changed. The lint and
   temporal-server jobs also cache the golangci-lint cache and the pinned tools (`~/go/bin`, keyed on the
   Makefile, which holds the versions). The cache paths hold `~/go/pkg/mod`, so
@@ -164,10 +206,10 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 | `stack` | 835 s / 1,399 s | 947 s / 1,474 s | 299 s / 678 s (758 s in cancelled run 41278740124) | 480 s / 719 s | 60 (was 50, TICK-1538; 40, TICK-1472; 35; 25) |
 | `stack-db` | 381 s / 793 s | 409 s / 789 s | 254 s / 652 s | 43 s / 55 s | 25 |
 | `stack-internal` | 432 s / 795 s | 356 s / 742 s | 256 s / 684 s | 34 s / 47 s | 25 |
-| `lint` | under 5 min | | | | 20 (was 10, TICK-1379) |
+| `lint` | 3 to 12 min with its cache, 12 to 20 min without ("**lint without its cache**" below) | | | | 30 (was 20, TICK-1890; 10, TICK-1379) |
 | `unit` | 5 to 6 min with a warm Go build cache; 9 min 59 s in PR #1254 and cancelled at 10 on `main` (run 48773118046, attempt 1) and PR #1270 after the Go 1.27.5 upgrade left every cache stale (TICK-1527). Only a green `unit` on `main` saves a new cache | | | | 20 (was 10, TICK-1527) |
 | `integration` | 254 s / 581 s over 39 green runs of every branch, 2026-11-07 to 11-11; p95 580 s (TICK-701). Full runs with the isolation suite still in this job took 9.5 to 14 min and were cancelled at 15 (TICK-1003). Over the last 100 `ci` runs (69 green integration jobs, 2026-11-19 to 11-20): 390 s / 800 s, p50 569 s, p90 716 s, and attempt 1 of run 44691312477 cancelled at 15 with no failing test; the serial shared group was the long pole, so `internal/server` got its own cluster (TICK-1021): 391 s in `ci:full` run 44771237892, so 15 is a hang guard with 130 % margin. 58 green runs on 2026-11-27: 395 s / 884 s, p50 535 s, p95 858 s; `main` alone 395 s / 682 s; run 46064898762 (PR #931) cancelled at 15 with every group `ok` (TICK-1199, see **integration budget** below) | | | | 20 (was 15, before that 10) |
-| `integration-solo` | 8 to 16 min by runner speed (TICK-1472, "**Measured for TICK-1472**" below) | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
+| `integration-solo` (two runners, TICK-1890) | see "**Measured for TICK-1890**" below; 8 to 21 min on one runner before | | | | 28 (was 20), `go test -timeout` 20m (was 14m) |
 | `isolation-not-needed` (check name `isolation`) | a pull request with a docs-only diff and no suite run (TICK-1193): one `make isolation-not-needed`, seconds | | | | 5 |
 | `isolation` | full runs and every `ci:run`/`ci:full` pull request run (TICK-1003, TICK-1146): the suite 148 s and `test-integration-cleanup` 50 to 76 s in run 44604840061; measured job times in the TICK-1003 pull request | | | | 15 |
 | `temporal-server` | about 4 min (run 42169424211, PR #484: tests 143 s, golangci-lint 19 s cold) | | | | 10 |
@@ -258,6 +300,56 @@ stayed at 20 for both until TICK-1472.
   stopping it cannot leave a half-installed package; Playwright then installs, and
   fetches whatever is missing.
 
+**Measured for TICK-1890.** Run 52139260517 (PR #1524, docs only) hit the 20m
+`go test` limit in `solo-server-2` with no test failing. Sample: 197
+`integration-solo` jobs, 2026-12-16 to 12-27. Three hit the limit, all on
+12-27: 52071316208 (`main`), 52092440754 and 52139260517. Two causes multiply:
+
+| `internal/server` shards 1 / 2 / 3 | Tests | Fast runner | Slow runner |
+|---|---|---|---|
+| 2026-12-16 | 802 to 805 | 336 / 367 / 359 s (49687048132) | 700 / 805 / 715 s (49818464312) |
+| 2026-12-27 | 1,029 to 1,034 | 511 / 512 / 567 s (52115720159) | 1,103 / 1,200 / 1,128 s (52139260517) |
+
+- **Growth:** the three shards together grew about 50 % in 11 days on a fast
+  runner. `records/pipeline` grew too, from 338 to 449 s. The first two timeouts
+  came before #1515 and #1517 merged.
+- **Runner speed:** a slow runner takes about 2.1 times as long. On 2026-12-27,
+  19 of 61 runs had a shard at 1,000 s or more.
+- **Fix:** the job runs on two runners (`matrix.half`, `NAVA_IT_PART=solo-1` and
+  `solo-2`). `internal/server` has six shards: four on the first runner, two on
+  the second with `groupsync` (two) and `records/pipeline` (now two). More
+  shards on one runner would not help, since it is short of CPU (TICK-1228).
+- **Limits:** unchanged. The alert line is back to the default 900 s.
+- **Guards:** `TestSoloHalvesRunEveryShardOnce` fails when a shard is in
+  neither half or in both. Each half gives `suiteran` the tests the other half
+  runs (`-skip`), so an isolation suite that no shard was dealt fails in both
+  halves (`TestSoloHalvesExpectEveryTestNotInTheOtherHalf`).
+- **After:** in run 52156997823 the `internal/server` groups took 322 / 383 /
+  335 / 324 s on the first runner and 329 / 328 s on the second, with
+  `records/pipeline` at 291 / 276 s and `groupsync` at 115 / 135 s. The jobs took
+  504 and 434 s. Neither was one of the slowest runners.
+- **When a half is over the alert line again:** move shards between
+  `solo_half_1` and `solo_half_2` in `scripts/ci/test-integration.sh`, or add a
+  third half.
+
+**lint without its cache (TICK-1890).** Run 52142652462 (PR #1509) hit the
+20-minute limit 1,207 s in, during the last step, with every check passed.
+Sample: 58 green `lint` jobs of 2026-12-27.
+
+| Go and golangci-lint cache | Green jobs | Job time |
+|---|---|---|
+| Restored | 38 | 170 to 603 s |
+| None found | 20 | 723 to 1,176 s |
+
+- **Where the time goes:** in the cut-off run `go vet` took 97 s, `go vet` per
+  build-tag set 494 s and golangci-lint 493 s, 90 % of the job.
+- **Why there was no cache:** the repository is at GitHub's 10 GB cache limit
+  (10.7 GB on 2026-12-27). One set of `main`'s Go caches is about 7.4 GB, 3.6 GB of
+  it `unit`, and until TICK-1890 every push to `main` wrote a new set, so GitHub evicted entries that were
+  still in use. The `lint` entry saved at 16:13 was gone at 16:26.
+- **Fix:** the limit is 30 minutes, about 50 % above the slowest run. The
+  evictions themselves are the second fix: "Go caches are saved once a day" below.
+
 **Acceptance.** `integration` takes at most 80 % of its timeout on five
 consecutive runs on `main`. With a 20-minute timeout that is 960 s; the last
 ten green runs on `main` took 395 to 682 s. To read it:
@@ -320,9 +412,45 @@ What TICK-400 changed:
   manual run or schedule on `main`, and false everywhere else. `make image-ci`
   sets `cache-to` only when `CACHE_WRITE=true`, and the Go caches are split
   into `actions/cache/restore` and `actions/cache/save`, with the save step
-  gated on `CACHE_WRITE`. Every other ref reads `main`'s entries, which stay
+  gated on `CACHE_WRITE` (since TICK-1890 at most once a day, see "Go caches
+  are saved once a day" below). Every other ref reads `main`'s entries, which stay
   warm. A story branch whose `go.sum` differs from `main` misses only the
   dependency layers, as it would have anyway.
+- **Go caches are saved once a day (TICK-1890).** The key ends in the UTC day
+  the `runner` job read (`cache_day`), and a job skips the save when that day's
+  entry exists. With a key per commit every push to `main` wrote a new set of
+  7.4 GB (`unit` 3.6, `integration` 1.3, `lint` 1.2, `temporal-server` 0.7,
+  `stack` 0.3, `commit-check-budget` 0.2, `changes` 0.01; sizes of 2026-12-28,
+  13 pushes on 2026-12-27), and GitHub evicted entries still in use.
+  **The total stays at the 10 GB limit:** 10.7 GB at 20:10 UTC on 2026-12-28.
+  Next to the one Go set that is 2.4 GB of image layers and about 1 GB of npm,
+  tool, `story-branches` and per-pull-request caches. The daily full run wrote
+  2.0 GB of those layers, because it builds the real Dockerfiles; the thin
+  builds after it read only about 0.1 GB of layers. So GitHub still evicts, least
+  recently used first. The day's Go entries are read by most runs and stayed:
+  all seven were there at 20:10, `lint`'s from 03:50. For a while after the
+  day's first save the previous day's set competes too; it is the least
+  recently used. A changed `go.sum` or
+  `go.mod` starts a new set the same day: a new Go version can leave `go.sum` as
+  it was, and the old build cache is useless to it.
+  `story-branches` (12 MB) keeps a key per commit.
+  The price is a cache up to a day old. Green jobs of 2026-12-27, by Go files
+  changed since the cache they restored was saved (a day of pushes to `main`
+  changed 105 to 258 on busy days):
+
+  | Job | Under 10 files | 30 to 79 | 80 to 199 | No cache |
+  |---|---|---|---|---|
+  | `lint` | 263 s (37 jobs) | 545 s (11) | 352 and 536 s (2) | 880 s (20) |
+  | `unit` | 558 s (24) | 716 s (11) | 646 s (4) | none seen |
+  | `integration` | 612 s (24) | 651 s (12) | 563 s (3) | none seen |
+
+  Medians, on mixed runner speeds. `TestGoCachesAreSavedOnceADay` keeps the rule.
+
+  `lint` on 2026-12-28, the first day with daily saves: all 67 green jobs that
+  started after the entry was saved restored it, and took 167 to 689 s (median
+  385). By changed Go files: 270 s under 10 (14 jobs), 402 s at 30 to 79 (45),
+  518 s at 80 to 199 (7); one job's count is unknown. The three jobs before the
+  entry existed took 644 to 913 s.
 - `stack` goes to 35 minutes. Its cold-cache worst case adds the worst steps
   seen: build 760 s, stack up 47 s, cases 720 s, set-up, reports, teardown
   and post steps about 70 s, total about 1,600 s (27 min). 35 minutes leaves
@@ -356,8 +484,8 @@ The measured run of this change is in its PR description. TICK-1472 raised it to
 Revisit when:
 
 - a green `stack` run exceeds 32 minutes: split the `stack` cases across two
-  jobs, or move `make image-ci` into its own job that hands the images to
-  them as an artifact;
+  jobs (done, TICK-1979), or move `make image-ci` into its own job that hands
+  the images to them as an artifact;
 - the image build on a `main` run stays under 4 minutes: lower `stack` back
   towards 25;
 - the `stack` cases alone pass 15 minutes. They grew from about 600 s to about
@@ -394,7 +522,8 @@ Four kinds of group run at once (TICK-153 O3, TICK-1021): dbtest's top-level
 tests, dealt round-robin over the shard clusters, one `go test -run` each; each
 `NAVA_IT_SOLO` entry `<package>[:<n>]` (default `./internal/server:3
 ./internal/groupsync:2 ./internal/records/pipeline:1`, TICK-1199,
-TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo`, while
+TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo-1` and
+`solo-2` with more shards, TICK-1890, while
 `integration` runs the rest with `NAVA_IT_PART=rest`) as `<n>` (else
 `NAVA_IT_SOLO_SHARDS`, default 2) `go test -run` shards, its
 top-level tests dealt round-robin, each shard on a cluster of its own
@@ -596,6 +725,8 @@ rule for `internal/workflow/testdata/`), so the gate always runs.
 | Test (`internal/workflow/interp`) | Fails when |
 | --- | --- |
 | `TestReplayRecordedHistories` | a recorded history no longer replays: the change alters the commands a run already produced (non-determinism) |
+| `TestReplayAcceptanceHistories` | a history that an acceptance kit exported from a real stack (`docs/acceptance/*/history-*.json`, listed in `wantAcceptanceHistories`) no longer replays, is missing or is not listed (TICK-1346) |
+| `TestFailedHistoriesNeedTheirGetVersion` | `failed-apply.json` or `failed-next.json` no longer replays, or replays even without the `GetVersion` around the close of a failed run (ADR-024 CI-6) |
 | `TestHistorySetRequired` + the set check in every gate test | a history in `wantHistories` is missing, the directory holds fewer, or a file is not listed. An empty glob is never green |
 | `TestReplayCatchesNonDeterminism` | a deliberate non-deterministic change (an extra activity before the timer) replays green, so the gate would miss one |
 | `TestReplayGetVersionKeepsHistoriesGreen` | the same change behind `workflow.GetVersion` fails replay |
@@ -725,6 +856,7 @@ cannot read `env`, so the daily cron string is repeated where a job needs it
 | `isolation` job: `test-ci-isolated-down`, `test-integration-cleanup` | as the suite | yes |
 | `stack` phase 1: `tier=smoke` cases | yes, by area | yes, every area |
 | `stack` phase 1: every other case (CI-5 `identity_attacks`, CI-6 and CI-7 `sdk`, `temporal_custody`, `temporal_handshake`, `temporal_isolation`, `temporal_operator_reach`, `onboard`, `demo_outbox`, `s8_entity_types`, `s9_records`, `s14_*`, `keycloak_restart`, `trace`, `logs`, `redact`, `interpreter`, `pgbouncer`) and the `ci5-report` and `ci6-report` uploads | no (`STACK_TIER=smoke`) | yes (`STACK_TIER=all`) |
+| `stack-stories`: `console_e2e`, `s22_s29_acceptance`, `s78_date_triggers`, `s87_workflow_builder`, `s88_workflow_retry`, `s89_workflow_runs`, `s90_workflow_drafts` | no (job skipped) | yes |
 | `stack` phase 2 (`stack-db`: `dbroles`, `hba`, `idempotent`) | no | yes |
 | `stack` phase 3 (`stack-internal`: the internal overlay) | no | yes |
 
@@ -809,7 +941,7 @@ stages `cichanged` picks and writes `unit`, `integration` and `stack` as
 | always | `changes`, `lint`, `story-branches` |
 | `ci-unit` | `unit`, `temporal-server` (and `coverage`, which adds `integration`) |
 | `ci-integration` | `integration` |
-| `ci-stack` | `stack` (phase 1; phases 2 and 3 on a full run) |
+| `ci-stack` | `stack` (phase 1; phases 2 and 3 on a full run), and `stack-stories` on a full run |
 
 A diff of only documentation (`.md` and `.html` outside a Go package and
 `testdata`) needs `ci-lint` alone; the `TestCIStages` subtest "docs-only diff runs no unit,
@@ -845,7 +977,7 @@ names turns areas on by kind: a Go package in no area, `temporal-server/` and a
 case of no area turn on none; anything else (`go.mod`, the Makefile, the pins,
 compose files, the case runner, a file no rule knows) turns on every area.
 `make ci-stages` writes the result as the `areas` output (`all`, `none` or a
-list); the three `make stack-tests` steps get it as `AREAS`, and
+list); the four `make stack-tests` steps get it as `AREAS`, and
 `deploy/compose/test/run-cases.sh` prints `SKIP <case> (area <x> not touched)`
 for each skipped case. Without `AREAS` (locally) every case runs. Every area
 runs on a full run (`CI_FULL=1`: `ci:full`, a manual run, the daily run) and
@@ -888,9 +1020,10 @@ copies the binary onto the real final stage.
 
 | Run | Images |
 |---|---|
-| Push to `main` | Real Dockerfiles, always. `make ci-binaries` runs too, so the Go cache `main` saves is warm for the next PR's build. |
-| PR changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
-| Any other PR, or a manual run on another branch | Thin |
+| The daily run, or a manual run on `main` | Real Dockerfiles, always |
+| Push to `main` | By the same rule as a PR (TICK-652). `make ci-binaries` always runs, so the Go cache `main` saves is warm for the next PR's build. |
+| PR or push changing a `deploy/**/Dockerfile`, `Dockerfile.ci`, `make/stack.mk`, `scripts/ci/base-sources.sh`, `fetch-base-images.sh` or `retry-registry.sh` there, `.dockerignore`, `go.mod`, `go.sum`, the root `package.json` or `package-lock.json`, an npm workspace's `package.json` (the root `package.json`'s `workspaces`), or a `build:` block of `compose.yaml` or `deploy/compose/*.yaml` | Real Dockerfiles |
+| Any other PR or push, or a manual run on another branch | Thin |
 | Manual run with the `images` input `real` or `thin` | As chosen (ignored on `main`) |
 
 The `changes` job decides (`cichanged -images`, through `make ci-stages`'s
@@ -905,7 +1038,7 @@ ci-binaries` builds `.ci-bin/nava-worker-interptest` with `-tags interptest`,
 `make image-ci IMAGE_THIN=1` tags it from `Dockerfile.ci`'s
 `nava-worker-interptest` target (the nava-worker final stage), and with
 `NAVA_INTERPTEST_PREBUILT=1` the cases start it without `--build`. With real
-images they still build it from the real Dockerfile with `compose up --build`.
+images `make image-ci` builds it from the real Dockerfile (TICK-1854).
 A thin run therefore does no `go build` in Docker. What a thin run no longer
 proves, the real build stage, is accepted risk AR-TICK-628-01.
 
@@ -1199,9 +1332,24 @@ runs in 2026-11), so that choice no longer holds.
 - `make buildkit-pull` pulls the BuildKit image before the buildx builder is made
   and passes it on as `BUILDKIT_IMAGE`. A persistent `nava-ci` builder keeps the
   BuildKit it was made with until it is removed.
-- Dockerfiles name their base images by source, tag and digest. They
-  have one source, and buildx pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
+- Dockerfiles name their base images by first source, tag and digest, and buildx
+  pulls them, not `pull-images.sh`. `make check-pins` fails on a `FROM`
   that names Docker Hub or another digest for an image in the table.
+- **Second source for base images (TICK-1854).** ECR Public limits downloads per IP
+  address, and GitHub's runners share theirs. On 2026-12-26 and 27 it answered
+  `toomanyrequests: Data limit exceeded` to every try of several runs. So when
+  a registry refuses, `make image-ci` moves all the base images it serves to their next
+  source in `docs/pins.md` and builds again at once
+  (`scripts/ci/base-sources.sh`). This also covers a layer refused in the middle
+  of the bake. A buildx named context replaces the `FROM` ref, by the same
+  digest, so the Dockerfiles don't change and other bytes fail the build. The
+  step ends with one line per image, `base-sources: <FROM ref> from <source>@<digest>`.
+  When both refuse, the error names both. Docker Hub isn't asked while ECR Public
+  answers. The acceptance kits' `fresh-stack.sh` does the same (TICK-1890).
+  `make prebuilt-publish` and `make image` still use the first source only.
+- `make image-ci` always builds `nava-worker-interptest`, also with the real
+  Dockerfiles, because `docker compose up --build` in the interpreter cases would
+  ask ECR Public only. CI sets `NAVA_INTERPTEST_PREBUILT=1`.
 - **Base image refusals.** A bake asks for all its base images in the same instant,
   and on 2026-12-16 ECR Public refused that burst with "429 Too Many Requests"
   (run 49925044236). So `make image-ci` first runs
@@ -1220,8 +1368,21 @@ runs in 2026-11), so that choice no longer holds.
   TICK-1472: we keep no copies of third-party images. Look at it again if it
   fails a run. BuildKit comes from ECR Public first.
 
-Not covered: the acceptance workflows (`acceptance-*.yml`) and a plain
-`docker compose up` pull from Docker Hub as before.
+- **Acceptance kits (TICK-1642).** `scripts/acceptance/fresh-stack.sh` does the same
+  three things, on a laptop too: it fetches the base images one at a time, builds
+  with `docker buildx bake` under `retry-registry.sh`, with the second source
+  above (TICK-1890), and pulls the registry images
+  with `pull-stack-images.sh`, all before it removes the old stack. ECR Public had
+  refused its build on PRs #1472 and #1484 (run 51945798854).
+  When the operator profile starts, it also runs `pull-openobserve.sh`, so
+  OpenObserve has its second source in the kits too (TICK-1678; ECR Public refused it
+  in run 52643568179). Each source gets one try, as in the `stack` job.
+  It stops at the start if only `.env` sets `COMPOSE_FILE`: export it, because the
+  bake doesn't read it from there.
+
+Not covered: an acceptance workflow that does not start its stack with
+`fresh-stack.sh` (`acceptance-s21`), and a plain `docker compose up`, which is also
+the second start of `acceptance-s23`, pull as before.
 
 Tests: `tools/ci/pullimages` runs the real script and
 `scripts/ci/test-integration.sh` against a fake `docker` on PATH (in `make
@@ -1230,7 +1391,8 @@ persistent outage (exit 3, registry and image named, annotation), the try
 bound, a local image, that `test-integration.sh` creates nothing after a failed
 pull, the order of the sources, and that no image in `compose.yaml` (except
 PgBouncer and the Temporal UI) or a Dockerfile depends on Docker Hub alone. `deploy/compose/image_build_retry_test.go`
-covers the build retry and the one-at-a-time fetch.
+covers the build retry, the one-at-a-time fetch and `fresh-stack.sh`, and
+`base_image_sources_test.go` next to it the second source.
 
 ### Story branches (TICK-322)
 
@@ -1354,12 +1516,12 @@ the input/variable precedence, the fork rule and the unknown values.
 | integration clusters | removed by their scripts | the same, now with `docker rm -v` (the postgres image's anonymous data volume went unremoved before), and labelled `nava.ci.owner=nava-ci-<run id>` for the cleanup |
 | after the run | the VM is discarded | the `self-hosted-cleanup` job (below) |
 
-**The cleanup job.** `self-hosted-cleanup` needs `integration` and `stack`
+**The cleanup job.** `self-hosted-cleanup` needs `integration`, `stack` and `stack-stories`
 (the self-hosted jobs that use Docker), runs on
 `[self-hosted, wsl]` with `if: always()` whenever the runner is self-hosted,
 so it runs after a green, a red and a cancelled run alike. `make
-ci-self-hosted-cleanup ID=ci-<run id>` (`scripts/ci/self-hosted-cleanup.sh`)
-removes:
+ci-self-hosted-cleanup ID=ci-<run id>` (`scripts/ci/self-hosted-cleanup.sh`),
+run a second time with `ID=ci-<run id>-stories` for `stack-stories`, removes:
 
 - the containers (with their anonymous volumes), named volumes and networks
   labelled `com.docker.compose.project=nava-ci-<run id>` or `...-int` (the
@@ -1388,9 +1550,10 @@ removed by the job: the next job's `actions/checkout` cleans the workspace
 time. The per-run project, tag and port slot mean a second runner on the same
 Docker host, or the owner's own stack running beside a CI run, does not
 collide: every host port `compose.yaml` publishes has a variable
-(`OPENOBSERVE_PORT` and `PROMETHEUS_PORT` since TICK-641; the first
+(`OPENOBSERVE_PORT` and `PROMETHEUS_PORT` since TICK-641, `ALERTMANAGER_PORT`
+since TICK-1804; the first
 self-hosted run failed on `Bind for 127.0.0.1:9091 failed: port is already
-allocated` before), and the defaults stay 5080 and 9091 for local use.
+allocated` before), and the defaults stay 5080, 9091 and 9093 for local use.
 
 **Parallel jobs on the WSL host.** GitHub hands each job to an idle runner
 with matching labels, and one runner process runs one job at a time. With one

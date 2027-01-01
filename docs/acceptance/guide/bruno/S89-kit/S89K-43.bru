@@ -1,0 +1,25 @@
+meta {
+  name: S89K.43 Check 4: the second administrator, who may not: one run, without a result
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_salary}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s89k_admin2_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  test('the workflow that starts on a high salary is not there', () => expect(items.map(({ id, ...i }) => ({ ...i, started_at: Number.isNaN(Date.parse(i.started_at)) ? i.started_at : 'a time' }))).to.eql([
+    { workflow: { key: 's89k_branches_' + N.v('s89k_run'), name: null }, state: 'finished', result: null, can_open: true, retry_of: null, started_at: 'a time' },
+  ]));
+  test('no next page', () => expect(N.json()).to.not.have.property('next_cursor'));
+}

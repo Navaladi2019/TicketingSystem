@@ -58,7 +58,10 @@ func openobservePin(t *testing.T) (repo, tag, digest string) {
 // contains a word of $FAKE_REFUSE and sleeps 60 s, ignoring SIGTERM when
 // $FAKE_STUBBORN is set, for one that contains a word of $FAKE_HANG; `image inspect` reports $FAKE_DIGEST, when
 // set, for the refs that contain $FAKE_DIGEST_FOR, and otherwise the digest
-// pulled; `run` prints $FAKE_VERSION; `compose config` prints three services.
+// pulled; `run` prints $FAKE_VERSION; `compose config` prints three services, or
+// $FAKE_SERVICES; `compose up` also logs the OPENOBSERVE_REPO it got;
+// a bake and `compose build` run $FAKE_BAKE; a buildx build or bake fails for a
+// registry in $FAKE_REFUSE_BUILD.
 const fakeDocker = `#!/bin/sh
 printf '%s\n' "$*" >>"$FAKE_LOG"
 for ref; do :; done
@@ -80,15 +83,29 @@ image)
 run) echo "openobserve $FAKE_VERSION" ;;
 compose)
     case " $* " in
+    *" build "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
     *" config --images "*) printf 'registry.example.test/db:1\nnava/nava-core:dev\nopenobserve:1@sha256:0\n' ;;
-    *" config "*) printf 'postgres\nopenobserve\nprometheus\n' ;;
+    *" config "*) printf '%s\n' ${FAKE_SERVICES:-postgres openobserve prometheus} ;;
+    *" up "*) echo "up with OPENOBSERVE_REPO=${OPENOBSERVE_REPO:-unset}" >>"$FAKE_LOG" ;;
     esac ;;
 buildx)
     case " $* " in
     *" --print "*)
         printf '      "context": ".",\n      "dockerfile": "deploy/compose/nava-core/Dockerfile",\n'
         printf '      "context": "temporal-server",\n      "dockerfile": "Dockerfile",\n' ;;
-    *" bake "*) [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
+    *" build "* | *" bake "*)
+        # The registry of a build: Docker Hub when a build context replaces the
+        # base images, else that of the FROM line on stdin, else ECR Public.
+        case " $* " in
+        *"=docker-image://docker.io/"*) h=docker.io ;;
+        *" - "*) read -r _ h; h=${h%%/*} ;;
+        *) h=public.ecr.aws ;;
+        esac
+        for r in $FAKE_REFUSE_BUILD; do
+            [ "$r" != "$h" ] || { printf 'ERROR: failed to build: failed to solve: failed to resolve source metadata for %s/x/y@sha256:0: unexpected status from GET request to https://%s/v2/x: 429 Too Many Requests\ntoomanyrequests: Data limit exceeded by %s\n' "$h" "$h" "$h" >&2; exit 1; }
+        done
+        case " $* " in *" build "*) exit 0 ;; esac
+        [ -z "$FAKE_BAKE" ] || { . "$FAKE_BAKE"; } ;;
     esac ;;
 esac
 `
@@ -145,7 +162,7 @@ func runFake(t *testing.T, env []string, name string, args ...string) fakeRun {
 		"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"FAKE_LOG="+filepath.ToSlash(log), "GITHUB_ENV="+filepath.ToSlash(gh),
 		"FAKE_REFUSE=", "FAKE_DIGEST=", "FAKE_DIGEST_FOR=", "FAKE_VERSION=", "FAKE_HANG=", "FAKE_STUBBORN=",
-		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
+		"OPENOBSERVE_REPO=", "FAKE_BAKE=", "FAKE_SERVICES=", "FAKE_REFUSE_BUILD=", "PULL_BACKOFF=0", "PULL_TIMEOUT=", "COMPOSE_YAML=")
 	cmd.Env = append(cmd.Env, env...)
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
@@ -441,7 +458,7 @@ func TestImageCIFailsWhenAPullFails(t *testing.T) {
 	}
 }
 
-// The stack job runs the verified pull once, before image-ci and every stack
+// Each stack job runs the verified pull once, before image-ci and every stack
 // start, so OPENOBSERVE_REPO is set for all of them.
 func TestStackJobPullsOpenObserveFirst(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
@@ -459,17 +476,22 @@ func TestStackJobPullsOpenObserveFirst(t *testing.T) {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	var order []string
-	for _, s := range wf.Jobs["stack"].Steps {
-		run := strings.TrimSpace(s.Run)
-		if run == "make openobserve-pull" && s.If != "" {
-			t.Errorf("make openobserve-pull has if: %s; the make target decides from COMPOSE_PROFILES", s.If)
+	for job, want := range map[string][]string{
+		"stack":         {"make openobserve-pull", "make image-ci", "make stack-up", "make stack-up"},
+		"stack-stories": {"make openobserve-pull", "make image-ci", "make stack-up"},
+	} {
+		var order []string
+		for _, s := range wf.Jobs[job].Steps {
+			run := strings.TrimSpace(s.Run)
+			if run == "make openobserve-pull" && s.If != "" {
+				t.Errorf("%s: make openobserve-pull has if: %s; the make target decides from COMPOSE_PROFILES", job, s.If)
+			}
+			if slices.Contains([]string{"make openobserve-pull", "make image-ci", "make stack-up"}, run) {
+				order = append(order, run)
+			}
 		}
-		if slices.Contains([]string{"make openobserve-pull", "make image-ci", "make stack-up"}, run) {
-			order = append(order, run)
+		if !slices.Equal(order, want) {
+			t.Errorf("%s job steps %v, want %v", job, order, want)
 		}
-	}
-	if want := []string{"make openobserve-pull", "make image-ci", "make stack-up", "make stack-up"}; !slices.Equal(order, want) {
-		t.Errorf("stack job steps %v, want %v", order, want)
 	}
 }

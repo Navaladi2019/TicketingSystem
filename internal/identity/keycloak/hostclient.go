@@ -38,6 +38,17 @@ var (
 	hostOptionalScopes = []string{"organization"}
 )
 
+// signInSwitches are the attributes that let a client hand out a sign-in
+// without a redirect address: device login, CIBA and token exchange. Every
+// client has them off by name (ADR-007-A4 A4-15).
+//
+//nolint:gochecknoglobals // read-only
+var signInSwitches = []string{
+	"oauth2.device.authorization.grant.enabled", "oidc.ciba.grant.enabled", "standard.token.exchange.enabled",
+}
+
+const switchOff = "false"
+
 var _ identity.HostClientAdmin = (*Directory)(nil)
 
 type kcClient struct {
@@ -76,7 +87,10 @@ func (d *Directory) EnsureHostClient(ctx context.Context, spec identity.HostClie
 		},
 		DefaultClientScopes: hostDefaultScopes, OptionalClientScopes: hostOptionalScopes,
 	}
-	_, err := d.registerClient(ctx, want)
+	for _, s := range signInSwitches {
+		want.Attributes[s] = switchOff
+	}
+	err := d.registerClient(ctx, want)
 	if err == nil {
 		return nil
 	}
@@ -123,26 +137,26 @@ const registrationRoute = "/realms/{realm}/clients-registrations/default"
 // registerClient creates c through the client registration service as the
 // onboarding account. A clientId that exists answers 400 there, not 409: it is
 // reported as identity.ErrAlreadyExists when Keycloak's message says so.
-func (d *Directory) registerClient(ctx context.Context, c kcClient) ([]byte, error) {
+func (d *Directory) registerClient(ctx context.Context, c kcClient) error {
 	payload, err := json.Marshal(c)
 	if err != nil {
-		return nil, errors.New("keycloak admin: encode body")
+		return errors.New("keycloak admin: encode body")
 	}
 	for attempt := 0; ; attempt++ {
 		tok, err := d.api.bearer(ctx, d.onboarding)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		req, err := http.NewRequestWithContext(telemetry.WithRoute(ctx, registrationRoute), http.MethodPost,
 			d.api.base+"/realms/"+url.PathEscape(d.api.realm)+"/clients-registrations/default", bytes.NewReader(payload))
 		if err != nil {
-			return nil, errors.New("keycloak admin: build request")
+			return errors.New("keycloak admin: build request")
 		}
 		req.Header.Set("Authorization", "Bearer "+tok)
 		req.Header.Set("Content-Type", "application/json")
 		r, err := d.api.send(req)
 		if err != nil {
-			return nil, fmt.Errorf("keycloak admin: POST %s: %w", registrationRoute, err)
+			return fmt.Errorf("keycloak admin: POST %s: %w", registrationRoute, err)
 		}
 		if r.status == http.StatusUnauthorized && attempt == 0 {
 			d.onboarding.mu.Lock()
@@ -151,16 +165,16 @@ func (d *Directory) registerClient(ctx context.Context, c kcClient) ([]byte, err
 			continue
 		}
 		if r.status == http.StatusCreated {
-			return r.body, nil
+			return nil
 		}
 		msg := registrationMessage(r.body)
 		se := &statusError{method: http.MethodPost, route: registrationRoute, status: r.status, message: msg}
 		if r.status == http.StatusBadRequest && inUseRE.MatchString(msg) {
-			return nil, fmt.Errorf("%w: %w", identity.ErrAlreadyExists, se)
+			return fmt.Errorf("%w: %w", identity.ErrAlreadyExists, se)
 		}
 		// Keycloak's own words, bounded, so the next surprise reads straight
 		// from the log: the registration service names no client secret.
-		return nil, fmt.Errorf("%w: %s", se, msg)
+		return fmt.Errorf("%w: %s", se, msg)
 	}
 }
 
@@ -200,10 +214,19 @@ func sameHostClient(have, want kcClient) bool {
 	return have.Enabled == want.Enabled && have.PublicClient == want.PublicClient &&
 		have.StandardFlowEnabled == want.StandardFlowEnabled && !have.DirectAccessGrantsEnabled &&
 		!have.ImplicitFlowEnabled && !have.ServiceAccountsEnabled &&
-		have.Attributes[pkceMethodAttr] == "S256" &&
+		have.Attributes[pkceMethodAttr] == "S256" && signInSwitchesOff(have) &&
 		sameSet(have.RedirectURIs, want.RedirectURIs) && sameSet(have.WebOrigins, want.WebOrigins) &&
 		sameSet(have.DefaultClientScopes, want.DefaultClientScopes) &&
 		sameSet(have.OptionalClientScopes, want.OptionalClientScopes)
+}
+
+// signInSwitchesOff accepts a switch that is absent: Keycloak's default is off,
+// and a client registered before the platform sent the switches has none.
+func signInSwitchesOff(c kcClient) bool {
+	return !slices.ContainsFunc(signInSwitches, func(s string) bool {
+		v, ok := c.Attributes[s]
+		return ok && v != switchOff
+	})
 }
 
 func sameSet(a, b []string) bool {

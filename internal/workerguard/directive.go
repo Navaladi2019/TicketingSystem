@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"reflect"
+	"slices"
 
 	"github.com/google/uuid"
 	"go.temporal.io/sdk/activity"
@@ -66,7 +68,10 @@ const (
 	KindTimer        Kind = "timer"
 	KindWaitSignal   Kind = "wait_signal"
 	KindUpdateRecord Kind = "update_record"
-	KindEnd          Kind = "end"
+	// KindApply is an update_record step with on_rejected (ADR-024 D14). It
+	// names no next step: ApplyStep's result does.
+	KindApply Kind = "apply"
+	KindEnd   Kind = "end"
 )
 
 // MinWaitSeconds and MaxWaitSeconds bound the wait a timer or wait_signal
@@ -90,10 +95,15 @@ var (
 		KindTimer:        {next: true, wait: true},
 		KindWaitSignal:   {next: true, signal: true, onTimeout: true, wait: true},
 		KindUpdateRecord: {next: true},
+		KindApply:        {},
 		KindEnd:          {},
 	}
 	directiveType = reflect.TypeFor[Directive]()
 )
+
+// DirectiveKinds returns every kind the guard accepts, sorted. The step types
+// are checked against it (internal/workflow/steptype/registry).
+func DirectiveKinds() []Kind { return slices.Sorted(maps.Keys(directiveRules)) }
 
 // isDirective reports whether v is a Directive or a pointer to one. Another
 // type with the same JSON shape, or a map, is not.

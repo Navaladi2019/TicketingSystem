@@ -8,11 +8,14 @@ Workflow code holds the definition version id, the record id, the current step i
 
 | Value in history | Shape | Guard rule |
 |---|---|---|
-| Start input | `outbox.Delivery`, payload `{definition_version_id, record_id}` | `deliveryOK` |
-| `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?}` (`signal` omitted, never null; `step` nil = start) | generic: UUID-only object |
+| Start input | `outbox.Delivery`, payload `{definition_version_id, record_id}`. Of a retried run: `RunInput` with the same payload and `Refs{step}` ([The start of a retried run](#the-start-of-a-retried-run-adr-024-d9-tick-1884)) | `deliveryOK`, `runInputOK` |
+| `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?, cause, taken?, from_step_id?, from_exit?}` (an unset field is omitted, never null; `step` nil = start). The last three are for `NextStep` only ([The saved position](#the-saved-position-adr-021-tick-1589)) | generic: UUID-only object |
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
+| `ApplyStep` result | none for `update_record`; `ApplyResult{next, exit}`, two UUIDs, for `apply` | generic: UUID-only object, or none |
 | Signal | `outbox.Delivery` on `nava.interpreter.signal`, payload `{signal}` | `deliveryOK` |
 | Continue-as-new input | `RunInput`: `Seen`, `Refs{step, pending_outbox[], pending_signal[]}` | `runInputOK` |
+| Close input, only for a run that failed or was cancelled | `workerguard.CloseInput{step, code, version}`, three UUIDs; `code` stands for a fixed word | generic: UUID-only object |
+| Marker and search attribute of `workflow.GetVersion`, only when a run fails | the constants `interp-close-on-failure` and `1` | none: written by the SDK; `TestHistoriesHoldReferencesOnly` accepts only these values |
 | Failure | `nava.WorkflowRejected` with a fixed `Rejection` text, `tenant_suspended` with its one fixed text, else `nava.Opaque` | `recordable` |
 
 Only `NextStep` builds a `Directive`, and the guard enforces it: `directiveAllowed` accepts a `Directive` result only from a regular (never local) activity of type `workerguard.DirectiveActivity`, which `interp.NextStepActivity` is defined as. The calling workflow must also be of type `workerguard.DirectiveWorkflow`, which `interp.WorkflowType` is defined as, so a worker binary that registers its own activity under the `NextStep` name cannot record one (TICK-386). Any other activity that returns one, even a valid one, and a `NextStep` called from any other workflow type, has it withheld with a deny alert (D-P10 regression guard, TICK-367). Every value comes from the published definition and its step-id map. `WaitSeconds` is `def.Step.WaitSeconds()`, never a record field.
@@ -29,22 +32,247 @@ flowchart TD
   K -- wait_signal --> W[one timer for the wait +<br/>signal channel, dedupe on outbox id] -- signal --> N
   W -- timeout --> N
   K -- update_record --> A[ApplyStep activity<br/>RecordWriter.Write, key wf:id:step] --> N
-  K -- end --> E[CloseWorkflowRef] --> R([return])
-  K -- other --> F([fail: RejectDirective])
+  K -- apply --> AP[ApplyStep activity<br/>RecordWriter.Apply, key wf:id:step] -- "{next, exit}" --> N
+  K -- end --> E[CloseWorkflowRef, no input] --> R([return])
+  K -- other --> F[any error, or cancelled:<br/>CloseWorkflowRef step, code, version]
+  N -- error --> F
+  A -- error --> F
+  AP -- error --> F
+  F --> X([fail with the run's own error])
 ```
 
 - **Continue-as-new happens only between steps.** The check runs after `NextStep` returns and before the Directive's wait starts, never during a wait: `Refs` carries only the step, so a new run would restart the wait. A run continues at `Directive.Step`, which the next run's `NextStep` returns again. Deliveries still buffered on the channel are carried in `Refs.pending_*` and checked first by the next wait.
 - **Signals.** A delivery is applied only when its `signal` is the one the wait awaits and its outbox id is new (`AppliedSignals.TryApply`, I7). Any other delivery is dropped. One timer covers the whole wait.
 - **Retries.** `NextStep` and `ApplyStep` run with an explicit `RetryPolicy` (`interp.ActivityRetryPolicy`: 1 s initial, x2, 1 min maximum interval, `ActivityMaxAttempts` = 10), never the SDK default that retries forever, so a persistent retryable adapter fault fails the run as `nava.Opaque` (TICK-384 review).
-- **Failures.** A business rejection from `RecordWriter` (`ErrValidation`, `ErrIllegalTransition`, `ErrForbidden`) and a missing version, record or step (`ErrNotFound`) are non-retryable `workerguard.Rejected` errors with fixed text. Anything else is retried (the policy above, 10 s per attempt), and the guard withholds its text as `nava.Opaque`. The guard keeps a `nava.WorkflowRejected` message only if it is one `Rejected` writes. AR-044's `guarderrtype` reports the type anywhere else.
+- **Failures.** A business rejection from `RecordWriter` (`ErrValidation`, `ErrIllegalTransition`, `ErrForbidden`, `ErrLoopLimit`, `ErrRunClosed`) and a missing version, record or step (`ErrNotFound`) are non-retryable `workerguard.Rejected` errors with fixed text. Anything else is retried (the policy above, 10 s per attempt), and the guard withholds its text as `nava.Opaque`. The guard keeps a `nava.WorkflowRejected` message only if it is one `Rejected` writes. AR-044's `guarderrtype` reports the type anywhere else.
 - **Tenancy.** The activities take the tenant only from the context the activity guard set from the `nava-tenant` header, and pass it to the ports. The real adapters read in `workerguard.InTenantTx` (P3-22b, P3-43).
+
+- **Step types.** `NextStep` finds a step's type through `steptype/registry` and has no switch over the types: see [Step types](workflow-definition.md#step-types-adr-024-d13-tick-1881).
+
+## A refused change that goes on (ADR-024 D14, TICK-1881)
+
+An `update_record` step with `on_rejected` gets the instruction `apply`: the step alone, with no `next` and no wait. `ApplyStep` answers where the run goes on, and the workflow sends that way out as `from_exit`. A step without `on_rejected` keeps `update_record`, and its `ApplyStep` answers nothing, so running workflows and recorded histories do not change and there is no `workflow.GetVersion`. `refused-goes-on.json` is a recorded run that went on this way.
+
+**Which refusals go on** (`refusedChange`, `recordports`). It names each one, so an error added later does not go on by accident:
+
+| What happened | With `on_rejected` |
+|---|---|
+| Validation, a field that can't change, a unique value taken, a removed assignment group, an illegal state change | goes on at `on_rejected` |
+| Loop limit, a refused right, run closed, record not found, an invalid command, the key names another record | the run fails, as without it |
+| Everything else | retried, as without it |
+
+**The way out is stored with the write key,** in the same transaction, so every attempt of a step answers the same:
+
+| Row in `record_write_keys` | Answer to a repeat |
+|---|---|
+| `update`, `way_out` `next` or empty | `next` |
+| `no_write`, `way_out` `on_rejected` | `on_rejected`; it is never taken for a saved change |
+
+```mermaid
+sequenceDiagram
+  participant A as ApplyStep
+  participant K as record_write_keys
+  participant P as records pipeline
+  participant W as workflow_ref row
+  A->>K: the row of this key?
+  alt there is one
+    K-->>A: its way out; nothing is evaluated
+  else none
+    A->>P: write, inside a savepoint
+    alt saved
+      P->>K: update, next
+    else refused by the record's rules
+      A->>A: roll back to the savepoint
+      A->>W: still open? FOR SHARE (else run_closed)
+      A->>K: no_write, on_rejected
+    end
+  end
+```
+
+- **The lookup comes first,** before the stale-cause check, for both instructions.
+- **Two attempts at once:** the unique key lets one in. The other rolls back, reads the stored row in a new transaction and answers the same. It also looks there after a version conflict, because the other attempt may have finished before the record moved. It is an error only if the row belongs to another record.
+- **Lock order** stays the record, then the run's row. For a `no_write` row the record's lock is `FOR KEY SHARE`, the one the foreign key takes anyway, so it never waits for a write to the record.
+- **The refused version:** a `no_write` row is stored only while the record is still at the version that was refused. If a user's change was committed in between, nothing is stored: the attempt ends with a version conflict and the next one judges the new version.
+- **Before a rollback to an older worker:** an older worker fails a run whose instruction is `apply`. No version can have `on_rejected` while publish refuses it.
+
+## The start of a retried run (ADR-024 D9, TICK-1884)
+
+A retry of a failed run is a new run on the same record and version. It begins at the failed step, and that step's write uses the write key of the first run that tried it. So a change that run did save is not saved twice. `POST /workflow-runs/{id}:retry` books it, see [EnqueueRetryStart](outbox-producer.md#enqueueretrystart-tick-1968).
+
+| Where | Value |
+|---|---|
+| `outbox` row | a `nava.interpreter` start with a third payload key: `{definition_version_id, record_id, start_step}` |
+| `workflow_ref` row | `retry_of`, `write_key_run_id` and `start_step_id`, all set; `start_step_id` equals `start_step` |
+
+```mermaid
+sequenceDiagram
+  participant O as outbox row
+  participant L as relay
+  participant I as interpreter
+  participant A as ApplyStep transaction
+  participant W as workflow_ref row
+  O->>L: payload with start_step
+  L->>I: RunInput: payload of two keys, Refs{step: start_step}
+  I->>I: NextStep from that step, saves its position
+  I->>A: the step, if it is an update_record
+  A->>W: write_key_run_id, if this step is start_step_id
+  alt it is
+    A->>A: key wf:t:tenant:nava.interpreter:write_key_run_id:step
+  else any later step, or no retry
+    A->>A: the run's own key
+  end
+  A->>A: look the key up, then write as always
+```
+
+- **The tenant in a borrowed key** is the one the guard verified, never a stored one. A `write_key_run_id` that names another tenant's run finds nothing of that tenant. Code: `workerguard.BorrowedKeyWorkflow`, called by `recordports.Writer`.
+- **Read from `workflow_ref`, in the write's transaction, without a lock:** the three columns never change. The outbox row may be purged by then, for example after a long suspension.
+- **What the first run left:** a saved change or a `no_write` row means the retry writes nothing and follows the stored way out. A saved change without a way out means `next`.
+- **Retry of a retry:** `write_key_run_id` is still the first run that tried the step, not the direct predecessor.
+- **A late attempt of the failed run** finds its run closed (`run_closed`), or, if the retry has saved already, answers what the retry stored. The unique key and the record's lock leave one write.
+- **A run without a row** is refused as `run_closed` before the key lookup, also when it repeats a saved step.
+- **A `start_step` that is no step of the version** fails the run with `not_found`.
+
+**Upgrade: no such row may exist until every relay and every worker runs this release.** An old relay marks the row dead. An old worker writes the first step under the new run's own key, so a change that was saved already is saved again. So S90 must run everywhere before the API with the retry route (S88) does; while no installation exists, S90 in `main` is enough (D-24-6). **Rollback:** before an older relay or worker starts, no retried run may be open and no start row with `start_step` may be waiting.
+
+## How a run ends (ADR-024 D7, TICK-1676)
+
+Every run closes its `workflow_ref` row, and the row says how the run ended. Code: `closeFailed` (`internal/workflow/interp/workflow.go`), `internal/workerguard/runclose.go` and `workflowref.go`.
+
+| How the run ended | Input of `CloseWorkflowRef` | `outcome` | `failed_step_id`, `failure_code` |
+|---|---|---|---|
+| Reached its end step | none | `completed` | empty |
+| Failed | step, code, version | `failed` | the step, and the word of the code |
+| Cancelled | step, code `canceled`, version | `stopped` | empty |
+| Closed before TICK-1676 | none | empty: "result not recorded" | empty |
+
+- **The step** is the one a `NextStep` call began at while it runs, then the one it returned. A run that failed before it had a step sends the empty UUID, and the activity reads the start step of the version. With no such version the step stays empty.
+- **The code** is a UUID in the history, because an activity argument may hold nothing else. The words are one list, `closeCodes`: `not_found`, `bad_input`, `step_invalid`, `directive_invalid`, `validation`, `illegal_transition`, `forbidden`, `loop_limit`, `run_closed`, `position_refused`, `timeout`, `canceled`, `other`. A word is only ever added, because its UUID is in histories. No error text is stored.
+- **The first close wins**, for all four columns. A later close changes nothing and succeeds.
+- **The run fails with its own error**, also when the close fails. That row then stays open.
+- **The end step's own close** is not repeated when it fails: every step succeeded, so the run is not marked `failed`.
+- **The close of a cancelled run** runs on a disconnected context. So does the end step's own close: a run cancelled while it closes has done all its steps, and still completes.
+- **Continue-as-new** closes nothing.
+- **Replay.** The close is behind `workflow.GetVersion("interp-close-on-failure")`, asked only when a run fails. `failed-apply.json` and `failed-next.json` are runs that failed before it; `failed-closed.json` is one that failed with it.
+
+### A closed run writes nothing
+
+`ApplyStep` checks inside its write transaction that its run is still open. `recordports.Writer` sets `pipeline.Command.AfterLock` to `workerguard.LockOpenRun`:
+
+```mermaid
+sequenceDiagram
+  participant A as ApplyStep transaction
+  participant R as records row
+  participant W as workflow_ref row
+  participant C as a close or a stop
+  A->>R: lock
+  A->>W: SELECT ... closed_at IS NULL FOR SHARE
+  alt open
+    C-->>W: waits
+    A->>A: write the record, commit
+    C->>W: close
+  else closed or purged
+    A-->>A: run_closed, not retried, nothing written
+  end
+```
+
+- The tenant is the one the guard verified and the run comes from the workflow id, never from the activity's input.
+- **Lock order:** the record, then the run's row. Taking a signal number (TICK-1345) and `SavePosition` use the same order.
+- A step that was saved before the run closed still answers success when it is retried: the saved key is checked first. If the row is gone, the answer is `run_closed`.
+
+### Upgrade and rollback
+
+- **Upgrade:** migrate, then stop **all** old workers before the first new one starts. An old worker fails a run without closing its row. It also ignores the close input, so it closes a failed run without an outcome.
+- **Rollback:** stop all new workers, then start the old ones; the columns can stay. The saved positions go stale, so clear them before you upgrade again: see [Upgrade and rollback of the position](#upgrade-and-rollback-of-the-position). Old workers cannot replay a run that failed under the new code. Most such runs are closed already, so only a query or a reset would notice. A run that was still running its failure close when the new workers stopped is not closed: an old worker finishes the close (without an outcome) and then cannot replay the run, so the run stays open with a failing workflow task. Before starting old workers, check that `temporal workflow list --query 'WorkflowType="nava.interpreter" AND ExecutionStatus="Running" AND TemporalChangeVersion="interp-close-on-failure-1"'` is empty. Terminate any such run found later once its `workflow_ref` row is closed.
+
+## The saved position (ADR-021, TICK-1589)
+
+Every `NextStep` call saves where its run is on the run's `workflow_ref` row, before it returns. Code: `internal/workerguard/position.go` (`WaitTracker.SavePosition`).
+
+| Column | What it holds |
+|---|---|
+| `step_id`, `cause` | the step of the Directive returned (the end step for `end`), `StepRef.Cause`. Only `step_id` tells whether a position was saved |
+| `definition_version_id` | the version the run follows. The start writes it from its own payload (TICK-1946), and each save writes the same one. Null for a run that an older producer started and that has not saved yet |
+| `wait_until` | the database's clock plus the wait, set when the step changes. A retry, or the first call after a continue-as-new, keeps it. Null for `update_record`, `apply` and `end` |
+| `record_changed_signal_id` | the `record_changed` signal the run waits on, or null (D-3-29) |
+| `signal_taken_seq` | the number of the last signal the run took; it never goes down |
+| `walk_step_id`, `walk_scheduled_at`, `walk_attempt` | the `NextStep` call that saved: the step it began at, its scheduled time and its attempt |
+| `definition_id`, `position_tracked` | set when the run starts. A run that was open before the upgrade gets `definition_id` from its next call and keeps `position_tracked = false` |
+
+It is one `UPDATE`. A second one on this row in the same transaction could deadlock with a write that numbers a signal.
+
+**What the workflow tells `NextStep`:**
+
+- `taken` is the outbox id of the last delivery a wait received since the call before, used or dropped, also when the wait then timed out. A delivery that a continue-as-new only carries counts once a wait takes it. The number is read from the outbox row, and only if that row is addressed to this run; any other id changes nothing.
+- `from_step_id` is the step the run just left, and `from_exit` stands for the way out (`next`, `on_timeout` or `on_rejected`, `workerguard.ExitID`). The first call of a run, and of a run that continued as new, sends neither.
+
+### A late attempt
+
+An attempt can stall, be given up by Temporal and still commit after a later one did. The `UPDATE` carries a fence against it (ADR-021-E1). It saves only if the run is open and one of these holds:
+
+1. there is no saved position;
+2. the run stands where this walk came from (`from_step_id`, or the step it began at), and no later attempt of this walk has saved;
+3. this walk is the one that saved last, and this attempt is not older than the one that saved.
+
+```mermaid
+sequenceDiagram
+  participant A1 as NextStep, attempt 1
+  participant A2 as NextStep, attempt 2
+  participant W as workflow_ref row
+  A1->>A1: walks, then stalls
+  A2->>W: saves step R (walk Q, attempt 2)
+  A1->>W: saves step R (walk Q, attempt 1)
+  W-->>A1: 0 rows: ErrLateAttempt, nothing changed
+```
+
+When no row changes, the same transaction reads why: a closed run is `RejectRunClosed` (not retried), an open one is `ErrLateAttempt` (type `nava.PositionRefused`, which Temporal retries), and no row is `nava.WorkflowRefNotFound`.
+
+**Known exception (ADR-024-E2, E2-2).** A late attempt is accepted if its walk began at the step that is saved now and also saves that step:
+
+| Case | Accepted by |
+|---|---|
+| The first walk of a run was scheduled again after a suspension and has saved; then its old attempt arrives | rule 2 |
+| A walk without `from_step_id` saved S, and a continue-as-new at S has saved; then the old attempt arrives | rule 2 |
+| A walk from P that began at S saved S, and a continue-as-new at S, with its clock set back, has saved; then the old attempt arrives | rule 3 |
+
+Only `walk_scheduled_at` and `walk_attempt` change, back or forward, and the run's next walk is accepted as usual. So nothing may show these two columns or use them to find the newest attempt.
+
+**If every save is refused,** the run fails after its last attempt and closes with the code `position_refused`. That can happen to a healthy run only if a Temporal host's clock goes back by more than a suspension lasted (AR-TICK-1891-01).
+
+CI-11 (`internal/records/pipeline/position_integration_test.go`) covers all of this.
+
+### Upgrade and rollback of the position
+
+- **Upgrade:** run the migrations, stop **all** old workers, then start any new service. The outbox holds the work meanwhile. An old worker sends no `from_step_id`, so the fence would refuse a walk it scheduled. It also does not save positions or taken signals, so a run it handled would look as if it still waited for a signal it already took.
+- **Rollback:** stop all new workers, then start the old ones; the columns stay. Old workers neither save positions nor check the fence, so the saved position of every run they move goes stale, and `signal_taken_seq` stops growing (purge then keeps those signals longer; nothing is lost).
+- **Upgrading again after a rollback:** with the old workers stopped and before any new worker starts, clear the stale positions as `nava_migrator`. Otherwise the fence refuses every walk of a run that moved under the old workers, and the run fails with `position_refused`:
+
+  ```sql
+  BEGIN;
+  SET LOCAL lock_timeout = '5s';
+  ALTER TABLE workflow_ref NO FORCE ROW LEVEL SECURITY;
+  UPDATE workflow_ref
+     SET step_id = NULL, walk_step_id = NULL, walk_scheduled_at = NULL, walk_attempt = NULL,
+         position_tracked = false
+   WHERE closed_at IS NULL AND (step_id IS NOT NULL OR position_tracked);
+  ALTER TABLE workflow_ref FORCE ROW LEVEL SECURITY;
+  COMMIT;
+  ```
+
+  - **`NO FORCE`** is needed because the table forces row security on its owner too: without it the `UPDATE` changes 0 rows and gives no error. Nobody else sees more meanwhile, because the transaction holds the table's lock until row security is forced again.
+  - **`position_tracked`** goes to `false` because old workers take signals without recording them.
+  - The fence's first rule then accepts each run's next walk, which saves the position again. A run that waits at that moment gets a new `wait_until` from that walk; nothing reads it until moves exist. No late attempt can use the cleared row, because every new worker was stopped before the rollback.
+
+  `TestPosition_ClearedAfterARollback` (`internal/workerguard`) runs this block as it stands here.
 
 ## Ports
 
 ```go
 type DefinitionStore interface { Load(ctx, tenantID, versionID uuid.UUID) (*Version, error) } // Version{Definition, StepIDs}
 type RecordReader    interface { Read(ctx, tenantID, recordID uuid.UUID) (map[string]any, error) }
-type RecordWriter    interface { Write(ctx, tenantID, recordID, stepID uuid.UUID, idempotencyKey string, set map[string]any) error }
+type RecordWriter    interface {
+  Write(ctx, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) error
+  Apply(ctx, tenantID, recordID, stepID, cause uuid.UUID, idempotencyKey string, set map[string]any) (workerguard.Exit, error) // a step with on_rejected
+}
 ```
 
 ## Fixture seams (P3-24 uses these)
@@ -112,7 +340,25 @@ sequenceDiagram
 - **Timers and signals keep arriving** while a run is held. A signal waits on the channel and each is acted on once, after reactivation. A timeout that passed while the tenant was suspended counts as passed.
 - **The guard must know the type.** `workerguard.ErrTypeTenantSuspended` is in `failureTypeAllowed`. Withheld as `nava.Opaque`, the interpreter could not recognise it and the run would fail for good.
 - **No `workflow.GetVersion`.** No history recorded before the hold can contain the failure that leads to the new branch, so every older history replays unchanged. `held.json` is a held run recorded on a real server.
-- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, audit sealing, and the field-index and schema-backfill jobs.
+- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, the hourly run check, audit sealing, and the field-index and schema-backfill jobs.
+
+## The step log and the starters of a run (TICK-1946)
+
+**Step log (ADR-024 D6).** Every `NextStep` walk adds one row to `workflow_walk_log`, in the transaction that saves the position: a refused save logs nothing. Code: `logWalk` in `internal/workerguard/position.go`.
+
+- `steps` is every step the walk passed, in order; the last one is where the run stands. `from_step_id` and `from_exit` are the step it left and the way out it took. Both are NULL on a run's first walk.
+- The key is the run and the step the walk began at. A repeat of a walk corrects `steps` and keeps its time.
+- A run that continues as new repeats the walk to the step it stands on. That walk is logged already, so nothing is added.
+
+**Starters (ADR-024 D11, E1).** A start writes the chain of runs above it, topmost first, to `starter_version_ids` and `starter_step_ids` on its `workflow_ref` row. Code: `insertRefSQL` in `internal/outbox/outbox.go`.
+
+| The start comes from | The chain |
+|---|---|
+| a save that a run made, also through a date that is already due | that run's chain, then its own version and saved step, read from its row in the same transaction |
+| a save by a person or a system at depth 0, or the date sweep | empty |
+| anything else, or a run whose own chain, version or step is NULL | NULL: not known, so the API hides the run |
+
+**Dead runs** are found by the hourly check: see `docs/operator/run-check.md`.
 
 ## Re-walks inside one attempt (TICK-784)
 
@@ -120,6 +366,8 @@ Two races used to fail a step, or use up `ActivityMaxAttempts`, when a retry wit
 
 - **Stale cause.** A newer `workflow_cause` row reached the run while `ApplyStep` ran under the older `StepRef.Cause`. `recordports.Writer` still refuses it (`interp.ErrStaleCause`, an `ErrForbidden`), unless the key already committed (a replay, TICK-712). `ApplyStep` then asks `Causes` (`workerguard.CauseTracker`) for the run's newest row and writes again with that id, up to `MaxStaleCauseRetries` times. The id is a reference only: the writer resolves it again with `ResolveCause`, so the write takes the newest row's origin and depth + 1. The lookup reads only the calling run's rows (the ref comes from the workflow id) of the guard's tenant, under RLS. With no row of its own, or no row newer than the one refused, the refusal stands, and the depth never falls back to 0. The workflow's own `ref.Cause` is unchanged, so later steps repeat the lookup.
 - **Record moved.** `WaitTracker` refuses a wait when the record left the version the walk read (`workerguard.ErrRecordMoved`). `NextStep` walks again against the new version up to `MaxRecordMovedRewalks` times, and only then fails the attempt, retryably.
+
+**What this means for a `record_changed` wait:** only a save made after the run began to wait wakes it. An earlier save is in the record that the run reads when it starts to wait, because `ErrRecordMoved` makes it read again. A workflow that waits for a value must therefore check that value first, then wait. Without the check it waits for the next save or its timeout.
 
 ```mermaid
 sequenceDiagram

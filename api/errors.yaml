@@ -132,6 +132,14 @@ codes:
     status: 422
     title: Workflow definition invalid
     detail: The workflow definition is not accepted. See errors for the failing positions; step keys are named, values never.
+  - code: action_inputs_invalid
+    status: 422
+    title: Action inputs invalid
+    detail: The action's inputs are not accepted. Nothing was written. See errors for the failing inputs.
+  - code: action_criteria_failed
+    status: 422
+    title: Action not possible
+    detail: This action's conditions aren't met.
   - code: record_invalid
     status: 422
     title: Record invalid
@@ -155,7 +163,7 @@ codes:
   - code: config_secret_in_content
     status: 422
     title: Secret in configuration
-    detail: The definition sets a value at a secret path. See errors for the path; the value is never echoed.
+    detail: The content holds a secret, or sets a value at a secret path. See errors for the path; the value is never echoed.
   - code: definition_secret_required
     status: 422
     title: Definition requires a secret property
@@ -184,6 +192,10 @@ codes:
     status: 422
     title: Invalid access policy
     detail: The access policy is not accepted. Nothing was published. See errors for the failing fields.
+  - code: invalid_actions
+    status: 422
+    title: Invalid actions
+    detail: The action document is not accepted. Nothing was published. See errors for the failing places.
   - code: export_in_progress
     status: 409
     title: Export in progress
@@ -432,3 +444,107 @@ codes:
     status: 409
     title: Tenant has an address
     detail: The tenant has a live support address. Retire it first.
+  - code: invalid_external_connection
+    status: 422
+    title: Connection invalid
+    detail: The body has a value that is not accepted. See errors for the pointer and rule. Nothing was written.
+  - code: shared_issuer
+    status: 422
+    title: Issuer shared by many organisations
+    detail: This issuer signs in people of many organisations, so the connection would let strangers in. Nothing was written.
+  - code: connection_exists
+    status: 409
+    title: Connection already exists
+    detail: The tenant has another connection with this customer company, issuer and client id. Nothing was written.
+  - code: connection_already_enabled
+    status: 409
+    title: Customer company has an enabled connection
+    detail: A customer company has one enabled connection. Disable the other one first. Nothing was written.
+  - code: connection_in_use
+    status: 409
+    title: Connection in use
+    detail: Someone has signed in through this connection, so its issuer and client id cannot change. Add a new connection instead. Nothing was written.
+  - code: secret_store_not_available
+    status: 422
+    title: Secrets cannot be stored
+    detail: This installation is not set up to store secrets. Ask its operator. Nothing was written.
+  - code: draft_too_large
+    status: 422
+    title: Draft too large
+    detail: A part of the draft is over its limit. See errors for the part. Nothing was written.
+  - code: version_changed
+    status: 409
+    title: Another version was published
+    detail: Someone published another version since this draft was made. The draft is unchanged.
+  - code: too_many_drafts
+    status: 422
+    title: Too many drafts
+    detail: The tenant has the most drafts it can have. Publish or discard one first. Nothing was written.
+  - code: change_too_large
+    status: 422
+    title: Change too large
+    detail: The change is too large, or nested too deep, to check and record in the audit log. Split it into smaller changes, nest it less, or use shorter property names. Nothing was written.
+  - code: adapter_version_unsupported
+    status: 422
+    title: Connector version not available
+    detail: This release does not have the connector in that version. Nothing was written. See the connector's versions for the ones it has.
+  - code: adapter_config_invalid
+    status: 422
+    title: Invalid connector configuration
+    detail: The configuration does not match the connector version's schema, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: adapter_disabled
+    status: 422
+    title: Connector is off
+    detail: The connector is switched off for your organization. An administrator can switch it on. Nothing was written.
+  - code: unknown_ai_role
+    status: 422
+    title: Unknown job
+    detail: There is no AI job with that name. See the model options for the ones there are. Nothing was written.
+  - code: unknown_region
+    status: 422
+    title: Region not available
+    detail: This installation does not offer that region. See the model options for the ones it has. Nothing was written.
+  - code: region_not_allowed
+    status: 422
+    title: Region not allowed
+    detail: A model of this installation has the region that the installation set. Leave the region out. Nothing was written.
+  - code: unknown_installation_model
+    status: 422
+    title: Model not available
+    detail: This installation does not offer a model with that name. See the model options for the ones it has. Nothing was written.
+  - code: price_not_allowed
+    status: 422
+    title: Price not allowed
+    detail: A price is only for a model at your own provider, and only when this installation has a currency. Leave both prices out. Nothing was written.
+  - code: ai_model_url_refused
+    status: 422
+    title: Address refused
+    detail: The address can't be used. It must be a public https address that can be found, on port 443 or 8443. Nothing was written.
+  - code: ai_model_invalid
+    status: 422
+    title: Invalid AI model
+    detail: The model is not valid, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: ai_settings_invalid
+    status: 422
+    title: Invalid AI settings
+    detail: The settings are not valid, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: ai_role_taken
+    status: 409
+    title: Job already has a model
+    detail: Another model already does this job. Change that model, or choose another job. Nothing was written.
+  - code: run_closed
+    status: 409
+    title: Run already ended
+    detail: This workflow run had already ended. Nothing was changed.
+  - code: not_retryable
+    status: 409
+    title: Run can't be retried
+    detail: This workflow run can't be retried. Nothing was started.
+  - code: already_retried
+    status: 409
+    title: Run already retried
+    detail: This workflow run has already been retried. Nothing was started.
+  - code: workflow_off
+    status: 409
+    title: Workflow is switched off
+    detail: The workflow is switched off, so the run can't be retried. Nothing was started.

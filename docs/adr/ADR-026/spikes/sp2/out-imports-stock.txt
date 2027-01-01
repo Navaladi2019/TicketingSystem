@@ -1,0 +1,215 @@
+== os
+OPEN     import('qjs:os')                     49 entries
+    O_APPEND: number 1
+    O_CREAT: number 4096
+    O_EXCL: number 16384
+    O_RDONLY: number 67108864
+    O_RDWR: number 335544320
+    O_TRUNC: number 32768
+    O_WRONLY: number 268435456
+    SIGABRT: number 6
+    SIGFPE: number 8
+    SIGILL: number 4
+    SIGINT: number 2
+    SIGSEGV: number 11
+    SIGTERM: number 15
+    S_IFBLK: number 24576
+    S_IFCHR: number 8192
+    S_IFDIR: number 16384
+    S_IFIFO: number 49152
+    S_IFLNK: number 40960
+    S_IFMT: number 57344
+    S_IFREG: number 32768
+    S_IFSOCK: number 49152
+    S_ISGID: number 1024
+    S_ISUID: number 2048
+    chdir: function/1
+    clearInterval: function/1
+    clearTimeout: function/1
+    close: function/1
+    exePath: function/0
+    getcwd: function/0
+    isatty: function/1
+    mkdir: function/1
+    now: function/0
+    open: function/2
+    platform: string wasi
+    read: function/4
+    readdir: function/1
+    remove: function/1
+    rename: function/2
+    seek: function/3
+    setInterval: function/2
+    setReadHandler: function/2
+    setTimeout: function/2
+    setWriteHandler: function/2
+    signal: function/2
+    sleep: function/1
+    sleepAsync: function/1
+    stat: function/1
+    utimes: function/3
+    write: function/4
+OPEN     import('./qjs:os')                   same list, 49 entries
+REFUSED  import('./x/../qjs:os')              ReferenceError: could not load module filename 'x/../qjs:os'
+REFUSED  import('/qjs:os')                    ReferenceError: could not load module filename '/qjs:os'
+REFUSED  import('QJS:os')                     ReferenceError: could not load module filename 'QJS:os'
+REFUSED  import('qjs:os.js')                  ReferenceError: could not load module filename 'qjs:os.js'
+REFUSED  import('os')                         ReferenceError: could not load module filename 'os'
+REFUSED  import('./os')                       ReferenceError: could not load module filename 'os'
+OPEN     static import 'qjs:os'               same list, 49 entries
+OPEN     new Function, 'qjs:os'               same list, 49 entries
+OPEN     globals deleted, 'qjs:os'            same list, 49 entries
+OPEN     static import './qjs:os'             same list, 49 entries
+OPEN     new Function, './qjs:os'             same list, 49 entries
+OPEN     globals deleted, './qjs:os'          same list, 49 entries
+REFUSED  import as JSON                       ReferenceError: could not load module filename 'qjs:os'
+OPEN     global os                            same list, 49 entries
+== std
+OPEN     import('qjs:std')                    88 entries
+    Error: object
+      Error.EACCES: number 2
+      Error.EBADF: number 8
+      Error.EBUSY: number 10
+      Error.EEXIST: number 20
+      Error.EINVAL: number 28
+      Error.EIO: number 29
+      Error.ENOENT: number 44
+      Error.ENOSPC: number 51
+      Error.ENOSYS: number 52
+      Error.EPERM: number 63
+      Error.EPIPE: number 64
+    SEEK_CUR: number 1
+    SEEK_END: number 2
+    SEEK_SET: number 0
+    err: object
+      err.<proto>.clearerr: function
+      err.<proto>.close: function
+      err.<proto>.eof: function
+      err.<proto>.error: function
+      err.<proto>.fileno: function
+      err.<proto>.flush: function
+      err.<proto>.getByte: function
+      err.<proto>.getline: function
+      err.<proto>.printf: function
+      err.<proto>.putByte: function
+      err.<proto>.puts: function
+      err.<proto>.read: function
+      err.<proto>.readAsArrayBuffer: function
+      err.<proto>.readAsString: function
+      err.<proto>.seek: function
+      err.<proto>.tell: function
+      err.<proto>.tello: function
+      err.<proto>.write: function
+    evalScript: function/1
+    exit: function/1
+    fdopen: function/2
+    gc: function/0
+    getenv: function/1
+    getenviron: function/1
+    in: object
+      in.<proto>.clearerr: function
+      in.<proto>.close: function
+      in.<proto>.eof: function
+      in.<proto>.error: function
+      in.<proto>.fileno: function
+      in.<proto>.flush: function
+      in.<proto>.getByte: function
+      in.<proto>.getline: function
+      in.<proto>.printf: function
+      in.<proto>.putByte: function
+      in.<proto>.puts: function
+      in.<proto>.read: function
+      in.<proto>.readAsArrayBuffer: function
+      in.<proto>.readAsString: function
+      in.<proto>.seek: function
+      in.<proto>.tell: function
+      in.<proto>.tello: function
+      in.<proto>.write: function
+    loadFile: function/1
+    loadScript: function/1
+    open: function/2
+    out: object
+      out.<proto>.clearerr: function
+      out.<proto>.close: function
+      out.<proto>.eof: function
+      out.<proto>.error: function
+      out.<proto>.fileno: function
+      out.<proto>.flush: function
+      out.<proto>.getByte: function
+      out.<proto>.getline: function
+      out.<proto>.printf: function
+      out.<proto>.putByte: function
+      out.<proto>.puts: function
+      out.<proto>.read: function
+      out.<proto>.readAsArrayBuffer: function
+      out.<proto>.readAsString: function
+      out.<proto>.seek: function
+      out.<proto>.tell: function
+      out.<proto>.tello: function
+      out.<proto>.write: function
+    printf: function/1
+    puts: function/1
+    setenv: function/2
+    sprintf: function/1
+    strerror: function/1
+    unsetenv: function/1
+    writeFile: function/2
+OPEN     import('./qjs:std')                  same list, 88 entries
+REFUSED  import('./x/../qjs:std')             ReferenceError: could not load module filename 'x/../qjs:std'
+REFUSED  import('/qjs:std')                   ReferenceError: could not load module filename '/qjs:std'
+REFUSED  import('QJS:std')                    ReferenceError: could not load module filename 'QJS:std'
+REFUSED  import('qjs:std.js')                 ReferenceError: could not load module filename 'qjs:std.js'
+REFUSED  import('std')                        ReferenceError: could not load module filename 'std'
+REFUSED  import('./std')                      ReferenceError: could not load module filename 'std'
+OPEN     static import 'qjs:std'              same list, 88 entries
+OPEN     new Function, 'qjs:std'              same list, 88 entries
+OPEN     globals deleted, 'qjs:std'           same list, 88 entries
+OPEN     static import './qjs:std'            same list, 88 entries
+OPEN     new Function, './qjs:std'            same list, 88 entries
+OPEN     globals deleted, './qjs:std'         same list, 88 entries
+REFUSED  import as JSON                       ReferenceError: could not load module filename 'qjs:std'
+OPEN     global std                           same list, 88 entries
+== bjson
+OPEN     import('qjs:bjson')                  8 entries
+    READ_OBJ_BYTECODE: number 1
+    READ_OBJ_REFERENCE: number 8
+    WRITE_OBJ_BYTECODE: number 1
+    WRITE_OBJ_REFERENCE: number 8
+    WRITE_OBJ_STRIP_DEBUG: number 32
+    WRITE_OBJ_STRIP_SOURCE: number 16
+    read: function/4
+    write: function/2
+OPEN     import('./qjs:bjson')                same list, 8 entries
+REFUSED  import('./x/../qjs:bjson')           ReferenceError: could not load module filename 'x/../qjs:bjson'
+REFUSED  import('/qjs:bjson')                 ReferenceError: could not load module filename '/qjs:bjson'
+REFUSED  import('QJS:bjson')                  ReferenceError: could not load module filename 'QJS:bjson'
+REFUSED  import('qjs:bjson.js')               ReferenceError: could not load module filename 'qjs:bjson.js'
+REFUSED  import('bjson')                      ReferenceError: could not load module filename 'bjson'
+REFUSED  import('./bjson')                    ReferenceError: could not load module filename 'bjson'
+OPEN     static import 'qjs:bjson'            same list, 8 entries
+OPEN     new Function, 'qjs:bjson'            same list, 8 entries
+OPEN     globals deleted, 'qjs:bjson'         same list, 8 entries
+OPEN     static import './qjs:bjson'          same list, 8 entries
+OPEN     new Function, './qjs:bjson'          same list, 8 entries
+OPEN     globals deleted, './qjs:bjson'       same list, 8 entries
+REFUSED  import as JSON                       ReferenceError: could not load module filename 'qjs:bjson'
+OPEN     global bjson                         same list, 8 entries
+== what the modules give, through the globals
+std.getenv of a variable that is set     undefined
+std.getenviron                           {}
+std.loadFile /etc/passwd                 null
+os.open /tmp/x for writing               -44
+bjson.read of supplied bytecode          accepted: unknown
+the same bytes without the flag          error: SyntaxError: no bytecode allowed at read (native) at <eval> (app.js:1:191)
+bjson.read of a regex, no flag           accepted, and runs: abc,b
+== timers and Atomics
+typeof setTimeout                        function
+typeof setInterval                       function
+typeof clearTimeout                      function
+typeof clearInterval                     function
+typeof Atomics                           undefined
+== everything reachable from globalThis
+610 objects, import.meta has [url main]
+from the modules, by identity: [globalThis.clearInterval globalThis.clearTimeout globalThis.setInterval globalThis.setTimeout]
+not in allowed-globals.txt: [globalThis.clearInterval globalThis.clearTimeout globalThis.setInterval globalThis.setTimeout]
+RESULT MISS import check: 27 of 48 routes open, 4 of 5 timers and Atomics defined, 4 functions of the modules and 4 unknown objects reachable

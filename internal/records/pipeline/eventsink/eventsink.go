@@ -51,7 +51,8 @@ const kindVersion = outbox.InterpreterKindVersion
 
 const (
 	// triggeredSQL finds the current published version of every definition
-	// a write fires, record and date triggers alike, with its stored trigger
+	// a write fires that is switched on (ADR-024 D5), record and date
+	// triggers alike, with its stored trigger
 	// and the tenant's time zone (index workflow_definition_versions_trigger,
 	// a primary-key probe of workflow_definitions and one of tenants): one
 	// query, as before date triggers. Ordered by definition, so two writes
@@ -59,16 +60,18 @@ const (
 	triggeredSQL = `SELECT v.definition_id, v.id, v.trigger_on, v.body->'trigger', t.time_zone FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.current_version = v.version
 JOIN tenants t ON t.id = v.tenant_id
-WHERE v.tenant_id = $1 AND v.trigger_entity_definition_id = $2 AND v.trigger_on IN ($3, '` + onDateDue + `')
+WHERE v.tenant_id = $1 AND v.trigger_entity_definition_id = $2 AND v.trigger_on IN ($3, '` + onDateDue + `') AND d.enabled
 ORDER BY v.definition_id`
 	// createTriggeredSQL is triggeredSQL's question for a create, as a
 	// column of the pipeline's prefetch read of the entity type (aliased e):
 	// is there anything to start? The same index serves it.
 	createTriggeredSQL = `EXISTS (SELECT 1 FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id AND d.current_version = v.version
-WHERE v.tenant_id = e.tenant_id AND v.trigger_entity_definition_id = e.id AND v.trigger_on IN ('` + onCreated + `', '` + onDateDue + `'))`
+WHERE v.tenant_id = e.tenant_id AND v.trigger_entity_definition_id = e.id AND v.trigger_on IN ('` + onCreated + `', '` + onDateDue + `') AND d.enabled)`
 	// waitingSQL finds the open interpreter runs on the record that wait on
 	// record_changed, but the writing run (index workflow_ref_waiting).
+	// Ascending by id: each EnqueueSignal locks its run's row until commit,
+	// after the record's (ADR-012 D11's lock order).
 	waitingSQL = `SELECT outbox_id, record_changed_signal_id FROM workflow_ref
 WHERE tenant_id = $1 AND record_id = $2 AND kind = $3 AND closed_at IS NULL
   AND record_changed_signal_id IS NOT NULL AND outbox_id <> $4
@@ -173,7 +176,7 @@ func (s Sink) start(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipelin
 			}
 			continue
 		}
-		if _, err := outbox.EnqueueStart(ctx, tx, c, outbox.InterpreterStart(c, t.version)); err != nil {
+		if _, err := outbox.EnqueueStart(ctx, tx, c, ev.WorkflowRef, outbox.InterpreterStart(c, t.version)); err != nil {
 			return fmt.Errorf("eventsink: enqueue start: %w", err)
 		}
 	}
@@ -226,7 +229,7 @@ func (s Sink) dueOnSave(ctx context.Context, tx pgx.Tx, ev pipeline.Event, t tri
 	_, err = datesweep.Fire(ctx, tx, datesweep.Trigger{
 		DefinitionID: t.definition, VersionID: t.version,
 		Field: tr.Field, OffsetDays: tr.OffsetDays(), When: tr.When,
-	}, ev.RecordID, value, after, cascade.ClaimStart, func(c cascade.Claim) error {
+	}, ev.RecordID, value, after, ev.WorkflowRef, cascade.ClaimStart, func(c cascade.Claim) error {
 		return pipeline.AuditSuppressed(ctx, tx, c, ev)
 	})
 	if err != nil {

@@ -1,0 +1,80 @@
+meta {
+  name: S80.24 Setup: a type to run actions on
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{core_url}}/api/v1/entity-types
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s80-{{s80_run}}-type
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "key": "{{s80_type}}",
+    "name": "Acceptance actions type",
+    "number_prefix": "{{s80_prefix}}",
+    "definition": {
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "short_description",
+          "state"
+        ],
+        "properties": {
+          "short_description": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "internal_note": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "closed"
+            ],
+            "default": "new"
+          }
+        }
+      },
+      "fixed_columns": {
+        "state": "state"
+      },
+      "states": {
+        "initial": "new",
+        "states": [
+          "new",
+          "closed"
+        ],
+        "transitions": [
+          {
+            "from": "new",
+            "to": "closed"
+          }
+        ]
+      }
+    }
+  }
+}
+
+script:pre-request {
+  // One type key and prefix per pass, so the folder can run again.
+  bru.setVar('s80_type', `s80_${bru.getVar('s80_run')}`);
+  bru.setVar('s80_prefix', Array.from({ length: 6 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

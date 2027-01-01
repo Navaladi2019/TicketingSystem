@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -225,11 +226,21 @@ type harness struct {
 	dc         *recordingDC
 	logs       *syncBuffer
 
+	// onTimer, if set before the run, is called with the duration of every timer
+	// the workflow starts, before the workflow goes on.
+	onTimer func(d time.Duration)
+
 	mu     sync.Mutex
 	opts   []scheduled
 	refs   []interp.StepRef
 	timers []time.Duration
-	closes int
+	// closes is the input of every CloseWorkflowRef call; nil is none.
+	closes []*workerguard.CloseInput
+	// closeErr is what every CloseWorkflowRef call returns.
+	closeErr error
+	// onClose, if set before the run, is called while a CloseWorkflowRef call
+	// runs.
+	onClose func()
 }
 
 type harnessConfig struct {
@@ -238,6 +249,8 @@ type harnessConfig struct {
 	records    func(root string) interp.RecordReader
 	tenants    interp.TenantStates
 	noGuard    bool
+	// firstLoad is how long the run's first read of its definition takes.
+	firstLoad time.Duration
 }
 
 type harnessOption func(*harnessConfig)
@@ -251,6 +264,24 @@ func sameStore(h *harness) harnessOption {
 // withRecords replaces the file-backed RecordReader over the harness root.
 func withRecords(f func(root string) interp.RecordReader) harnessOption {
 	return func(c *harnessConfig) { c.records = f }
+}
+
+// withSlowFirstLoad makes the run's first activity take d of real time, as on
+// a busy host.
+func withSlowFirstLoad(d time.Duration) harnessOption {
+	return func(c *harnessConfig) { c.firstLoad = d }
+}
+
+// slowStore is a DefinitionStore whose first Load takes first longer.
+type slowStore struct {
+	interp.DefinitionStore
+	first time.Duration
+	once  sync.Once
+}
+
+func (s *slowStore) Load(ctx context.Context, tenantID, versionID uuid.UUID) (*interp.Version, error) {
+	s.once.Do(func() { time.Sleep(s.first) })
+	return s.DefinitionStore.Load(ctx, tenantID, versionID)
 }
 
 func withoutGuard() harnessOption { return func(c *harnessConfig) { c.noGuard = true } }
@@ -289,9 +320,12 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	}
 	env.SetHeader(&commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: p}})
 	env.SetStartTime(t0)
+	// The SDK's 3 s of real time are not enough on a slow host, and running out
+	// panics, which ends the whole package.
+	env.SetTestTimeout(time.Minute)
 
 	acts := &interp.Activities{
-		Definitions: interptest.FixtureStore{Root: cfg.root},
+		Definitions: &slowStore{DefinitionStore: interptest.FixtureStore{Root: cfg.root}, first: cfg.firstLoad},
 		Records:     interptest.FileRecords{Root: cfg.root},
 		Writer:      h.writer,
 		Tenants:     cfg.tenants,
@@ -301,11 +335,14 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	}
 	interp.RegisterWorkflow(env)
 	acts.Register(env)
-	env.RegisterActivityWithOptions(func(context.Context) error {
+	env.RegisterActivityWithOptions(func(_ context.Context, in *workerguard.CloseInput) error {
+		if h.onClose != nil {
+			h.onClose()
+		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		h.closes++
-		return nil
+		h.closes = append(h.closes, in)
+		return h.closeErr
 	}, activity.RegisterOptions{Name: workerguard.CloseWorkflowRefActivity})
 	env.SetOnActivityStartedListener(func(info *activity.Info, _ context.Context, args converter.EncodedValues) {
 		if info.ActivityType.Name != interp.NextStepActivity {
@@ -321,8 +358,11 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	})
 	env.SetOnTimerScheduledListener(func(_ string, d time.Duration) {
 		h.mu.Lock()
-		defer h.mu.Unlock()
 		h.timers = append(h.timers, d)
+		h.mu.Unlock()
+		if h.onTimer != nil {
+			h.onTimer(d)
+		}
 	})
 	return h
 }
@@ -382,7 +422,33 @@ func (h *harness) timerDurations() []time.Duration {
 func (h *harness) closeCount() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.closes
+	return len(h.closes)
+}
+
+func (h *harness) closeInputs() []*workerguard.CloseInput {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.closes)
+}
+
+// wantClosedAsFailed fails unless the run closed its row once, with exactly
+// step, word's UUID and version.
+func (h *harness) wantClosedAsFailed(step uuid.UUID, word string, version uuid.UUID) {
+	h.t.Helper()
+	got := h.closeInputs()
+	if len(got) != 1 || got[0] == nil {
+		h.t.Fatalf("CloseWorkflowRef inputs %v, want one with an input", got)
+	}
+	want := workerguard.CloseInput{Step: step, Code: closeCodeID(word), Version: version}
+	if *got[0] != want {
+		h.t.Errorf("closed with %+v, want %+v (%s)", *got[0], want, word)
+	}
+}
+
+// closeCodeID is the UUID of a failure code as the contract states it
+// (TICK-1676), not as the code under test computes it.
+func closeCodeID(word string) uuid.UUID {
+	return uuid.NewSHA1(uuid.MustParse("8f1d3c2a-6b5e-4f70-9a81-0c2d3e4f5a6b"), []byte(word))
 }
 
 func (h *harness) calls() []interptest.Call {
@@ -404,8 +470,8 @@ func (h *harness) wantCompleted() {
 	if err := h.env.GetWorkflowError(); err != nil {
 		h.t.Fatalf("workflow error: %v", err)
 	}
-	if n := h.closeCount(); n != 1 {
-		h.t.Errorf("CloseWorkflowRef ran %d times, want 1", n)
+	if got := h.closeInputs(); len(got) != 1 || got[0] != nil {
+		h.t.Errorf("CloseWorkflowRef inputs %v, want one call with no input", got)
 	}
 	h.wantNoDenies()
 }

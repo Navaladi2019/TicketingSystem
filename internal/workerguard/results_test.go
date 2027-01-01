@@ -125,6 +125,9 @@ func TestActivityFailureWithheld(t *testing.T) {
 		{"allowed type with a cause", func() error {
 			return temporal.NewNonRetryableApplicationError("workflow_ref: closed", ErrTypeWorkflowRef, errors.New(recordData))
 		}, true, "*internal.ApplicationError[nava.WorkflowRefNotFound] / *errors.errorString"},
+		{"a refused save's type with other text", func() error {
+			return temporal.NewApplicationError(recordData, ErrTypePositionRefused)
+		}, false, "*internal.ApplicationError[nava.PositionRefused]"},
 		{"panic", func() error { panic("ticket " + recordData) }, false, "workerguard.activityPanic"},
 	} {
 		for _, local := range []bool{false, true} {
@@ -186,6 +189,7 @@ func TestRecordablePassesSDKErrors(t *testing.T) {
 		"context":         context.Canceled,
 		"continue-as-new": &workflow.ContinueAsNewError{},
 		"guard error":     guardError(guardChild, outcomeCrossTenant),
+		"refused save":    ErrLateAttempt,
 	} {
 		if changed, out := recordable(err); changed || out != err { //nolint:errorlint // identity is the point
 			t.Errorf("%s: recordable changed it to %v", name, out)

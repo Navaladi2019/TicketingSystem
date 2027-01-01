@@ -26,7 +26,8 @@ linters:
     depguard:
       rules:
         # CI-11 import rule (D-P6, TICK-94 item 15): only the Keycloak adapter
-        # imports a Keycloak client or a JWT/JWKS library; everything else
+        # and the company sign-in adapter below import a JWT library, and only
+        # the first a Keycloak client or the JWKS cache; everything else
         # goes through the identity port. depguard sees direct imports only,
         # so a re-exporting wrapper gets around it; the contract suite
         # (internal/identity/contracttest) is the backstop.
@@ -34,6 +35,8 @@ linters:
           files:
             - "$all"
             - "!**/internal/identity/keycloak/**"
+            # The sign-in of outside users through their company (ADR-017 D11).
+            - "!**/internal/portal/oidc/**"
           deny:
             - pkg: github.com/lestrrat-go/jwx
               desc: tokens are validated only in internal/identity/keycloak; use identity.IdentityResolver or identity.OperatorResolver
@@ -88,6 +91,12 @@ linters:
         - pattern: ^workflow\.WithDataConverter$
           pkg: ^go\.temporal\.io/sdk/workflow$
           msg: workflow code uses the client's converter (workerguard.DataConverter), never its own
+        # An activity's Temporal client can describe any tenant's run (ADR-024
+        # D7): only runcheck/temporalstatus asks, with an id built from a row
+        # it read as the verified tenant.
+        - pattern: ^activity\.GetClient$
+          pkg: ^go\.temporal\.io/sdk/activity$
+          msg: activities reach Temporal only through runcheck.Runs (ADR-024 D7), never with a client of their own
         # Determinism, second layer behind workflowcheck (D-3-23): scoped to
         # internal/workflow/interp by the exclusion rule below.
         - pattern: ^time\.Now$
@@ -120,7 +129,7 @@ linters:
         text: interpreter determinism
       # The whole allow list for telemetry.EgressAny (AR-033). The text keeps
       # every other forbidigo ban, raw http.Client included, on in these files.
-      - path: ^(cmd/nava-core/(deps|identity)\.go|cmd/nava-groupsync/main\.go|cmd/nava-onboard/main\.go|internal/operatorcli/run\.go|internal/ai/model/openaicompat/openaicompat\.go|internal/identity/keycloak/keycloaktest/(keycloaktest|vanish)\.go)$
+      - path: ^(cmd/nava-core/(deps|identity)\.go|cmd/nava-groupsync/main\.go|cmd/nava-onboard/main\.go|cmd/nava-portal/main\.go|internal/operatorcli/run\.go|internal/ai/model/openaicompat/openaicompat\.go|internal/identity/keycloak/keycloaktest/(keycloaktest|vanish)\.go|internal/portal/oidc/oidctest/oidctest\.go)$
         linters: [forbidigo]
         text: EgressAny is only for addresses we configure
 

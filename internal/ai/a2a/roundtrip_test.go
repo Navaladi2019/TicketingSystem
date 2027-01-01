@@ -238,7 +238,15 @@ func TestRequiredProfile(t *testing.T) {
 	if found, err := a.FindByRunKey(t.Context(), card, runKey); err != nil || len(found) != 1 {
 		t.Errorf("FindByRunKey: %+v, %v", found, err)
 	}
-	if s, err = a.Cancel(t.Context(), card, id); err != nil || s.State != external.StateCanceled {
+	// Cancel a task that is running, not the one above. The SDK's server answers
+	// with a question before it has closed that execution, and refuses a cancel
+	// that comes in between.
+	slow := start("slow", "m-3")
+	slow.Async = true
+	if s, err = a.Start(t.Context(), card, slow); err != nil {
+		t.Errorf("Start of a slow task: %v", err)
+	}
+	if s, err = a.Cancel(t.Context(), card, cmp.Or(s.TaskID, "t-1")); err != nil || s.State != external.StateCanceled {
 		t.Errorf("Cancel: %+v, %v", s, err)
 	}
 }

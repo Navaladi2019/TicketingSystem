@@ -1,0 +1,23 @@
+meta {
+  name: S88K.63 Check 7: stop the second one
+  type: http
+  seq: 63
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_stop_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'stopped']]));
+}

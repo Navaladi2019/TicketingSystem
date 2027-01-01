@@ -1,0 +1,39 @@
+Aggregate  (cost=2272.01..2272.02 rows=1 width=8) (actual time=3.495..3.502 rows=1 loops=1)
+  Buffers: shared hit=640
+  ->  Limit  (cost=0.41..2259.49 rows=1001 width=4) (actual time=0.038..3.327 rows=1001 loops=1)
+        Buffers: shared hit=640
+        ->  Result  (cost=0.41..2284.32 rows=1012 width=4) (actual time=0.036..3.106 rows=1001 loops=1)
+              Buffers: shared hit=640
+              ->  Append  (cost=0.41..2274.20 rows=1012 width=0) (actual time=0.036..2.862 rows=1001 loops=1)
+                    Buffers: shared hit=640
+                    ->  Subquery Scan on "*SELECT* 1"  (cost=0.41..4.86 rows=12 width=0) (actual time=0.035..0.077 rows=50 loops=1)
+                          Buffers: shared hit=5
+                          ->  Limit  (cost=0.41..4.74 rows=12 width=4) (actual time=0.033..0.066 rows=50 loops=1)
+                                Buffers: shared hit=5
+                                ->  Result  (cost=0.41..4.74 rows=12 width=4) (actual time=0.033..0.058 rows=50 loops=1)
+                                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                      Buffers: shared hit=5
+                                      ->  Index Only Scan using records_list_requester on records r  (cost=0.41..4.74 rows=12 width=0) (actual time=0.025..0.039 rows=50 loops=1)
+                                            Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c1ca-6f78-7e81-99fd-2a1c71dabefd'::uuid) AND (requester_id IS NOT NULL) AND (requester_id IS NOT NULL) AND (requester_id = 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=5
+                    ->  Subquery Scan on "*SELECT* 2"  (cost=85.05..2264.28 rows=1000 width=0) (actual time=0.801..2.620 rows=951 loops=1)
+                          Buffers: shared hit=635
+                          ->  Limit  (cost=85.05..2254.28 rows=1000 width=4) (actual time=0.801..2.435 rows=951 loops=1)
+                                Buffers: shared hit=635
+                                ->  Result  (cost=85.05..2254.28 rows=1000 width=4) (actual time=0.800..2.257 rows=951 loops=1)
+                                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid)
+                                      Buffers: shared hit=635
+                                      ->  Bitmap Heap Scan on records r_1  (cost=85.05..2254.28 rows=1000 width=0) (actual time=0.797..2.041 rows=951 loops=1)
+                                            Recheck Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c1ca-6f78-7e81-99fd-2a1c71dabefd'::uuid) AND (shared_customer_id = 'df655f97-6f7c-9d32-6381-5bd981225cd9'::uuid))
+                                            Filter: ((requester_id IS NULL) OR (requester_id <> 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid) OR (requester_id IS NULL) OR (requester_id <> 'fb53d91c-678d-2f04-b68b-e8e85c095216'::uuid))
+                                            Rows Removed by Filter: 12
+                                            Heap Blocks: exact=593
+                                            Buffers: shared hit=635
+                                            ->  Bitmap Index Scan on records_list_shared_customer  (cost=0.00..84.78 rows=1000 width=0) (actual time=0.408..0.408 rows=2000 loops=1)
+                                                  Index Cond: ((tenant_id = '76369a2d-016f-7bbd-d447-684b65cb44af'::uuid) AND (entity_definition_id = '01a2c1ca-6f78-7e81-99fd-2a1c71dabefd'::uuid) AND (shared_customer_id = 'df655f97-6f7c-9d32-6381-5bd981225cd9'::uuid))
+                                                  Buffers: shared hit=42
+Planning:
+  Buffers: shared hit=22
+Planning Time: 0.704 ms
+Execution Time: 3.585 ms

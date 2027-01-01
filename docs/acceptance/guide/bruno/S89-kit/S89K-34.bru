@@ -1,0 +1,24 @@
+meta {
+  name: S89K.34 Check 3: stop the run
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s89k_stopped_run}}:stop
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  test('its steps', () => expect(b.steps.map(s => [s.key, s.status])).to.eql([['hold', 'stopped']]));
+  test('stopped', () => { expect(b.state).to.eql('stopped'); expect(b.can_stop).to.eql(false); expect(b.ended_at).to.be.a('string'); });
+}

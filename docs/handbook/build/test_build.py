@@ -111,10 +111,13 @@ const SchemaBackfillKind = "schema.backfill"
 // DateSweepKind is the hourly date sweep (TICK-1577).
 const DateSweepKind = "date.sweep"
 
+// RunCheckKind is the hourly run check (TICK-1946).
+const RunCheckKind = "run.check"
+
 func notOwnEntryPointStart(e Entry) error {
 	for _, k := range [...]struct{ kind, via string }{
 		{InterpreterKind, "EnqueueStart"}, {SealKind, "EnqueueSeal"}, {SchemaBackfillKind, "EnqueueSchemaBackfill"},
-		{DateSweepKind, "EnqueueDateSweep"},
+		{DateSweepKind, "EnqueueDateSweep"}, {RunCheckKind, "EnqueueRunCheck"},
 	} {
 		_ = k
 	}
@@ -300,6 +303,36 @@ func (a *Activities) Register(r worker.ActivityRegistry) {
 func registerDateSweep(w worker.Registry, acts *datesweep.Activities, workflows bool) {
 	if workflows {
 		datesweep.RegisterWorkflow(w)
+	}
+	acts.Register(w)
+}
+""",
+    # TICK-1946: the hourly run check registers like the sealer.
+    "internal/runcheck/workflow.go": """package runcheck
+
+const WorkflowType = outbox.RunCheckKind
+
+func RegisterWorkflow(r worker.WorkflowRegistry) {
+	r.RegisterWorkflowWithOptions(Workflow, workflow.RegisterOptions{Name: WorkflowType})
+}
+""",
+    "internal/runcheck/activities.go": """package runcheck
+
+const (
+	BookActivity  = outbox.RunCheckKind + ".Book"
+	CheckActivity = outbox.RunCheckKind + ".Check"
+)
+
+func (a *Activities) Register(r worker.ActivityRegistry) {
+	r.RegisterActivityWithOptions(a.Book, activity.RegisterOptions{Name: BookActivity})
+	r.RegisterActivityWithOptions(a.Check, activity.RegisterOptions{Name: CheckActivity})
+}
+""",
+    "cmd/nava-worker/runcheck.go": """package main
+
+func registerRunCheck(w worker.Registry, acts *runcheck.Activities, workflows bool) {
+	if workflows {
+		runcheck.RegisterWorkflow(w)
 	}
 	acts.Register(w)
 }
@@ -540,6 +573,10 @@ class TestReferences(Base):
             (head + "    status: planned\n    date: 2026-13-45\n", "date '2026-13-45' is not an ISO date"),
             (good.replace("bruno: S14", "bruno: [a/b]"), "bruno 'a/b' is not a folder name"),
             (good + "unassigned: nope\n", "unassigned must be a list"),
+            (good.replace("delivered", "withdrawn").replace("    verdict: READY\n", ""), "withdrawn story S1 needs a verdict"),
+            (good.replace("delivered", "withdrawn").replace("    evidence: [docs/evidence/e.md]\n", ""),
+             "withdrawn story S1 needs at least one evidence path"),
+            (good.replace("delivered", "gone"), "want delivered, withdrawn, in-progress or planned"),
         ]
         for text, want in cases:
             with self.subTest(want):
@@ -561,6 +598,18 @@ class TestReferences(Base):
         self.assertIn("TICK-419", h)
         self.assertIn("TICK-684", h)
         self.assertIn("cross-cutting", h)
+
+    def test_a_withdrawn_story_has_its_own_table(self):
+        write(self.root, "docs/handbook/src/stories/stories.yaml",
+              "stories:\n  - id: S14\n    issue: TICK-419\n    title: Audit log\n    status: delivered\n"
+              "    verdict: READY\n    date: 2026-11-04\n    evidence: [docs/evidence/e.md]\n"
+              "  - id: S24\n    issue: TICK-804\n    title: Old\n    status: withdrawn\n"
+              "    verdict: ACCEPTED\n    date: 2026-12-05\n    evidence: [docs/evidence/e.md]\n")
+        page(self.root, "stories/index.md", "Stories", "stories", body="<!-- gen:stories -->")
+        h = self.html("stories/index.html")
+        self.assertNotIn("Not delivered", h)
+        self.assertGreater(h.index("TICK-804"), h.index("Withdrawn"))
+        self.assertGreater(h.index("Withdrawn"), h.index("TICK-419"))
 
     def test_a_method_is_not_a_test(self):
         page(self.root, "system/a.md", "A", "system", front="tests: [TestNotAFunc]\n")
@@ -587,12 +636,14 @@ class TestReferences(Base):
         r = build.GoRegistry(self.root)
         r.load()
         self.assertEqual(r.kinds, {"nava.interpreter": "EnqueueStart", "audit.seal": "EnqueueSeal",
-                                   "schema.backfill": "EnqueueSchemaBackfill", "date.sweep": "EnqueueDateSweep"})
+                                   "schema.backfill": "EnqueueSchemaBackfill", "date.sweep": "EnqueueDateSweep",
+                                   "run.check": "EnqueueRunCheck"})
         self.assertEqual(r.workflows(), ["audit.seal", "date.sweep", "field_index.backfill.run", "field_index.coordinator",
                                          "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
-                                         "nava.interpreter", "schema.backfill"])
+                                         "nava.interpreter", "run.check", "schema.backfill"])
         self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "date.sweep.Book", "date.sweep.Sweep", "field_index.Barrier", "field_index.Batch",
                                           "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
+                                          "run.check.Book", "run.check.Check",
                                           "schema_backfill.Admit", "schema_backfill.Page"])
 
     def test_go_registry_refuses_an_unlisted_non_kind_workflow(self):

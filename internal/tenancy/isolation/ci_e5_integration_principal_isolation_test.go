@@ -48,10 +48,26 @@ const (
 	ci5InvitationB  = "0b000000-0000-4000-8000-0000000025b1"
 )
 
+// ci5PersonOnly reports a route that is for a person only (ADR-023 D16; AI models and settings, TICK-1350; the
+// stop and the retry of a workflow run, ADR-024 D9, D11): the
+// sweep's person is an admin and passes the caller check, and an app in the
+// same group must get 403 forbidden. Any other route that tells the two apart
+// fails the sweep until someone has looked at it and named it here.
+func ci5PersonOnly(method, path string) bool {
+	switch method + " " + path {
+	case "GET /api/v1/adapters", "PUT /api/v1/adapters/" + TenantB, "POST /api/v1/workflow-runs/" + TenantB + ":stop",
+		"POST /api/v1/workflow-runs/" + TenantB + ":retry",
+		"GET /api/v1/ai/models", "POST /api/v1/ai/models", "GET /api/v1/ai/models/" + TenantB, "PUT /api/v1/ai/models/" + TenantB,
+		"GET /api/v1/ai/model-options", "GET /api/v1/ai/settings", "PUT /api/v1/ai/settings":
+		return true
+	}
+	return false
+}
+
 // seedIntegrationActor writes tenant A's integration principal in groups
 // (tenant A group ids), a primary member of tenant A's root unit as a1 is,
-// with its client registered as an integration client and enabled by both
-// tenants, and tenant B's look-alike principal with the same Keycloak id.
+// with its client registered and enabled by both tenants (kind browser: no
+// integration client is active, ADR-007-A3; the gate reads the state only), and tenant B's look-alike principal with the same Keycloak id.
 // Everything is removed when the test ends.
 func seedIntegrationActor(t *testing.T, groups ...string) *pgx.Conn {
 	t.Helper()
@@ -60,7 +76,7 @@ func seedIntegrationActor(t *testing.T, groups ...string) *pgx.Conn {
 	ci5Cleanup(t, super) // rows a killed earlier run left
 	t.Cleanup(func() { ci5Cleanup(t, super) })
 
-	if err := platformtest.RegisterClient(ctx, super, IntegrationClientA, "CI-E5 integration client of tenant A", "integration", "ci-e5"); err != nil {
+	if err := platformtest.RegisterClient(ctx, super, IntegrationClientA, "CI-E5 integration client of tenant A", "browser", "ci-e5"); err != nil {
 		t.Fatal(err)
 	}
 	for _, q := range []struct {
@@ -142,7 +158,7 @@ func ci5Cleanup(t *testing.T, super *pgx.Conn) {
 //   - Every operation of the contract under /api/v1/ (not the operator's),
 //     its path parameters filled with each of tenant B's seeded ids in turn,
 //     answers the integration principal with the user's status and problem
-//     code, never a 2xx for a write but the one in ci5OwnWrite, and never
+//     code (403 forbidden on the routes of ci5PersonOnly), never a 2xx for a write but the one in ci5OwnWrite, and never
 //     with tenant B's data in the body.
 func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 	seedIntegrationActor(t, groupA1)
@@ -201,7 +217,11 @@ func TestCIE5IntegrationPrincipalRunsEveryCI2HTTPPath(t *testing.T) {
 				ic, ib := integ.Do(t.Context(), rt.method, path, integ.token, body, hdr())
 				n++
 				what := rt.method + " " + path
-				if uc != ic || ci5Code(ub) != ci5Code(ib) {
+				if ci5PersonOnly(rt.method, rt.path) {
+					if ic != http.StatusForbidden || ci5Code(ib) != "forbidden" || uc == http.StatusForbidden {
+						t.Errorf("%s: the integration principal got %d %s, the user %d %s: want 403 forbidden for the integration principal only", what, ic, ci5Code(ib), uc, ci5Code(ub))
+					}
+				} else if uc != ic || ci5Code(ub) != ci5Code(ib) {
 					t.Errorf("%s: the integration principal got %d %s, the user %d %s: not the same refusal", what, ic, ci5Code(ib), uc, ci5Code(ub))
 				}
 				if ic == http.StatusUnauthorized || ic == http.StatusForbidden && ci5Code(ib) == "client_not_enabled" {

@@ -1,0 +1,27 @@
+meta {
+  name: S90.37 Switch without a token: 401
+  type: http
+  seq: 37
+}
+
+put {
+  url: {{core_url}}/api/v1/workflow-definitions/s90_flow/state
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: tick1883-s90-{{s90_run}}-s7
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "enabled": true
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

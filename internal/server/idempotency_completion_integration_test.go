@@ -112,6 +112,39 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 		"POST /api/v1/workflow-definitions/{key}/versions": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, "/api/v1/workflow-definitions/k487_flow/versions", "admin-a", key, wfBody("incident", "short_description"))
 		},
+		"PUT /api/v1/workflow-definitions/{key}/draft": func(key string) *httptest.ResponseRecorder {
+			return e.hdr(t, http.MethodPut, "/api/v1/workflow-definitions/k487_draft/draft", "admin-a", key, draftOf(`{}`, 0), map[string]string{"If-None-Match": "*"})
+		},
+		"DELETE /api/v1/workflow-definitions/{key}/draft": func(key string) *httptest.ResponseRecorder {
+			etag := e.mustDraft(t, "admin-a", "k487_discard", draftOf(`{}`, 0))
+			return e.hdr(t, http.MethodDelete, "/api/v1/workflow-definitions/k487_discard/draft", "admin-a", key, "", map[string]string{"If-Match": etag})
+		},
+		"POST /api/v1/workflow-definitions/{key}/draft:publish": func(key string) *httptest.ResponseRecorder {
+			etag := e.mustDraft(t, "admin-a", "k487_publish", draftOf(wfBody("incident", "short_description"), 0))
+			return e.publishDraft(t, "admin-a", "k487_publish", key, etag, `{}`)
+		},
+		"PUT /api/v1/workflow-definitions/{key}/state": func(key string) *httptest.ResponseRecorder {
+			mustPublishID(t, e, "admin-a", "k487_state", wfBody("incident", "short_description"))
+			return e.putState(t, "admin-a", "k487_state", key, `{"enabled": false}`)
+		},
+		"POST /api/v1/workflow-runs/{id}:stop": func(key string) *httptest.ResponseRecorder {
+			version, run := mustPublishID(t, e, "admin-a", "k487_run", wfBody("job", "short_description")), uuid.NewString()
+			if _, err := e.super.Exec(t.Context(), `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id, starter_version_ids, starter_step_ids)
+SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, '{}', '{}' FROM workflow_definition_versions WHERE id = $1`, version, run, rec.ID); err != nil {
+				t.Fatal(err)
+			}
+			return e.do(t, http.MethodPost, "/api/v1/workflow-runs/"+run+":stop", "admin-a", key, "")
+		},
+		"POST /api/v1/workflow-runs/{id}:retry": func(key string) *httptest.ResponseRecorder {
+			version, run := mustPublishID(t, e, "admin-a", "k487_retry", wfBody("job", "short_description")), uuid.NewString()
+			if _, err := e.super.Exec(t.Context(), `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id,
+    closed_at, outcome, failure_code, failed_step_id, starter_version_ids, starter_step_ids)
+SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, now(), 'failed', 'validation', (step_ids->>'wait')::uuid, '{}', '{}'
+FROM workflow_definition_versions WHERE id = $1`, version, run, rec.ID); err != nil {
+				t.Fatal(err)
+			}
+			return e.do(t, http.MethodPost, "/api/v1/workflow-runs/"+run+":retry", "admin-a", key, "")
+		},
 		"POST /api/v1/records/{entity}": func(key string) *httptest.ResponseRecorder {
 			return e.createRec(t, "user-a", "job", key, `{"short_description": "two"}`)
 		},
@@ -145,10 +178,18 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 			e.h.ServeHTTP(w, req)
 			return w
 		},
+		"POST /api/v1/records/{entity}/{id}/actions/{key}": func(key string) *httptest.ResponseRecorder {
+			(&arEnv{etEnv: e}).actions(t, e.a.id, "job", `{"format": "nava.actions/v1", "actions": {"mark": `+arMark(`{"all": [{"field": {"path": "/note", "op": "ne", "value": "ran"}}]}`)+`}}`)
+			fresh := e.mustCreateRec(t, "user-a", "job", key+"-fresh", `{"short_description": "to mark"}`)
+			return e.doIf(t, http.MethodPost, "/api/v1/records/job/"+fresh.ID+"/actions/mark", "user-a", key, `W/"1"`, "")
+		},
 		"PUT /api/v1/entity-types/{key}/access": func(key string) *httptest.ResponseRecorder {
 			// Keeps the seeded principals able to use the types, as the test ACL did.
 			body := `{"rules": [{"id": "k487", "ops": ["read", "write"], "who": {"users": ["` + e.a.admin.PrincipalID.String() + `", "` + e.a.user.PrincipalID.String() + `"]}}]}`
 			return e.access(t, http.MethodPut, "/api/v1/entity-types/incident/access", "admin-a", key, `W/"1"`, body)
+		},
+		"PUT /api/v1/entity-types/{key}/actions": func(key string) *httptest.ResponseRecorder {
+			return e.access(t, http.MethodPut, "/api/v1/entity-types/incident/actions", "admin-a", key, `W/"0"`, emptyDoc)
 		},
 		"POST /api/v1/number-formats": func(key string) *httptest.ResponseRecorder {
 			return e.do(t, http.MethodPost, nfPath, "admin-a", key, nfMonthly)
@@ -187,6 +228,19 @@ func TestEveryTenantWriteRouteCompletesItsKeyInTheWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			return e.doIf(t, http.MethodPut, "/api/v1/embedding-clients/k487-host", "admin-a", key, "", ecPutCreate)
+		},
+		"POST /api/v1/ai/models": func(key string) *httptest.ResponseRecorder {
+			return e.aiPost(t, "admin-a", key, aiOwn)
+		},
+		"PUT /api/v1/ai/models/{id}": func(key string) *httptest.ResponseRecorder {
+			m := aiDecode[aiModel](t, e.aiPost(t, "admin-b", "k1350-before", aiOwn), http.StatusCreated)
+			return e.doIf(t, http.MethodPut, aiModels+"/"+m.ID, "admin-b", key, `W/"1"`, aiOwn)
+		},
+		"PUT /api/v1/ai/settings": func(key string) *httptest.ResponseRecorder {
+			return e.doIf(t, http.MethodPut, aiSettings, "admin-a", key, `W/"0"`, aiOff)
+		},
+		"PUT /api/v1/adapters/{key}": func(key string) *httptest.ResponseRecorder {
+			return e.adPut(t, "admin-a", key, `W/"0"`, adOn)
 		},
 		"PUT /api/v1/tenant/settings/external-access": func(key string) *httptest.ResponseRecorder {
 			return e.doIf(t, http.MethodPut, oaSettings, "admin-a", key, `W/"0"`, `{"enabled":true}`)

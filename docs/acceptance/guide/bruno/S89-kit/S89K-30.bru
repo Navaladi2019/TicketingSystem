@@ -1,0 +1,32 @@
+meta {
+  name: S89K.30 Check 3: a second one, whose run nobody stops
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S89 {{s89k_run}} not stopped",
+      "flow": "wait"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s89k_control', N.json().id);
+}

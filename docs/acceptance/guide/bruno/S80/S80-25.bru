@@ -1,0 +1,58 @@
+meta {
+  name: S80.25 Setup: Alice reads and writes it, but not internal_note
+  type: http
+  seq: 25
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/{{s80_type}}/access
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: s80-{{s80_run}}-access
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "rules": [
+      {
+        "id": "s80-users",
+        "ops": [
+          "read",
+          "write"
+        ],
+        "who": {
+          "users": [
+            "{{s80_admin}}",
+            "{{s80_alice}}"
+          ]
+        }
+      }
+    ],
+    "masks": [
+      {
+        "field": "internal_note",
+        "read": {
+          "users": [
+            "{{s80_admin}}"
+          ]
+        },
+        "write": {
+          "users": [
+            "{{s80_admin}}"
+          ]
+        }
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

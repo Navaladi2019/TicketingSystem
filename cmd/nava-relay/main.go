@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime/debug"
+	"sync"
 	"syscall"
 	"time"
 
@@ -90,7 +91,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		return err
 	}
 
-	d, mon, closeDeps, err := newDispatcher(ctx, log, tel, cfg)
+	d, backlog, mon, closeDeps, err := newDispatcher(ctx, log, tel, cfg)
 	if err != nil {
 		return errors.Join(err, flush())
 	}
@@ -102,43 +103,46 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	monCtx, stopMon := context.WithCancel(ctx)
 	monDone := make(chan struct{})
 	go func() { defer close(monDone); mon.Run(monCtx) }()
-	serveErr := serve(ctx, log, admin, d, cfg)
+	serveErr := serve(ctx, log, admin, []func(context.Context){
+		func(ctx context.Context) { d.Run(ctx, pollInterval) },
+		backlog.Run,
+	}, cfg)
 	stopMon()
 	<-monDone
 	return errors.Join(serveErr, flush())
 }
 
-// newDispatcher builds the nava_relay pool, the Temporal client and the
-// readiness checks. The returned func closes the client and the pools.
-func newDispatcher(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg config.Config) (*relay.Dispatcher, *health.Monitor, func(), error) {
+// newDispatcher builds the nava_relay pool, the Temporal client, the backlog
+// monitor and the readiness checks. The returned func closes the client and the pools.
+func newDispatcher(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg config.Config) (*relay.Dispatcher, *relay.Monitor, *health.Monitor, func(), error) {
 	tlsConfig, err := temporaltls.Load(cfg.Deps.TemporalTLS)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	tt, err := tel.NewTemporal(log)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	c, err := client.NewLazyClient(clientOptions(log, cfg.Deps.TemporalAddress, tlsConfig, tt))
 	if err != nil {
-		return nil, nil, nil, errors.New("temporal: cannot create the client")
+		return nil, nil, nil, nil, errors.New("temporal: cannot create the client")
 	}
 	poolCfg, err := pgxpool.ParseConfig(cfg.Deps.DatabaseURL)
 	if err != nil {
 		c.Close()
 		// The error quotes the connection string, which is a credential.
-		return nil, nil, nil, errors.New("config: NAVA_DATABASE_URL is not a valid PostgreSQL connection string")
+		return nil, nil, nil, nil, errors.New("config: NAVA_DATABASE_URL is not a valid PostgreSQL connection string")
 	}
 	pool, err := db.NewPool(ctx, poolCfg, tel)
 	if err != nil {
 		c.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	pg, closePG, err := health.Postgres(ctx, cfg.Deps.DatabaseURL)
 	if err != nil {
 		c.Close()
 		pool.Close()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	closeAll := func() { closePG(); pool.Close(); c.Close() }
 
@@ -149,19 +153,25 @@ func newDispatcher(ctx context.Context, log *slog.Logger, tel *telemetry.Telemet
 	mon, err := health.NewMonitor(log, tel.MeterProvider, []health.Check{pg, tc}, health.Options{})
 	if err != nil {
 		closeAll()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	r, err := relay.New(pool, tel.MeterProvider, log, relay.Options{})
 	if err != nil {
 		closeAll()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	d, err := relay.NewDispatcher(r, c, tel.TracerProvider, tel.MeterProvider, log, relay.DispatcherOptions{})
 	if err != nil {
 		closeAll()
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
-	return d, mon, closeAll, nil
+	// It shares the pool: at least 4 connections, and a claim holds one.
+	backlog, err := relay.NewMonitor(pool, tel.MeterProvider, log, relay.MonitorOptions{})
+	if err != nil {
+		closeAll()
+		return nil, nil, nil, nil, err
+	}
+	return d, backlog, mon, closeAll, nil
 }
 
 // clientOptions is the relay's Temporal client: namespace nava over mTLS,
@@ -178,13 +188,17 @@ func clientOptions(log *slog.Logger, address string, tlsConfig *tls.Config, tt *
 	return o
 }
 
-// serve runs the dispatch loop and the admin listener until the listener
-// fails or ctx is done; then it waits for the loop's last poll and drains the
-// listener, so /readyz answers while the relay stops.
-func serve(ctx context.Context, log *slog.Logger, admin *http.Server, d *relay.Dispatcher, cfg config.Config) error {
-	loopCtx, stopLoop := context.WithCancel(ctx)
-	loopDone := make(chan struct{})
-	go func() { defer close(loopDone); d.Run(loopCtx, pollInterval) }()
+// serve runs the loops (the dispatch loop and the backlog reader) and the
+// admin listener until the listener fails or ctx is done; then it stops the
+// loops, waits for the last poll and drains the listener, so /readyz answers
+// while the relay stops.
+func serve(ctx context.Context, log *slog.Logger, admin *http.Server, loops []func(context.Context), cfg config.Config) error {
+	loopCtx, stopLoops := context.WithCancel(ctx)
+	defer stopLoops()
+	var running sync.WaitGroup
+	for _, loop := range loops {
+		running.Go(func() { loop(loopCtx) })
+	}
 
 	errc := make(chan error, 1)
 	go func() { errc <- recovered(admin.ListenAndServe) }()
@@ -200,8 +214,8 @@ func serve(ctx context.Context, log *slog.Logger, admin *http.Server, d *relay.D
 	case <-ctx.Done():
 	}
 	log.InfoContext(ctx, "nava-relay shutting down")
-	stopLoop()
-	<-loopDone
+	stopLoops()
+	running.Wait()
 
 	drainCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.HTTP.ShutdownTimeout)
 	defer cancel()

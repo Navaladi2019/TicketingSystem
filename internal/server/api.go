@@ -16,8 +16,11 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/export"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/secrets"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/embeddingclients"
 	"github.com/Navaladi2019/TicketingSystem/internal/entitytypes"
@@ -33,6 +36,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/ratelimit"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/records/actionrun"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline/eventsink"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenantsettings"
@@ -48,9 +52,15 @@ const baseURL = ""
 // fails if the generated router's pattern ever differs.
 const createRecordPattern = "POST " + baseURL + "/api/v1/records/{entity}"
 
-// evaluateAccessPattern is the mux pattern of evaluateEntityTypeAccess, the one
+// evaluateAccessPattern is the mux pattern of evaluateEntityTypeAccess, a
 // POST that writes nothing and so takes no Idempotency-Key (ADR-012-A1 A1-9).
 const evaluateAccessPattern = "POST " + baseURL + "/api/v1/entity-types/{key}/access:evaluate"
+
+// secretRoutes are the mux patterns of the tenant writes whose request or
+// response holds a secret (ADR-023 D7). TestEverySecretRouteIsRegistered
+// compares them with the x-nava-secret marks of the contract, which has none
+// on a tenant write until S34.
+func secretRoutes() []string { return nil }
 
 // strictBodyRefusals answers, per operation with a request body, a body with
 // a duplicate member name or invalid UTF-8 (TICK-964): a 422 with the code the
@@ -73,35 +83,60 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	fieldIndexChangeInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidFieldIndexChange, fe)
 	}
+	actionInputsInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.ActionInputsInvalid, fe)
+	}
 	embeddingClientInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.EmbeddingClientInvalid, fe)
 	}
 	invalidExternalAccess := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidExternalAccess, fe)
 	}
+	invalidConnection := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.InvalidExternalConnection, fe)
+	}
 	invalidPortalAddress := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.InvalidPortalAddress, fe)
 	}
+	workflowDefinitionInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
+	}
+	adapterConfigInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.AdapterConfigInvalid, fe)
+	}
+	aiModelInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.AIModelInvalid, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
+		"POST " + baseURL + "/api/v1/ai/models":     aiModelInvalid,
+		"PUT " + baseURL + "/api/v1/ai/models/{id}": aiModelInvalid,
+		"PUT " + baseURL + "/api/v1/ai/settings": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.AISettingsInvalid, fe)
+		},
+		"PUT " + baseURL + "/api/v1/adapters/{key}":                           adapterConfigInvalid,
 		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
 		"PUT " + baseURL + "/api/v1/external-customers/{id}":                  invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/external-invitations":                    invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/operator/portal-addresses":               invalidPortalAddress,
 		"POST " + baseURL + "/api/v1/operator/portal-addresses/{host}:retire": invalidPortalAddress,
+		"POST " + baseURL + "/api/v1/operator/external-connections":           invalidConnection,
+		"PUT " + baseURL + "/api/v1/operator/external-connections/{id}":       invalidConnection,
 		"POST " + baseURL + "/api/v1/operator/tenants": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 			reg.Write(w, r, problem.InvalidIdPConfig, fe)
 		},
-		"POST " + baseURL + "/api/v1/entity-types":                              invalidDefinition,
-		"POST " + baseURL + "/api/v1/entity-types/{key}/versions":               invalidDefinition,
-		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":                  invalidAccessPolicy,
-		evaluateAccessPattern:                                                   invalidAccessPolicy,
+		"POST " + baseURL + "/api/v1/entity-types":                invalidDefinition,
+		"POST " + baseURL + "/api/v1/entity-types/{key}/versions": invalidDefinition,
+		"PUT " + baseURL + "/api/v1/entity-types/{key}/access":    invalidAccessPolicy,
+		putActionsPattern:     refuseActionsBody(reg),
+		evaluateAccessPattern: invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/entity-types/{key}/access-change-requests": invalidAccessPolicy,
 		"POST " + baseURL + "/api/v1/access-change-requests":                    invalidAccessPolicy,
 		"PUT " + baseURL + "/api/v1/tenant/settings/access-two-person":          invalidAccessPolicy,
-		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
-			reg.Write(w, r, problem.WorkflowDefinitionInvalid, fe)
-		},
+		"POST " + baseURL + "/api/v1/workflow-definitions/{key}/versions":       workflowDefinitionInvalid,
+		"PUT " + baseURL + "/api/v1/workflow-definitions/{key}/draft":           workflowDefinitionInvalid,
+		publishDraftPattern: workflowDefinitionInvalid,
+		"PUT " + baseURL + "/api/v1/workflow-definitions/{key}/state":      workflowDefinitionInvalid,
 		"POST " + baseURL + "/api/v1/number-formats":                       numberFormatInvalid,
 		"PUT " + baseURL + "/api/v1/number-formats/{id}":                   numberFormatInvalid,
 		"POST " + baseURL + "/api/v1/number-formats/{id}/republish-linked": numberFormatInvalid,
@@ -137,6 +172,7 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/comments":    recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/links":       recordInvalid,
 		"POST " + baseURL + "/api/v1/records/{entity}/{id}/transitions": recordInvalid,
+		runActionPattern: actionInputsInvalid,
 	}
 }
 
@@ -197,7 +233,10 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit}}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, ai: opts.ai, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit, StepTypes: opts.stepTypes}}
+	if h.ai == nil {
+		h.ai = &settings.Installation{}
+	}
 	h.outsideCreates = ratelimit.NewWindow[outsideCaller](outsideCreatesPerHour, time.Hour, opts.clock)
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
@@ -243,7 +282,8 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			metric.WithUnit("{refusal}")); err != nil {
 			return nil, nil, err
 		}
-		h.acl = authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
+		acl := authz.ACL{Policies: authz.PolicyStore{}, Definitions: entitytypes.Store{}}
+		h.acl = acl
 		allocMetrics, err := pipeline.NewAllocMetrics(tel.MeterProvider)
 		if err != nil {
 			return nil, nil, err
@@ -261,6 +301,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 		}
 		runner := pipeline.PoolRunner{Pool: opts.allocPool, Metrics: allocMetrics, FieldIndex: fieldIndexMetrics}
 		h.pipe = pipeline.New(h.acl, h.store, eventsink.Sink{}, runner, pipeline.SystemClock{})
+		h.actions = actionrun.New(h.pipe, acl, h.store)
 	}
 	api.HandlerWithOptions(
 		api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
@@ -271,7 +312,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			BaseURL: baseURL,
 			// The contract's {id}:approve paths (ADR-012-A1).
 			BaseRouter:       apihttp.NewActionMux(mux, reg),
-			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware()},
+			Middlewares:      []api.MiddlewareFunc{withRawQuery, a.Middleware(), withActionsBody},
 			ErrorHandlerFunc: a.ErrorHandler,
 		},
 	)
@@ -296,11 +337,21 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 			return nil, nil, err
 		}
 		// Record create claims its key in its own write transaction, one
-		// synchronous commit (TICK-688); CreateRecord settles it.
-		m.ClaimInTx(createRecordPattern)
-		m.PassReads(evaluateAccessPattern)
+		// synchronous commit (TICK-688); CreateRecord settles it. So does a
+		// run of an action, whose key and save commit together (TICK-1646).
+		m.ClaimInTx(createRecordPattern, runActionPattern)
+		m.PassReads(evaluateAccessPattern, checkDraftPattern)
+		m.HashIfMatch(publishDraftPattern, deleteDraftPattern)
 		// A publish trial run writes nothing and stores no key (ADR-019 D11).
 		m.PassTrials(publishWorkflowPattern, isWorkflowTrial)
+		m.ClaimInTx(putActionsPattern)
+		m.PassTrials(putActionsPattern, isWorkflowTrial)
+		m.SecretRoutes(secretRoutes()...)
+		if opts.pepper != nil {
+			if err := m.SetPepper(opts.pepper); err != nil {
+				return nil, nil, err
+			}
+		}
 		idem = m.Handler
 	} else {
 		idem = refuseWrites(reg, log)
@@ -416,6 +467,9 @@ type handlers struct {
 	// address routes (WithOperatorPortalAddresses); without them they answer 501.
 	addressPool  *pgxpool.Pool
 	portalDomain string
+	// connections serves the operator's connection routes
+	// (WithOperatorExternalConnections); without it they answer 501.
+	connections connectionRoutes
 	// newCodesPerDay is WithPortalNewCodesPerDay; nil is the default.
 	newCodesPerDay *int
 	// paths is read by GetMe only (ADR-002).
@@ -480,6 +534,8 @@ type handlers struct {
 	// admits http://localhost origins (NAVA_ENV=dev, WithDevOrigins).
 	ecStore    embeddingclients.Store
 	devOrigins bool
+	// ai is what the installation offers for AI (WithAI).
+	ai *settings.Installation
 	// categoriesEnabled is the ADR-015 D12 switch (WithCategoriesEnabled).
 	categoriesEnabled bool
 	tsStore           tenantsettings.Store
@@ -491,6 +547,9 @@ type handlers struct {
 	workflows        workflowdefs.Store
 	// pipe serves the record endpoints; nil answers 501 not_implemented.
 	pipe *pipeline.Pipeline
+	// actions runs record actions through pipe; nil answers 501
+	// not_implemented.
+	actions *actionrun.Runner
 	// acl decides record reads (and, inside pipe, writes) and gives the
 	// policy every record body and audit diff is shaped with (P3-33). A
 	// record or audit route without it answers 501 not_implemented, never an
@@ -575,8 +634,10 @@ func (h *handlers) externalMe(ctx context.Context, p identity.Principal) (api.Ge
 	return api.GetMe200JSONResponse{UserId: p.PrincipalID, TenantId: p.TenantID, Groups: []uuid.UUID{}, GroupPaths: []api.GroupPath{}, DisplayName: name, TenantDisplayName: tenantName, TenantTimeZone: timeZone, TimeZone: userZone}, nil
 }
 
-// responseError answers a handler's problemError with its registered code and
-// hands every other error to the shared handler.
+// responseError answers a handler's problemError with its registered code, a
+// secret that the audit entry refused with 422 config_secret_in_content, a
+// change over the audit limits with 422 change_too_large, and hands every
+// other error to the shared handler.
 func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http.Request, error) {
 	return func(w http.ResponseWriter, r *http.Request, err error) {
 		if nr, ok := errors.AsType[*notReadyError](err); ok {
@@ -608,6 +669,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.WorkflowDefinitionInvalid:
 					h.reg.Write(w, r, problem.WorkflowDefinitionInvalid, pe.fields...)
 					return
+				case problem.DraftTooLarge:
+					h.reg.Write(w, r, problem.DraftTooLarge, pe.fields...)
+					return
 				case problem.IllegalTransition:
 					h.reg.Write(w, r, problem.IllegalTransition, pe.fields...)
 					return
@@ -637,6 +701,33 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.MaskedField:
 					h.reg.Write(w, r, problem.MaskedField, pe.fields...)
+					return
+				case problem.AdapterConfigInvalid:
+					h.reg.Write(w, r, problem.AdapterConfigInvalid, pe.fields...)
+					return
+				case problem.UnknownAIRole:
+					h.reg.Write(w, r, problem.UnknownAIRole, pe.fields...)
+					return
+				case problem.UnknownRegion:
+					h.reg.Write(w, r, problem.UnknownRegion, pe.fields...)
+					return
+				case problem.RegionNotAllowed:
+					h.reg.Write(w, r, problem.RegionNotAllowed, pe.fields...)
+					return
+				case problem.UnknownInstallationModel:
+					h.reg.Write(w, r, problem.UnknownInstallationModel, pe.fields...)
+					return
+				case problem.PriceNotAllowed:
+					h.reg.Write(w, r, problem.PriceNotAllowed, pe.fields...)
+					return
+				case problem.AIModelURLRefused:
+					h.reg.Write(w, r, problem.AIModelURLRefused, pe.fields...)
+					return
+				case problem.AIModelInvalid:
+					h.reg.Write(w, r, problem.AIModelInvalid, pe.fields...)
+					return
+				case problem.AISettingsInvalid:
+					h.reg.Write(w, r, problem.AISettingsInvalid, pe.fields...)
 					return
 				case problem.EmbeddingClientInvalid:
 					h.reg.Write(w, r, problem.EmbeddingClientInvalid, pe.fields...)
@@ -686,6 +777,12 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.InvalidAccessPolicy:
 					h.reg.Write(w, r, problem.InvalidAccessPolicy, pe.fields...)
 					return
+				case problem.ActionInputsInvalid:
+					h.reg.Write(w, r, problem.ActionInputsInvalid, pe.fields...)
+					return
+				case problem.InvalidActions:
+					h.reg.Write(w, r, problem.InvalidActions, pe.fields...)
+					return
 				case problem.FilterableFieldNotTopLevel:
 					h.reg.Write(w, r, problem.FilterableFieldNotTopLevel, pe.fields...)
 					return
@@ -725,6 +822,9 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 				case problem.PublicDomain:
 					h.reg.Write(w, r, problem.PublicDomain, pe.fields...)
 					return
+				case problem.InvalidExternalConnection:
+					h.reg.Write(w, r, problem.InvalidExternalConnection, pe.fields...)
+					return
 				case problem.InvalidPortalAddress:
 					h.reg.Write(w, r, problem.InvalidPortalAddress, pe.fields...)
 					return
@@ -759,17 +859,38 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 			h.reg.WriteError(w, r, h.log, pe.code, pe.err)
 			return
 		}
+		if secret, ok := errors.AsType[*secrets.ErrSecretInDiff](err); ok {
+			// audit.Append refused the write. This pointer is into the document
+			// the audit entry compares. A handler whose request has the value at
+			// another place answers with a problemError instead.
+			h.reg.Write(w, r, problem.ConfigSecretInContent, h.secretRefused(r.Context(), secret, string(secret.Path)).fields...)
+			return
+		}
+		if errors.Is(err, jsondiff.ErrTooLarge) {
+			// Any audited write, whichever handler it came through.
+			h.reg.WriteError(w, r, h.log, problem.ChangeTooLarge, err)
+			return
+		}
 		a.StrictResponseError(w, r, err)
 	}
 }
 
+// secretRefused logs a secret that the audit entry of a configuration write
+// refused, and is its problem: pointer is its place in the request. Neither
+// holds the value.
+func (h *handlers) secretRefused(ctx context.Context, secret *secrets.ErrSecretInDiff, pointer string) *problemError {
+	h.log.WarnContext(ctx, "write refused: secret in content",
+		slog.String("code", string(problem.ConfigSecretInContent)), slog.Any("secret", secret))
+	return &problemError{problem.ConfigSecretInContent, []problem.FieldError{invalid(pointer, "secret")}, secret}
+}
+
 // retryAfter is the Retry-After a write on r's route advises with 503
-// retry_later: idempotency.ClaimRetryAfter for record create, the one route
-// that claims its key in its write transaction (TICK-688), and for the cancel
-// of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
+// retry_later: idempotency.ClaimRetryAfter for record create and a run of an
+// action, the routes that claim their key in their write transaction
+// (TICK-688), and for the cancel of a setup, which takes no key at all; idempotency.Lease for every other route (TICK-690). The idempotency
 // middleware advises the same on 409 idempotency_in_flight.
 func retryAfter(r *http.Request) time.Duration {
-	if r.Pattern == createRecordPattern || r.Pattern == abandonPattern {
+	if r.Pattern == createRecordPattern || r.Pattern == runActionPattern || r.Pattern == abandonPattern {
 		return idempotency.ClaimRetryAfter
 	}
 	return idempotency.Lease

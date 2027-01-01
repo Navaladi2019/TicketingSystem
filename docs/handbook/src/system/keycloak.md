@@ -148,33 +148,22 @@ the `security` list of `docs/delivery/review-paths.yaml`).
 
 ## Integration clients (S24)
 
-ADR-007 D4. A host backend is a **confidential** Keycloak client with a
-service account (`client_credentials` only, no standard flow, no redirect
-URIs or web origins). `POST /api/v1/operator/embedding-clients` with
-`kind: integration` creates or adopts it through
-`internal/identity/keycloak/integrationclient.go` (same marker rule as host
-clients: an unmarked or browser client is never adopted), then adds its
-service account `service-account-<clientId>` to the tenant's organization
-`t-<tenant_id>` and to the requested groups under `/t/<tenant_id>/`. Before
-any write it checks, read-only, that the account is in no other tenant's
-organization or `/t/` group.
+**Closed by [ADR-007-A3](../adr/adr-007-a3.md).** An integration client was a
+confidential client with a service account, with which a customer's server
+signed in. The platform creates none any more. The migration retires the
+registry rows, but **it doesn't touch Keycloak:** a client from before stays,
+and can still get a token that the API refuses, until someone deletes it by
+hand.
 
-S24 gives `service-account-nava-onboarding` `manage-users` beside its other
-roles: Keycloak 26.8.1 needs it to add an organization member (AR-030,
-`TestOnboardingAccountFloor` pins the exact role list). The realm upgrade
-step below reads the list from the realm file, so an upgraded stack gets it
-too.
+`realm-upgrade.mjs --check-integration-clients` lists what is left: every
+client with the attribute `nava.registered` and a service account, enabled or
+not. It only reads. It exits 1 while there is one, and also when it can't read
+something; it exits 0 with `no integration clients left`. The steps are in
+[retire the old integration accounts](../../../operator/retire-integration-accounts.md).
 
-Keycloak puts the `organization` claim in a `client_credentials` token only
-when the service account is in exactly one organization; in two, the claim
-is missing and the API answers 401. Keycloak does not stop a second
-membership being added by hand, so group sync checks it every cycle
-([integration principals](../security/12-integration-principals.md)). The
-secret is rotated in the admin console (Clients, Credentials, Regenerate),
-never by a platform account: [rotate the secret](../operations/host-backends.md#3-rotate-the-secret).
-`TestIntegrationClientBindingAgainstKeycloak` and
-`TestEnsureIntegrationClientAgainstKeycloak` (`internal/identitystack`, full CI
-only) check this against a real Keycloak.
+`service-account-nava-onboarding` keeps `manage-users`, which came in with S24
+(AR-030, `TestOnboardingAccountFloor` pins the exact role list): removing a
+cancelled customer's users needs it.
 
 ## Upgrading the realm
 

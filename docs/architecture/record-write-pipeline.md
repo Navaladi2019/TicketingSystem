@@ -12,6 +12,13 @@ the caller commits on success and rolls back on any error, so a write leaves
 the record, its audit row and whatever the `EventSink` wrote together, or
 none of them.
 
+Its callers are the record routes, the workflow workers and, since TICK-1646,
+`internal/records/actionrun`, which runs a named action as one `Write` with
+source `user` ([entity-actions.md](entity-actions.md#running-an-action)). The
+rest of a run stays outside `Write`: `AuditActionRun` adds the `action_run`
+entry and `AuditSuppressedOnce` the `cascade_cycle` one, both in
+`internal/records/pipeline/actionrun.go`.
+
 ```mermaid
 flowchart TD
     A[check command shape] --> B[tenant = tenancy.TenantOf tx<br/>actor.TenantID must match]
@@ -269,8 +276,9 @@ flowchart TD
     M[mask check on the caller's own data] --> P{does the patch change<br/>the category?}
     P -- yes --> L["ReadDormant: read dormant_data<br/>at the row's version, no lock"]
     L --> V["set aside what the new category lacks,<br/>bring back what it set aside"]
-    V --> D[defaults, immutable check]
-    P -- no --> D
+    V --> N["checkNumbers: 422 if the numbers of data or<br/>dormant_data get too long written out"]
+    P -- no --> N
+    N --> D[defaults, immutable check]
     D --> H["category changed: drop required fields the<br/>caller may not read and did not send (D8)"]
     H --> C["Validate + required + category_retired:<br/>one sorted list, 422"]
     C --> R[the rest, unchanged]
@@ -288,6 +296,8 @@ flowchart TD
   one. `null` counts as sent: it neither sets a value aside nor brings it back.
 - Entering a retired category, on a create or a change, is `category_retired`
   at the selector. A record already in it can be edited.
+- [How long numbers may get](metadata-engine.md#numbers-that-are-long-when-written-out)
+  is checked on every create and update, not on `OpMaterialize`.
 - D8's dropped values never reach storage: the same write is then refused with
   `required`.
 - System sources have no user, so D8 does not apply to them. D4 and D5 do.

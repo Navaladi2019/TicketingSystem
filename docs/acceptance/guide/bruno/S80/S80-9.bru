@@ -1,0 +1,61 @@
+meta {
+  name: S80.9 putEntityTypeActions 412: based on an old version
+  type: http
+  seq: 9
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/actions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"0"
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+  test('the current ETag', () => expect(res.getHeader('etag')).to.eql(bru.getVar('s80_etag')));
+}
+
+docs {
+  Two administrators edit the same type: the second gets the current version in `ETag`.
+}

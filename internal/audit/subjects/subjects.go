@@ -100,6 +100,44 @@ const (
 	// external_invitation (S70, TICK-1534, ADR-017-E2 E2-2; domain config):
 	// subject_id is the invitation id.
 	ExternalInvitation Type = "external_invitation"
+	// ExternalConnection is the link between a tenant's support page and one
+	// company's sign-in system, external_connection (S71, TICK-1639,
+	// ADR-017-E2 E2-2; domain config): subject_id is the connection id,
+	// version_before and version_after are its version.
+	ExternalConnection Type = "external_connection"
+	// TenantSecret is one stored secret, tenant_secret (S85, TICK-1664,
+	// ADR-023 D8; domain config): subject_id is the secret id, version_before
+	// and version_after are its version. The entry holds kind and version only.
+	TenantSecret Type = "tenant_secret"
+	// TenantAdapter is a tenant's setting of one built-in connector,
+	// tenant_adapter (S85, TICK-1664, ADR-023 D16; domain config): subject_id is
+	// the row's id, version_before and version_after are its version.
+	TenantAdapter Type = "tenant_adapter"
+	// EntityActions is an entity type's action document and its published
+	// versions, entity_action_versions (S80, TICK-1644, ADR-019-A3; domain
+	// config): subject_id is the entity definition id, version_before and
+	// version_after are versions of the document. Its own subject, as
+	// ACLPolicy.
+	EntityActions Type = "entity_actions"
+	// ActionRun is one run of an action on a record (S80, TICK-1644, ADR-019
+	// D12; domain record): subject_id is the record id, so erasing a record
+	// finds its actions too.
+	ActionRun Type = "action_run"
+	// WorkflowRun is one run of a workflow on a record (S89, TICK-1958, ADR-024
+	// D11; domain record): subject_id is the run's id, workflow_ref.outbox_id.
+	// The entry names the record, and neither the workflow nor a step.
+	WorkflowRun Type = "workflow_run"
+	// TenantAISettings is a tenant's AI settings, tenant_ai_settings (S37,
+	// TICK-1348, ADR-012 D7; domain config): subject_id is the tenant id,
+	// version_before and version_after are its row_version.
+	TenantAISettings Type = "tenant_ai_settings"
+	// AIModelConfig is a model a tenant has set up and its versions,
+	// ai_model_config (S37, TICK-1348, ADR-012 D7; domain config): subject_id is
+	// the model's id, version_before and version_after are its versions.
+	AIModelConfig Type = "ai_model_config"
+	// AgentVersion is one published version of an agent, agent_version (S37,
+	// TICK-1348, ADR-012 D10; domain config): subject_id is the row's id.
+	AgentVersion Type = "agent_version"
 )
 
 // All returns every registered subject type, sorted.
@@ -125,6 +163,15 @@ func All() []Type {
 		ExternalCustomer,
 		ExternalUser,
 		ExternalInvitation,
+		ExternalConnection,
+		TenantSecret,
+		TenantAdapter,
+		EntityActions,
+		ActionRun,
+		WorkflowRun,
+		TenantAISettings,
+		AIModelConfig,
+		AgentVersion,
 	}
 	slices.Sort(out)
 	return out

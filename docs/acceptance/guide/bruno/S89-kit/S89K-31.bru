@@ -1,0 +1,29 @@
+meta {
+  name: S89K.31 Check 3: the first run waits
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_stopped}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s89k_ticket_{{s89k_run}}/{{s89k_stopped}}/runs', ({ items }) => items.some(i => i.workflow.key === 's89k_waits_' + N.v('s89k_run') && i.state === 'waiting'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  test('one run, waiting', () => expect(items.map(i => [i.workflow.key, i.state])).to.eql([['s89k_waits_' + N.v('s89k_run'), 'waiting']]));
+  bru.setVar('s89k_stopped_run', items[0].id);
+}

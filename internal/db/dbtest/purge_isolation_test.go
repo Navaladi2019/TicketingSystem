@@ -11,30 +11,42 @@ import (
 )
 
 // T13 (TICK-68) adversarial guards for the cross-tenant purge. nava_purge
-// reaches every tenant, so its reach must stop at the fourteen *_purge policies,
+// reaches every tenant, so its reach must stop at its *_purge policies,
 // the dead-lineage read (TICK-590) and the nava_purge column grants,
 // whatever the purge code asks for.
 
-// The only policies that name nava_purge are the fourteen paired purge policies
+// The only policies that name nava_purge are the 26 paired purge policies
 // (record_counters' from P6-10, TICK-675; external_bot_proof's,
-// external_challenge's and external_session's from ADR-017-E2, TICK-1534), audit_chain_head_purge_select,
+// external_challenge's and external_session's from ADR-017-E2, TICK-1534;
+// external_login_state's, TICK-1639; the five AI tables', TICK-1348, whose reach
+// TestTICK1348PurgeRoleLimits tests), agent_run_purge_select and
+// tenant_ai_settings_purge_select, which tell those five which runs are due,
+// audit_chain_head_purge_select,
 // R17's read-only dead-lineage policy (TICK-590; internal/audit/lineage tests
 // its rows and columns), and date_sweep_head_purge_select, the date sweep's
 // read-only chain-dead policy (TICK-1575, ADR-019 D11;
 // TestP1902PurgePolicyIsDeadPredicate tests its rows and columns).
-func TestT13PurgeRoleHasOnlySixteenPolicies(t *testing.T) {
+func TestT13PurgeRoleHasOnlyThirtyPolicies(t *testing.T) {
 	migratedPlatform(t)
 	got := queryString(t, superNava(t), `
 		SELECT string_agg(tablename || '.' || policyname || ':' || cmd, ',' ORDER BY tablename, policyname)
 		FROM pg_policies WHERE 'nava_purge' = ANY (roles) OR 'public' = ANY (roles)`)
-	want := "audit_chain_head.audit_chain_head_purge_select:SELECT," +
+	want := "agent_action.agent_action_purge:UPDATE,agent_action.agent_action_purge_select:SELECT," +
+		"agent_payload.agent_payload_purge:DELETE,agent_payload.agent_payload_purge_select:SELECT," +
+		"agent_run.agent_run_purge_select:SELECT," +
+		"agent_run_key.agent_run_key_purge:DELETE,agent_run_key.agent_run_key_purge_select:SELECT," +
+		"agent_turn.agent_turn_purge:UPDATE,agent_turn.agent_turn_purge_select:SELECT," +
+		"ai_suggestion.ai_suggestion_purge:UPDATE,ai_suggestion.ai_suggestion_purge_select:SELECT," +
+		"audit_chain_head.audit_chain_head_purge_select:SELECT," +
 		"date_sweep_head.date_sweep_head_purge_select:SELECT," +
 		"external_bot_proof.external_bot_proof_purge:DELETE,external_bot_proof.external_bot_proof_purge_select:SELECT," +
 		"external_challenge.external_challenge_purge:DELETE,external_challenge.external_challenge_purge_select:SELECT," +
+		"external_login_state.external_login_state_purge:DELETE,external_login_state.external_login_state_purge_select:SELECT," +
 		"external_session.external_session_purge:DELETE,external_session.external_session_purge_select:SELECT," +
 		"idempotency_keys.idempotency_purge:DELETE,idempotency_keys.idempotency_purge_select:SELECT," +
 		"outbox.outbox_purge:DELETE,outbox.outbox_purge_select:SELECT," +
 		"record_counters.record_counters_purge:DELETE,record_counters.record_counters_purge_select:SELECT," +
+		"tenant_ai_settings.tenant_ai_settings_purge_select:SELECT," +
 		"workflow_ref.workflow_ref_purge:DELETE,workflow_ref.workflow_ref_purge_select:SELECT"
 	if got != want {
 		t.Fatalf("policies reaching nava_purge:\n got %s\nwant %s", got, want)

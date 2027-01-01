@@ -86,13 +86,55 @@ export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
 /** The tenant's brand theme (ADR-007-A2 § Theme); `dark` is absent when the tenant set none. */
 export type TenantTheme = components["schemas"]["TenantTheme"];
+export type RecordRun = components["schemas"]["RecordRun"];
+export type RecordRunList = components["schemas"]["RecordRunList"];
+export type WorkflowRun = components["schemas"]["WorkflowRun"];
+export type WorkflowRunStep = components["schemas"]["WorkflowRunStep"];
+export type WorkflowRunState = components["schemas"]["WorkflowRunState"];
 /** The caller's own display time zone (`null`: none set) with the `ETag` a change must send. */
 export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
+
+export type WorkflowDefinitionList = components["schemas"]["WorkflowDefinitionList"];
+export type WorkflowDefinitionSummary = components["schemas"]["WorkflowDefinitionSummary"];
+export type WorkflowBoard = components["schemas"]["WorkflowBoard"];
+export type WorkflowBoardCard = components["schemas"]["WorkflowBoardCard"];
+export type WorkflowBoardCardList = components["schemas"]["WorkflowBoardCardList"];
+export type WorkflowRunCount = components["schemas"]["WorkflowRunCount"];
+export type WorkflowDefinitionVersionList = components["schemas"]["WorkflowDefinitionVersionList"];
+export type WorkflowStepType = components["schemas"]["WorkflowStepType"];
+export type WorkflowDraftCheck = components["schemas"]["WorkflowDraftCheck"];
+
+/** A response as the text the server sent. A workflow's `body` holds numbers that `JSON.parse` would round. */
+export interface RawJson {
+  text: string;
+}
 
 /** The most ids `GET /principals` takes in one call. */
 export const PRINCIPALS_MAX_IDS = 100;
 
 export interface NavaClient {
+  /** The workflow builder's operations (ADR-024). Tenant admins; the reads also tenant auditors. */
+  workflows: {
+    /** One page, ordered by key. */
+    list(o?: { cursor?: string; limit?: number }): Promise<WorkflowDefinitionList>;
+    /** How many runs are at each step (tenant admin or auditor). `version` counts the runs of that version alone. */
+    board(key: string, o?: { version?: number }): Promise<WorkflowBoard>;
+    /** One page of the runs of a board's entry, oldest first: `runs` is `failed`, `hidden` or the id of a step. */
+    boardRuns(key: string, runs: string, o?: { version?: number; cursor?: string; limit?: number }): Promise<WorkflowBoardCardList>;
+    /** Published versions, newest first. */
+    versions(key: string, o?: { limit?: number }): Promise<WorkflowDefinitionVersionList>;
+    /** One published version, as text. */
+    version(key: string, n: number): Promise<RawJson>;
+    stepTypes(): Promise<WorkflowStepType[]>;
+    /** The saved draft, as text, with its ETag. */
+    draft(key: string): Promise<RawJson & { etag: string }>;
+    /** `json` is the request body, sent as it is. `etag: null` creates (`If-None-Match: *`). */
+    saveDraft(key: string, json: string, o: { etag: string | null; idempotencyKey?: string }): Promise<{ etag: string }>;
+    discardDraft(key: string, o: { etag: string; idempotencyKey?: string }): Promise<void>;
+    check(key: string): Promise<WorkflowDraftCheck>;
+    publishDraft(key: string, o: { etag: string; includeAlreadyDue: boolean; idempotencyKey?: string }): Promise<{ version: number }>;
+    setEnabled(key: string, enabled: boolean, o?: { idempotencyKey?: string }): Promise<void>;
+  };
   /** The caller as the access token resolved it (`GET /me`). */
   me: {
     get(): Promise<Me>;
@@ -155,6 +197,8 @@ export interface NavaClient {
     update(type: string, id: string, patch: Record<string, unknown>, opts: { version: number; state?: string }): Promise<NavaRecord>;
     /** One page of a record's change history, newest first, shaped by the caller's field masks. */
     history(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordHistory>;
+    /** One page of the workflow runs of a record, newest first; runs hidden from the caller are left out. 403 for the person who raised it. */
+    runs(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<RecordRunList>;
     /** A record's comments, oldest first. A caller without the ACL op `internal` gets public comments only. */
     comments: {
       list(type: string, id: string, opts?: { cursor?: string; limit?: number }): Promise<CommentList>;
@@ -167,6 +211,14 @@ export interface NavaClient {
       /** Moves the record to `to`. `version` is the one last read; one `Idempotency-Key` per submission (pass the same on a retry). The answer is `{record_id, state, version}` only. */
       take(type: string, id: string, to: string, opts: { version: number; comment?: string; idempotencyKey?: string }): Promise<RecordTransitioned>;
     };
+  };
+  workflowRuns: {
+    /** One run and the steps the caller may see (tenant admin or auditor). */
+    get(id: string): Promise<WorkflowRun>;
+    /** Stops an open run (tenant admin, a person). One `Idempotency-Key` per submission: pass the same one on a retry. */
+    stop(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
+    /** Starts a new run from the step where a failed one failed, and returns the new run (tenant admin, a person). `Idempotency-Key` as for `stop`. */
+    retry(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
   };
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
@@ -409,6 +461,13 @@ export function createClient(opts: ClientOptions): NavaClient {
         return check(r).data;
       },
 
+      async runs(type, id, o = {}) {
+        const r = await api.GET("/api/v1/records/{entity}/{id}/runs", {
+          params: { path: { entity: type, id }, query: { cursor: o.cursor, limit: o.limit } },
+        });
+        return check(r).data;
+      },
+
       comments: {
         async list(type, id, o = {}) {
           const r = await api.GET("/api/v1/records/{entity}/{id}/comments", {
@@ -438,6 +497,23 @@ export function createClient(opts: ClientOptions): NavaClient {
           });
           return check(r).data;
         },
+      },
+    },
+    workflowRuns: {
+      async get(id) {
+        return check(await api.GET("/api/v1/workflow-runs/{id}", { params: { path: { id } } })).data;
+      },
+      async stop(id, o = {}) {
+        const r = await api.POST("/api/v1/workflow-runs/{id}:stop", {
+          params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+        });
+        return check(r).data;
+      },
+      async retry(id, o = {}) {
+        const r = await api.POST("/api/v1/workflow-runs/{id}:retry", {
+          params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+        });
+        return check(r).data;
       },
     },
     audit: {
@@ -491,6 +567,70 @@ export function createClient(opts: ClientOptions): NavaClient {
       },
       async backfillFailures(key, o = {}) {
         return check(await api.GET("/api/v1/entity-types/{key}/backfill/failures", { params: { path: { key }, query: { cursor: o.cursor, limit: o.limit } } })).data;
+      },
+    },
+    workflows: {
+      async list(o = {}) {
+        return check(await api.GET("/api/v1/workflow-definitions", { params: { query: { cursor: o.cursor, limit: o.limit } } })).data;
+      },
+      async board(key, o = {}) {
+        const r = await api.GET("/api/v1/workflow-definitions/{key}/board", { params: { path: { key }, query: { version: o.version } } });
+        return check(r).data as WorkflowBoard; // the cards only come with `runs`
+      },
+      async boardRuns(key, runs, o = {}) {
+        const r = await api.GET("/api/v1/workflow-definitions/{key}/board", {
+          params: { path: { key }, query: { runs, version: o.version, cursor: o.cursor, limit: o.limit } },
+        });
+        return check(r).data as WorkflowBoardCardList;
+      },
+      async versions(key, o = {}) {
+        return check(await api.GET("/api/v1/workflow-definitions/{key}/versions", { params: { path: { key }, query: { limit: o.limit } } })).data;
+      },
+      async version(key, n) {
+        const r = await api.GET("/api/v1/workflow-definitions/{key}/versions/{n}", { params: { path: { key, n } }, parseAs: "text" });
+        return { text: check(r).data as unknown as string };
+      },
+      async stepTypes() {
+        return check(await api.GET("/api/v1/workflow-step-types")).data.step_types;
+      },
+      async draft(key) {
+        const r = await api.GET("/api/v1/workflow-definitions/{key}/draft", { params: { path: { key } }, parseAs: "text" });
+        return { text: check(r).data as unknown as string, etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async saveDraft(key, json, o) {
+        const r = await api.PUT("/api/v1/workflow-definitions/{key}/draft", {
+          params: {
+            path: { key },
+            header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), ...(o.etag === null ? { "If-None-Match": "*" } : { "If-Match": o.etag }) },
+          },
+          body: json as never,
+          bodySerializer: (b) => b as unknown as string,
+          parseAs: "text",
+        });
+        return { etag: r.response.headers.get("ETag") ?? "" };
+      },
+      async discardDraft(key, o) {
+        await api.DELETE("/api/v1/workflow-definitions/{key}/draft", {
+          params: { path: { key }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+        });
+      },
+      async check(key) {
+        return check(await api.POST("/api/v1/workflow-definitions/{key}/draft:check", { params: { path: { key } } })).data;
+      },
+      async publishDraft(key, o) {
+        const r = await api.POST("/api/v1/workflow-definitions/{key}/draft:publish", {
+          params: { path: { key }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID(), "If-Match": o.etag } },
+          body: { include_already_due: o.includeAlreadyDue } as never,
+          // The answer echoes the body, which this caller does not read.
+          parseAs: "text",
+        });
+        return { version: (JSON.parse(check(r).data as unknown as string) as { version: number }).version };
+      },
+      async setEnabled(key, enabled, o = {}) {
+        await api.PUT("/api/v1/workflow-definitions/{key}/state", {
+          params: { path: { key }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body: { enabled } as never,
+        });
       },
     },
     access: {

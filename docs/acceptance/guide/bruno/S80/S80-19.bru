@@ -1,0 +1,55 @@
+meta {
+  name: S80.19 putEntityTypeActions 401: no token
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{core_url}}/api/v1/entity-types/incident/actions
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s80_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.actions/v1",
+    "actions": {
+      "s80_rename": {
+        "title": "Rename",
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            }
+          }
+        },
+        "edits": [
+          {
+            "set": {
+              "field": "short_description",
+              "param": "text"
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

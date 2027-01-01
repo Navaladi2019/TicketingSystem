@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TICK-641: scripts/ci/runner.sh (make ci-runner, the ci workflow's runner
@@ -63,8 +64,15 @@ func TestRunner(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if string(got) != tc.want {
-				t.Errorf("outputs:\n%s\nwant:\n%s", got, tc.want)
+			// Every success also writes the UTC day of the Go cache keys
+			// (TICK-1890): empty, main would never save a new cache.
+			rest, day, _ := strings.Cut(string(got), "cache_day=")
+			d, err := time.Parse("2006-01-02\n", day)
+			if age := time.Since(d); err != nil || age < 0 || age > 25*time.Hour {
+				t.Errorf("cache_day %q, want today in UTC", day)
+			}
+			if rest != tc.want {
+				t.Errorf("outputs:\n%s\nwant:\n%s", rest, tc.want)
 			}
 		})
 	}

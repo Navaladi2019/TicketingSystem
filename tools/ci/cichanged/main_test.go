@@ -194,6 +194,7 @@ func testStackTriggerScope(t *testing.T, g graph) {
 		stack bool
 	}{
 		{"cmd/nava-worker/main.go", true},
+		{"cmd/fake-model/main.go", true},
 		{"db/migrations/00001_global_revokes.sql", true},
 		{"internal/db/migrate/migrate.go", true},
 		{"internal/platform/config/config.go", true},
@@ -214,11 +215,12 @@ func testStackTriggerScope(t *testing.T, g graph) {
 // here as neither, so a new command cannot skip the stack stage unseen.
 func testEveryCommandIsAStackRoot(t *testing.T, g graph) {
 	notStack := map[string]bool{
-		"cmd/fake-model":       true, // the scripted fake model (TICK-1349): unit-tested; TICK-1351 puts it on the stack
 		"cmd/openapi-compat":   true, // lint's check-openapi
 		"cmd/demo-interpreter": true, // the S11a demo (TICK-352): make demo-interpreter-*, no image or stack test builds it
 		"cmd/nava":             true, // the offline CLI (P5-03, TICK-425): unit-tested, no image or stack test builds it
+		"cmd/nava-certs":       true, // the offline certificate tool (S104, TICK-1806): unit-tested, no image or stack test builds it
 		"cmd/nava-operator":    true, // the operator CLI (S62, TICK-1477): unit-tested against a fake server; the S62 kit builds it, not a stack test
+		"cmd/nava-secrets":     true, // the key rotation (TICK-1665): unit and integration tests; TICK-1668 adds its image and moves it to stackRoots
 		"cmd/nava-themecheck":  true, // the theme contrast release gate (TICK-1406): the tokens CI job runs it, no image or stack test builds it
 	}
 	root, err := git("rev-parse", "--show-toplevel")

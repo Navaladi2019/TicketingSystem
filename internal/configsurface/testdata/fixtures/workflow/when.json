@@ -8,7 +8,7 @@
         { "field": { "path": "/status", "op": "eq", "value": "active" } },
         { "any": [
           { "field": { "path": "/region", "op": "in", "value": ["eu", "us"] } },
-          { "not": { "field": { "path": "/owner", "op": "ne", "value": null } } }
+          { "not": { "field": { "path": "/owner", "op": "eq", "value": "vendor" } } }
         ] }
       ]
     }

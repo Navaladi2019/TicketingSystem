@@ -143,7 +143,7 @@ func TestFireErrors(t *testing.T) {
 			if suppressed == nil {
 				suppressed = noSuppressed
 			}
-			o, err := Fire(ctx, tc.tx, tr, uuid.New(), value, map[string]any{}, claim, suppressed)
+			o, err := Fire(ctx, tc.tx, tr, uuid.New(), value, map[string]any{}, uuid.Nil, claim, suppressed)
 			if !errors.Is(err, errBoom) || err.Error() != tc.want {
 				t.Errorf("err = %v, want %q wrapping boom", err, tc.want)
 			}
@@ -162,7 +162,7 @@ func TestFireErrors(t *testing.T) {
 func TestFireEnqueueFailure(t *testing.T) {
 	tx := &scriptTx{rows: []rowFunc{tenantRow, firedRow(false)}, execs: []error{nil}}
 	_, err := Fire(context.Background(), tx, Trigger{DefinitionID: uuid.New(), VersionID: uuid.New()}, uuid.New(),
-		day("2027-03-31"), nil, claimer(true, nil), noSuppressed)
+		day("2027-03-31"), nil, uuid.Nil, claimer(true, nil), noSuppressed)
 	if err == nil || !strings.HasPrefix(err.Error(), "datesweep: enqueue start: ") {
 		t.Fatalf("err = %v, want the enqueue failure", err)
 	}
@@ -174,7 +174,7 @@ func TestFireNeedsItsCallbacks(t *testing.T) {
 		claim      Claimer
 		suppressed func(cascade.Claim) error
 	}{{nil, noSuppressed}, {claimer(true, nil), nil}} {
-		if _, err := Fire(context.Background(), tx, Trigger{}, uuid.New(), day("2027-03-31"), nil, tc.claim, tc.suppressed); err == nil {
+		if _, err := Fire(context.Background(), tx, Trigger{}, uuid.New(), day("2027-03-31"), nil, uuid.Nil, tc.claim, tc.suppressed); err == nil {
 			t.Error("Fire accepted a missing callback")
 		}
 	}
@@ -187,7 +187,7 @@ func TestFireNeedsItsCallbacks(t *testing.T) {
 func TestFireAlreadyFired(t *testing.T) {
 	tx := &scriptTx{rows: []rowFunc{tenantRow, firedRow(true)}}
 	o, err := Fire(context.Background(), tx, Trigger{DefinitionID: uuid.New()}, uuid.New(), day("2027-03-31"), nil,
-		claimer(true, errBoom), noSuppressed)
+		uuid.Nil, claimer(true, errBoom), noSuppressed)
 	if err != nil || o != AlreadyFired {
 		t.Fatalf("Fire = %q, %v; want already_fired", o, err)
 	}

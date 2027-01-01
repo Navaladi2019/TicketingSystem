@@ -1,0 +1,27 @@
+meta {
+  name: S90K.66 Check 6: Alice publishes the draft: 403
+  type: http
+  seq: 66
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_shared_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

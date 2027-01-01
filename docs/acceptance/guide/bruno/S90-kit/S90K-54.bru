@@ -1,0 +1,21 @@
+meta {
+  name: S90K.54 Check 5: the ticket made while it was off is untouched
+  type: http
+  seq: 54
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s90k_ticket_{{s90k_run}}/{{s90k_off}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('no workflow wrote to it', () => { expect(N.json().version).to.eql(1); expect(N.json().data).to.not.have.property('outcome'); });
+}

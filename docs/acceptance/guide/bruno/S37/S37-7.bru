@@ -1,0 +1,31 @@
+meta {
+  name: S37.7 createAIModel 422: a name with a private address
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://fake-model/v1", "model": "example-model"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('ai_model_url_refused', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/base_url'));
+}
+
+docs {
+  Check 2. `fake-model` is the installation's model server: nava-core can look the name up, and a customer still can't enter it. No port here: any port but 443 and 8443 is refused before the name is looked up.
+}

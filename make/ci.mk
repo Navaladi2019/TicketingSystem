@@ -1,4 +1,4 @@
-.PHONY: ci ci-isolated ci-changed ci-stages isolation-not-needed check-full-suite ci-isolated-down ci-lint ci-unit ci-integration ci-stack review-paths ci-runner ci-self-hosted-env ci-builder ci-builder-prune ci-self-hosted-cleanup
+.PHONY: ci ci-isolated ci-changed ci-stages isolation-not-needed check-full-suite check-stack-verdict ci-isolated-down ci-lint ci-unit ci-integration ci-stack review-paths ci-runner ci-self-hosted-env ci-builder ci-builder-prune ci-self-hosted-cleanup
 
 # Gate stages. Each fragment adds its own steps to a stage with a rule that has no recipe
 # (ci-lint: my-target), so a new target never edits another fragment.
@@ -63,6 +63,12 @@ isolation-not-needed:
 # not green (TICK-638).
 check-full-suite:
 	@sh scripts/ci/full-suite.sh
+
+# Fails unless the stack and stack-stories jobs both did what the changes job
+# decided: the stack-verdict job, which reports the required check stack
+# (TICK-1979).
+check-stack-verdict:
+	@sh scripts/ci/stack-verdict.sh
 
 # Tears down what a killed ci-isolated run left behind (its own project and tags).
 ci-isolated-down:

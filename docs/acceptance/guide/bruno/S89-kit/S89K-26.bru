@@ -1,0 +1,34 @@
+meta {
+  name: S89K.26 Check 1: the administrator's list of the three runs
+  type: http
+  seq: 26
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s89k_ticket_{{s89k_run}}/{{s89k_three}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s89k_ticket_{{s89k_run}}/{{s89k_three}}/runs', ({ items }) => items.some(i => i.workflow.key === 's89k_fails_' + N.v('s89k_run') && i.state === 'failed') && items.some(i => i.workflow.key === 's89k_runs_' + N.v('s89k_run') && i.state === 'waiting'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  const key = (f) => `s89k_${f}_${N.v('s89k_run')}`;
+  test('three runs, newest first, with Finished: Approved last', () => expect(items.map(({ id, ...i }) => ({ ...i, started_at: Number.isNaN(Date.parse(i.started_at)) ? i.started_at : 'a time' }))).to.eql([
+    { workflow: { key: key('runs'), name: null }, state: 'waiting', result: null, can_open: true, retry_of: null, started_at: 'a time' },
+    { workflow: { key: key('fails'), name: null }, state: 'failed', result: null, can_open: true, retry_of: null, started_at: 'a time' },
+    { workflow: { key: key('approves'), name: 'Approval' }, state: 'finished', result: { key: 'approved', label: 'Approved' }, can_open: true, retry_of: null, started_at: 'a time' },
+  ]));
+  bru.setVar('s89k_failed_run', items[1].id);
+}

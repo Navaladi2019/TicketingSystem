@@ -1,0 +1,302 @@
+# Path group /api/v1/workflow-runs (ADR-024 D7, D8, D9, D11, D12, TICK-1958, TICK-1968). Shared schemas (Problem, WorkflowRunState,
+# WorkflowRunResult) are in ../openapi.yaml.
+paths:
+  /api/v1/workflow-runs/{id}:
+    get:
+      operationId: getWorkflowRun
+      summary: One workflow run and the steps it took (tenant admin or auditor)
+      description: >
+        For a tenant admin or an auditor who may read the run's record. What
+        the caller's field masks hide is left out: a step after a choice that
+        depends on a hidden field isn't in `steps`, and
+        `further_steps_hidden` is true. From the moment the run reaches such a
+        choice, the answer stays the same until the run ends, and neither the
+        way out nor the time of leaving is given. A failed run doesn't show
+        the choice either, nor the steps it took on the way there from the
+        last step it stopped at.
+
+
+        The 404 is the same, byte for byte, for an unknown run, another
+        tenant's, one hidden from the caller, one on a record the caller may
+        not read, and for staff who are neither tenant admin nor auditor.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+      responses:
+        "200":
+          description: The run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-runs/{id}:stop:
+    post:
+      operationId: stopWorkflowRun
+      summary: Stop an open workflow run (tenant admin, a person)
+      description: >
+        From then on the run writes nothing. Changes it already made stay, and
+        a stopped run can't be resumed or retried. An account that isn't a
+        person, and anyone who isn't a tenant admin, gets 403 before the run
+        is looked up; then the 404 is that of `getWorkflowRun`. A run that has
+        already ended is 409 `run_closed`, and nothing changes. The stop
+        writes one audit entry, `stop` on `workflow_run`, with the person, the
+        run and the record. There is no request body.
+        `Idempotency-Key` is required: a retry with the same key returns the
+        first answer and writes nothing more.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The run, now stopped.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/workflow-runs/{id}:retry:
+    post:
+      operationId: retryWorkflowRun
+      summary: Retry a failed workflow run (tenant admin, a person)
+      description: >
+        Starts a new run at the step where this one failed, on the same version
+        of the workflow, and answers with the new run. A change that the failed
+        run had already saved isn't made again. An account that isn't a person,
+        and anyone who isn't a tenant admin, gets 403 before the run is looked
+        up; then the 404 is that of `getWorkflowRun`. A run can be retried once.
+        The 409 codes, in the order they are checked: `not_retryable` (the run
+        didn't fail, or can't be retried), `already_retried`, `workflow_off`
+        (the workflow is switched off). A 409 doesn't say more than its code,
+        and nothing changes. The retry writes one audit entry, `retry` on
+        `workflow_run`, with the person, both runs and the record. There is no
+        request body.
+        `Idempotency-Key` is required: a retry with the same key returns the
+        first answer and starts nothing more.
+      parameters:
+        - $ref: "#/components/parameters/WorkflowRunID"
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The new run. Its `state` is `unknown` until it has started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "409":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+components:
+  parameters:
+    WorkflowRunID:
+      name: id
+      in: path
+      required: true
+      description: The run id. Its shape is not checked here, an id that cannot exist is a 404.
+      schema:
+        type: string
+  schemas:
+    WorkflowRun:
+      type: object
+      required: [id, workflow, record, state, result, started_at, ended_at, started_by, on_hold, can_stop, steps, earlier_steps_missing, further_steps_hidden, failure, retry, retry_of, retried_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow:
+          type: object
+          required: [key, name, version, current_version]
+          properties:
+            key:
+              type: string
+            name:
+              type: [string, "null"]
+              description: Null when the version has no name; show the key.
+            version:
+              type: integer
+              description: The version this run follows.
+            current_version:
+              type: integer
+        record:
+          type: object
+          required: [entity, id, number, title]
+          properties:
+            entity:
+              type: string
+              description: The entity type key.
+            id:
+              type: string
+              format: uuid
+            number:
+              type: string
+            title:
+              type: [string, "null"]
+              description: Null when the caller may not read it.
+        state:
+          $ref: "../openapi.yaml#/components/schemas/WorkflowRunState"
+        result:
+          $ref: "../openapi.yaml#/components/schemas/WorkflowRunResult"
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null while the run is open, and when it is hidden from the caller.
+        started_by:
+          type: string
+          enum: [record.created, record.updated, date.due, workflow, retry]
+          x-enum-varnames: [StartedByRecordCreated, StartedByRecordUpdated, StartedByDateDue, StartedByWorkflow, StartedByRetry]
+          description: What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
+        on_hold:
+          type: boolean
+          description: True while the organization is suspended.
+        can_stop:
+          type: boolean
+          description: True for a person who is a tenant admin, while the run is open.
+        steps:
+          type: array
+          description: The steps the caller may see, in the order the run took them.
+          items:
+            $ref: "#/components/schemas/WorkflowRunStep"
+        earlier_steps_missing:
+          type: boolean
+          description: True when the run began before its steps were recorded.
+        further_steps_hidden:
+          type: boolean
+          description: True when further steps depend on something the caller may not see.
+        failure:
+          type: [object, "null"]
+          description: >
+            Why the run failed. Null for a run that didn't fail; with `state`
+            `failed`, null means that the failed step is hidden from the
+            caller, or that the run may have failed at a hidden step or at a
+            choice that depends on something hidden from them. Then
+            `further_steps_hidden` is true.
+          required: [code, step, exact]
+          properties:
+            code:
+              type: string
+              description: A fixed word, never a value. A client shows one it doesn't know as `other`.
+            step:
+              type: string
+              description: The key of a step in `steps`.
+            exact:
+              type: boolean
+              description: False when the run failed at this step or after it.
+        retry:
+          type: [object, "null"]
+          description: Whether the run can be retried. Null for a run that didn't fail.
+          required: [allowed, reason]
+          properties:
+            allowed:
+              type: boolean
+              description: True when the caller could retry the run now with `retryWorkflowRun`.
+            reason:
+              type: [string, "null"]
+              enum: [loop_limit, ai_step, applied_unknown, other, already_retried, workflow_off, null]
+              x-enum-varnames: [RetryLoopLimit, RetryAiStep, RetryAppliedUnknown, RetryOther, RetryAlreadyRetried, RetryWorkflowOff, RetryReasonNone]
+              description: >
+                The first check that refuses a retry. `loop_limit`: the run was
+                stopped because workflows kept starting each other. `ai_step`:
+                the retry would start at an AI step that had already begun.
+                `applied_unknown`: what an AI step did isn't known. `other`: the
+                step, the workflow or its version isn't known. `ai_step` and
+                `applied_unknown` are not sent yet. Null when no check refuses,
+                also when only the caller's role is in the way; and, when
+                `failure` is null, instead of the first four.
+        retry_of:
+          $ref: "#/components/schemas/WorkflowRunLink"
+        retried_by:
+          $ref: "#/components/schemas/WorkflowRunLink"
+    WorkflowRunLink:
+      type: [object, "null"]
+      description: >
+        In `retry_of`, the failed run that this one retries; in `retried_by`,
+        the run that retries this one. Null when there is none.
+      required: [id, started_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null once the run was deleted, 30 days after it ended.
+    WorkflowRunStep:
+      type: object
+      required: [key, label, type, status, at, exit, exit_label, waiting_until]
+      properties:
+        key:
+          type: string
+        label:
+          type: [string, "null"]
+        type:
+          type: string
+          description: A step type of `listWorkflowStepTypes`.
+        status:
+          type: string
+          enum: [done, current, failed, stopped]
+          x-enum-varnames: [StepDone, StepCurrent, StepFailed, StepStopped]
+        at:
+          type: string
+          format: date-time
+          description: When the run reached the step.
+        exit:
+          type: [string, "null"]
+          description: The way out the run took, a word of the step type's `ways_out[].exit`; null if it is not known or not shown.
+        exit_label:
+          type: [string, "null"]
+        waiting_until:
+          type: [string, "null"]
+          format: date-time

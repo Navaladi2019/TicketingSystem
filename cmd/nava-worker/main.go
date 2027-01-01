@@ -31,6 +31,7 @@ import (
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
@@ -43,6 +44,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/logging"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/temporaltls"
+	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
+	"github.com/Navaladi2019/TicketingSystem/internal/runcheck/temporalstatus"
 	"github.com/Navaladi2019/TicketingSystem/internal/schemabackfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
@@ -99,6 +102,11 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	if cfg.Deps.TemporalAddress == "" || cfg.Deps.DatabaseURL == "" {
 		return errors.New("config: nava-worker needs NAVA_TEMPORAL_ADDRESS and NAVA_DATABASE_URL")
+	}
+	// The agent activities use it from TICK-1354 on; a wrong file stops the
+	// worker already now, as it stops nava-core.
+	if _, err := settings.LoadInstallation(cfg.AIConfigFile); err != nil {
+		return err
 	}
 	log := logging.New(stdout, cfg.Log)
 	telemetry.RouteErrors(log)
@@ -173,6 +181,10 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	// The date sweep's interval (ADR-019 D11): out of range stops the worker
 	// here, before it connects to anything.
 	sweepInterval, err := datesweep.IntervalFromEnv(lookup)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	checkInterval, err := runcheck.IntervalFromEnv(lookup)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -252,6 +264,11 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 		closeAll()
 		return nil, nil, nil, nil, err
 	}
+	rm, err := runcheck.NewMetrics(tel.MeterProvider)
+	if err != nil {
+		closeAll()
+		return nil, nil, nil, nil, err
+	}
 	fm, err := backfill.NewMetrics(tel.MeterProvider)
 	if err != nil {
 		closeAll()
@@ -309,8 +326,10 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 		refs:      &workerguard.Activities{Pool: pool},
 		seal:      &seal.Activities{Pool: pool, Metrics: sm, Log: log},
 		dateSweep: &datesweep.Activities{Pool: pool, Records: recordports.DateSweepRecords{}, Interval: sweepInterval, Metrics: dm, Log: log},
-		fields:    &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log},
-		interp:    acts,
+		runCheck: &runcheck.Activities{Pool: pool, Runs: temporalstatus.Runs{Pool: pool, Client: c}, Interval: checkInterval,
+			Metrics: rm, Log: log},
+		fields: &backfill.Activities{Pool: pool, Metrics: fm, Uncoerced: um, Log: log},
+		interp: acts,
 		schema: &schemabackfill.Activities{Pool: pool, Materializer: recordports.NewMaterializer(pipePool),
 			Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn},
 		schemaWorkflow: &schemabackfill.Workflow{R6After: sb.r6After, PauseStart: sb.pauseStart},
@@ -323,6 +342,7 @@ type registrations struct {
 	refs           *workerguard.Activities
 	seal           *seal.Activities
 	dateSweep      *datesweep.Activities
+	runCheck       *runcheck.Activities
 	fields         *backfill.Activities
 	interp         *interp.Activities // nil registers no interpreter
 	schema         *schemabackfill.Activities
@@ -337,6 +357,7 @@ func registerAll(w, bw worker.Registry, r registrations, workflows bool) {
 	registerWorkflowRef(w, r.refs)
 	registerSealer(w, r.seal, workflows)
 	registerDateSweep(w, r.dateSweep, workflows)
+	registerRunCheck(w, r.runCheck, workflows)
 	registerFieldIndex(w, r.fields, workflows)
 	registerInterpreter(w, r.interp)
 	registerSchemaBackfill(bw, r.schema, r.schemaWorkflow, workflows)
@@ -569,6 +590,15 @@ func registerSealer(w worker.Registry, acts *seal.Activities, workflows bool) {
 func registerDateSweep(w worker.Registry, acts *datesweep.Activities, workflows bool) {
 	if workflows {
 		datesweep.RegisterWorkflow(w)
+	}
+	acts.Register(w)
+}
+
+// registerRunCheck registers the hourly check for dead workflow runs (ADR-024
+// D7) on w: its activities, and run.check itself when workflows is set.
+func registerRunCheck(w worker.Registry, acts *runcheck.Activities, workflows bool) {
+	if workflows {
+		runcheck.RegisterWorkflow(w)
 	}
 	acts.Register(w)
 }

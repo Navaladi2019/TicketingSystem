@@ -1,0 +1,26 @@
+meta {
+  name: S90K.29 Check 3: the draft is still there
+  type: http
+  seq: 29
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_shared_{{s90k_run}}/draft
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the draft as it was saved', () => {
+    expect(N.header('ETag')).to.eql(bru.getVar('s90k_shared_etag'));
+    expect(N.json().base_version).to.eql(3);
+    expect(N.json().name).to.eql('Kit draft');
+    expect(N.json().body.steps[0].set).to.eql({ outcome: 'version of the draft' });
+  });
+}

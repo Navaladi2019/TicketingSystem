@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -14,9 +15,13 @@ import (
 
 // Validate checks a record against the schema, with format assertion on. It
 // returns one FieldError per failure, sorted by path then code, or nil when
-// the record is valid. data must hold JSON values as encoding/json decodes
-// them (map[string]any, []any, string, bool, nil, float64 or json.Number);
-// any other Go type fails with code "type". On a type with categories it checks
+// the record is valid. Of more than MaxFieldErrors it returns the first. A
+// record that takes more than maxWork to check gets the one error with path ""
+// and code "schema", even if nothing in it is wrong.
+//
+// data must hold JSON values as encoding/json decodes them (map[string]any,
+// []any, string, bool, nil, float64 or json.Number); any other Go type fails
+// with code "type". On a type with categories it checks
 // the shared fields and those of the record's category (ADR-015 D4): a field
 // of another category gives not_in_category and no other error. It does not
 // report a field the category requires and the record lacks.
@@ -29,28 +34,62 @@ func (c *Compiled) Validate(data map[string]any) []FieldError {
 	if c.categories != nil {
 		var err error
 		if sch, data, out, err = c.categories.forRecord(c.schema, c.CategoryOf(data), data); err != nil {
-			return []FieldError{{Path: "", Code: "schema"}}
+			return []FieldError{notChecked()}
 		}
 	}
-	if err := sch.Validate(data); err != nil {
+	if sch.tooMuchWork(data) {
+		return []FieldError{notChecked()}
+	}
+	list := fieldErrors(nil)
+	for _, e := range out {
+		list.add(e)
+	}
+	if err := sch.validate(data); err != nil {
 		var ve *jsonschema.ValidationError
 		if !errors.As(err, &ve) {
-			return []FieldError{{Path: "", Code: "schema"}}
+			return []FieldError{notChecked()}
 		}
-		collectFieldErrors(ve, &out)
+		collectFieldErrors(ve, &list)
 	}
-	if len(out) == 0 {
-		return nil
-	}
-	slices.SortFunc(out, func(a, b FieldError) int {
-		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Code, b.Code))
-	})
-	return slices.Compact(out)
+	return list
 }
 
-// collectFieldErrors appends one FieldError per leaf of the error tree. The
+// MaxFieldErrors is the most problems a refused record is reported with.
+const MaxFieldErrors = 100
+
+// notChecked is the only problem of a record that can't be checked.
+func notChecked() FieldError { return FieldError{Path: "", Code: "schema"} }
+
+// AddFieldError adds e to list, which Validate returned, and keeps it as
+// Validate does: sorted, without repeats, the first MaxFieldErrors, and
+// unchanged when the record could not be checked. It may change list.
+func AddFieldError(list []FieldError, e FieldError) []FieldError {
+	if len(list) == 1 && list[0] == notChecked() {
+		return list
+	}
+	(*fieldErrors)(&list).add(e)
+	return list
+}
+
+// fieldErrors are at most MaxFieldErrors, sorted by path then code.
+type fieldErrors []FieldError
+
+func (l *fieldErrors) add(e FieldError) {
+	i, found := slices.BinarySearchFunc(*l, e, func(a, b FieldError) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Code, b.Code))
+	})
+	if found || i == MaxFieldErrors {
+		return
+	}
+	if len(*l) == MaxFieldErrors {
+		*l = (*l)[:MaxFieldErrors-1]
+	}
+	*l = slices.Insert(*l, i, e)
+}
+
+// collectFieldErrors adds one FieldError per leaf of the error tree. The
 // inner nodes (allOf, $ref, the root) only group their causes.
-func collectFieldErrors(e *jsonschema.ValidationError, out *[]FieldError) {
+func collectFieldErrors(e *jsonschema.ValidationError, out *fieldErrors) {
 	if len(e.Causes) > 0 {
 		for _, cause := range e.Causes {
 			collectFieldErrors(cause, out)
@@ -63,26 +102,37 @@ func collectFieldErrors(e *jsonschema.ValidationError, out *[]FieldError) {
 	switch k := e.ErrorKind.(type) {
 	case *kind.Required:
 		for _, m := range k.Missing {
-			*out = append(*out, FieldError{Path: at(m), Code: "required"})
+			out.add(FieldError{Path: at(m), Code: "required"})
 		}
 	case *kind.DependentRequired:
 		for _, m := range k.Missing {
-			*out = append(*out, FieldError{Path: at(m), Code: "dependentRequired"})
+			out.add(FieldError{Path: at(m), Code: "dependentRequired"})
 		}
 	case *kind.AdditionalProperties:
 		for _, p := range k.Properties {
-			*out = append(*out, FieldError{Path: at(p), Code: "additionalProperties"})
+			out.add(FieldError{Path: at(p), Code: "additionalProperties"})
 		}
 	case *kind.FalseSchema:
-		*out = append(*out, FieldError{Path: at(), Code: "false"})
+		out.add(FieldError{Path: at(), Code: "false"})
 	case *kind.InvalidJsonValue:
-		*out = append(*out, FieldError{Path: at(), Code: "type"})
+		out.add(FieldError{Path: at(), Code: "type"})
+	case *kind.Format:
+		code := "format"
+		switch {
+		case errors.Is(k.Err, errNotInteger):
+			code = "type"
+		case errors.Is(k.Err, errNotConst):
+			code = "const"
+		case errors.Is(k.Err, errNotInEnum):
+			code = "enum"
+		}
+		out.add(FieldError{Path: at(), Code: code})
 	default:
 		code := "schema"
 		if kp := e.ErrorKind.KeywordPath(); len(kp) > 0 {
 			code = kp[0]
 		}
-		*out = append(*out, FieldError{Path: at(), Code: code})
+		out.add(FieldError{Path: at(), Code: code})
 	}
 }
 
@@ -243,4 +293,34 @@ func (c *Compiled) PropertyTypes() map[string]string {
 		out[name] = t
 	}
 	return out
+}
+
+// AcceptsEmptyText reports whether the schema of the property name, shared or a
+// category's, accepts "". Keywords outside the property's own schema, such as
+// a root "if", do not count: they depend on the rest of the record. A name the
+// type lacks gives false, and so does one that takes more than emptyTextWork to
+// check.
+func (c *Compiled) AcceptsEmptyText(name string) (bool, error) {
+	owner := c.schema
+	_, ok := owner.schema.Properties[name]
+	if !ok && c.categories != nil {
+		// Categories that share a field define it alike (ADR-015 D2).
+		for _, key := range c.categories.keys {
+			cat := c.categories.items[key]
+			if _, has := cat.props[name]; !has {
+				continue
+			}
+			merged, err := cat.schema()
+			if err != nil {
+				return false, fmt.Errorf("metadata: compile category schema: %w", err)
+			}
+			owner = merged
+			_, ok = owner.schema.Properties[name]
+			break
+		}
+	}
+	if !ok || owner.plan.properties[name].work("", 0, emptyTextWork) > emptyTextWork {
+		return false, nil
+	}
+	return owner.schema.Properties[name].Validate("") == nil, nil
 }

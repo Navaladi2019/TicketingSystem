@@ -2,6 +2,8 @@ package pipeline_test
 
 import (
 	"encoding/json"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
@@ -86,5 +88,59 @@ func TestCanonicalValueNonRationalNumber(t *testing.T) {
 	k2, _ := pipeline.CanonicalValue(json.Number("not-a-number"), false)
 	if k1 != "not-a-number" || k1 != k2 || v != json.Number("not-a-number") {
 		t.Fatalf("key %q (then %q), value %v", k1, k2, v)
+	}
+}
+
+// Making the key of a long number, or of a list of numbers with a huge
+// exponent, takes no more memory than the value is large (TICK-1953): big.Rat
+// took time quadratic in the digits, and wrote 1e999999 out.
+func TestCanonicalValueOfLongNumbersIsCheap(t *testing.T) {
+	const most = 16 << 20
+	exponents := make([]any, 200)
+	for i := range exponents {
+		exponents[i] = json.Number("1e999999")
+	}
+	for name, v := range map[string]any{
+		"one long number":         json.Number("7." + strings.Repeat("3", 300_000)),
+		"a list of huge exponent": exponents,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			pipeline.CanonicalValue(v, false)
+			runtime.ReadMemStats(&after)
+			if n := after.TotalAlloc - before.TotalAlloc; n > most {
+				t.Errorf("allocates %d MB, want at most %d", n>>20, most>>20)
+			}
+		})
+	}
+}
+
+// The key of a number that is written in fewer than 64 bytes and without an
+// exponent never changes, or an old and a new server running side by side
+// would lock two different keys for one value. Every other way to write the
+// same value gives that key too.
+func TestCanonicalValueOfANumberIsStable(t *testing.T) {
+	zeros := strings.Repeat("0", 1000)
+	nines := strings.Repeat("9", 63)
+	for want, spellings := range map[string][]string{
+		"0":                {"0", "-0", "0.0", "0e5", "0e99999999", "0." + zeros},
+		"1":                {"1", "1.0", "1e0", "10E-1", "0.1e+1", "1." + zeros, "1" + zeros + "e-1000"},
+		"-3/2":             {"-1.5", "-15e-1", "-1.5" + zeros},
+		"1/3125":           {"0.00032", "32e-5"},
+		nines:              {nines, nines + "e0", nines + ".0", "0." + nines + "e63"},
+		"1" + zeros[:62]:   {"1" + zeros[:62], "1e62", "0.1e63"},
+		"-1" + zeros[:61]:  {"-1" + zeros[:61], "-1e61"},
+		"1e63":             {"1" + zeros[:63], "1e63", "0.1e64", "1" + zeros[:63] + ".0"},
+		"9" + nines + "e0": {"9" + nines, "9" + nines + ".00", "0.9" + nines + "e64"},
+		"1e999999":         {"1e999999", "10e999998"},
+		"1e-62":            {"1e-62", "0." + zeros[:61] + "1"},
+		"1e2000000":        {"1e2000000"}, // too large to read: its own text, as before
+	} {
+		for _, s := range spellings {
+			if got, _ := pipeline.CanonicalValue(json.Number(s), false); got != want {
+				t.Errorf("key of %.70s (%d bytes) = %.70s, want %.70s", s, len(s), got, want)
+			}
+		}
 	}
 }

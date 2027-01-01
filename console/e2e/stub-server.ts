@@ -22,7 +22,7 @@ export interface StubOptions {
   /** While it returns true, every /api/v1 call answers 403 `tenant_suspended` (TICK-1496; the suspend API is TICK-1495). */
   suspended?: () => boolean
   /** Extra /api/v1 routes, asked after the bearer check (the canary stack, e2e/canary/stub-stack.ts). */
-  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** A body sent as is, with this media type (a file download); `body` is then ignored. */ raw?: { contentType: string; text: string }; /** Drop the connection without answering. */ destroy?: boolean } | undefined
+  api?: (path: string, query: URLSearchParams, req: { method: string; body: unknown; /** The request body as sent. */ text?: string; headers: IncomingMessage["headers"] }) => { status: number; body: unknown; /** Extra response headers (a `location` for a redirect). */ headers?: Record<string, string>; /** A body sent as is, with this media type (a file download); `body` is then ignored. */ raw?: { contentType: string; text: string }; /** Drop the connection without answering. */ destroy?: boolean } | undefined
 }
 
 export interface Stub {
@@ -163,16 +163,18 @@ export async function startStub(opts: StubOptions): Promise<Stub> {
         return void json(res, 200, meBody)
       }
       let parsed: unknown
+      let text: string | undefined
       if (req.method === "POST" || req.method === "PATCH" || req.method === "PUT") {
         const chunks: Buffer[] = []
         for await (const c of req) chunks.push(c as Buffer)
         try {
-          parsed = JSON.parse(Buffer.concat(chunks).toString())
+          text = Buffer.concat(chunks).toString()
+          parsed = JSON.parse(text)
         } catch {
           parsed = undefined
         }
       }
-      const extra = opts.api?.(u.pathname, u.searchParams, { method: req.method ?? "GET", body: parsed, headers: req.headers })
+      const extra = opts.api?.(u.pathname, u.searchParams, { method: req.method ?? "GET", body: parsed, ...(text === undefined ? {} : { text }), headers: req.headers })
       if (extra?.destroy) return void req.socket.destroy()
       if (extra?.raw) {
         res.writeHead(extra.status, { "content-type": extra.raw.contentType, "cache-control": "no-store", ...extra.headers })

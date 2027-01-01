@@ -37,7 +37,6 @@ const BindingLookupRoles = "nava_app,nava_groupsync,nava_worker"
 // binding_lookup. Editing it needs CTO sign-off (PLAN-001 D-P10).
 func AllowList() map[string]Policy {
 	pending := "((dispatched_at IS NULL) AND (dead_at IS NULL))"
-	outboxExpired := "((dispatched_at < (now() - '7 days'::interval)) OR (dead_at < (now() - '30 days'::interval)))"
 	refExpired := "(closed_at < (now() - '30 days'::interval))"
 	keyExpired := "(expires_at < now())"
 	challengeExpired := "(created_at < (now() - '24:00:00'::interval))"
@@ -49,10 +48,10 @@ func AllowList() map[string]Policy {
 		"public.tenant_identity_binding.binding_onboard":   {"INSERT", "nava_onboard", "", "(tenant_id IN ( SELECT tenants.id\n   FROM tenants\n  WHERE (tenants.state = 'provisioning'::text)))"},
 		"public.idempotency_keys.idempotency_purge":        {"DELETE", "nava_purge", keyExpired, ""},
 		"public.idempotency_keys.idempotency_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
-		"public.outbox.outbox_purge":                       {"DELETE", "nava_purge", outboxExpired, ""},
-		"public.outbox.outbox_purge_select":                {"SELECT", "nava_purge", outboxExpired, ""},
+		"public.outbox.outbox_purge":                       {"DELETE", "nava_purge", outboxPurgeable, ""},
+		"public.outbox.outbox_purge_select":                {"SELECT", "nava_purge", outboxPurgeable, ""},
 		"public.workflow_ref.workflow_ref_purge":           {"DELETE", "nava_purge", refExpired, ""},
-		"public.workflow_ref.workflow_ref_purge_select":    {"SELECT", "nava_purge", refExpired, ""},
+		"public.workflow_ref.workflow_ref_purge_select":    {"SELECT", "nava_purge", "true", ""},
 		// P5-34f (TICK-590): R17's predicate, shared with the chain:reseed gate.
 		"public.audit_chain_head.audit_chain_head_purge_select": {"SELECT", "nava_purge", lineage.PolicyQual, ""},
 		// P19-02 (TICK-1575, ADR-019 D11): the chain-dead alert's predicate,
@@ -69,6 +68,24 @@ func AllowList() map[string]Policy {
 		"public.external_bot_proof.external_bot_proof_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
 		"public.external_session.external_session_purge":            {"DELETE", "nava_purge", keyExpired, ""},
 		"public.external_session.external_session_purge_select":     {"SELECT", "nava_purge", keyExpired, ""},
+		// TICK-1639 (ADR-017-E2 E2-1): expired company sign-ins under way.
+		"public.external_login_state.external_login_state_purge":        {"DELETE", "nava_purge", keyExpired, ""},
+		"public.external_login_state.external_login_state_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
+		// TICK-1348 (ADR-012-E6 E6-5, D-13-19): the AI's texts and the runs' keys,
+		// of every tenant's runs that ended and whose retention is over.
+		// agent_run_purge_select holds that test; the others ask for such a run.
+		"public.tenant_ai_settings.tenant_ai_settings_purge_select": {"SELECT", "nava_purge", "true", ""},
+		"public.agent_run.agent_run_purge_select":                   {"SELECT", "nava_purge", agentRunPurgeable, ""},
+		"public.agent_run_key.agent_run_key_purge":                  {"DELETE", "nava_purge", ofPurgeableRun("agent_run_key"), ""},
+		"public.agent_run_key.agent_run_key_purge_select":           {"SELECT", "nava_purge", ofPurgeableRun("agent_run_key"), ""},
+		"public.agent_payload.agent_payload_purge":                  {"DELETE", "nava_purge", ofPurgeableRun("agent_payload"), ""},
+		"public.agent_payload.agent_payload_purge_select":           {"SELECT", "nava_purge", ofPurgeableRun("agent_payload"), ""},
+		"public.agent_turn.agent_turn_purge":                        emptiesOnly("agent_turn", "content"),
+		"public.agent_turn.agent_turn_purge_select":                 {"SELECT", "nava_purge", ofPurgeableRun("agent_turn"), ""},
+		"public.agent_action.agent_action_purge":                    emptiesOnly("agent_action", "target"),
+		"public.agent_action.agent_action_purge_select":             {"SELECT", "nava_purge", ofPurgeableRun("agent_action"), ""},
+		"public.ai_suggestion.ai_suggestion_purge":                  emptiesOnly("ai_suggestion", "payload"),
+		"public.ai_suggestion.ai_suggestion_purge_select":           {"SELECT", "nava_purge", ofPurgeableRun("ai_suggestion"), ""},
 		// TICK-1534 (ADR-017 D3): nava_portal finds the tenant of a live host,
 		// before any tenant is set; host and tenant_id only (db/grants.yaml).
 		"public.portal_address.portal_address_lookup": {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
@@ -76,11 +93,36 @@ func AllowList() map[string]Policy {
 		// nava_tenant_list, in the columns db/grants.yaml lists.
 		"public.tenants.tenants_list":                  {"SELECT", "nava_tenant_list", "true", ""},
 		"public.tenant_email_domain.email_domain_list": {"SELECT", "nava_tenant_list", "true", ""},
+		// TICK-1664 (ADR-023 D14): key rotation, every tenant. Of a secret it
+		// reads the four columns ciRekey pins, never the value.
+		"public.tenant_secret.tenant_secret_rekey_select":         {"SELECT", RekeyRole, "true", ""},
+		"public.tenant_secret_key.tenant_secret_key_rekey_select": {"SELECT", RekeyRole, "true", ""},
+		"public.tenant_secret_key.tenant_secret_key_rekey_insert": {"INSERT", RekeyRole, "", "true"},
+		"public.tenant_secret_key.tenant_secret_key_rekey_delete": {"DELETE", RekeyRole, "true", ""},
 		// TICK-1266 (ADR-004-A3 A3-6, A3-7 C1): the platform audit sink has no
 		// tenant; only nava_onboard reads and appends (PlatformAuditPolicies).
 		PlatformAuditTable + "." + PlatformAuditSelectPolicy: {"SELECT", PlatformAuditRole, "true", ""},
 		PlatformAuditTable + "." + PlatformAuditInsertPolicy: {"INSERT", PlatformAuditRole, "", "true"},
 	}
+}
+
+// agentRunPurgeable is the deparsed USING of agent_run_purge_select (TICK-1348,
+// ADR-012-E6 E6-5): the run ended, and its tenant's retention, 30 days without a
+// settings row, is over.
+const agentRunPurgeable = `((closed_at + make_interval(days => COALESCE(( SELECT s.turn_text_retention_days
+   FROM tenant_ai_settings s
+  WHERE (s.tenant_id = agent_run.tenant_id)), 30))) <= now())`
+
+// ofPurgeableRun is the deparsed test that nava_purge can see the row's run,
+// which agent_run_purge_select decides.
+func ofPurgeableRun(table string) string {
+	return "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = " + table + ".tenant_id) AND (r.id = " + table + ".run_id))))"
+}
+
+// emptiesOnly is the policy that lets nava_purge set column to NULL on the rows
+// of such a run, and do nothing else.
+func emptiesOnly(table, column string) Policy {
+	return Policy{"UPDATE", "nava_purge", "((" + column + " IS NOT NULL) AND " + ofPurgeableRun(table) + ")", "(" + column + " IS NULL)"}
 }
 
 // PinnedTenantPolicies are the tenant policies whose predicate adds a state
@@ -123,6 +165,9 @@ func AllowList() map[string]Policy {
 // (TICK-751, AR-TICK-916-01) let the operator route, as nava_onboard, write
 // and read back the tenant_limits entries of an active tenant, whose limits
 // row only nava_onboard writes.
+// audit_log_connection_onboard_insert and audit_log_connection_onboard_select
+// (ADR-017-E2 E2-2, TICK-1639) do the same for the operator's company
+// sign-ins, external_connection.
 // schema_backfills_insert_app_pending (PLAN-010 D-10-11, TICK-916) lets the
 // publish transaction insert its tenant's schema backfill job only as a fresh
 // pending row: no counts, never started or finished.
@@ -131,8 +176,23 @@ func AllowList() map[string]Policy {
 // sync's reach. principals_external_select, principals_external_insert and
 // principals_external_update (ADR-017 D3, TICK-1534) are the reverse: they let
 // nava_portal read and create, and nava_app update, outside users only.
+// principals_external_address_update and external_identity_address_update
+// (ADR-017-E5 E5-3, TICK-1836) let nava_portal save a changed address, only of
+// people who sign in at a company.
 // group_members_insert and org_unit_members_insert (TICK-1534) refuse an
 // outside user as a member.
+// workflow_ref_update_app (ADR-024 D11, ADR-024-E1 E1-5, TICK-1957) lets
+// nava_app update only its own tenant's open runs, and close one only as
+// stopped, at now(). A second UPDATE policy for nava_app on workflow_ref would
+// undo that, and this guard accepts one with the plain tenant test:
+// TestTICK1957OneAppUpdatePolicy counts them.
+// agent_run_app_stop (ADR-024-E1 E1-5) and ai_suggestion_app_decide
+// (ADR-012-A3), both TICK-1348, do the same for an agent's run and for a
+// suggestion: stop an open run at now(), decide an open suggestion before it
+// expires. TestTICK1348OneAppUpdatePolicy counts them. agent_run_insert and
+// ai_suggestion_insert let nava_worker insert only an open row.
+// agent_run_key_open_run (ADR-012-E6 E6-4) is RESTRICTIVE: it narrows
+// agent_run_key_insert to runs that are open.
 func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
@@ -144,12 +204,20 @@ func PinnedTenantPolicies() map[string]Policy {
 //
 //nolint:gochecknoglobals // read-only, set once
 var pinnedRequires = map[string]string{
-	"public.audit_log.audit_log_limits_onboard_insert": "public.tenant_limits",
-	"public.audit_log.audit_log_limits_onboard_select": "public.tenant_limits",
-	"public.principals.principals_external_select":     portalDueTable,
-	"public.principals.principals_external_insert":     portalDueTable,
-	"public.principals.principals_external_update":     portalDueTable,
+	"public.audit_log.audit_log_limits_onboard_insert":     "public.tenant_limits",
+	"public.audit_log.audit_log_limits_onboard_select":     "public.tenant_limits",
+	"public.audit_log.audit_log_connection_onboard_insert": "public.external_connection",
+	"public.audit_log.audit_log_connection_onboard_select": "public.external_connection",
+	"public.principals.principals_external_select":         portalDueTable,
+	"public.principals.principals_external_insert":         portalDueTable,
+	"public.principals.principals_external_update":         portalDueTable,
+	"public.principals.principals_external_address_update": portalDueTable,
+	"public.workflow_ref.workflow_ref_update_app":          walkLogDueTable,
 }
+
+// walkLogDueTable is the table whose policies show that 20261230020000
+// (TICK-1957) has run: the next migration creates it.
+const walkLogDueTable = "public.workflow_walk_log"
 
 // portalDueTable is the table whose policies show that the portal tables'
 // migration (20261224100000, TICK-1534) has run.
@@ -163,6 +231,7 @@ const portalDueTable = "public.external_identity"
 var pinnedNarrows = map[string]string{
 	"public.group_members.group_members_insert":       portalDueTable,
 	"public.org_unit_members.org_unit_members_insert": portalDueTable,
+	"public.workflow_ref.workflow_ref_update_app":     walkLogDueTable,
 }
 
 // pinnedRequiresFunction is pinnedRequires for a migration that creates no
@@ -177,6 +246,34 @@ var pinnedRequiresFunction = map[string]string{
 	"public.tenants.tenants_reactivate":            "public.tenants_state_transition()",
 	"public.tenants.tenants_list":                  "public.tenants_state_transition()",
 	"public.tenant_email_domain.email_domain_list": "public.tenants_state_transition()",
+}
+
+// columnGrant is UPDATE on one column, held by a role.
+type columnGrant struct{ role, table, column string }
+
+// pinnedRequiresGrant is pinnedRequires for a migration that creates neither a
+// table nor a function: the policy is due while its role holds the column
+// grant it serves. migrate.Run applies the grants before this gate, and CI-4
+// reports a grant of the manifest that is not there, so losing both is
+// reported too.
+//
+//nolint:gochecknoglobals // read-only, set once
+var pinnedRequiresGrant = map[string]columnGrant{
+	"public.principals.principals_external_address_update":      {"nava_portal", "public.principals", "email"},
+	"public.external_identity.external_identity_address_update": {"nava_portal", "public.external_identity", "email_domain"},
+}
+
+// held reports whether the role holds g. No answer, or no such role, table or
+// column, counts as yes, so the policy is still reported missing.
+func (g columnGrant) held(ctx context.Context, q Querier) (bool, error) {
+	rows, err := q.Query(ctx, `SELECT pg_catalog.has_column_privilege(r.oid, a.attrelid, a.attnum, 'UPDATE')
+		FROM pg_catalog.pg_roles r, pg_catalog.pg_attribute a
+		WHERE r.rolname = $1 AND a.attrelid = pg_catalog.to_regclass($2) AND a.attname = $3`, g.role, g.table, g.column)
+	if err != nil {
+		return false, err
+	}
+	held, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	return len(held) == 0 || held[0], err
 }
 
 // functionExists reports whether the function with signature fn exists. No
@@ -212,7 +309,13 @@ func pinnedTenantPolicies() map[string]Policy {
 		return "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = " + table +
 			".tenant_id) AND (p.id = " + table + ".principal_id) AND (p.kind <> 'external'::text)))))"
 	}
+	companyIdentity := "(" + TenantPred("tenant_id") + " AND (method = 'oidc'::text))"
+	companyPerson := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n" +
+		"  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
 	auditorsActive := TenantPred("tenant_id") + auditorsPath + active
+	openRun := "(" + TenantPred("tenant_id") + " AND (closed_at IS NULL))"
+	openOrStoppedNow := "(" + TenantPred("tenant_id") +
+		" AND (((closed_at IS NULL) AND (outcome IS NULL)) OR ((closed_at = now()) AND (outcome = 'stopped'::text))))"
 	return map[string]Policy{
 		"public.groups.groups_insert_onboard_auditors": {"INSERT", "nava_onboard", "", "(" + auditorsActive +
 			" AND (NOT (EXISTS ( SELECT 1\n   FROM tenant_auditor_group p\n  WHERE (p.tenant_id = groups.tenant_id)))))"},
@@ -225,14 +328,34 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (subject_type = 'tenant_limits'::text))"},
 		"public.audit_log.audit_log_limits_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
 			" AND (subject_type = 'tenant_limits'::text))", ""},
-		"public.principals.principals_groupsync_select":   {"SELECT", "nava_groupsync", notExternal, ""},
-		"public.principals.principals_insert":             {"INSERT", "nava_groupsync", "", notExternal},
-		"public.principals.principals_update":             {"UPDATE", "nava_groupsync", notExternal, notExternal},
-		"public.principals.principals_external_select":    {"SELECT", "nava_portal", external, ""},
-		"public.principals.principals_external_insert":    {"INSERT", "nava_portal", "", external},
-		"public.principals.principals_external_update":    {"UPDATE", "nava_app", external, external},
-		"public.group_members.group_members_insert":       {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
-		"public.org_unit_members.org_unit_members_insert": {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
+		"public.audit_log.audit_log_connection_onboard_insert": {"INSERT", "nava_onboard", "", "(" + TenantPred("tenant_id") +
+			" AND (subject_type = 'external_connection'::text))"},
+		"public.audit_log.audit_log_connection_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
+			" AND (subject_type = 'external_connection'::text))", ""},
+		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", notExternal, ""},
+		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", notExternal},
+		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", notExternal, notExternal},
+		"public.principals.principals_external_select":  {"SELECT", "nava_portal", external, ""},
+		"public.principals.principals_external_insert":  {"INSERT", "nava_portal", "", external},
+		"public.principals.principals_external_update":  {"UPDATE", "nava_app", external, external},
+		// ADR-017-E5 E5-3 (TICK-1836): the address a company sign-in brings.
+		"public.principals.principals_external_address_update":      {"UPDATE", "nava_portal", companyPerson, companyPerson},
+		"public.external_identity.external_identity_address_update": {"UPDATE", "nava_portal", companyIdentity, companyIdentity},
+		"public.group_members.group_members_insert":                 {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
+		"public.org_unit_members.org_unit_members_insert":           {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
+		"public.workflow_ref.workflow_ref_update_app":               {"UPDATE", "nava_app", openRun, openOrStoppedNow},
+		// TICK-1348: an agent's run and its suggestions.
+		"public.agent_run.agent_run_app_stop": {"UPDATE", "nava_app", openRun, "(" + TenantPred("tenant_id") +
+			" AND (status = 'cancelled'::text) AND (closed_at = now()))"},
+		"public.agent_run.agent_run_insert": {"INSERT", "nava_worker", "", "(" + TenantPred("tenant_id") +
+			" AND (status = 'starting'::text))"},
+		"public.ai_suggestion.ai_suggestion_insert": {"INSERT", "nava_worker", "", "(" + TenantPred("tenant_id") +
+			" AND (status = 'pending'::text))"},
+		"public.ai_suggestion.ai_suggestion_app_decide": {"UPDATE", "nava_app", "(" + TenantPred("tenant_id") +
+			" AND (status = 'pending'::text) AND (expires_at > now()))", "(" + TenantPred("tenant_id") +
+			" AND (status = ANY (ARRAY['accepted'::text, 'rejected'::text])) AND (decided_by IS NOT NULL) AND (decided_at = now()))"},
+		"public." + agentRunKeyOpenRun: {"INSERT", "nava_worker", "", "(EXISTS ( SELECT 1\n   FROM agent_run r\n" +
+			"  WHERE ((r.tenant_id = agent_run_key.tenant_id) AND (r.id = agent_run_key.run_id) AND (r.closed_at IS NULL))))"},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +
@@ -303,9 +426,15 @@ func testsTenant(p Policy, col string) bool {
 // AllowList; every other platform policy must be PERMISSIVE (TICK-759).
 // PostgreSQL ORs the PERMISSIVE policies of a command and ANDs the
 // RESTRICTIVE ones, so a RESTRICTIVE policy that turns PERMISSIVE widens who
-// sees a row. None is RESTRICTIVE today. Editing it needs CTO sign-off
-// (PLAN-001 D-P10).
-func RestrictivePolicies() map[string]bool { return map[string]bool{} }
+// sees a row. The one there is refuses a secret key for an agent's run that has
+// ended (TICK-1348, ADR-012-E6 E6-4). Editing it needs CTO sign-off (PLAN-001
+// D-P10).
+func RestrictivePolicies() map[string]bool {
+	return map[string]bool{"public." + agentRunKeyOpenRun: true}
+}
+
+// agentRunKeyOpenRun is the table and name of the RESTRICTIVE policy.
+const agentRunKeyOpenRun = "agent_run_key.agent_run_key_open_run"
 
 // PolicyProblems is the allow-list guard (CI-1, I1). It reports every policy
 // in a platform schema that is FOR ALL or TO PUBLIC, a policy name used more
@@ -331,6 +460,13 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	allow, pinned := AllowList(), PinnedTenantPolicies()
 	if !due {
 		pinned = beforeAbandon(pinned)
+	}
+	taken, err := signalTakenDue(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !taken {
+		allow = beforeSignalTaken(allow)
 	}
 	rows, err := q.Query(ctx, `
 		SELECT schemaname::text, tablename::text, policyname::text, permissive, cmd, roles::text[], coalesce(qual, ''), coalesce(with_check, '')
@@ -442,6 +578,15 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	for _, key := range missing {
 		if fn, ok := pinnedRequiresFunction[key]; ok {
 			due, err := functionExists(ctx, q, fn)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !due {
+				continue
+			}
+		}
+		if grant, ok := pinnedRequiresGrant[key]; ok {
+			due, err := grant.held(ctx, q)
 			if err != nil {
 				return nil, nil, err
 			}

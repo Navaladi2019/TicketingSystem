@@ -3,7 +3,7 @@
 Support files for the local stack defined in `/compose.yaml`.
 
 ```
-make dev-ca                         # once: dev CA and certificates in deploy/compose/certs/
+make dev-ca                         # once: dev CA and certificates in deploy/compose/certs/, and the secret store's keys
 docker compose up -d --build        # or: task stack:up
 docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   # no-egress overlay
 ```
@@ -20,12 +20,23 @@ docker compose -f compose.yaml -f deploy/compose/compose.internal.yaml up -d   #
 | temporal | `nava/temporal-server:dev` | Gateway: forwards TCP 7233 only, no certificate. The only route from the platform network to the server |
 | temporal-ui | `temporalio/ui:2.40.1` | Profile `operator` only, on the `operator` network with the `nava-operator` certificate; `http://127.0.0.1:18233` |
 | openobserve | `public.ecr.aws/zinclabs/openobserve:v1.1.2-debug` | Profile `operator` only, `internal` + `operator` networks; data on volume `openobserve-data`; UI `http://127.0.0.1:5080`; OTLP shares that port and is unpublished |
-| prometheus | `prom/prometheus:v3.7.3` | Profile `operator` only, `internal` + `operator` networks; exemplar storage on; UI `http://127.0.0.1:9091`; config `prometheus/prometheus.yml` |
+| prometheus | `prom/prometheus:v3.7.3` | Profile `operator` only, `internal` + `operator` networks; exemplar storage on; UI `http://127.0.0.1:9091`; config `prometheus/prometheus.yml`, alert rules `prometheus/rules/`; sends firing alerts to alertmanager |
+| alertmanager | `prom/alertmanager:v0.35.1` | Profile `operator` only, `internal` + `operator` networks; emails alerts to `alerts-1@nava.test` and `alerts-2@nava.test` through the mail catcher of `compose.portal.yaml` (without that overlay the emails fail); UI `http://127.0.0.1:9093` (`ALERTMANAGER_PORT`); config `alertmanager/alertmanager.yml`; what to do on an alert: `docs/operator/temporal-outage.md` |
 | otel-collector | built from `contrib:0.139.0` | Internal network only; tail sampling; debug exporter and OTLP/HTTP to OpenObserve for traces and logs |
 | nava-core | built from the repo | Exports OTLP traces to the Collector |
 | nava-onboard | built from the repo (`cmd/nava-onboard`) | Operator onboarding API on `:8081`, `internal` network only, never published; the only holder of the onboarding secret and the `nava_onboard` URL. Reach it with `docker compose exec` (`docs/operator/onboarding.md`) |
 | nava-portal | built from the repo (`cmd/nava-portal`) | Outside users' sign-in, `/portal` on `:8082`, `internal` network only, never published; the only service that logs in as `nava_portal`. Reach it through the overlay `compose.portal.yaml`: proxy on `127.0.0.1:18083`, mail catcher on `127.0.0.1:18084` (`docs/operator/support-portal.md`) |
+| fake-model | built from the repo (`cmd/fake-model`) | The scripted model server behind both installation models of `ai/ai.yaml`, which `nava-core` and `nava-worker` mount (`docs/operator/ai-models.md`). No authentication, `:8089` on `internal` only, never published; not for production |
 | nava-groupsync | built from the repo (`cmd/nava-groupsync`) | Syncs `/t/<tenant_id>/` users and groups into the identity tables every `NAVA_GROUPSYNC_INTERVAL` (default 5m); one cycle on demand: `docker compose run --rm --no-deps nava-groupsync --once` |
+| nava-secrets | built from the repo (`cmd/nava-secrets`) | Profile `secrets`, never a running service: an operator runs it with `docker compose run` to rotate a master key (`docs/operator/secret-keys.md`). Mounts no key file by itself |
+
+**Secret store keys (ADR-023 D3).** `make dev-secret-keys`, which `make dev-ca`
+runs too, writes to `deploy/compose/secret-keys/` (git-ignored) the inbound and
+the outbound key pair and the fingerprint pepper, and keeps what is there.
+`nava-core` mounts the two public files and the pepper, one by one. No running
+service has a private file; `TestPrivateKeyMounts` in this folder fails when one
+gets a file, or a folder with files, that it may not have. Secrets are lost with
+their keys: delete the folder only together with the volumes.
 
 **Temporal mTLS (T28).** `make dev-ca` writes, to `deploy/compose/certs/`
 (git-ignored): the installation CA (`ca.pem`, path length 0, signs the frontend
@@ -56,7 +67,7 @@ issuance back within 90 s and `/healthz` never `ok` while issuance fails.
 Host ports (bound to 127.0.0.1): nava-core `18080`, Keycloak `18081` (`NAVA_CORE_PORT`, `KEYCLOAK_PORT`). A second stack on the same host: `make ci-isolated ID=...` (`docs/quality/ci-pipeline.md`, "Parallel runs").
 
 **Traces, logs and metrics in a browser (local dev only).** `task stack:up` starts the
-`operator` profile, which includes OpenObserve and Prometheus:
+`operator` profile, which includes OpenObserve, Prometheus and Alertmanager:
 
 ```
 OTEL_TAIL_SAMPLE_PERCENT=100 task stack:up   # keep every trace, not 10%
@@ -167,9 +178,9 @@ Realm decisions to know when you build on it:
   never the `dev-only-platform-secret` literal.
 - **Onboarding service account** (`nava-onboarding`) holds `manage-realm`,
   `manage-identity-providers`, `create-client`, `view-clients` and, since TICK-822,
-  `manage-users` (Keycloak 26.8.1 needs it beside `manage-realm` for
-  `POST /organizations/{id}/members`, which binds an integration service account
-  to its tenant). Never `manage-clients`. Its secret is read only by `nava-onboard`;
+  `manage-users`. It came in to bind an integration service account to its tenant,
+  which nobody does any more (ADR-007-A3); it stays because removing a cancelled
+  tenant's users needs it (ADR-018 D7). Never `manage-clients`. Its secret is read only by `nava-onboard`;
   outside compose supply it from a secret store. A production realm must grant
   exactly these five roles (floor test `TestOnboardingAccountFloor`).
 - **Group sync service account** (`nava-groupsync`) holds the four runtime roles

@@ -1,0 +1,46 @@
+# Technical Architect, round 1
+
+> Copied from TICK-1790, comment `01a2ccc2-a75d-72b4-9979-dcd8bf3d3a1a`, 2026-12-31. Attached files are in [`../spikes/`](../spikes/README.md).
+
+## Critique — round 1 (Technical Architect)
+
+**I found no blocking objections. Two of the mechanisms hold only if the ADR states an order that today's code doesn't follow,** and `GET /me` doesn't reach every client. I read `main` at `88dade1e0f5` and Keycloak 26.8.1 (`deploy/compose/keycloak/Dockerfile:6`). I ran no spike and used no CPU.
+
+| # | Point | Verdict | Evidence | Known / Inferred |
+|---|---|---|---|---|
+| V1 | Every client calls `GET /me` | **non-blocking** | Some clients don't. The console calls it on load (`console/src/hooks/useMe.ts:13`, `staleTime` 60 s). The portal calls it only when `company === undefined` (`portal/src/App.tsx:74`). In the widget, only `request` and `my-requests` call it (`widget/src/v2/request.ts:133`, `my-requests.ts:80`). SDK and API callers never have to. | Known |
+| V2 | `GET /me` can write the stop without slowing down | **non-blocking** | The handler only reads today (`internal/server/api.go:568-607`). Adding the check costs one partial-index lookup per call, and a write at most once per restore. The write must use the audited path, with `audit_log` in the same transaction (I4). It is the first state change made from a GET. | The cost is Inferred and **unverified**: measure it in the S102 task, which needs no slot |
+| V3 | `PlaceInvitee` can be split into "check" and "add to group", with a commit in between | **confirmed, under conditions** | Two facts about today's code. First, placement runs **before** the snapshot: `groupsync.go:418-423` says "placed before the snapshot". Second, it runs in the same tenant transaction as the Keycloak write. `consume` runs in a savepoint, then `PUT …/groups` follows, and the commit comes at the end of the cycle (`invites.go:93-112`, `invitee.go:117-132`). That is exactly the hole RFC §2 describes. The split is easy: the checks are pure reads before `consume`, and the group write comes after. See **C1** for the order the ADR must state. | Known |
+| V4 | Keycloak keeps a login the customer disabled as enabled | **confirmed sound** | Brokered users are updated only when they sign in. Our identity providers use `syncMode` `FORCE` or `IMPORT` (`deploy/compose/keycloak/import/realm-nava.json:965-1023`). Neither OIDC nor SAML brokering sends a deprovisioning call, and back-channel logout only ends sessions. Keycloak 26 Server Administration Guide, "Identity Brokering → General configuration → Sync mode". Side effect: see **C3**. | Known (docs and config) |
+| V5 | No Keycloak lock applies to a person without a password | **confirmed today, not pinned** | `realm-nava.production.json:601-603` has `bruteForceProtected: true` and `permanentLockout: false`. A temporary lock leaves `enabled` alone, so it can never be copied into `principals.enabled`. If `permanentLockout` were turned on, though, anyone could type an administrator's username 5 times on the login page and get the user disabled. Sync would then make that administrator look gone, which is case (a) with a 7-day notice. No test pins `false`: `deploy/compose/operators_realm_test.go:241-249` checks only `bruteForceProtected` and the password policy. | Known. The 5-wrong-passwords path is Inferred |
+| CTO | Can group sync be late or stopped, so that a working administrator looks disabled? | **confirmed sound, if C1 holds** | A stall freezes the copy; it never writes `enabled = false` by itself. Sync writes `enabled` only from the snapshot's `u.Enabled` (`apply.go:474-491`), and it marks a person deleted only when they are missing from a snapshot that passed the checks (`apply.go:495-506`). One case remains: an administrator enabled again in Keycloak **during** a stall. The database still shows them disabled, and `nava-core` refuses their token meanwhile (`keycloak.go:260`). So at confirmation they aren't listed, and the restore takes case (a), 7 days. What catches this is the placement check (`enabled_admins ⊆ listed_admins`), and only if it reads the state the same cycle has just copied (C1). With today's order it reads the previous cycle's state. A stall also delays placement, at worst until the restore lapses. That fails safe. Nothing in the database records when a tenant last synced successfully: `lastOK` lives in process memory (`groupsync.go:538`), so the trigger can't check how fresh the data is. C1 makes freshness hold by construction. | Known (code). The window is Inferred: one interval plus the time a stall lasts |
+
+### Conditions and objections
+
+- **C1 · non-blocking (the ADR text must state it).** The restore placement must run in this order:
+  1. In the tenant transaction **after** `apply`, or after the `Unchanged` branch, never before the snapshot.
+  2. Commit.
+  3. The Keycloak `PUT`, outside the transaction. It runs outside the advisory lock, which is safe because the `PUT` can be repeated: two replicas can both send it.
+  4. `written_at` set in a later transaction.
+
+  Don't reuse `placeInvitees`'s consume-then-write pattern inside the transaction. **Failing scenario, with today's order:** sync stalls for 2 days, and an administrator is enabled again during the stall. In the cycle that recovers, placement reads the old `principals`, the trigger passes, and the same transaction then applies the snapshot. Result: a restore completes beside a working administrator. Add to CI-R9: "an administrator enabled during a sync stall → the placement in the first cycle after recovery is refused."
+- **C2 · non-blocking.** D5 stops the restore only for **listed** administrators. Widen it to "any enabled member of the administrators group other than the candidate". That covers the person from the CTO question, who is enabled again but not listed, between placement and the end of the notice.
+- **C3 · non-blocking.** D8 says the candidate "signs in", but `PlaceInvitee` doesn't need a sign-in after `notice_at`. An existing staff member, or a former one whose Keycloak account is still enabled (V4), is placed in the first cycle after `not_before`. This isn't a security gap: whoever can't sign in through the company sign-in gains nothing. It is a reliability gap, because you can get an administrator nobody can use, and then 7 days of waiting. Fix: also require a Keycloak session for the candidate that started after `notice_at` (see SP-064-1).
+- **C4 · non-blocking (recommendation for V1 and V2).** Detect the "working administrator" in `nava-groupsync` instead of `GET /me`. Once per cycle, for each tenant with an `open` restore, call `GET /admin/realms/{realm}/users/{id}/sessions` (and `offline-sessions`) for every enabled administrator. A session with `lastAccess` after `notice_at` → stop with `admin_present`. This covers every client, because every token comes from Keycloak. It removes the GET that writes and costs nothing on the hot path. The same call settles C3. It depends on SP-064-1.
+- **C5 · non-blocking.** A row that lapsed stays `open`. Lapsing only ends the wait in `support_wait`, so the unique index `admin_restore_one` refuses every new restore (409 `admin_restore_open`) until an operator stops the old row by hand. Let `nava_groupsync` move `open → stopped` with `stop_reason = 'lapsed'` once `lapses_at` has passed. The Postgres & Data Modeling Specialist owns the final trigger.
+- **C6 · non-blocking (pin).** Here is a test to paste into the production realm loop in `deploy/compose/operators_realm_test.go`, for the Technical Lead to commit:
+  ```go
+  if r["permanentLockout"] != false {
+      t.Errorf("%s: permanentLockout must stay false: a typed username could disable a tenant administrator, which looks like 'no administrator' to RFC-064 D1/D4", path)
+  }
+  ```
+- **confirmed sound.** `added_at` holds as the anchor for the waiting period. Existing rows read the migration time, which is earlier than any notice. Sync inserts only new pairs and never rewrites an existing one (`20261214103000_access_change_request.sql:43-46, 126`). A new administrator's membership is inserted in a later transaction than `placed`, so `added_at > notice_at`. Every clock is in the database (`clock_timestamp()`), never in the application.
+
+### Spike
+
+**SP-064-1 · verify-by-spike, functional only (one Keycloak, no load, so no CPU slot).** It is needed only if C3 or C4 is adopted.
+- **Claim:** on Keycloak 26.8.1, `nava-groupsync`'s existing service-account roles can read `GET /users/{id}/sessions` and `/offline-sessions/{clientId}` for a brokered user. After a sign-in through the stand-in company IdP and one token refresh, the call returns a session with `start` and `lastAccess` within 60 s of the refresh.
+- **Pass:** both calls answer 200 with those roles, and `lastAccess` moves forward with the refresh.
+- **Fail:** 403, which means a new role and a change to ADR-016-A1, or no `lastAccess`. Then keep `GET /me` as the RFC says, with C2 added and V1 recorded as a risk: a working administrator who only uses the SDK, the API or other widgets goes unnoticed for 14 days.
+
+VERDICT: APPROVE. There is no blocking objection. C1 to C6 are non-blocking and go into the ADR. C1 and C2 must appear in its text, and SP-064-1 runs only if C3 or C4 is adopted.

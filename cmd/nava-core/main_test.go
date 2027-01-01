@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -43,19 +46,57 @@ func (b *syncBuffer) String() string {
 // freeAddr returns a loopback address with a port that was free a moment ago.
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	a, _ := freeAddrs(t)
+	return a
+}
+
+// freeAddrs holds both ports before it frees either, so they differ.
+//
+// The host is a random 127.x.y.z, not 127.0.0.1. The ports are free until run
+// listens, seconds later under -race, and on 127.0.0.1 a test server of another
+// package could take one and answer in nava-core's place (TICK-1973).
+func freeAddrs(t *testing.T) (a, b string) {
+	t.Helper()
+	var r [3]byte
+	_, _ = rand.Read(r[:]) // never fails
+	host := net.IPv4(127, 1+r[0]%254, r[1], 1+r[2]%254).String()
+	var addrs [2]string
+	for i := range addrs {
+		ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort(host, "0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		addrs[i] = ln.Addr().String()
+	}
+	return addrs[0], addrs[1]
+}
+
+// TICK-1973: a server on 127.0.0.1 with the same port, as another package's
+// test may open before run listens, does not answer for nava-core.
+func TestFreeAddrsAreOutOfReachOfOtherTestServers(t *testing.T) {
+	_, admin := freeAddrs(t)
+	_, port, err := net.SplitHostPort(admin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
+	other, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", net.JoinHostPort("127.0.0.1", port))
+	if err != nil {
+		t.Skipf("the port is in use on 127.0.0.1: %v", err)
 	}
-	return addr
+	defer func() { _ = other.Close() }()
+	assertClosed(t, "admin", admin)
 }
 
 // get returns the status of GET url, retrying while the listener comes up.
 func get(t *testing.T, url string) int {
+	t.Helper()
+	code, _ := getBody(t, url)
+	return code
+}
+
+// getBody is get, with the response body.
+func getBody(t *testing.T, url string) (code int, body string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
@@ -65,8 +106,12 @@ func get(t *testing.T, url string) int {
 		}
 		resp, err := http.DefaultClient.Do(req)
 		if err == nil {
+			b, err := io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
-			return resp.StatusCode
+			if err != nil {
+				t.Fatalf("GET %s: read body: %v", url, err)
+			}
+			return resp.StatusCode, string(b)
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("GET %s: %v", url, err)
@@ -123,7 +168,8 @@ func runWith(env map[string]string) func(context.Context, *syncBuffer) error {
 // ADR-007 D2 (TICK-813): with no first-party client every request would be
 // refused, so nava-core does not start without NAVA_FIRST_PARTY_CLIENTS.
 func TestRunRefusesWithoutFirstPartyClients(t *testing.T) {
-	start := runWith(map[string]string{"NAVA_HTTP_ADDR": freeAddr(t), "NAVA_ADMIN_ADDR": freeAddr(t), "NAVA_FIRST_PARTY_CLIENTS": ""})
+	public, admin := freeAddrs(t)
+	start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, "NAVA_FIRST_PARTY_CLIENTS": ""})
 	var out syncBuffer
 	err := start(t.Context(), &out)
 	if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS: required") {
@@ -135,7 +181,7 @@ func TestRunRefusesWithoutFirstPartyClients(t *testing.T) {
 // the admin listener, and a signal shuts down both listeners before
 // telemetry is flushed.
 func TestRunSignalDrainsBothServers(t *testing.T) {
-	public, admin := freeAddr(t), freeAddr(t)
+	public, admin := freeAddrs(t)
 	start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin})
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -243,7 +289,7 @@ func TestRunListenFailureShutsDownBoth(t *testing.T) {
 // ADR-004-A1 A1-6: without NAVA_AUDIT_READER_DATABASE_URL nava-core refuses
 // to start, with a config error that names the key, before it listens.
 func TestRunRefusesWithoutAuditReaderDSN(t *testing.T) {
-	public, admin := freeAddr(t), freeAddr(t)
+	public, admin := freeAddrs(t)
 	start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, config.AuditReaderDatabaseURLKey: ""})
 	var out syncBuffer
 	done := make(chan error, 1)
@@ -309,7 +355,7 @@ func TestRunNotReadyUntilTheAllocatorPoolIsWarm(t *testing.T) {
 	healthPostgres = func(context.Context, string) (health.Check, func(), error) {
 		return health.Check{Name: "postgres", Critical: true, Probe: func(context.Context) error { return nil }}, func() {}, nil
 	}
-	public, admin := freeAddr(t), freeAddr(t)
+	public, admin := freeAddrs(t)
 	start := runWith(map[string]string{
 		"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin,
 		"NAVA_DATABASE_URL":           "postgres://nava_app:pw@127.0.0.1:1/nava?sslmode=disable",
@@ -342,12 +388,40 @@ func TestRunNotReadyUntilTheAllocatorPoolIsWarm(t *testing.T) {
 // no listener.
 func TestRunRefusesThePortalClientIDAsFirstParty(t *testing.T) {
 	for _, list := range []string{"nava-portal", "nava-web,nava-portal"} {
-		public, admin := freeAddr(t), freeAddr(t)
+		public, admin := freeAddrs(t)
 		start := runWith(map[string]string{"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin, "NAVA_FIRST_PARTY_CLIENTS": list})
 		var out syncBuffer
 		err := start(t.Context(), &out)
 		if err == nil || !strings.Contains(err.Error(), "NAVA_FIRST_PARTY_CLIENTS") || !strings.Contains(err.Error(), "nava-portal") {
 			t.Fatalf("%q: run = %v, want the reserved-client config error", list, err)
+		}
+		assertClosed(t, "public", public)
+		assertClosed(t, "admin", admin)
+	}
+}
+
+// ADR-017 E1-5 (TICK-1726): with a portal domain nava-core needs the key of
+// guests' codes. Without a good one it opens no listener, and the error names
+// the variable, never a value.
+func TestRunRefusesABadPortalCodeKey(t *testing.T) {
+	session := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("s", 32)))
+	for name, key := range map[string]string{"missing": "", "malformed": "enotdmFsdWU=", "the session key": session} {
+		public, admin := freeAddrs(t)
+		start := runWith(map[string]string{
+			"NAVA_HTTP_ADDR": public, "NAVA_ADMIN_ADDR": admin,
+			"NAVA_PORTAL_DOMAIN": "portal.test", "NAVA_TRUSTED_PROXIES": "127.0.0.1/32",
+			"NAVA_PORTAL_SESSION_KEY": session, "NAVA_PORTAL_CODE_KEY": key,
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		var out syncBuffer
+		err := start(ctx, &out)
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), "NAVA_PORTAL_CODE_KEY: ") {
+			t.Errorf("%s: run = %v, want NAVA_PORTAL_CODE_KEY named", name, err)
+			continue
+		}
+		if key != "" && (strings.Contains(err.Error(), key) || strings.Contains(out.String(), key)) {
+			t.Errorf("%s: the error or the log holds the value", name)
 		}
 		assertClosed(t, "public", public)
 		assertClosed(t, "admin", admin)

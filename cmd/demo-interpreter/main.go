@@ -184,9 +184,8 @@ func run(ctx context.Context, lookup func(string) (string, bool), out io.Writer)
 		}
 		e.Causation = outbox.Causation{OriginID: origin}
 		// The record's version, unbumped: outbox never moves it and this
-		// command writes no record table (D-3-6). The signal shares the
-		// start's target_seq; the script sends it once the run waits, so the
-		// start is already dispatched.
+		// command writes no record table (D-3-6). The signal takes the run's
+		// next signal_seq, so it follows the start, which is number 0.
 		var v int64
 		switch err := tx.QueryRow(ctx, versionSQL, e.RecordID).Scan(&v); {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -230,7 +229,7 @@ func enqueueStart(ctx context.Context, tx pgx.Tx, definition uuid.UUID, e outbox
 		return uuid.Nil, fmt.Errorf("claim start: %w", err)
 	}
 	if claimed {
-		return outbox.EnqueueStart(ctx, tx, c, e)
+		return outbox.EnqueueStart(ctx, tx, c, uuid.Nil, e)
 	}
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, claimedSQL, e.RecordID, definition).Scan(&id); err != nil {

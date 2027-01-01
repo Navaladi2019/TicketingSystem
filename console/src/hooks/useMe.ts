@@ -1,7 +1,8 @@
 import { useQuery, useQueries } from "@tanstack/react-query"
-import type { Me } from "@nava/sdk"
+import type { Me, NavaClient } from "@nava/sdk"
 
 import { useApi } from "~/api/context"
+import { gate, patient, TYPES_AT_ONCE } from "~/api/patient"
 import { isBlocking } from "~/states/blocking"
 
 
@@ -24,16 +25,37 @@ export type Area = "portal" | "workspace" | "admin"
  * Group names say nothing about it (TICK-1369 acceptance). Display only: the server decides access.
  */
 export function areasFor(me: Pick<Me, "group_paths">, isFulfiller: boolean): Area[] {
-  const paths = me.group_paths.map((g) => g.path.replace(/^\/+/, ""))
+  const paths = groupNames(me)
   const areas: Area[] = ["portal"]
   if (isFulfiller) areas.push("workspace")
   if (paths.includes("admins")) areas.push("admin")
   return areas
 }
 
+function groupNames(me: Pick<Me, "group_paths">): string[] {
+  return me.group_paths.map((g) => g.path.replace(/^\/+/, ""))
+}
+
+/**
+ * In the `auditors` group itself (not a subgroup) and not a tenant admin. It is no area: it must never add
+ * `admin`, which would open every admin page. Display only: the server decides what an auditor may read.
+ */
+export function isAuditor(me: Pick<Me, "group_paths">): boolean {
+  const paths = groupNames(me)
+  return paths.includes("auditors") && !paths.includes("admins")
+}
+
 /** True when any capabilities answer carries `internal`. */
 export function canFulfil(caps: ReadonlyArray<{ ops: readonly string[] } | undefined>): boolean {
   return caps.some((c) => c?.ops.includes("internal"))
+}
+
+/** One gate for each API client: every page and component that asks for the role shares its limit. */
+const gates = new WeakMap<NavaClient, ReturnType<typeof gate>>()
+function capabilitiesGate(api: NavaClient) {
+  let one = gates.get(api)
+  if (!one) gates.set(api, (one = gate(TYPES_AT_ONCE)))
+  return one
 }
 
 /** The entity types' capabilities of the caller, keyed by type. Shared by the role and the portal's type picker. */
@@ -47,7 +69,7 @@ export function useCapabilities(tenantId: string | undefined) {
       const out: { key: string; name: string }[] = []
       let cursor: string | undefined
       do {
-        const page = await api.entityTypes.list({ ...(cursor ? { cursor } : {}), limit: 200 })
+        const page = await patient(() => api.entityTypes.list({ ...(cursor ? { cursor } : {}), limit: 200 }))
         out.push(...page.items.map((i) => ({ key: i.key, name: i.name })))
         cursor = page.next_cursor ?? undefined
       } while (cursor)
@@ -58,7 +80,7 @@ export function useCapabilities(tenantId: string | undefined) {
     queries: (types.data ?? []).map((t) => ({
       queryKey: ["capabilities", tenantId, t.key],
       staleTime: 60_000,
-      queryFn: () => api.entityTypes.capabilities(t.key),
+      queryFn: () => capabilitiesGate(api)(() => patient(() => api.entityTypes.capabilities(t.key))),
     })),
   })
   // A failed background refresh keeps the data on screen (see isBlocking); only a first failure, or a lost access, is an error.

@@ -1,0 +1,28 @@
+meta {
+  name: S37.24 putAIModel 422: an unknown job
+  type: http
+  seq: 24
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"2"
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "other", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_ai_role', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/role'));
+}

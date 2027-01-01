@@ -1,0 +1,27 @@
+meta {
+  name: S90.57 Publish with an old ETag: 412
+  type: http
+  seq: 57
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/{{s90_key}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: tick1883-s90-{{s90_run}}-p6
+  If-Match: {{s90_old_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('version_conflict', 412);
+}

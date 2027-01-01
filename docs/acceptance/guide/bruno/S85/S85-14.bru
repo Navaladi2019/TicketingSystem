@@ -1,0 +1,26 @@
+meta {
+  name: S85.14 putAdapter 401: no token
+  type: http
+  seq: 14
+}
+
+put {
+  url: {{core_url}}/api/v1/adapters/webhook.generic
+  body: json
+  auth: none
+}
+
+headers {
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"{{s85_version}}"
+  Content-Type: application/json
+}
+
+body:json {
+  {"enabled": true, "adapter_version": 1, "config": {}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('invalid_token', 401);
+}

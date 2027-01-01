@@ -1,0 +1,28 @@
+meta {
+  name: S90K.17 Check 2: publishing it is refused with the same codes
+  type: http
+  seq: 17
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s90k_check_{{s90k_run}}/draft:publish
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: {{s90k_check_etag}}
+  Content-Type: application/json
+}
+
+body:json {
+  {}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('workflow_definition_invalid', 422);
+  test('the codes of the check', () => expect(N.json().errors.map(e => e.rule).sort()).to.eql(['duration_out_of_range', 'unreachable']));
+}

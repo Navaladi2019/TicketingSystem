@@ -1,9 +1,9 @@
 // Command nava-purge deletes expired idempotency_keys, outbox, workflow_ref
 // and period record_counters rows (ADR-005 §4.3), and day-old
-// external_challenge and expired external_bot_proof and external_session rows
-// (ADR-017-E2 E2-1), on a ticker, connected as nava_purge (ADR-001 A.3). It
-// also counts dead
-// audit seal lineages (ADR-004 R17, audit_dead_lineages; TICK-590). It serves
+// external_challenge and expired external_bot_proof, external_session and
+// external_login_state rows (ADR-017-E2 E2-1), and the AI's texts and keys of
+// ended agent runs past their retention (ADR-012-E6), on a ticker, connected as
+// nava_purge (ADR-001 A.3). It also counts dead audit seal lineages (ADR-004 R17, audit_dead_lineages; TICK-590). It serves
 // /metrics, /healthz and /readyz on the admin listener.
 package main
 

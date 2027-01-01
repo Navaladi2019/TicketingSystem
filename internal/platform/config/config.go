@@ -29,6 +29,11 @@ type Config struct {
 	Cursor    Cursor
 	ACL       ACL
 	Portal    Portal
+	Secrets   Secrets
+	// AIConfigFile is NAVA_AI_CONFIG_FILE: the regions, models and currency
+	// this installation offers for AI (D-13-21). nava-core and nava-worker read
+	// the same file. Empty: none.
+	AIConfigFile string
 	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
@@ -209,11 +214,18 @@ func Load(lookup LookupFunc) (Config, error) {
 
 		FirstPartyClients: r.clientIDList("NAVA_FIRST_PARTY_CLIENTS"),
 	}
+	cfg.Portal.CodeKey = r.portalCodeKey(cfg.Portal.Rules.Domain)
 	cfg.Dev = r.str("NAVA_ENV") == "dev"
 	cfg.ConsoleIssuer = r.consoleIssuer("NAVA_CONSOLE_ISSUER")
 	cfg.BuildID = r.str("NAVA_BUILD_ID")
 	cfg.CategoriesEnabled = r.strictBool("NAVA_CATEGORIES_ENABLED")
 	cfg.PortalNewCodesPerDay = r.posInt("NAVA_PORTAL_NEW_CODES_PER_DAY", DefaultPortalNewCodesPerDay)
+	cfg.AIConfigFile = r.str("NAVA_AI_CONFIG_FILE")
+	cfg.Secrets = Secrets{
+		InboundPublicFile:     r.str("NAVA_SECRETS_INBOUND_PUBLIC_FILE"),
+		OutboundPublicFile:    r.str("NAVA_SECRETS_OUTBOUND_PUBLIC_FILE"),
+		FingerprintPepperFile: r.str("NAVA_INBOUND_FINGERPRINT_PEPPER_FILE"),
+	}
 	cfg.Deps = Dependencies{
 		DatabaseURL:           r.databaseURL("NAVA_DATABASE_URL"),
 		AllocatorDatabaseURL:  r.databaseURL("NAVA_ALLOCATOR_DATABASE_URL"),

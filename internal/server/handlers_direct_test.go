@@ -62,6 +62,36 @@ func tenantCalls() []call {
 		{"GetWorkflowDefinition", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetWorkflowDefinition(ctx, api.GetWorkflowDefinitionRequestObject{Key: "triage"})
 		}},
+		{"ListWorkflowDefinitions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListWorkflowDefinitions(ctx, api.ListWorkflowDefinitionsRequestObject{})
+		}},
+		{"ListWorkflowDefinitionVersions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListWorkflowDefinitionVersions(ctx, api.ListWorkflowDefinitionVersionsRequestObject{Key: "triage"})
+		}},
+		{"GetWorkflowDefinitionVersion", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowDefinitionVersion(ctx, api.GetWorkflowDefinitionVersionRequestObject{Key: "triage", N: 1})
+		}},
+		{"PutWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutWorkflowDefinitionDraft(ctx, api.PutWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"GetWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowDefinitionDraft(ctx, api.GetWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"DeleteWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.DeleteWorkflowDefinitionDraft(ctx, api.DeleteWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"ListWorkflowStepTypes", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListWorkflowStepTypes(ctx, api.ListWorkflowStepTypesRequestObject{})
+		}},
+		{"CheckWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.CheckWorkflowDefinitionDraft(ctx, api.CheckWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"PublishWorkflowDefinitionDraft", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PublishWorkflowDefinitionDraft(ctx, api.PublishWorkflowDefinitionDraftRequestObject{Key: "triage"})
+		}},
+		{"PutWorkflowDefinitionState", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutWorkflowDefinitionState(ctx, api.PutWorkflowDefinitionStateRequestObject{Key: "triage"})
+		}},
 		{"CreateRecord", func(ctx context.Context, h *handlers) (any, error) {
 			return h.CreateRecord(ctx, api.CreateRecordRequestObject{Entity: "incident"})
 		}},
@@ -106,6 +136,33 @@ func tenantCalls() []call {
 		{"PutEmbeddingClient", func(ctx context.Context, h *handlers) (any, error) {
 			return h.PutEmbeddingClient(ctx, api.PutEmbeddingClientRequestObject{ClientId: "kit-host"})
 		}},
+		{"ListAIModels", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListAIModels(ctx, api.ListAIModelsRequestObject{})
+		}},
+		{"CreateAIModel", func(ctx context.Context, h *handlers) (any, error) {
+			return h.CreateAIModel(ctx, api.CreateAIModelRequestObject{})
+		}},
+		{"GetAIModel", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAIModel(ctx, api.GetAIModelRequestObject{})
+		}},
+		{"PutAIModel", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutAIModel(ctx, api.PutAIModelRequestObject{})
+		}},
+		{"GetAIModelOptions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAIModelOptions(ctx, api.GetAIModelOptionsRequestObject{})
+		}},
+		{"GetAISettings", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetAISettings(ctx, api.GetAISettingsRequestObject{})
+		}},
+		{"PutAISettings", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutAISettings(ctx, api.PutAISettingsRequestObject{})
+		}},
+		{"ListAdapters", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListAdapters(ctx, api.ListAdaptersRequestObject{})
+		}},
+		{"PutAdapter", func(ctx context.Context, h *handlers) (any, error) {
+			return h.PutAdapter(ctx, api.PutAdapterRequestObject{Key: "webhook.generic"})
+		}},
 		{"GetRecord", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetRecord(ctx, api.GetRecordRequestObject{Entity: "incident", Id: uuid.NewString()})
 		}},
@@ -114,6 +171,24 @@ func tenantCalls() []call {
 		}},
 		{"GetRecordHistory", func(ctx context.Context, h *handlers) (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"ListRecordDecisions", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordDecisions(ctx, api.ListRecordDecisionsRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"ListRecordRuns", func(ctx context.Context, h *handlers) (any, error) {
+			return h.ListRecordRuns(ctx, api.ListRecordRunsRequestObject{Entity: "incident", Id: uuid.NewString()})
+		}},
+		{"GetWorkflowBoard", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowBoard(ctx, api.GetWorkflowBoardRequestObject{Key: "triage"})
+		}},
+		{"GetWorkflowRun", func(ctx context.Context, h *handlers) (any, error) {
+			return h.GetWorkflowRun(ctx, api.GetWorkflowRunRequestObject{Id: uuid.NewString()})
+		}},
+		{"StopWorkflowRun", func(ctx context.Context, h *handlers) (any, error) {
+			return h.StopWorkflowRun(ctx, api.StopWorkflowRunRequestObject{Id: uuid.NewString()})
+		}},
+		{"RetryWorkflowRun", func(ctx context.Context, h *handlers) (any, error) {
+			return h.RetryWorkflowRun(ctx, api.RetryWorkflowRunRequestObject{Id: uuid.NewString()})
 		}},
 		{"AddRecordComment", func(ctx context.Context, h *handlers) (any, error) {
 			return h.AddRecordComment(ctx, api.AddRecordCommentRequestObject{Entity: "incident", Id: uuid.NewString()})
@@ -219,6 +294,12 @@ func TestRecordHandlersAnswerNotFoundForImpossibleKeysAndIDs(t *testing.T) {
 		},
 		"history, key too long": func() (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: long, Id: uuid.NewString()})
+		},
+		"decisions, key too long": func() (any, error) {
+			return h.ListRecordDecisions(ctx, api.ListRecordDecisionsRequestObject{Entity: long, Id: uuid.NewString()})
+		},
+		"decisions, bad id": func() (any, error) {
+			return h.ListRecordDecisions(ctx, api.ListRecordDecisionsRequestObject{Entity: "incident", Id: "x"})
 		},
 		"history, bad id": func() (any, error) {
 			return h.GetRecordHistory(ctx, api.GetRecordHistoryRequestObject{Entity: "incident", Id: "x"})

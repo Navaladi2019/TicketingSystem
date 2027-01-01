@@ -3,15 +3,22 @@
 # `make ci-binaries` built on the runner into .ci-bin/ with the same flags
 # (CGO_ENABLED=0 go build -trimpath, the go.mod toolchain). One target per
 # binary; make image-ci IMAGE_THIN=1 points each compose service at its target.
-# Pull request stack runs use it unless the change touches the image build
-# (cichanged -images); main always builds the real Dockerfiles. The accepted
-# risk is AR-TICK-628-01. Build context: the repository root.
+# Pull request and main push stack runs use it unless the change touches the
+# image build (cichanged -images); the daily run and a manual run on main always
+# build the real Dockerfiles. The accepted risk is AR-TICK-628-01. Build
+# context: the repository root.
 #
 # TestDockerfileCIMatchesRealFinalStages (deploy/compose) fails when a target
 # here and the real final stage differ in base image, user, UID, binary path,
 # entrypoint or exposed ports. Keep each target's lines in that order.
 FROM public.ecr.aws/docker/library/alpine:3.22.1@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1 AS base
 RUN adduser -D -u 10001 nava
+
+# The scripted fake model of the local stack (cmd/fake-model); not for production.
+FROM base AS fake-model
+COPY .ci-bin/fake-model /usr/local/bin/fake-model
+USER nava
+ENTRYPOINT ["/usr/local/bin/fake-model"]
 
 FROM base AS nava-core
 COPY .ci-bin/nava-core /usr/local/bin/nava-core
@@ -50,6 +57,11 @@ FROM base AS nava-relay
 COPY .ci-bin/nava-relay /usr/local/bin/nava-relay
 USER nava
 ENTRYPOINT ["/usr/local/bin/nava-relay"]
+
+FROM base AS nava-secrets
+COPY .ci-bin/nava-secrets /usr/local/bin/nava-secrets
+USER nava
+ENTRYPOINT ["/usr/local/bin/nava-secrets"]
 
 # The production nava-worker: no build tags.
 FROM base AS nava-worker

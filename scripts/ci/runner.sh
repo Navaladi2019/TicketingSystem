@@ -7,8 +7,8 @@
 #                 fork): always github, whatever the input or variable say. A
 #                 fork's code must never run on the owner's machine.
 # The input wins over the variable. Writes runs_on (JSON for runs-on:
-# fromJSON) and self_hosted (true/false) to $GITHUB_OUTPUT, or to stdout
-# outside Actions. An unknown value fails the run rather than guess.
+# fromJSON), self_hosted (true/false) and cache_day (the UTC day in the Go cache
+# keys, TICK-1890) to $GITHUB_OUTPUT, or to stdout outside Actions. An unknown value fails the run rather than guess.
 set -eu
 
 choice=${RUNNER_INPUT:-}
@@ -35,4 +35,5 @@ out=${GITHUB_OUTPUT:-/dev/stdout}
 {
     echo "runs_on=$runs_on"
     echo "self_hosted=$self_hosted"
+    echo "cache_day=$(date -u +%Y-%m-%d)"
 } >>"$out"

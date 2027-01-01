@@ -169,6 +169,40 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     ...(forgotten ? { note: c!.masked } : {}),
   })
 
+  // S89 (TICK-1947): one workflow run on the canary record. Its title is what the masked role may read of the record;
+  // "mask removed" puts the masked value in it, as a server that forgot the mask would.
+  const RUN_ID = "0c000000-0000-4000-8000-0000000000c1"
+  const run = () => ({
+    id: RUN_ID,
+    workflow: { key: "canary_escalation", name: "Canary escalation", version: 1, current_version: 1 },
+    state: "waiting",
+    result: null,
+    record: { entity: c!.type, id: c!.recordId, number: "CAN0001", title: forgotten ? `${c!.visible} ${c!.masked}` : c!.visible },
+    started_at: at,
+    ended_at: null,
+    started_by: "record.created",
+    on_hold: false,
+    can_stop: true,
+    steps: [{ key: "wait", label: "Wait two days", type: "timer", status: "current", at, exit: null, exit_label: null, waiting_until: "2099-12-01T10:00:00Z" }],
+    retry: null,
+    retry_of: null,
+    retried_by: null,
+    earlier_steps_missing: false,
+    further_steps_hidden: false,
+    failure: null,
+  })
+
+  // S88 (TICK-1970): the board of that workflow, whose one failed run is on the canary record.
+  const board = () => ({
+    workflow: { key: "canary_escalation", name: "Canary escalation", current_version: 1 },
+    failed: { count: 1, not_all_counted: false },
+    steps: [],
+    hidden: { count: 0, not_all_counted: false },
+  })
+  const boardRuns = () => ({
+    items: [{ id: RUN_ID, record: run().record, state: "failed", needs_attention: false, since: null, ended_at: at, failure: null }],
+  })
+
   return {
     async seed(canary) {
       c = canary
@@ -178,6 +212,11 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
       if (!c) return undefined
       if (path === "/api/v1/entity-types") {
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
+      }
+      if (path === `/api/v1/workflow-runs/${RUN_ID}`) return fixture === "record not loaded" ? { status: 404, body: notFound } : { status: 200, body: run() }
+      if (path === "/api/v1/workflow-definitions/canary_escalation/board") {
+        if (fixture === "record not loaded") return { status: 404, body: notFound }
+        return { status: 200, body: query.get("runs") ? boardRuns() : board() }
       }
       if (path === "/api/v1/access-change-requests") return { status: 200, body: { items: [changeRequest()] } }
       if (path === `/api/v1/access-change-requests/${REQUEST_ID}`) return { status: 200, body: changeRequest() }

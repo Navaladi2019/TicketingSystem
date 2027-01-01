@@ -4,13 +4,13 @@ section: security
 status: delivered
 sources: [docs/security/audit-erasure-export-isolation.md, internal/server/audit_erasure_isolation_integration_test.go, internal/server/audit_export.go, internal/server/audit_export_fieldmask_integration_test.go, internal/audit, docs/api/audit-export-v1.md, docs/adr/ADR-004-audit-log.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/security/accepted-risks.md]
 evidence: [docs/security/audit-erasure-export-isolation.md]
-adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E10, ADR-015]
+adrs: [ADR-004, ADR-004-A1, ADR-004-E1, ADR-004-E10, ADR-015, ADR-019-A3, ADR-012-E6, ADR-012]
 invariants: [I1, I3]
-stories: [S13, S16, S31, S59]
+stories: [S13, S16, S31, S59, S80, S37]
 operations: [exportAuditEntries]
-tables: [audit_log, audit_chain_head]
+tables: [audit_log, audit_chain_head, agent_turn, agent_action, ai_suggestion, agent_run_key, agent_payload]
 packages: [internal/audit, internal/server]
-tests: [TestCIA4EraseNeverCrossesTenants, TestCIA4NoTenantContextReachesNothing, TestCIA4ExportAndStubsNeverCrossTenants, TestCIA4ExportLeaseIsPerTenant, TestCIA4ReseedReadsOnlyItsOwnHead, TestCIA5ExportBytesCarryNoCanary, TestCIA7AppAndWorkerCannotErase, TestCIA7SecondEraseIsRejected, TestCIA7ErasureCannotReadDiff, TestCIA7NulledDiffWithoutEraseEntryIsTampered, TestCIA7EraseVerifiesPendingThenPass, TestNoBinaryLinksTheEraseHelper, TestP510bErasureCannotReadDiff, TestReseedGateIsTenantScoped, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestExportWithMaskedFieldsStillVerifies, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestExportGateComesBeforeTheMaskRead]
+tests: [TestCIA4EraseNeverCrossesTenants, TestCIA4NoTenantContextReachesNothing, TestCIA4ExportAndStubsNeverCrossTenants, TestCIA4ExportLeaseIsPerTenant, TestCIA4ReseedReadsOnlyItsOwnHead, TestCIA5ExportBytesCarryNoCanary, TestCIA7AppAndWorkerCannotErase, TestCIA7SecondEraseIsRejected, TestCIA7ErasureCannotReadDiff, TestCIA7NulledDiffWithoutEraseEntryIsTampered, TestCIA7EraseVerifiesPendingThenPass, TestNoBinaryLinksTheEraseHelper, TestP510bErasureCannotReadDiff, TestReseedGateIsTenantScoped, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestExportWithMaskedFieldsStillVerifies, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestExportGateComesBeforeTheMaskRead, TestMaskRedactsEveryActionRun, TestOnlyDecisionsReadsRawActionRuns, TestTICK1348PurgeOnlyEndedRunsPastRetention, TestTICK1348PurgeKeepsTheRows, TestTICK1348PurgeLateWrites]
 ---
 
 ## Boundary
@@ -123,9 +123,28 @@ Built by [S59](../stories/s59.md) (ADR-015 R2). When a ticket changes category, 
 - **The audit export** is not affected: `dormant_data` is in no entry's diff. The value is in the diff of the entry that last wrote it into `data`, which the audit erasure already covers.
 - **A hidden category** redacts the whole diff of an entry that touches it, in the export too ([Audit log](../database/audit.md#a-category-change-in-a-record-entry-s59)).
 
+## Inputs of named actions (S80)
+
+An `action_run` entry holds what someone filled in when they ran a [named action](../workflows/named-actions.md).
+
+- **The export never shows it.** The whole `diff` is `{"redacted":"diff"}` without a salt, for every caller (`TestMaskRedactsEveryActionRun`). The chain still verifies, but that diff's own hash can't be checked from the file.
+- **One route reads the inputs,** `GET …/decisions`. `TestOnlyDecisionsReadsRawActionRuns` fails when any other code does.
+- **Erasure** of a person's data (Epic 30) must include `action_run` entries, not only `record`. Both have the record's id as subject.
+
+## AI texts (S37)
+
+What an AI agent reads, says and proposes can hold personal data. [S37](../stories/s37.md) (PR #1634) built where it is stored and how it goes; no agent runs before S38.
+
+- **It goes by itself.** After the customer's retention, 30 days by default, [the purge](../system/nava-purge.md#the-ais-texts-and-keys-s37) removes the texts, then the run's key (`TestTICK1348PurgeOnlyEndedRunsPastRetention`). The time counts from the end of the run, so a run that stays open keeps its texts.
+- **What stays gives no text away.** The hashes are made with the run's key. Without it, nobody can test a guessed text against them ([ADR-012-E6](../adr/adr-012-e6.md)).
+- **A late text is refused in `agent_payload`** once the key is gone. A late turn, tool call or suggestion is still stored, and the next pass empties its text (`TestTICK1348PurgeLateWrites` checks this for a turn).
+- **The audit export has none of these tables.** Once an agent changes a record (from S38), the values it wrote are in the record and its audit entry, like anyone's change. This purge doesn't remove them.
+- **Erasure** of a person's data (Epic 30) must also cover texts whose retention isn't over: `agent_payload`, `agent_turn.content`, `agent_action.target` and `ai_suggestion.payload`.
+- **A backup made before the purge** still holds the text and its key (AR-TICK-1348-03).
+
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-409-06,AR-TICK-549-01,AR-TICK-1457-02 -->
+<!-- gen:accepted-risks ids=AR-TICK-409-06,AR-TICK-549-01,AR-TICK-1457-02,AR-TICK-1348-03 -->
 
 ## Related
 
