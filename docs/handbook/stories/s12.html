@@ -17,13 +17,12 @@
 </aside>
 <main>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html">Handbook</a> / <a href="../stories/index.html">stories</a> / <span>S12: Agents comment, write internal work notes, and link records</span></nav>
-<p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">S12: Agents comment, write internal work notes, and link records</h1>
 <p>Story TICK-338, plan <a href="../../../docs/delivery/plan-records-path.md">PLAN-003</a>
-lane A, last story; Epics 05 and 07. **In progress: every task is merged on
-the story branch <code>TICK-338/comments-notes-links</code>, and the acceptance kit
-passes on a fresh stack (2026-12-01). Not on <code>main</code>, not yet accepted.**</p>
+lane A, last story; Epics 05 and 07. Status: <strong>delivered</strong>, accepted
+2026-12-02; story PR #1033 is merged into <code>main</code> as <code>993d2afa</code>. The acceptance
+kit passed on a fresh stack: 52 requests, 152 tests.</p>
 <p>The S12 contract was written as decisions D-3-22 to D-3-25. Those numbers
 were already used in PLAN-003, so the plan records them as **D-3-30 to
 D-3-33** (<a href="../../../docs/delivery/decisions/2026-12-02-d-3-30-s12-interface-contract.md">decision</a>).
@@ -162,7 +161,7 @@ see. See <a href="../database/audit.html">Audit</a>.</li>
 errors</a>.</li>
 </ul>
 <h2 id="try-it">Try it</h2>
-<p>On the story branch, Docker running, from Git Bash or any POSIX shell:</p>
+<p>With Docker running, from Git Bash or any POSIX shell:</p>
 <pre><code class="language-sh">sh docs/acceptance/S12/tools/run-kit.sh
 </code></pre>
 <p>It starts a fresh stack, seeds tenants A and B, runs the Bruno folder

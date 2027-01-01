@@ -61,7 +61,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S49: Admin console: ticket types, access rules, explainer and audit log](s49.md)
 - [S50: A requester reopens or cancels their own request; a tenant saves its brand theme](s50.md)
 - [S51: Requester widget v2: embed the requester screens in any framework](s51.md)
-- [S52: A portal in the company's own colours, where people reopen or cancel their requests](s52.md) (in progress, story branch)
+- [S52: A portal in the company's own colours, where people reopen or cancel their requests](s52.md)
 - [S53: Two-person approval and the access dry run (API)](s53.md)
 - [S54: Form layout in the ticket type definition](s54.md)
 - [S55: Approve access changes, see their impact, and arrange the form in the console](s55.md)
@@ -89,9 +89,9 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S89: See a ticket's workflows, open a run, and stop it](s89.md)
 - [S90: Draft, check, publish and switch off a workflow through the API](s90.md)
 - [S103: Two people get an email within minutes when our workflow engine stops](s103.md)
-- [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
+- [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md)
 
-- [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
+- [S12: Agents comment, write internal work notes, and link records](s12.md)
 - [S19: A record number can carry a branch or other enum code](s19.md)
 
 S20 (planned) has no page: it is not on `main`. The table above lists it apart from the delivered stories.
