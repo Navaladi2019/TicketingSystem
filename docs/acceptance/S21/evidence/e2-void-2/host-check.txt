@@ -1,5 +1,0 @@
-checked_at: 2026-12-06T10:27:17Z
-containers: 
-go_jobs: 
-toolchain: 
-host_at_start: quiet

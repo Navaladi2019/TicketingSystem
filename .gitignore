@@ -33,6 +33,15 @@ __pycache__/
 # hold dev-only tokens; evidence.mjs turns them into redacted per-request files.
 /docs/acceptance/S*/evidence/.bruno-*.json
 
+# Raw S21 acceptance evidence (about 157 MB) is kept in
+# https://github.com/Navaladi2019/TicketingSystemDocs-Archive, so that it isn't in
+# every checkout. Only the summaries stay here.
+/docs/acceptance/S21/evidence/**
+!/docs/acceptance/S21/evidence/**/
+!/docs/acceptance/S21/evidence/**/p95.txt
+!/docs/acceptance/S21/evidence/**/result.txt
+!/docs/acceptance/S21/evidence/e2-summary.md
+
 # TICK-837: the widget CDN build copied in for go:embed (make widget-embed)
 /internal/embedbundle/assets/nava-records.*.js
 /internal/embedbundle/assets/nava-widget.*.js
