@@ -832,7 +832,7 @@
 <tr>
 <td>Agent history length at which it continues in a new run</td>
 <td>2,000 events, or earlier if the server suggests it</td>
-<td>no recorded result. Chosen, not measured. TICK-1354 builds it</td>
+<td>no recorded result. Chosen, not measured</td>
 <td><strong>no result yet</strong></td>
 <td>-</td>
 <td>-</td>
@@ -858,6 +858,16 @@
 <td><code>aa61649b</code></td>
 <td>Developer laptop, Windows 11, in-memory store with a delay of 1 s per call</td>
 <td><a href="../../../docs/architecture/claim-check.md#cold-replay">source</a></td>
+</tr>
+<tr>
+<td>Cold replay of the largest agent step on the production host</td>
+<td>≤ 5 s a replay, ≤ 800 events, ≤ 160 KB of history</td>
+<td>no recorded result. TestColdReplayOfTheHost (TICK-1354): 50 turns and 100 tool calls. It waits for a CPU slot; CI runs it with 5 turns</td>
+<td><strong>no result yet</strong></td>
+<td>-</td>
+<td>-</td>
+<td>Not measured</td>
+<td><a href="../../../docs/budgets.md#agent-loop-host-adr-012">source</a></td>
 </tr>
 <tr>
 <td>Agent workflow task timeout</td>
@@ -1183,6 +1193,11 @@
 </tr>
 <tr>
 <td>Agent loop host (ADR-012)</td>
+<td><code>nava.agent</code> cold replay on the production host</td>
+<td>Principal Software Engineer</td>
+</tr>
+<tr>
+<td>Agent loop host (ADR-012)</td>
 <td><code>nava.agent</code> workflow task timeout</td>
 <td>Principal Software Engineer</td>
 </tr>
@@ -1244,7 +1259,7 @@
 <h3>ADR ADR-010-A3</h3><ul><li><a href="../adr/adr-010-a3.html">ADR-010-A3: a concentrated type under a large subtree reads its own records (shape R)</a></li><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../adr/adr-010.html">ADR-010: Composable access rules</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 <h3>ADR ADR-010-A4</h3><ul><li><a href="../adr/adr-010-a4.html">ADR-010-A4: shape R&#x27;s count reads a covering records_list_updated</a></li><li><a href="../adr/adr-010-a5.html">ADR-010-A5: a selective text filter drives the region count (driver F)</a></li><li><a href="../stories/s31.html">S31: A policy can say &quot;tickets in my region&quot;</a></li><li><a href="../system/core-acl.html">Core: record ACL (Prepare, PolicyStore.Publish, the planner, CanRead/CanWrite, explain)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 88dade1e0f55 (2026-12-31)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ 11e763dfc156 (2027-01-01)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
