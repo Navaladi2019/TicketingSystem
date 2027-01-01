@@ -6,6 +6,7 @@ A functional check, not a benchmark. Code: `internal/workflow/visibility` at `ae
 |---|---|
 | [e10_test.go.txt](e10_test.go.txt) | The test. The rules for deciders are a small function in the test |
 | [output.txt](output.txt) | Its output |
+| [security/e10_security_test.go.txt](security/e10_security_test.go.txt) | The Security & Multi-Tenancy Reviewer's tests: among others, the two cases that the warning at publish can't see |
 
 **To repeat:** copy the test to `internal/workflow/visibility/` without `.txt` and run `go test ./internal/workflow/visibility -run 'TestE10$' -v`.
 

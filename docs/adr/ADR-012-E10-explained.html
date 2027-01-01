@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-012-E10 · issue TICK-1360 · corrects ADR-012-A3 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-012-E10 · issue TICK-1360 · corrects ADR-012-A3 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>An AI suggestion doesn't give away hidden information</h1>
 
@@ -34,18 +34,18 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dt>Today</dt><dd>Suggestions aren't built yet. By our plan, everybody who may make the change also sees the suggestion. But a workflow can ask the AI only when the salary is high. Then the suggestion alone tells that the salary is high.</dd>
 <dt>What's new</dt><dd>If the workflow came to the AI because of information hidden from a person, that person doesn't get the suggestion and can't decide on it.</dd>
 <dt>Who is affected</dt><dd>Staff from whom some information on the ticket is hidden, and only in workflows that look at that information before they ask the AI. All of this is inside one customer: no customer could see another's data.</dd>
-<dt>Risks</dt><dd>Fewer people can decide on such suggestions. If nobody can, the suggestion times out, and the workflow goes on along the path drawn for that. Whoever publishes the workflow gets a warning first. We also accept one small hint when a failed workflow is started again (part 5).</dd>
-<dt>How we'll know it worked</dt><dd>In our tests, a person who may not see the salary finds no suggestion on such a ticket, and gets "not found" if they try to accept it. A colleague from whom another field is hidden can still decide.</dd>
+<dt>Risks</dt><dd>Fewer people can decide on such suggestions. If nobody can, the suggestion times out, and the workflow goes on along the path drawn for that. Whoever publishes the workflow gets a warning, unless the problem comes up only later or through another workflow (part 5). We also accept one small hint when a failed workflow is started again (part 5).</dd>
+<dt>How we'll know it worked</dt><dd>In our tests, a person who may not see the salary finds no suggestion on such a ticket, and gets "not found" if they try to accept it. A colleague from whom something else is hidden can still decide.</dd>
 </dl>
 
 <h2>2. The problem</h2>
 <figure><svg viewBox="0 0 760 160" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Only if the salary is high does the AI suggest a category, which then waits for a person. Otherwise the workflow ends." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="20" width="160" height="46" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="90.0" y="40" text-anchor="middle" font-weight="700">Salary high?</text><text x="90.0" y="57" text-anchor="middle">hidden</text><line x1="170" y1="43" x2="250" y2="43" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><text x="195" y="35">yes</text><rect x="250" y="20" width="190" height="46" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="345.0" y="40" text-anchor="middle" font-weight="700">AI step</text><text x="345.0" y="57" text-anchor="middle">suggests a category</text><line x1="440" y1="43" x2="520" y2="43" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="520" y="20" width="220" height="46" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="630.0" y="40" text-anchor="middle" font-weight="700">Suggestion waits</text><text x="630.0" y="57" text-anchor="middle">a person accepts or rejects</text><line x1="90" y1="66" x2="90" y2="106" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><text x="98" y="90">no</text><rect x="10" y="106" width="160" height="46" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="90.0" y="126" text-anchor="middle" font-weight="700">End</text><text x="90.0" y="143" text-anchor="middle">no suggestion</text></svg><figcaption>The red decision is hidden from some staff. Whoever sees the suggestion knows its answer.</figcaption></figure>
-<p>The screen that shows what the AI did already answers "not found" to these people. The list of waiting suggestions would have told them the same thing anyway.</p>
+<p>By our plan, the screen that shows what the AI did answers "not found" to these people. The list of waiting suggestions would have told them the same thing anyway.</p>
 
 <h2>3. Options considered</h2>
 <table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
-<tr><td><strong>Leave these people out, except when a failed workflow was started again</strong></td><td><span class="good">Chosen.</span></td></tr>
-<tr><td>Leave them out there too</td><td><span class="bad">Rejected.</span> In a workflow that was started again, nobody with any hidden field could decide. Many suggestions would time out.</td></tr>
+<tr><td><strong>Leave out whoever the hidden decision before the AI step concerns</strong></td><td><span class="good">Chosen.</span> The same holds when a failed workflow was started again.</td></tr>
+<tr><td>When a failed workflow was started again, leave out everybody from whom anything is hidden, as the screen that shows the AI's work does</td><td><span class="bad">Rejected.</span> Then only people who see everything could decide there. Where a customer hides one piece of information from most staff, the suggestions would time out.</td></tr>
 <tr><td>Show the suggestion, but not where it comes from</td><td><span class="bad">Rejected.</span> That it exists is what tells.</td></tr>
 <tr><td>Forbid such workflows</td><td><span class="bad">Rejected.</span> They make sense where enough people may see the information. A warning is enough.</td></tr>
 <tr><td>Change nothing</td><td><span class="bad">Rejected.</span> It gives the hidden information away.</td></tr>
@@ -54,16 +54,17 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>4. The decision</h2>
 <table><thead><tr><th>A person who may make the change</th><th>What they get</th></tr></thead><tbody>
 <tr><td>The workflow came to the AI, or started, because of information hidden from them</td><td>No suggestion in the list. "Not found" if they try to accept or reject it</td></tr>
-<tr><td>Another piece of information is hidden from them</td><td>The suggestion, without the AI's reasons. They can decide if the AI only picks from fixed choices, as before</td></tr>
+<tr><td>Another piece of information is hidden from them</td><td>The suggestion, without the AI's reasons. They can decide if the AI only picks from a fixed list, such as categories. If it writes something freely, such as a text, they can't, because the text could contain hidden information. This was planned before</td></tr>
 <tr><td>Nothing is hidden from them</td><td>The suggestion with the AI's reasons. They can decide</td></tr>
 </tbody></table>
-<p>The same holds for anything that counts or announces suggestions, such as a number on a button.</p>
+<p>The same holds for anything that counts or announces suggestions, such as a number on a button. A message about a suggestion goes only to single people who may decide on it, never to a shared address of a team.</p>
+<p>People who may not make the change can't decide, as before. If the workflow was started again and something is hidden from them, they now get "not found" instead of "forbidden", so that the answer doesn't show that the workflow came to the AI step.</p>
 
 <h2>5. What changes, and what we accept</h2>
 <p>Nothing is live, so nothing has to be converted. The stories that build suggestions and publishing get the new rule.</p>
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
-<tr><td>A workflow that failed can be started again from where it failed. If it then comes to the AI step, staff with hidden information see the suggestion, and that can hint at where the first attempt failed. Security risk: low, because it takes a failure, a second attempt, and a decision that turns out differently the second time</td><td>A customer treats a workflow's state as confidential, or workflows can start again by themselves</td></tr>
-<tr><td>Some suggestions find few people who may decide, and time out. Security risk: low</td><td>Customers report it</td></tr>
+<tr><td>A workflow that failed can be started again from where it failed. If it then comes to an AI step that has no hidden decision before it, staff with hidden information see the suggestion. The second attempt begins where the first one failed, so this can hint at where that was. Security risk: low, because it takes a failure, a second attempt, and a decision that turns out differently the second time</td><td>A customer treats a workflow's state as confidential, or workflows can start again by themselves</td></tr>
+<tr><td>Some suggestions find few people who may decide, and time out. The warning at publishing misses two cases: another workflow starts this one because of hidden information, or a field is hidden only later. Nothing is given away then, but nobody was warned. Security risk: low</td><td>Customers report it</td></tr>
 </tbody></table>
 
 <h2>6. The evidence</h2>
