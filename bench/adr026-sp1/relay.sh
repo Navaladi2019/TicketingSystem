@@ -35,7 +35,8 @@ if [ "$1" = build ]; then
         dir=$(pwd)
         if command -v cygpath >/dev/null 2>&1; then dir=$(cygpath -m "$dir"); fi
         docker run --rm --cpus=4 -e GOFLAGS=-buildvcs=false -e GOTOOLCHAIN=local -v nava-sp1-gomod:/go/pkg/mod -v nava-sp1-gocache:/root/.cache/go-build \
-            -v "$dir:/src" -w /src/temporal-server "$golang" go run ./cmd/devcerts -installation -unlisted -out ../deploy/compose/certs
+            -v "$dir:/src" -w /src/temporal-server "$golang" \
+            sh -c "go run ./cmd/devcerts -installation -unlisted -out ../deploy/compose/certs && chmod 755 ../deploy/compose/certs" # root made the folder; this user must see into it
     fi
     exit 0
 fi

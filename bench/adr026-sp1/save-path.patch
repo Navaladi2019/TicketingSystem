@@ -54,10 +54,10 @@ index 3ab0aef5..2f3f045a 100644
  	data, err := store.DecodeObject(after)
 diff --git a/internal/records/pipeline/eventsink/apps.go b/internal/records/pipeline/eventsink/apps.go
 new file mode 100644
-index 00000000..4720d757
+index 00000000..a250df47
 --- /dev/null
 +++ b/internal/records/pipeline/eventsink/apps.go
-@@ -0,0 +1,252 @@
+@@ -0,0 +1,273 @@
 +package eventsink
 +
 +import (
@@ -67,6 +67,7 @@ index 00000000..4720d757
 +	"fmt"
 +	"reflect"
 +	"slices"
++	"sync"
 +
 +	"github.com/google/uuid"
 +	"github.com/jackc/pgx/v5"
@@ -241,21 +242,38 @@ index 00000000..4720d757
 +	}}, nil
 +}
 +
++// whens holds every condition parsed so far, by its JSON, so a save parses none.
++// A parsed Node is only read. Bench only: the real one needs a size limit.
++var whens sync.Map
++
++func parsed(when []byte) (condition.Node, error) {
++	if n, ok := whens.Load(string(when)); ok {
++		return n.(condition.Node), nil //nolint:forcetypeassert // only parsed stores here
++	}
++	var n condition.Node
++	if err := json.Unmarshal(when, &n); err != nil {
++		return n, err
++	}
++	whens.Store(string(when), n)
++	return n, nil
++}
++
 +// match returns the handlers ev fires, and the names of the fields it changed.
++// It compares the values only for a handler that names fields or fires.
 +func match(ev pipeline.Event, hs []handler) ([]handler, []string, error) {
 +	before, after, err := values(ev)
 +	if err != nil {
 +		return nil, nil, err
 +	}
-+	changed := changedFields(before, after)
++	changed := sync.OnceValue(func() []string { return changedFields(before, after) })
 +	var fired []handler
 +	for _, h := range hs {
-+		if len(h.fields) > 0 && !slices.ContainsFunc(h.fields, func(f string) bool { return slices.Contains(changed, f) }) {
++		if len(h.fields) > 0 && !slices.ContainsFunc(h.fields, func(f string) bool { return slices.Contains(changed(), f) }) {
 +			continue
 +		}
 +		if len(h.when) > 0 {
-+			var n condition.Node
-+			if err := json.Unmarshal(h.when, &n); err != nil {
++			n, err := parsed(h.when)
++			if err != nil {
 +				return nil, nil, fmt.Errorf("eventsink: read the condition of handler %s of installation %s: %w", h.key, h.installation, err)
 +			}
 +			if !n.Holds(after) {
@@ -264,7 +282,10 @@ index 00000000..4720d757
 +		}
 +		fired = append(fired, h)
 +	}
-+	return fired, changed, nil
++	if len(fired) == 0 {
++		return nil, nil, nil
++	}
++	return fired, changed(), nil
 +}
 +
 +func changedFields(before, after map[string]any) []string {
