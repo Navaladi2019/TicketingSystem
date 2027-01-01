@@ -538,15 +538,17 @@ class GoRegistry:
                 line = text.count("\n", 0, m.start()) + 1
                 recv, fn = m.group(1), m.group(2)
                 where = "%s:%d: %s.%s(...)" % (rel, line, recv, fn)
-                if fn == "RegisterWorkflow" and recv in GO_PACKAGES:
-                    key = (recv, "workflow")
+                if fn == "RegisterWorkflow":
+                    # A package's function, or the method of a Host.
+                    pkg, typ = worker_receiver_package(text, m.start(), recv)
+                    key = (pkg if typ == "Host" else recv, "workflow")
                 else:
                     pkg, typ = worker_receiver_package(text, m.start(), recv)
                     if pkg is None:
                         problems.append("workflow registry: %s: cannot tell the receiver's type; register through "
                                         "a function the handbook build parses" % where)
                         continue
-                    key = (pkg, "workflow" if typ == "Workflow" or fn == "RegisterWorkflow" else "activity")
+                    key = (pkg, "workflow" if typ == "Workflow" else "activity")
                 if key not in known:
                     problems.append("workflow registry: %s is not one of the Register functions the handbook build "
                                     "parses (GO_REGISTER_FUNCS)" % where)
