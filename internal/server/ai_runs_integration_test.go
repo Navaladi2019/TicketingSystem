@@ -874,6 +874,17 @@ func TestDecisionsOfWorkflowsAndAI(t *testing.T) {
 	for _, token := range []string{"admin-a", "auditor-a", "lookalike-a"} {
 		want("a mask", token, "user user")
 	}
+	// Workflow entries are left out before diff is read, which can be 64 KB each:
+	// PostgreSQL fails if it reads this one.
+	e.entry(t, e.record, audit.SourceWorkflow, "", false)
+	e.noTriggers(t, func() {
+		e.superExec(t, `UPDATE audit_log SET diff = replace(diff::text, '"ran"', '"\u0000"')::json
+			WHERE id = (SELECT id FROM audit_log WHERE subject_id = $1 AND subject_type = 'action_run' AND source = 'workflow' ORDER BY occurred_at DESC, id DESC LIMIT 1)`, e.record)
+	})
+	want("a workflow entry that can't be read", "admin-a", "user user")
+	e.noTriggers(t, func() {
+		e.superExec(t, `DELETE FROM audit_log WHERE subject_id = $1 AND subject_type = 'action_run' AND diff::text LIKE '%\u0000%'`, e.record)
+	})
 
 	// A run that nobody may see takes the erased entries with it, for its own
 	// ticket only.

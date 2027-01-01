@@ -1515,7 +1515,7 @@ type AIRunTurn struct {
 	// Reply What the model answered. Null when there was no answer, or the text has expired.
 	Reply *AIRunMessage `json:"reply"`
 
-	// Reported False when the token counts are our own estimate.
+	// Reported True for a turn that an outside agent reported about itself; false for one that we recorded.
 	Reported  bool   `json:"reported"`
 	Role      string `json:"role"`
 	TokensIn  int64  `json:"tokens_in"`

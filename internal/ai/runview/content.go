@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
 )
 
 // turnContent names the parts of agent_turn.content that a reader may get. The
@@ -42,10 +44,13 @@ type ToolCall struct {
 // otherWord stands for a stored word this package doesn't know.
 const otherWord = "other"
 
-// finishes and failures are the words the agent writes (model.FinishReason and
-// Failure in internal/ai/agent). Any other word might come from a provider.
+// finishes and failures are the words the agent writes (the second are Failure in
+// internal/ai/agent). Any other word might come from a provider.
 func finishes() []string {
-	return []string{"stop", "length", "tool_calls", "content_filter", otherWord}
+	return []string{
+		string(model.FinishStop), string(model.FinishLength), string(model.FinishToolCalls), string(model.FinishContentFilter),
+		string(model.FinishOther),
+	}
 }
 
 func failures() []string {

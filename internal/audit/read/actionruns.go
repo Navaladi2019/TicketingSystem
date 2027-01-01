@@ -29,12 +29,15 @@ type ActionRunFilter struct {
 // actionRunsSQL reads through audit_log_subject (tenant_id, subject_type,
 // subject_id, occurred_at DESC). The subject type is a literal so that the
 // planner knows it. ai_run_id is in the first op, which a cut diff keeps too. An
-// entry with the source ai and no id is left out: the CASE is then NULL.
+// entry with the source ai and no id is left out: the CASE is then NULL. Workflow
+// entries that f leaves out go first, because #>> parses the whole diff, which
+// can be 64 KB.
 const actionRunsSQL = `SELECT ` + columns + `
 FROM audit_log
 WHERE tenant_id = $1 AND subject_type = '` + subjectActionRun + `' AND subject_id = $2
   AND CASE
     WHEN diff IS NULL THEN $6::boolean
+    WHEN source = 'workflow' AND NOT $8::boolean THEN false
     WHEN source = 'ai' OR diff #>> '{0,value,ai_run_id}' IS NOT NULL THEN diff #>> '{0,value,ai_run_id}' = ANY($7::text[])
     WHEN source = 'workflow' THEN $8::boolean
     ELSE true END

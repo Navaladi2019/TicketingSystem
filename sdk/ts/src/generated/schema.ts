@@ -2225,7 +2225,7 @@ export interface components {
              * @description Null means unknown.
              */
             cost_micros: number | null;
-            /** @description False when the token counts are our own estimate. */
+            /** @description True for a turn that an outside agent reported about itself; false for one that we recorded. */
             reported: boolean;
             /** @description What was sent to the model before its reply; null once the text has expired. */
             messages: components["schemas"]["AIRunMessage"][] | null;
