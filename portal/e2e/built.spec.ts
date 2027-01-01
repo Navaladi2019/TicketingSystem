@@ -54,7 +54,7 @@ function api(method: string, path: string): Answer {
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     const path = new URL(req.url!, "http://localhost").pathname
-    const page = path.startsWith("/portal/") && !/^\/portal\/(config|puzzle|code|code\/verify|logout|sso\/start)$/.test(path)
+    const page = path.startsWith("/portal/") && !/^\/portal\/(config|puzzle|code|code\/verify|logout|sso\/start|guest|guest\/lookup)$/.test(path)
     if (!page) {
       const answer = api(req.method!, path)
       res.writeHead(answer.status ?? 200, { "Content-Type": "application/json" })
