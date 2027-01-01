@@ -198,10 +198,11 @@ always present and may be null.
 | An outside user | the system's | null | null |
 | An outside user | staff's or an integration's | null | the tenant's support name, else its display name, else `Support` |
 | An outside user | another outside user's | null | `Another person` |
+| An outside user | a guest's, such as on a ticket they claimed (S72) | null | `Guest` |
 
 The support name and `Another person` came with [S70](../stories/s70.md)
-(TICK-1537, `TestOutsideLabelsAfterATicketMoves`). Guests get their own label in
-S72. The console and the widget accept a null id but do not show the label; the
+(TICK-1537, `TestOutsideLabelsAfterATicketMoves`), and `Guest` with
+[S72](../stories/s72.md). The console and the widget accept a null id but do not show the label; the
 support page does.
 
 **History for an outside user** (`server.outsideHistory`) keeps only fields they

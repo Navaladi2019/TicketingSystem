@@ -4,7 +4,7 @@ section: database
 status: delivered
 tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings, portal_address, external_customer, external_customer_domain, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent, external_connection, external_login_state]
 adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1, ADR-017-E2, ADR-017-E3, ADR-017-E5]
-stories: [S24, S46, S58, S68, S53, S69, S70, S71]
+stories: [S24, S46, S58, S68, S53, S69, S70, S71, S72]
 sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261224100100_portal_tables_validate.sql, db/migrations/20261224110000_external_session_length.sql, internal/portal/store.go, internal/portaladdress/portaladdress.go, db/migrations/20261225100000_external_connection.sql, db/migrations/20261225100100_external_connection_validate.sql, db/migrations/20261228141500_external_identity_removed_domain.sql]
 ---
 
@@ -197,6 +197,20 @@ grant list and every rule are in
 **No rollback after the first outside user:** see
 [Upgrade: outside users](../operations/outside-users-upgrade.md#going-back).
 
+### Guests (S72)
+
+[S72](../stories/s72.md) adds no table and no column. A guest is a `principals` row named `Guest`, with no email, and an `external_identity` row with `method = 'guest'`.
+
+| State | Meaning |
+|---|---|
+| `unused` | Started, no ticket yet. The code opens nothing |
+| `active` | The ticket was saved, in the same transaction. The code works while that ticket is live |
+| `retired` | A customer claimed the ticket. The code is dead for good |
+
+- **`subject` holds an HMAC of the code,** made with the tenant's id, so the same code hashes differently in each tenant. Replacing or cancelling a code writes a new value here and deletes the guest's sessions.
+- **`nava_worker` reads `tenant_id`, `principal_id` and `method`,** never `subject` (`TestTICK1724WorkerReadsTheMethodOnly`). A workflow step that tests an access rule needs to know who is a guest.
+- **Unused guests are never cleaned up** (AR-TICK-176-07).
+
 ## Company sign-in tables (S71)
 
 Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
@@ -222,6 +236,8 @@ Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
   audit entries are never rewritten (`TestTICK1639Down`).
 
 ## Diagram
+
+**Not in use yet:** `app_installation` and `scoped_token` belong to S91 (installed apps), which is still being built. What they hold: [`docs/data/app-installations.md`](../../../data/app-installations.md).
 
 <!-- gen:er area=identity -->
 

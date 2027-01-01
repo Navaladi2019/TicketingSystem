@@ -1,0 +1,130 @@
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s72-nava-groupsync-run-6e466e91b316 Creating 
+ Container nava-s72-nava-groupsync-run-6e466e91b316 Created 
+s18: admin@tenant-b.test is in organization tenant-b and in /t/00000000-0000-4000-8000-0000000000b1/admins
+ Container nava-s72-nava-groupsync-run-ea837ea16f3a Creating 
+ Container nava-s72-nava-groupsync-run-ea837ea16f3a Created 
+== the API's refusals (docs/acceptance/guide/bruno/S72)
+bruno-cli: npm ci in /home/runner/work/TicketingSystem/TicketingSystem/tools/bruno (from package-lock.json)
+npm warn deprecated whatwg-encoding@3.1.1: Use @exodus/bytes instead for a more spec-conformant and faster implementation
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+npm warn deprecated uuid@10.0.0: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated crypto-js@4.2.0: Active development of CryptoJS has been discontinued. This library is no longer maintained.
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+
+added 509 packages in 6s
+S72/S72-1 (200 OK) - 97 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S72/S72-2 (201 Created) - 50 ms
+Tests
+   ✓ HTTP 201
+S72/S72-3 (401 Unauthorized) - 5 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-4 (400 Bad Request) - 3 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-5 (404 Not Found) - 6 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S72/S72-6 (409 Conflict) - 7 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code not_a_guest_ticket
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-7 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-8 (400 Bad Request) - 3 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-9 (404 Not Found) - 7 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S72/S72-10 (409 Conflict) - 7 ms
+Tests
+   ✓ HTTP 409
+   ✓ problem+json, code not_a_guest_ticket
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-11 (401 Unauthorized) - 2 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-12 (403 Forbidden) - 5 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-13 (400 Bad Request) - 4 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S72/S72-14 (422 Unprocessable Entity) - 3 ms
+Tests
+   ✓ HTTP 422
+   ✓ problem+json, code record_invalid
+   ✓ problem instance is this response's X-Request-Id
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 14 (14 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     38/38      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      326       │
+└───────────────┴────────────────┘
+Wrote html results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S72.html
+Wrote json results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S72.json
+Wrote junit results to /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S72.junit.xml
+api-test: reports in /home/runner/work/TicketingSystem/TicketingSystem/docs/acceptance/guide/reports/S72.{junit.xml,html,json}
+api-test: PASS
+== the four points, chromium (portal/e2e/guest-kit.spec.ts)
+
+Running 1 test using 1 worker
+
+  ✓  1 [s72-kit-chromium] › e2e/guest-kit.spec.ts:74:1 › S72: the four points of the story, on the support page and in the console (8.5s)
+
+  1 passed (9.6s)
+== the guest path, chromium (portal/e2e/guest.spec.ts)
+
+Running 1 test using 1 worker
+
+  ✓  1 [s72-chromium] › e2e/guest.spec.ts:53:1 › S72: a guest raises a ticket, comes back with its code, and a customer claims it (3.1s)
+
+  1 passed (3.9s)
+== the four points, firefox (portal/e2e/guest-kit.spec.ts)
+
+Running 1 test using 1 worker
+
+  ✓  1 [s72-kit-firefox] › e2e/guest-kit.spec.ts:74:1 › S72: the four points of the story, on the support page and in the console (12.0s)
+
+  1 passed (13.5s)
+== the guest path, firefox (portal/e2e/guest.spec.ts)
+
+Running 1 test using 1 worker
+
+  ✓  1 [s72-firefox] › e2e/guest.spec.ts:53:1 › S72: a guest raises a ticket, comes back with its code, and a customer claims it (4.7s)
+
+  1 passed (5.9s)
+s72: PASS

@@ -2,11 +2,11 @@
 title: "Run the support page"
 section: operations
 status: in-progress
-sources: [docs/operator/support-portal.md, docs/operator/portal-addresses.md, deploy/compose/compose.portal.yaml, .env.example, internal/platform/config/portal.go, internal/platform/config/portal_service.go, api/paths/operator.yaml, docs/operator/company-connections.md, internal/platform/portalsession/store.go]
-adrs: [ADR-017, ADR-017-E2, ADR-017-E3, ADR-017-E5]
-stories: [S70, S71]
-operations: [createPortalAddress, listPortalAddresses, retirePortalAddress, putExternalAccessSettings, createExternalInvitation, createExternalConnection, putExternalConnection, listOperatorExternalConnections, putExternalCustomer]
-tests: [TestLoadPortalRefusals, TestPortalOverlayGivesBothServicesOneSetting, TestPortalPoolSizing, TestCustomerOffCutsOffEveryoneAtItsDomains, TestCompanyOffEndsItsSignInSessionsAfterADomainRemoval, TestSecretOfAnotherTenant, TestCurrentDomainDecides, TestExternalConnectionIssuerListedLater, TestRunRefusesABadSecretsDirectory]
+sources: [docs/operator/support-portal.md, docs/operator/portal-addresses.md, deploy/compose/compose.portal.yaml, .env.example, internal/platform/config/portal.go, internal/platform/config/portal_service.go, api/paths/operator.yaml, docs/operator/company-connections.md, internal/platform/portalsession/store.go, docs/architecture/guest-tickets.md, api/paths/records.yaml]
+adrs: [ADR-017, ADR-017-E2, ADR-017-E3, ADR-017-E4, ADR-017-E5]
+stories: [S70, S71, S72]
+operations: [createPortalAddress, listPortalAddresses, retirePortalAddress, putExternalAccessSettings, createExternalInvitation, createExternalConnection, putExternalConnection, listOperatorExternalConnections, putExternalCustomer, reissueGuestCode, revokeGuestCode]
+tests: [TestLoadPortalRefusals, TestPortalOverlayGivesBothServicesOneSetting, TestPortalPoolSizing, TestCustomerOffCutsOffEveryoneAtItsDomains, TestCompanyOffEndsItsSignInSessionsAfterADomainRemoval, TestSecretOfAnotherTenant, TestCurrentDomainDecides, TestExternalConnectionIssuerListedLater, TestRunRefusesABadSecretsDirectory, TestRunRefusesABadPortalCodeKey, TestStaffReplaceAndCancelAGuestCode, TestGuestCodesWhileGuestsAreOff]
 ---
 
 What an operator sets up so that a tenant's customers can [sign in](../stories/s70.md). Full steps, an nginx example and every setting: [`docs/operator/support-portal.md`](../../../operator/support-portal.md) for `nava-portal` and [`docs/operator/portal-addresses.md`](../../../operator/portal-addresses.md) for `nava-core`. Upgrading an installation? Read [the release order](outside-users-upgrade.md) first.
@@ -25,7 +25,8 @@ What an operator sets up so that a tenant's customers can [sign in](../stories/s
 | `NAVA_PORTAL_ORIGIN_SCHEME`, `NAVA_PORTAL_ORIGIN_PORT` (development only) | yes | yes | |
 | `NAVA_PORTAL_NEW_CODES_PER_DAY` | yes, same value | yes, same value | |
 | `NAVA_PORTAL_CLIENT_SECRETS_DIR` (only if a connected company gives you a client secret) | | yes | |
-| `NAVA_PORTAL_CODE_KEY`, `NAVA_PORTAL_SMTP_*`, `NAVA_PORTAL_MAIL_FROM`, `NAVA_PORTAL_DATABASE_URL` | | yes | |
+| `NAVA_PORTAL_CODE_KEY` (on `nava-core` since S72) | yes, same value | yes, same value | |
+| `NAVA_PORTAL_SMTP_*`, `NAVA_PORTAL_MAIL_FROM`, `NAVA_PORTAL_DATABASE_URL` | | yes | |
 
 Without `NAVA_PORTAL_DOMAIN`, `nava-core` has outside access off for everyone. With it, a missing or bad value stops the service at start-up, and the error names the variable, never its value. `NAVA_TRUSTED_PROXIES` takes networks (`10.0.3.4/32`), never a bare address or `/0`.
 
@@ -62,6 +63,27 @@ With a connection, people at one company sign in with their work account instead
 | Connection `sso_only` true | Everyone at the company's domains who used an emailed code. Company sign-ins stay |
 | Customer company switched off | Everyone at its domains, everyone who signed in through its connection, and everyone stored under it (below) |
 
+## Guests (S72)
+
+A guest raises one ticket without an email address and comes back with a 12-character code ([S72](../stories/s72.md)). **Switch it on** per tenant: the administrator sets `methods.guest` to true in the outside-access settings. Guests see the same open ticket types and fields as customers.
+
+### A guest's code (S72)
+
+Any member of staff who may edit the ticket can do both. Each ends the guest's open sessions at once, and the audit log says who did it, never the code.
+
+| To | Do |
+|---|---|
+| **Replace** a lost code | On the ticket in the console, **Replace ticket code**. Check first that you are speaking to the guest: whoever has the code can read the ticket and reply. The new code is shown once. By API: `POST /api/v1/records/{entity}/{id}/guest-code` |
+| **Cancel** a leaked code without giving a new one | By API only: `POST /api/v1/records/{entity}/{id}/guest-code/revoke`. Staff can still replace it later |
+
+Both need an `Idempotency-Key`, and both work while guests are switched off.
+
+- **A replaced, cancelled or claimed code never works again.** After a claim the ticket has no code at all, even if staff make the guest the requester again.
+- **A code stops by itself** 30 days after the last change to a finished ticket, or when its ticket type is no longer open to outside users. Such a ticket gets no new code.
+- **Giving the ticket to another requester stops the code.** Giving it back starts the same code again.
+- **A guest sees only the ticket they raised** (RR16, accepted). If staff name them on another ticket, they can't see it, and nothing warns staff. If the person has an account on the support page, make that account the requester.
+- **Staff who replaced a code still have it** (RR17, accepted), also after they lose access to the ticket. When a sensitive guest ticket moves to another team, have that team replace the code.
+
 ## Switching a customer company off
 
 **While a customer company is switched off, nobody whose email domain belongs to it can sign in or keep a session,** whoever invited them. People stored under that company are refused too, whatever their address. So is everyone who signs in through its connection.
@@ -74,7 +96,7 @@ With a connection, people at one company sign in with their work account instead
 | Key | Effect |
 |---|---|
 | Session key | Every outside user is signed out. Change it on both services together, and at once if it may have leaked |
-| Code key | Codes and puzzles already given out stop working. People ask again |
+| Code key | Codes and puzzles already given out stop working. People ask again. **Every guest's code at every tenant stops too;** staff must replace each one. Change it on `nava-core` and `nava-portal` together |
 
 ## What to watch
 

@@ -1,17 +1,17 @@
 ---
-title: "14. Outside-user sign-in: address, code, company and session"
+title: "14. Outside-user sign-in: address, code, company, guest and session"
 section: security
 status: in-progress
-sources: [docs/architecture/portal-session.md, docs/adr/ADR-017-outside-users.md, docs/adr/ADR-017-E1-product-review-fixes.md, docs/adr/ADR-017-E2-cleanup-audit-admin.md, internal/platform/portalsession/portalsession.go, internal/platform/portalsession/store.go, internal/portalcookie/portalcookie.go, internal/portalhost, internal/portal/portal.go, internal/portal/store.go, internal/portal/puzzle.go, internal/server/outside_refusals.go, internal/server/records_list.go, docs/security/accepted-risks.md, docs/adr/ADR-017-E3-company-sign-in-steps.md, docs/architecture/company-sign-in.md, internal/portal/company.go, internal/portal/oidc, internal/sharedissuer]
-adrs: [ADR-017, ADR-017-E1, ADR-017-E2, ADR-001, ADR-017-E3, ADR-017-E5]
+sources: [docs/architecture/portal-session.md, docs/adr/ADR-017-outside-users.md, docs/adr/ADR-017-E1-product-review-fixes.md, docs/adr/ADR-017-E2-cleanup-audit-admin.md, internal/platform/portalsession/portalsession.go, internal/platform/portalsession/store.go, internal/portalcookie/portalcookie.go, internal/portalhost, internal/portal/portal.go, internal/portal/store.go, internal/portal/puzzle.go, internal/server/outside_refusals.go, internal/server/records_list.go, docs/security/accepted-risks.md, docs/adr/ADR-017-E3-company-sign-in-steps.md, docs/architecture/company-sign-in.md, internal/portal/company.go, internal/portal/oidc, internal/sharedissuer, docs/architecture/guest-tickets.md, internal/guestcode/guestcode.go, internal/guestticket/guestticket.go, internal/portal/guest.go, internal/server/guest_codes.go]
+adrs: [ADR-017, ADR-017-E1, ADR-017-E2, ADR-001, ADR-017-E3, ADR-017-E4, ADR-017-E5]
 invariants: [I1, I2, I3]
-stories: [S69, S70, S71]
+stories: [S69, S70, S71, S72]
 tables: [portal_address, external_session, external_identity, external_challenge, external_bot_proof, external_connection, external_login_state]
-packages: [internal/platform/portalsession, internal/portal, internal/portalcookie, internal/portalhost, internal/portal/oidc, internal/sharedissuer]
-tests: [TestCurrentDomainDecides, TestNewAddressRacingASwitch, TestRefusedBeforeAnyQuery, TestTwoSessionCookiesAreRefused, TestOneAnswerForEveryRefusedSession, TestPathsOnAPortalAddress, TestWhoMayNameAPortalAddress, TestRefusal, TestCookieCeiling, TestParseRefuses, TestPortalSessionNeverCrossesTenants, TestPortalSessionIsRecheckedOnEveryRequest, TestPortalAndStaffAddressesStayApart, TestStaffSignInIsTheSameWithPortalAddresses, TestPortalSessionSurvivesADatabaseFailure, TestAnswersSayNothingAboutTheAddress, TestWrongCodeCostsATryForEveryAddress, TestBotProof, TestFiveTries, TestWhereACodeWorks, TestOneAddressAtTwoTenants, TestLogoutNeverCrossesTenants, TestWritesNeedThisOrigin, TestSettingsChangedAfterTheCode, TestRemovedDomainRacingAFirstSignIn, TestRemovedDomainClearsASignInThatWentFirst, TestBlockingADomainEndsItsSessions, TestTICK1534IdentityNeverPointsAtStaff, TestTICK1534OutsideUsersJoinNoGroup, TestTICK1536SessionCap, TestExternalRefusalsNameNoHiddenField, TestExternalListTellsNoHiddenNameFromUnknown, TestExternalCreateTellsNoHiddenNameFromUnknown, TestSignInLog, TestQueueLogsAFailureWithoutTheAddress, TestMixUp, TestCallbackRefusals, TestTwoCallbacksAtOnce, TestIDTokenRefused, TestCompanyConsent, TestTypedAddress, TestSharedIssuer, TestOneAddressThroughCompanies, TestSwitchesRacingASignIn, TestDisabledConnectionEndsItsSessions, TestCompanySignInOnlyEndsEmailedCodeSessions, TestCustomerOffCutsOffEveryoneAtItsDomains, TestCompanyOffEndsItsSignInSessionsAfterADomainRemoval, TestCompaniesArePublicOnly, TestSecretOfAnotherTenant, TestSecretNamedPipe, TestCompanySignInLog, TestUnusableConnections]
+packages: [internal/platform/portalsession, internal/portal, internal/portalcookie, internal/portalhost, internal/portal/oidc, internal/sharedissuer, internal/guestcode, internal/guestticket]
+tests: [TestRefusedGuestCodesLookAlike, TestGuestPuzzleIsSpent, TestGuestLookupLimitOfANetwork, TestGuestLookupLimitOfATenant, TestGuestNeverCrossesTenants, TestGuestRaisesOneTicketUnderConcurrency, TestGuestSeesOnlyTheTicketTheyRaised, TestGuestSessionEndsWithItsTicket, TestGuestSessionIsRecheckedOnEveryRequest, TestStaffReplaceAndCancelAGuestCode, TestStaffGuestCodeRefusals, TestAReplacedCodeIsShownOnce, TestALookupNeverOutlivesItsCode, TestClaimMovesTheGuestsTicket, TestClaimRefusals, TestTwoClaimsOfOneCode, TestAClaimAgainstAReplace, TestOnlyAGuestMayBeUnused, TestGuestLog, TestCodeKeyNeverPrints, TestTICK1724WorkerReadsTheMethodOnly, TestCurrentDomainDecides, TestNewAddressRacingASwitch, TestRefusedBeforeAnyQuery, TestTwoSessionCookiesAreRefused, TestOneAnswerForEveryRefusedSession, TestPathsOnAPortalAddress, TestWhoMayNameAPortalAddress, TestRefusal, TestCookieCeiling, TestParseRefuses, TestPortalSessionNeverCrossesTenants, TestPortalSessionIsRecheckedOnEveryRequest, TestPortalAndStaffAddressesStayApart, TestStaffSignInIsTheSameWithPortalAddresses, TestPortalSessionSurvivesADatabaseFailure, TestAnswersSayNothingAboutTheAddress, TestWrongCodeCostsATryForEveryAddress, TestBotProof, TestFiveTries, TestWhereACodeWorks, TestOneAddressAtTwoTenants, TestLogoutNeverCrossesTenants, TestWritesNeedThisOrigin, TestSettingsChangedAfterTheCode, TestRemovedDomainRacingAFirstSignIn, TestRemovedDomainClearsASignInThatWentFirst, TestBlockingADomainEndsItsSessions, TestTICK1534IdentityNeverPointsAtStaff, TestTICK1534OutsideUsersJoinNoGroup, TestTICK1536SessionCap, TestExternalRefusalsNameNoHiddenField, TestExternalListTellsNoHiddenNameFromUnknown, TestExternalCreateTellsNoHiddenNameFromUnknown, TestSignInLog, TestQueueLogsAFailureWithoutTheAddress, TestMixUp, TestCallbackRefusals, TestTwoCallbacksAtOnce, TestIDTokenRefused, TestCompanyConsent, TestTypedAddress, TestSharedIssuer, TestOneAddressThroughCompanies, TestSwitchesRacingASignIn, TestDisabledConnectionEndsItsSessions, TestCompanySignInOnlyEndsEmailedCodeSessions, TestCustomerOffCutsOffEveryoneAtItsDomains, TestCompanyOffEndsItsSignInSessionsAfterADomainRemoval, TestCompaniesArePublicOnly, TestSecretOfAnotherTenant, TestSecretNamedPipe, TestCompanySignInLog, TestUnusableConnections]
 ---
 
-Built by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md) D3 to D7, D10 and D18) and, for [company sign-in](#through-a-company-s71), [S71](../stories/s71.md) (D11, [E3](../adr/adr-017-e3.md)). What an outside user may do once signed in is on [ACL and field masks](09-acl-masks-read.md#outside-users-s69).
+Built by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md) D3 to D7, D10 and D18) and, for [company sign-in](#through-a-company-s71), [S71](../stories/s71.md) (D11, [E3](../adr/adr-017-e3.md)). [Guests](#guests-s72) are [S72](../stories/s72.md) (D12, [E4](../adr/adr-017-e4.md)). What an outside user may do once signed in is on [ACL and field masks](09-acl-masks-read.md#outside-users-s69).
 
 ## Boundary
 
@@ -96,13 +96,33 @@ The company says who the person is. `nava-portal` believes it only for that comp
 
 Turning on `sso_only` does not stop a company sign-in that is under way: the person is signed in and stays so ([decision](../../../delivery/decisions/2026-12-25-s71-sso-only-during-sign-in.md)).
 
+## Guests (S72)
+
+A guest proves nothing about who they are. The code is the only key to their ticket: whoever has it can read the ticket and reply. So a code must be hard to guess, open one ticket, and stop when staff say so.
+
+| Attack | Result | Test |
+|---|---|---|
+| Guess a code | 60 random bits; each try costs a new puzzle; 10 tries an hour from one network, 1,000 at one tenant | `TestGuestPuzzleIsSpent`, `TestGuestLookupLimitOfANetwork`, `TestGuestLookupLimitOfATenant` |
+| Learn from a refusal whether a code ever existed | One 401 for wrong, unused, replaced, claimed and another tenant's codes | `TestRefusedGuestCodesLookAlike` |
+| Use a code at another tenant | Refused | `TestGuestNeverCrossesTenants`; the kit |
+| Raise a second ticket, or two at once | 409; one ticket | `TestGuestRaisesOneTicketUnderConcurrency` |
+| Read another ticket that staff put in the guest's name | 404, and not in the list | `TestGuestSeesOnlyTheTicketTheyRaised` |
+| Staff who can't open a guest's ticket get a code to it through another ticket | 409 `not_a_guest_ticket` | `TestStaffGuestCodeRefusals` |
+| Keep using a code, or its open session, after staff replaced or cancelled it | 401, also for a lookup at the same moment | `TestStaffReplaceAndCancelAGuestCode`, `TestALookupNeverOutlivesItsCode` |
+| Keep a session after the ticket ended, was given away or was claimed | 401 at the next request | `TestGuestSessionEndsWithItsTicket`, `TestGuestSessionIsRecheckedOnEveryRequest` |
+| Claim one ticket twice, or while staff replace its code | One takes effect | `TestTwoClaimsOfOneCode`, `TestAClaimAgainstAReplace` |
+| Get a new code from a repeated request, a log, an audit entry or the database | It is in the first answer only. We keep an HMAC | `TestAReplacedCodeIsShownOnce`, `TestGuestLog`, `TestCodeKeyNeverPrints` |
+| Read the hashes through the workflow engine's database role | It can't read that column | `TestTICK1724WorkerReadsTheMethodOnly` |
+
+In the browser, the support page and the console keep a code in memory only: never in the address, browser storage or the query cache.
+
 ## Fixture that turns it red
 
-PR #1433 lists deliberate breaks of the session check and the address rules, each with the test that failed: for example, with the recheck always passing, `TestRefusal` reports `retired: the session holds`. The breaks are not committed. PR #1461 lists 26 more for company sign-in: with the connection check removed, `TestMixUp` reports `B's token address got 1 requests`.
+PR #1433 lists deliberate breaks of the session check and the address rules, each with the test that failed: for example, with the recheck always passing, `TestRefusal` reports `retired: the session holds`. The breaks are not committed. PR #1461 lists 26 more for company sign-in: with the connection check removed, `TestMixUp` reports `B's token address got 1 requests`. For guests, PRs #1519, #1521 and #1657 list theirs: with the second read of a lookup removed, `TestALookupNeverOutlivesItsCode` finds a session left.
 
 ## Accepted risks
 
-<!-- gen:accepted-risks ids=AR-TICK-176-01,AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-04,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01,AR-TICK-1640-01 -->
+<!-- gen:accepted-risks ids=AR-TICK-176-01,AR-TICK-176-02,AR-TICK-176-03,AR-TICK-176-04,AR-TICK-176-05,AR-TICK-176-06,AR-TICK-176-08,AR-TICK-176-09,AR-TICK-176-10,AR-TICK-1517-01,AR-TICK-1536-01,AR-TICK-1640-01,AR-TICK-176-07,AR-TICK-1517-02,AR-TICK-1637-01,AR-TICK-1637-02,AR-TICK-1725-01,AR-TICK-1727-01,AR-TICK-1727-02,AR-TICK-1727-03 -->
 
 One tenant's flood can also delay or drop another tenant's codes, because the mail queue is shared. The Security & Multi-Tenancy Reviewer rated it Low ([decision](../../../delivery/decisions/2026-12-24-s70-shared-mail-queue.md)).
 

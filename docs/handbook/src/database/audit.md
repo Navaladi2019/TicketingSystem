@@ -409,7 +409,7 @@ that changes nothing writes none (`TestOutsideAccessWritesOneEntryEach`).
 | `external_customer` | a company or its domains change | name, on or off, domains. For a removed domain also the domains and how many people went back to `pending` |
 | `external_invitation` | someone is invited, or an invitation is withdrawn | company, expiry, used, withdrawn. No email address |
 | `external_connection` (S71) | the operator adds or changes a [company connection](identity.md#company-sign-in-tables-s71) | the connection before and after, with issuer and client id. For the secret, only that its name changed |
-| `external_user` | a person is approved, disabled or enabled | the state or the switch. No name or address |
+| `external_user` | a person is approved, disabled or enabled; a guest's code is replaced or cancelled, or their ticket claimed ([S72](../stories/s72.md)) | the state or the switch; for a code `guest_code` `replaced` or `revoked`; for a claim `state` `retired`. No name, address, code or hash |
 
 - **Inviting someone who waits for approval approves them,** so it writes two entries.
 - **Support addresses** are the operator's: an `update` entry in the

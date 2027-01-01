@@ -675,7 +675,9 @@
           - page: stories/s70.md
             label: "Customers sign in on a support page"
           - page: stories/s71.md
-            label: "Customers sign in through their company (in progress)"
+            label: "Customers sign in through their company"
+          - page: stories/s72.md
+            label: "Guests raise one ticket with a secret code"
           - page: stories/s75.md
             label: "Cancel a failed setup"
           - page: stories/s76.md

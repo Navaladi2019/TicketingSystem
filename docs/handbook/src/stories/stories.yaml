@@ -701,6 +701,15 @@ stories:
     evidence:
       - docs/acceptance/S71/README.md
       - docs/acceptance/S71/fresh-stack-run.txt
+  - id: S72
+    issue: TICK-1507
+    title: Guests raise one ticket with a secret code
+    status: in-progress
+    bruno: S72
+    evidence:
+      - docs/acceptance/S72/README.md
+      - docs/acceptance/S72/fresh-stack-run.txt
+      - docs/acceptance/S72/nvda-speech.txt
   - id: S75
     issue: TICK-1521
     title: Cancel a customer setup that failed halfway

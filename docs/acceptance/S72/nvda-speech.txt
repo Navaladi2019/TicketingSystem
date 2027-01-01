@@ -1,0 +1,169 @@
+What NVDA 2026.3.3 sent to its speech engine on the guest path, keyboard only.
+GitHub Actions run 53183005366 (windows runner), branch TICK-1729/nvda-probe at 71e3175f56, 2 January 2027.
+The built support page with a fake server whose save and lookup take 4 seconds. Not the kit's stack.
+'focus:' lines are the probe's own: the control that has focus after a Tab. The ticket code is made up.
+
+=== chromium
+### sign-in page
+Speaking ['Sign in to support - Acme - Google Chrome', 'window']
+Speaking ['Sign in to support - Acme', 'document']
+Speaking ['main landmark']
+Speaking ['clickable', 'main landmark', 'English (not supported)', 'Sign in to support', 'heading', 'level 1']
+Speaking ['Sign in to support - Acme']
+Speaking ['heading', 'level 1', 'Sign in to support']
+Speaking ["Enter your email address and we'll send you a sign-in code."]
+  focus: true INPUT 
+  focus: true BUTTON Send code
+  focus: true A Continue without email
+### consent
+Speaking ['form landmark']
+Speaking ['Email address', 'edit', 'blank']
+Speaking ['Send code', 'button']
+Speaking ['Continue without email', 'link']
+Speaking ['main landmark', 'Before you raise a ticket', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true BUTTON Continue
+### form
+Speaking ['section', 'I agree', 'check box', 'not checked', 'required', 'invalid entry']
+Speaking ['checked']
+Speaking ['Continue', 'button']
+Speaking ['heading', 'level 1']
+Speaking ['unknown']
+Speaking ['Raise a ticket - Acme', 'document']
+Speaking ['out of section', 'main landmark', "When it's saved, we'll show you a ticket code. You'll need that code to come back and read replies."]
+Speaking ['Raise a ticket', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true INPUT 
+  focus: true TEXTAREA 
+  focus: true BUTTON Submit ticket
+### before submit
+Speaking ['form landmark']
+Speaking ['Summary (required)', 'edit', 'required', 'blank']
+Speaking ['Order number', 'edit', 'blank']
+Speaking ['Description (required)', 'edit', 'required', 'multi line', 'blank']
+Speaking ['Submit ticket', 'button']
+### SUBMIT: expect Saving
+Speaking ['Saving… Keep this page open. Your ticket code comes next. ']
+Speaking ['unavailable']
+### code page
+Speaking ['main landmark', 'Keep your ticket code', 'heading', 'Ticket CASE-0412 is saved. You need this code to open it again.', 'level 1']
+  focus: true BUTTON Copy code
+### before copy
+Speaking ['Copy code', 'button']
+### COPY: expect Code copied
+Speaking ["Code copied. Paste it somewhere you'll find it later. "]
+page says: Code copied. Paste it somewhere you'll find it later.
+  focus: true BUTTON I've kept it, open my ticket
+### ticket
+Speaking ["I've kept it, open my ticket", 'button']
+Speaking ['main landmark', 'Parcel arrived with a broken lid', 'heading', 'level 1']
+  focus: true BUTTON Sign out
+### signed out
+Speaking ['banner landmark', 'Sign out', 'button']
+Speaking ['main landmark', 'Sign in to support', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true BUTTON Send code
+  focus: true A Continue without email
+  focus: true A I have a ticket code
+### code screen
+Speaking ['form landmark']
+Speaking ['Email address', 'edit', 'blank']
+Speaking ['Send code', 'button']
+Speaking ['Continue without email', 'link']
+Speaking ['I have a ticket code', 'link']
+Speaking ['main landmark']
+Speaking ['form landmark']
+Speaking ['Ticket code', 'edit', "12 characters. Capitals, spaces and dashes don't matter.", 'blank']
+pasted: K7MW-4QXR-9TDH
+  focus: true BUTTON Open ticket
+### before open
+Speaking ['Open ticket', 'button']
+### OPEN: expect Checking
+Speaking ['Checking…This takes a few seconds. ']
+Speaking ['unavailable']
+### ticket again
+Speaking ['main landmark', 'Parcel arrived with a broken lid', 'heading', 'level 1']
+  ok 1 [chromium] › e2e\nvda.spec.ts:35:1 › guest path with NVDA (57.3s)
+  1 passed (1.1m)
+
+=== firefox
+### sign-in page
+Speaking ['Nightly']
+Speaking ['document', 'busy', 'blank']
+Speaking ['Sign in to support - Acme — Nightly']
+Speaking ['Sign in to support - Acme']
+Speaking ['clickable', 'main landmark', 'English (not supported)', 'Acme']
+Speaking ['clickable', 'main landmark', 'Sign in to support', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true BUTTON Send code
+  focus: true A Continue without email
+### consent
+Speaking ['Email address', 'edit', 'has auto complete', 'blank']
+Speaking ['Send code', 'button']
+Speaking ['Continue without email', 'link']
+Speaking ['main landmark', 'Before you raise a ticket', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true BUTTON Continue
+### form
+Speaking ['clickable', 'I agree', 'check box', 'not checked', 'required', 'invalid entry']
+Speaking ['checked']
+Speaking ['Continue', 'button']
+Speaking ['heading', 'level 1']
+Speaking ['Raise a ticket - Acme — Nightly']
+Speaking ['unknown']
+Speaking ['Raise a ticket - Acme — Nightly']
+Speaking ['Raise a ticket - Acme', 'document']
+Speaking ['main landmark', "When it's saved, we'll show you a ticket code. You'll need that code to come back and read replies."]
+Speaking ['Raise a ticket', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true INPUT 
+  focus: true TEXTAREA 
+  focus: true BUTTON Submit ticket
+### before submit
+Speaking ['Summary (required)', 'edit', 'required', 'has auto complete', 'blank']
+Speaking ['Order number', 'edit', 'has auto complete', 'blank']
+Speaking ['Description (required)', 'edit', 'required', 'multi line', 'blank']
+Speaking ['Submit ticket', 'button']
+### SUBMIT: expect Saving
+Speaking ['Saving… Keep this page open. Your ticket code comes next. ']
+Speaking ['unavailable']
+Speaking ['Saving…']
+### code page
+Speaking ['main landmark', 'Keep your ticket code', 'heading', 'Ticket CASE-0412 is saved. You need this code to open it again.', 'level 1']
+  focus: true BUTTON Copy code
+### before copy
+Speaking ['Copy code', 'button']
+### COPY: expect Code copied
+Speaking ["Code copied. Paste it somewhere you'll find it later. "]
+page says: Code copied. Paste it somewhere you'll find it later.
+  focus: true BUTTON I've kept it, open my ticket
+### ticket
+Speaking ["I've kept it, open my ticket", 'button']
+Speaking ['main landmark', 'Parcel arrived with a broken lid', 'heading', 'level 1']
+  focus: true BUTTON Sign out
+### signed out
+Speaking ['banner landmark', 'Sign out', 'button']
+Speaking ['main landmark', 'Sign in to support', 'heading', 'level 1']
+  focus: true INPUT 
+  focus: true BUTTON Send code
+  focus: true A Continue without email
+  focus: true A I have a ticket code
+### code screen
+Speaking ['Email address', 'edit', 'has auto complete', 'blank']
+Speaking ['Send code', 'button']
+Speaking ['Continue without email', 'visited', 'link']
+Speaking ['I have a ticket code', 'link']
+Speaking ['main landmark']
+Speaking ['Ticket code', 'edit', "12 characters. Capitals, spaces and dashes don't matter.", 'blank']
+pasted: K7MW-4QXR-9TDH
+  focus: true BUTTON Open ticket
+### before open
+Speaking ['Open ticket', 'button']
+### OPEN: expect Checking
+Speaking ['Checking… This takes a few seconds. ']
+Speaking ['unavailable']
+Speaking ['Checking…']
+### ticket again
+Speaking ['main landmark', 'Parcel arrived with a broken lid', 'heading', 'level 1']
+  ok 1 [firefox] › e2e\nvda.spec.ts:35:1 › guest path with NVDA (56.2s)
+  1 passed (58.8s)

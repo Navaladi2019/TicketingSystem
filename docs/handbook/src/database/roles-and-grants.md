@@ -94,6 +94,8 @@ company ([ADR-017-E5](../adr/adr-017-e5.md), TICK-1836).
 
 **Removed domains (TICK-1918, [ADR-017-A1](../adr/adr-017-a1.md)).** No new role. `nava_app` may also update `external_identity.customer_id`, its own tenant's rows only, so that removing a company's email domain also ends its people's link to the company (`TestTICK1534GrantsAreExactlyThese`). The company's own audit entry counts them.
 
+**Guests (S72, TICK-1724, [ADR-017-E4](../adr/adr-017-e4.md)).** No new role. `nava_worker` may read `tenant_id`, `principal_id` and `method` of `external_identity`, never `subject`, which holds the hash of a guest's code (`TestTICK1724WorkerReadsTheMethodOnly`). `nava_app` may update `subject`, in its own tenant only, to replace or cancel a code (`TestTICK1724AppReplacesASubjectInItsTenantOnly`).
+
 `nava_portal` can only insert into `external_bot_proof`: a replay shows as zero
 inserted rows, so it never needs to read. `TestTICK1534GrantsAreExactlyThese`
 holds the whole list.

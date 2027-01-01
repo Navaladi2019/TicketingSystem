@@ -6,8 +6,8 @@ sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/m
 adrs: [ADR-001, ADR-004-A1, ADR-013, ADR-017, ADR-023, ADR-012]
 packages: [cmd/nava-core, internal/server, internal/consolebundle, internal/platform/portalsession]
 invariants: [I2]
-tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour, TestNavaCoreGetsPublicKeysOnly, TestAIConfigOfTheStack, TestLoadInstallation]
-stories: [S85, S37]
+tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour, TestNavaCoreGetsPublicKeysOnly, TestAIConfigOfTheStack, TestLoadInstallation, TestGuestSessionEndsWithItsTicket, TestGuestSessionSurvivesAFailedCheck, TestOnlyAGuestPaysForTheTicketCheck, TestRunRefusesABadPortalCodeKey]
+stories: [S85, S37, S72]
 operations: [listAdapters, putAdapter, listAIModels, createAIModel, getAIModel, putAIModel, getAIModelOptions, getAISettings, putAISettings]
 ---
 
@@ -47,6 +47,16 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 - **If the database is down,** the answer is 503 `retry_later` and the session stays.
 - **Limits, per replica:** 20 requests a second from one network, 10 a second (burst 20) with one cookie, and 10 new tickets an hour per person. Past them, 429.
 - **It also serves the administrator's routes** for settings, customer companies, invitations and people (TICK-1537). They work without a portal domain.
+
+### Guests (S72)
+
+[S72](../stories/s72.md), [ADR-017-E4](../adr/adr-017-e4.md).
+
+- **One more query for a guest:** is their ticket still live? If not, this session is deleted and the answer is 401. If the query fails, 503 and the session stays (`TestGuestSessionEndsWithItsTicket`, `TestGuestSessionSurvivesAFailedCheck`). Nobody else pays for it (`TestOnlyAGuestPaysForTheTicketCheck`).
+- **One ticket each.** `createRecord` marks the guest as used in the ticket's own transaction. A second create is 409 `guest_ticket_exists`.
+- **`getMe` tells a guest which ticket is theirs,** in `guest_ticket`. For everyone else the member is absent.
+- **Three operations change a code:** `reissueGuestCode` and `revokeGuestCode` for staff who may write the ticket, `claimGuestTicket` for a signed-in customer ([the rules](../../../architecture/guest-tickets.md#replace-cancel-and-claim)).
+- **It needs `NAVA_PORTAL_CODE_KEY`** whenever `NAVA_PORTAL_DOMAIN` is set, and doesn't start without it.
 
 `nava.portal.requests` counts requests by `result`. Settings: [Run the support page](../operations/support-portal.md#once-per-installation).
 
