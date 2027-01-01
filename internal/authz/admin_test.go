@@ -63,6 +63,27 @@ func TestRequireTenantAdmin(t *testing.T) {
 	}
 }
 
+// TICK-1685: only a person and a host backend can be a tenant admin. Every
+// other kind is refused in both checks, with the admin group among its groups.
+func TestRequireTenantAdminByKind(t *testing.T) {
+	tenant, group := uuid.New(), uuid.New()
+	st := fakeStore{rows: map[uuid.UUID]uuid.UUID{tenant: group}}
+	for kind, admin := range map[string]bool{
+		identity.PrincipalKindUser: true, identity.PrincipalKindIntegration: true,
+		identity.PrincipalKindApp: false, identity.PrincipalKindExternal: false, identity.PrincipalKindSystem: false, "": false, "other": false,
+	} {
+		p := identity.Principal{TenantID: tenant, PrincipalID: uuid.New(), Kind: kind, Groups: []uuid.UUID{group}}
+		for check, err := range map[string]error{
+			"RequireTenantAdmin":   RequireTenantAdmin(t.Context(), st, p),
+			"RequireTenantAdminTx": RequireTenantAdminTx(t.Context(), &pathFreeTx{t: t, group: group}, p),
+		} {
+			if admin && err != nil || !admin && !errors.Is(err, ErrForbidden) {
+				t.Errorf("%s, kind %q: %v, want admin = %v", check, kind, err, admin)
+			}
+		}
+	}
+}
+
 // pathFreeTx fails any SQL that mentions groups or path, and answers the one
 // statement the helper may run.
 type pathFreeTx struct {
