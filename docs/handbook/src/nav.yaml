@@ -545,6 +545,9 @@
         label: "ADR-031 Giving a customer an administrator again"
       - page: adr/adr-033.md
         label: "ADR-033 Files on tickets"
+        children:
+          - page: adr/adr-033-e1.md
+            label: "E1: cleanup under a legal hold, and switches"
     - page: stories/index.md
       label: "Stories"
       children:

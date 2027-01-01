@@ -22,6 +22,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md).** D2: the fence covers background jobs only. User requests are refused by the sign-in check, and `nava-offboard` also waits for their older transactions. The fence-overhead spike in "Build order" is dropped.
 
+> **Corrected by [ADR-033-E1](ADR-033-E1-what-the-plan-check-settled.md)** (PROPOSED, 2027-01-01). D2: purge's read policy on `file_objects` gets no state filter.
+
 > **Corrected by [ADR-018-E1](ADR-018-E1-organization-search-by-name-and-domain.md)** (ACCEPTED, 2026-12-23). D11: how the Keycloak step finds the tenant's organization. D9: which step deletes the domains and the identity bindings.
 
 > **Corrected by [ADR-022-E1](ADR-022-E1-ending-workflow-runs.md)** (ACCEPTED, 2026-12-25). D10: what the Temporal server checks, a 30 s wait before the first list, and when the run-ending step is finished. D13: which time `temporal_history_expires_by` counts from, and what happens if a run is found at the end. R5: the certificate can also list runs.

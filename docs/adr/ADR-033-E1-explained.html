@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-033 erratum E1 explained: nine details of files on tickets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-033-E1 · issue TICK-2040 · corrects ADR-033 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>Files on tickets: nine details, settled before coding starts</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>People will be able to attach files to a ticket. The design for that should say the same as the plan for building it.</dd>
+<dt>Today</dt><dd>Nothing is built. While we checked the plan, we found nine points that the design leaves open or describes differently. Engineers are told that the design wins over their task, so they would undo what we settled.</dd>
+<dt>What’s new</dt><dd>The nine points become part of the design. The most important one is about evidence. Sometimes a company’s data must be kept, for example because of a court case. We call this a hold. A program cleans up deleted files every hour, and a repair command looks for files that our records don’t know. The design hid companies on hold from both. That sounds safe, but the repair command would then have found no record of their files, and deleted them. Now both may see these records, and still can’t change them. The repair command also makes sure that it sees all records before it deletes anything.</dd>
+<dt>Who is affected</dt><dd><strong>Companies on hold:</strong> their files stay. <strong>Their users:</strong> they get the same answers as everyone else, so they can’t notice the hold. <strong>Administrators:</strong> if they switch files off for their company, people can’t add files but can still open the old ones. <strong>Whoever runs an installation:</strong> the name of the place where files are stored must say whether it is for testing or for real use, so that a test program can’t use real files by mistake.</dd>
+<dt>Risks</dt><dd>The cleanup program now knows which companies are on hold. Someone who breaks into it could read that, but no file names or contents. And around midnight (world time, UTC) a person can start up to twice as many uploads in an hour as usual. A daily limit on the amount still applies.</dd>
+<dt>How we’ll know it worked</dt><dd>Before the build: we tried the rules for the records on a small test database, and they held (section 6). During the build: tests put a company on hold, run the cleanup and the repair, and check that every file is still there. At the end: the same steps give a user the same answers with and without a hold.</dd>
+</dl>
+
+<h2>2. The main problem: what a program can’t see looks as if it didn’t exist</h2>
+<figure><svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="If the repair command may not see the files of a company whose data must be kept, it takes them for leftovers and deletes them. With this correction it sees them, knows they must be kept, and leaves them alone." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs>
+<text x="10" y="20" font-weight="700">The design, read word for word</text>
+<rect x="10" y="34" width="210" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="115.0" y="57" text-anchor="middle" font-weight="700">Repair command</text><text x="115.0" y="75" text-anchor="middle">compares files with the list</text><line x1="220" y1="61" x2="275" y2="61" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="275" y="34" width="210" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="380.0" y="57" text-anchor="middle" font-weight="700">The list looks empty</text><text x="380.0" y="75" text-anchor="middle">the company is hidden from it</text><line x1="485" y1="61" x2="540" y2="61" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="540" y="34" width="210" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="645.0" y="57" text-anchor="middle" font-weight="700">Files are deleted</text><text x="645.0" y="75" text-anchor="middle">evidence is lost</text>
+<text x="10" y="140" font-weight="700">With this correction</text>
+<rect x="10" y="154" width="210" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="115.0" y="177" text-anchor="middle" font-weight="700">Repair command</text><text x="115.0" y="195" text-anchor="middle">compares files with the list</text><line x1="220" y1="181" x2="275" y2="181" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="275" y="154" width="210" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="380.0" y="177" text-anchor="middle" font-weight="700">The list is complete</text><text x="380.0" y="195" text-anchor="middle">and says: must be kept</text><line x1="485" y1="181" x2="540" y2="181" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="540" y="154" width="210" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="645.0" y="177" text-anchor="middle" font-weight="700">Files stay</text><text x="645.0" y="195" text-anchor="middle">nothing is changed</text>
+</svg><figcaption>“The list” is our database’s record of which files exist.</figcaption></figure>
+
+<h2>3. The nine decisions</h2>
+<table><thead><tr><th>Point</th><th>Decision</th><th>Why</th></tr></thead><tbody>
+<tr><td><strong>1. A hold stops changes, not reading</strong></td><td>The cleanup program sees the records of all files, and the database refuses every change for a company on hold. Its searches leave those companies out</td><td>See the picture. And if the searches didn’t leave them out, 1,000 files on hold would fill its list, and nobody’s files would be cleaned</td></tr>
+<tr><td><strong>2. Look before deleting</strong></td><td>Before it deletes, the repair command checks that the database shows it every record. If not, it stops</td><td>When the database hides records, it reports no error. They are just missing</td></tr>
+<tr><td><strong>3. Old, unfinished uploads</strong></td><td>Once its day is over, an unfinished upload is always answered with “not found”. The hourly count of uploads starts again at midnight UTC</td><td>Cleanup removes old uploads, but not under a hold. Different answers would have given the hold away</td></tr>
+<tr><td><strong>4. What cleanup knows about a company</strong></td><td>Its number, its state (for example “being closed”), and whether it is on hold. Nothing else</td><td>It must tell “on hold” and “being removed” from “unknown”</td></tr>
+<tr><td><strong>5. An administrator switches files off</strong></td><td>No new files. Old ones can still be opened and deleted</td><td>Switching off shouldn’t take away files that people need</td></tr>
+<tr><td><strong>6. No tested file store, no uploads</strong></td><td>Without a passed test of the file store, an upload can’t be announced or sent, and an administrator can’t switch files on</td><td>A late upload could have gone to an old store while its files were being moved</td></tr>
+<tr><td><strong>7. An upload breaks off</strong></td><td>The person can try again at once, whatever the reason. Each try counts toward the day’s limit. It ends if they lost access or waited too long</td><td>The design said this only for a lost connection</td></tr>
+<tr><td><strong>8. Test or real</strong></td><td>The name of the storage place ends in the kind of environment, for example <code>-production</code>. Programs refuse another ending</td><td>The design asked for a label but didn’t say where</td></tr>
+<tr><td><strong>9. Password-protected archives</strong></td><td>People read “Password-protected files can’t be checked”</td><td>The design also named a vaguer reason</td></tr>
+</tbody></table>
+
+<h2>4. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>Cleanup may see everything and change only what is allowed</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>Hide companies on hold from cleanup</td><td><span class="bad">Rejected.</span> This is the design read word for word. The repair command would delete evidence.</td></tr>
+<tr><td>The repair command only checks that its permission to read exists</td><td><span class="bad">Rejected.</span> In our test, a narrower permission existed and still hid the company on hold.</td></tr>
+<tr><td>Remove old, unfinished uploads under a hold too</td><td><span class="bad">Rejected.</span> Then the rule “nothing is deleted under a hold” would have an exception.</td></tr>
+<tr><td>One answer, “not available”, for both kinds of switch</td><td><span class="bad">Rejected.</span> People couldn’t tell whether their own administrator can change it.</td></tr>
+</tbody></table>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. The task that builds the tables waits for this correction. Most tasks already say the same; two need a small change.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>Around midnight UTC a person can start up to twice the hourly number of uploads. The daily limit still holds</td><td>That daily limit is raised or removed</td></tr>
+<tr><td>Whoever breaks into the cleanup program can read which companies are on hold or being closed, and how many files they have. Not the files’ names or contents</td><td>The program is to read more than that</td></tr>
+</tbody></table>
+
+<h2>6. The evidence</h2>
+<p>Tried on PostgreSQL 16.10, our database, with simplified tables.</p>
+<table><thead><tr><th>Experiment</th><th>Without the rule</th><th>With the rule</th></tr></thead><tbody>
+<tr><td>1,001 deleted files of a company on hold, and one of another company</td><td><span class="bad">Nothing was cleaned, the other company’s file had to wait</span></td><td><span class="good">The other company’s file was cleaned, the 1,001 stayed</span></td></tr>
+<tr><td>Cleanup can’t read which companies are on hold</td><td><span class="bad">If it asks “is there no hold?”, it picks all 1,003 files</span></td><td><span class="good">If it asks “is this company allowed?”, it picks none</span></td></tr>
+<tr><td>The permission to read the records is missing or too narrow</td><td><span class="bad">Records are missing, and there is no error</span></td><td><span class="good">The gap is recognised before anything is deleted</span></td></tr>
+</tbody></table>
+<p><strong>Not tried yet:</strong> points 3 and 5 to 9, and anything with a real file store. Their tests come with the code.</p>
+<p class="src">Normative text: <a href="ADR-033-E1-what-the-plan-check-settled.md">ADR-033-E1</a>. Corrected decision: <a href="ADR-033-explained.html">ADR-033 explained</a>. Checks: <a href="ADR-033/E1/spikes/README.md">what was run</a>.</p>
+</main></body></html>

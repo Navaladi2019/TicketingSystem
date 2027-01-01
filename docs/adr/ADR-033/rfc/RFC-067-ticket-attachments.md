@@ -14,6 +14,7 @@ code: "main at 347af55b"
 
 > **Invariants: check incomplete.** The project description is empty. I checked against I1–I9 in [[ADR-001-platform-blueprint]] instead (§8).
 > **Final text.** Rev 1 plus the rulings after the re-check. What changed and why: §13. The decision is [[ADR-033-ticket-attachments]]; if the two differ, the ADR wins.
+> **Erratum [[ADR-033-E1-what-the-plan-check-settled]] (PROPOSED 2027-01-01).** Once accepted, it corrects D17 and sections 3, 4.3, 5 and 6.
 
 **What changes:** people can attach files to a ticket, or to a comment on it. Each file is checked for viruses before anyone can open it.
 **Why:** tickets need screenshots, contracts and identity documents. Today the product can't store a file.
