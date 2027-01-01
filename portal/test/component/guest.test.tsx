@@ -315,6 +315,13 @@ describe("guest ticket", () => {
         expect(w.saved()).toBe(1)
       })
 
+      it("reads the settings again when the lookup answers 404", async () => {
+        const { w } = await lostThenExpired()
+        w.once(LOOKUP, () => ((w.config.guest = false), problem(404, "not_found")))
+        await userEvent.click(button("Submit ticket"))
+        await expect.element(h1("Sign in to support")).toBeVisible()
+      })
+
       it("shows the code without the number when getMe fails twice", async () => {
         const { w } = await lostThenExpired()
         w.once("GET /api/v1/me", problem(500, "internal_error"), problem(500, "internal_error"))

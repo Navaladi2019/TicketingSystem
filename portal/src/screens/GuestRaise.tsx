@@ -132,6 +132,8 @@ export function GuestRaise({ config, refreshConfig, who, onSaved, onDone }: Prop
           await withProof(portal, solve, (proof) => portal.lookUpGuest({ code, ...proof }))
           return await showCode()
         } catch (failure) {
+          // Guests were turned off: the fresh settings take this screen away.
+          if (statusOf(failure) === 404) await refreshConfig()
           if (statusOf(failure) !== 401) throw new Error("could not look up", { cause: failure })
         }
       }
