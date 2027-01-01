@@ -1,0 +1,9 @@
+=== RUN   TestE9
+    e9_spike_test.go:55: first run failed deciding the salary: ["failed",{"Steps":[{"Key":"pause","Label":null,"Type":"timer","Status":"done","At":"2026-12-08T09:01:00Z","Exit":null,"ExitLabel":null,"WaitingUntil":null}],"EarlierMissing":false,"FurtherHidden":true,"Failure":null}]
+    e9_spike_test.go:56: first run failed after the salary:    ["failed",{"Steps":[{"Key":"pause","Label":null,"Type":"timer","Status":"done","At":"2026-12-08T09:01:00Z","Exit":null,"ExitLabel":null,"WaitingUntil":null}],"EarlierMissing":false,"FurtherHidden":true,"Failure":null}]
+    e9_spike_test.go:65: E9-1 on false: AI run of X's retry is level 2, of Y's retry 404; told apart: true
+    e9_spike_test.go:65: E9-1 on true: AI run of X's retry is level 1, of Y's retry 404; told apart: false
+    e9_spike_test.go:100: steps visited over all ways: 12
+--- PASS: TestE9 (0.02s)
+PASS
+ok  	github.com/Navaladi2019/TicketingSystem/internal/workflowruns	5.817s

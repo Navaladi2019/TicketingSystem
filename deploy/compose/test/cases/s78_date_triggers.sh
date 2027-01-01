@@ -1,5 +1,5 @@
 #!/bin/sh
-# stack-case: job=stack order=64 mode=serial
+# stack-case: job=stack-stories order=64 mode=serial
 # P19-08 (TICK-1581, ADR-019 D10, D11): a date trigger end to end on the running stack, from
 # publish to sweep, relay, workflow and the changed record, with nava-worker sweeping every minute.
 #   1. Tenants A and B, both on UTC, publish the same trigger with include_already_due=true.
@@ -10,8 +10,8 @@
 #      of two edits of an active contract and on no edit of a draft.
 #   3. With nava-worker and nava-relay stopped, a second due contract is loaded with SQL, so no
 #      save starts it. Once both run again it fires once, and the first contract stays at once.
-# Order 64: after s11b_workflows (59), which checks that tenant B has no workflow definition, and
-# s12_comments (63). Serial: it recreates nava-worker and stops the relay; the worker gets its
+# In stack-stories, so not on the stack of s11b_workflows, which checks that tenant B has no workflow
+# definition. Order 64: after console_e2e (32). Serial: it recreates nava-worker and stops the relay; the worker gets its
 # default interval back on exit. About 4 minutes. Needs Node.js.
 set -eu
 . "$(dirname "$0")/../case-env.sh"

@@ -88,7 +88,7 @@ From the second round of the run above.
 ## Where it runs
 
 - **GitHub workflow `acceptance-s88`:** the whole of `make acceptance-s88`, on pull requests into the story branch or `main` that touch the kit.
-- **Stack case `s88_workflow_retry`** (`deploy/compose/test/cases`): `s88.sh` alone and without check 5, in the full tier of the `ci` workflow. Check 5 waits six minutes, and the `stack` job is near its time limit. So only `acceptance-s88` runs check 5.
+- **Stack case `s88_workflow_retry`** (`deploy/compose/test/cases`): `s88.sh` alone and without check 5, in the full tier of the `ci` workflow. The case runs in the `stack-stories` job (TICK-1979). Check 5 waits six minutes, too long for a job that should stay under 40. So only `acceptance-s88` runs check 5.
 
 ## Known limits
 

@@ -1,0 +1,29 @@
+// To repeat: copy this file and ../e10_test.go.txt to internal/workflow/visibility/ without .txt (on ae2926c698 or later), then
+// go test ./internal/workflow/visibility -run TestE10 -v
+package visibility_test
+
+import (
+	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
+)
+
+func TestE10Sec(t *testing.T) {
+	plain := version(t, e10AI, end("z"))
+	other := version(t, condition("salary", "/salary", "mark", "z"), update("mark", "z", ""), end("z"))
+	for name, own := range map[string][]string{"mask on both types": {"salary"}, "mask only on the starter's type": nil} {
+		r := visibility.Of(registry.ByName, plain, reader(own...), visibility.Chain{Recorded: true,
+			Starters: []visibility.Starter{{Version: other, Step: other.StepIDs["mark"], Mask: reader("salary")}}})
+		t.Logf("%s: step hidden at run time %v", name, r.StepHidden("help"))
+		if !r.StepHidden("help") {
+			t.Error("shown")
+		}
+	}
+	w := visibility.OfDefinition(registry.ByName, plain.Definition, visibility.MaskOfAnyone(policy("salary"), fixed)).StepHidden("help")
+	t.Logf("publish warns for the started workflow: %v", w)
+	behind := version(t, condition("salary", "/salary", "help", "z"), e10AI, end("z"))
+	t.Logf("published before the mask existed, warns: %v; mask added later, hidden at run time: %v",
+		visibility.OfDefinition(registry.ByName, behind.Definition, visibility.MaskOfAnyone(policy(), fixed)).StepHidden("help"),
+		visibility.Of(registry.ByName, behind, reader("salary"), visibility.Chain{Recorded: true}).StepHidden("help"))
+}

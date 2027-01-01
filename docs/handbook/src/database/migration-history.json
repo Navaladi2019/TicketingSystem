@@ -2570,6 +2570,61 @@
       ]
     },
     {
+      "file": "20261231200000_tenants_address_label.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200100_app_audit_check.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200200_app_principals.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200300_app_tables.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200400_app_checks_validate.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
       "file": "20270101064529_agent_run_is_retry.sql",
       "on_main": false
     }
