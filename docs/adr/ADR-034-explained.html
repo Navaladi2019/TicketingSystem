@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-034 explained: one main workflow per kind of ticket</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-034 · issue TICK-2007 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<h1>One main workflow per kind of ticket</h1>
+<blockquote><strong>The decision.</strong> Each kind of ticket gets one drawing. Boxes are the states a ticket can be in, and arrows are the allowed moves. An administrator sets on each arrow who may make the move, or closes it, and sets there whether it needs approval. <strong>"Only Purchasing" stops everyone else, also when they edit the ticket directly.</strong> The one exception is an automatic workflow that the administrator names on the arrow. The drawing shows settings we already have. Only the rules on the arrows are new.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>An administrator can see and set the whole path of a kind of ticket, such as a purchase request, in one place. Staff can see where a ticket is on that path. We call this path the main workflow.</td></tr>
+<tr><td><strong>Today</strong></td><td>The path is set in four places: the states and moves, who may edit, the buttons that change a ticket, and the automatic steps. Nobody can see the whole. There are no approvals yet; a separate decision adds them. An administrator can't add a state or a move on screen, and can't say "only Purchasing may do this".</td></tr>
+<tr><td><strong>What's new</strong></td><td>A drawing for each kind of ticket, and a list in which you can do the same things. Forms to add a state or a move. On each arrow, a rule that says who may make the move, or that it is closed. Once approvals exist, the drawing also shows and sets who must approve. We expect the rule to hold because it is checked in the one place through which every change of a ticket is saved, and the database, where tickets are stored, refuses a move that skipped the check.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> set it up. <strong>Staff</strong> see the drawing on their tickets, and no longer see moves they can't make. <strong>Customers</strong> see nothing new. <strong>Companies that set no rule</strong> get the drawing too, and otherwise keep working as they do today.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A wrong rule can stop all tickets of one kind until an administrator corrects it. If an administrator allows an automatic workflow (a series of steps that runs by itself) to make a move, someone who may not make the move can cause it by starting that workflow. The drawing says so. A state can't be deleted or renamed once it is added.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Someone builds the purchase request from section 2 on screen, using only the keyboard. A purchase request then goes through it, including one "no" from an approver and a second try. Tests try each way listed in section 4 to get around a limit, and each must be refused.</td></tr>
+</table>
+
+<h2>2. Your sample: what works when</h2>
+<p>This is the purchase request you confirmed. We build it in two parts.</p>
+<figure>
+<svg viewBox="0 0 860 330" role="img" aria-label="The purchase request after part 1" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="14" fill="#1f2328"><defs><marker id="m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker></defs><path d="M100 75H196" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><path d="M326 75H438" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><path d="M598 75H722" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><path d="M518 102V236" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><path d="M448 265H262V104" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><path d="M786 102V156" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><path d="M786 212V256" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m1)"/><rect x="10" y="48" width="90" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="55.0" y="80.0" text-anchor="middle" font-weight="600">New</text><rect x="198" y="48" width="128" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="262.0" y="80.0" text-anchor="middle" font-weight="600">Being checked</text><rect x="440" y="48" width="158" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="519.0" y="71.0" text-anchor="middle" font-weight="600">Waiting for</text><text x="519.0" y="89.0" text-anchor="middle" font-weight="600">approval</text><rect x="724" y="48" width="124" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="786.0" y="80.0" text-anchor="middle" font-weight="600">Approved</text><rect x="724" y="158" width="124" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="786.0" y="190.0" text-anchor="middle" font-weight="600">Ordered</text><rect x="724" y="258" width="124" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="786.0" y="290.0" text-anchor="middle" font-weight="600">Closed</text><rect x="450" y="238" width="138" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="519.0" y="270.0" text-anchor="middle" font-weight="600">Not approved</text><text x="430" y="20" text-anchor="middle" font-size="12.5">Every arrow: anyone who may edit the ticket can make this move</text></svg>
+<figcaption><strong>After part 1:</strong> an administrator can build and see all seven boxes and seven arrows, and each ticket shows where it is. <strong>But nothing is protected yet:</strong> anyone who may edit the ticket can also move it to "Approved", as they can today.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 860 330" role="img" aria-label="The purchase request after part 2" font-family="Segoe UI,Helvetica,Arial,sans-serif" font-size="14" fill="#1f2328"><defs><marker id="m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#59636e"/></marker></defs><path d="M100 75H196" fill="none" stroke="#59636e" stroke-width="1.75" stroke-dasharray="6 5" marker-end="url(#m2)"/><path d="M326 75H438" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m2)"/><path d="M598 75H722" fill="none" stroke="#59636e" stroke-width="4"  marker-end="url(#m2)"/><path d="M518 102V236" fill="none" stroke="#59636e" stroke-width="1.75" stroke-dasharray="6 5" marker-end="url(#m2)"/><path d="M448 265H262V104" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m2)"/><path d="M786 102V156" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m2)"/><path d="M786 212V256" fill="none" stroke="#59636e" stroke-width="1.75"  marker-end="url(#m2)"/><rect x="10" y="48" width="90" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="55.0" y="80.0" text-anchor="middle" font-weight="600">New</text><rect x="198" y="48" width="128" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="262.0" y="80.0" text-anchor="middle" font-weight="600">Being checked</text><rect x="440" y="48" width="158" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="519.0" y="71.0" text-anchor="middle" font-weight="600">Waiting for</text><text x="519.0" y="89.0" text-anchor="middle" font-weight="600">approval</text><rect x="724" y="48" width="124" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="786.0" y="80.0" text-anchor="middle" font-weight="600">Approved</text><rect x="724" y="158" width="124" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="786.0" y="190.0" text-anchor="middle" font-weight="600">Ordered</text><rect x="724" y="258" width="124" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="786.0" y="290.0" text-anchor="middle" font-weight="600">Closed</text><rect x="450" y="238" width="138" height="54" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="519.0" y="270.0" text-anchor="middle" font-weight="600">Not approved</text><text x="148" y="62" text-anchor="middle" font-size="12.5">by itself</text><text x="382" y="44" text-anchor="middle" font-size="12.5">Only</text><text x="382" y="62" text-anchor="middle" font-size="12.5">Purchasing</text><text x="660" y="26" text-anchor="middle" font-size="12.5">1 manager,</text><text x="660" y="44" text-anchor="middle" font-size="12.5">then 2 from</text><text x="660" y="62" text-anchor="middle" font-size="12.5">Finance</text><text x="528" y="160" text-anchor="start" font-size="12.5">refused, or 7 days passed</text><text x="355" y="286" text-anchor="middle" font-size="12.5">Only Purchasing</text><text x="774" y="134" text-anchor="end" font-size="12.5">Only Purchasing</text><text x="774" y="238" text-anchor="end" font-size="12.5">Only Purchasing</text><text x="10" y="125" text-anchor="start" font-size="12.5">On arrival: assign</text><text x="10" y="142" text-anchor="start" font-size="12.5">Purchasing</text><text x="712" y="178" text-anchor="end" font-size="12.5">After 14 days:</text><text x="712" y="195" text-anchor="end" font-size="12.5">raise the priority</text></svg>
+<figcaption><strong>After part 2:</strong> the whole sample. Dashed: moves by itself. Thick: needs approval. These are sketches; the real screens are designed before they are built.</figcaption>
+</figure>
+<table>
+<tr><th>In the sample</th><th>After part 1</th><th>After part 2</th></tr>
+<tr><td>See all states and moves, and where a ticket is</td><td><span class="good">Yes</span></td><td><span class="good">Yes</span></td></tr>
+<tr><td>Add the states and moves on screen</td><td><span class="good">Yes</span>, but a move can't be closed again yet</td><td><span class="good">Yes</span>, and a new move starts closed</td></tr>
+<tr><td>A new request goes to Purchasing and moves to "Being checked" by itself</td><td>Only with a workflow that you build separately, started when a ticket is created</td><td><span class="good">Yes</span>, started when the ticket arrives in "New"</td></tr>
+<tr><td>Only Purchasing may ask, send back, order and close</td><td><span class="bad">No</span>. Anyone who may edit the ticket can</td><td><span class="good">Yes</span></td></tr>
+<tr><td>"Approved" needs 1 manager, then 2 people from Finance</td><td><span class="bad">No</span></td><td><span class="good">Yes</span>, together with the separate decision on approvals</td></tr>
+<tr><td>Refused, or 7 days without an answer: "Not approved"</td><td><span class="bad">No</span></td><td><span class="good">Yes</span></td></tr>
+<tr><td>"Fix it and try again", as often as needed</td><td>By hand</td><td><span class="good">Yes</span>. Each time, approval is asked for again</td></tr>
+<tr><td>After 14 days in "Ordered", raise the priority</td><td><span class="bad">No</span></td><td><span class="good">Yes</span>, with a small workflow</td></tr>
+</table>
+<p><strong>Part 2 builds on the decision on approvals (ADR-032).</strong> That one is accepted and fits this one, but it isn't built yet, and its check has to come first. If it later changes how approvals are checked, this decision is changed first.</p>
+
+<h2>3. Adding a move without leaving a gap</h2>
+<figure>
+<svg viewBox="0 0 800 125" role="img" aria-label="First the rule Nobody yet is saved, then the move is added and is closed, then the administrator chooses who can make it." font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs>
+<rect x="5" y="20" width="240" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="125" y="48" font-weight="600">1. Save the rule</text><text x="125" y="68">"Nobody yet"</text><text x="125" y="86">the move doesn't exist</text><path d="M245,62 L276,62" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="278" y="20" width="240" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="398" y="48" font-weight="600">2. Add the move</text><text x="398" y="68">it is closed from</text><text x="398" y="86">its first moment</text><path d="M518,62 L549,62" stroke="#59636e" fill="none" marker-end="url(#a)"/>
+<rect x="551" y="20" width="240" height="85" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="671" y="48" font-weight="600">3. Open it</text><text x="671" y="68">choose the teams, and the</text><text x="671" y="86">approval if it needs one</text></svg>
+<figcaption>The form does steps 1 and 2 with one click. If something fails in between, a rule without a move is left, and that does nothing.</figcaption>
+</figure>
+<p>In part 1 there are no rules, so the form warns above the button: <em>"As soon as you publish, anyone who may edit the ticket can make this move. You can't close or delete it yet."</em> From part 2 it says: <em>"You can't delete this later. You can close the move."</em></p>
+
+<h2>4. Why nobody gets around a limit</h2>
+<figure>
+<svg viewBox="0 0 800 230" role="img" aria-label="Every way to change a ticket passes the check in our program. An old program version skips it, and the database stops it." font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="10" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="32">A person edits or moves</text><rect x="5" y="54" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="76">A workflow or an action</text><rect x="5" y="98" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="120">AI or an installed app</text><rect x="5" y="175" width="200" height="42" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="105" y="193">An old version of our</text><text x="105" y="209">program</text>
+<path d="M205,27 L298,27" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,71 L298,71" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,115 L298,115" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="300" y="10" width="190" height="125" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="395" y="62" font-weight="600">Check in our program</text><text x="395" y="82">on the list? if not, refuse</text><text x="395" y="100">with a clear message</text><path d="M490,72 L548,72" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,196 L548,196" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="550" y="10" width="245" height="207" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="672" y="98" font-weight="600">Check in the database</text><text x="672" y="118">is the move closed?</text><text x="672" y="136">was the rule checked?</text><text x="672" y="154">if it fails, nothing is saved</text></svg>
+<figcaption>The database doesn't know who is in Purchasing. It makes sure that the program checked, and it always refuses a closed move.</figcaption>
+</figure>
+<table>
+<tr><th>Someone tries to</th><th>What happens</th></tr>
+<tr><td>Change the state with an ordinary edit instead of the button</td><td>Refused. Every change goes through the same check</td></tr>
+<tr><td>Let a workflow make the move</td><td>Refused, unless the administrator named that workflow on the arrow</td></tr>
+<tr><td>Let AI or an installed app make the move alone</td><td>Refused</td></tr>
+<tr><td>Ask for approval of a move they may not make</td><td>Refused at the last approval. The person who asked must be on the list, not only the approvers</td></tr>
+<tr><td>Make the move as an administrator who isn't on the list</td><td>Refused. They can change the rule, and that is logged</td></tr>
+<tr><td>Remove a limit with a stolen sign-in from another company's web page that shows our tickets</td><td>Refused. So are the detours: a new version of a named workflow, a new move, or any change to an action that starts a named workflow</td></tr>
+<tr><td>See or change another customer's rules</td><td>Not possible. Our security reviewer looked for a way and found none</td></tr>
+</table>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th></tr>
+<tr><td>A drawing over today's settings, with new rules on the arrows</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>A new master document from which all other settings are made</td><td><span class="bad">Rejected.</span> Every other way to change a setting would have to be closed, or they drift apart. Every existing customer would have to be converted</td></tr>
+<tr><td>Keep the rules with the states and moves</td><td><span class="bad">Rejected.</span> Every change of a team would make a new version of the whole kind of ticket</td></tr>
+<tr><td>One workflow that runs for the ticket's whole life</td><td><span class="bad">Rejected.</span> Our workflows can't go back, and if it failed, the ticket would be stuck</td></tr>
+<tr><td>Let an arrow also give people the right to edit</td><td><span class="bad">Rejected.</span> A second place that gives access is easy to get wrong</td></tr>
+<tr><td>Different approvals on two arrows into one state</td><td>Later. At first they share one rule, so that a new arrow is protected from the start</td></tr>
+<tr><td>Delete states and moves</td><td><span class="bad">Rejected.</span> Tickets could be left in a state that no longer exists. Closing does the job</td></tr>
+</table>
+
+<h2>6. What changes, and what we accept</h2>
+<p><strong>Existing tickets and workflows stay as they are.</strong> Every kind of ticket has a drawing at once. When an administrator sets the first rule, it holds for the next move of every ticket of that kind. Before that, the screen lists which workflows and actions would be refused.</p>
+<table>
+<tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
+<tr><td>A workflow named on an arrow makes the move for someone who may not, if they can start it. The arrow says so. Another company's page that shows our tickets can also publish a different workflow that starts the named one. The named one still does only what was set up for it</td><td><span class="warn">Medium</span></td><td>AI or an app can start such a workflow</td></tr>
+<tr><td>One administrator can set or lift a limit alone. It is logged. If a second administrator removes the "Nobody yet" rule in the instant before the move is added, the move arrives open, and the drawing shows it</td><td>Low</td><td>A customer wants protection from its own administrators</td></tr>
+<tr><td>In part 1, a move added by mistake can't be closed</td><td>Low</td><td>Part 2 comes more than one release later</td></tr>
+<tr><td>A wrong rule stops all tickets of a kind until it is corrected</td><td>Low</td><td>It happens once</td></tr>
+<tr><td>A workflow from an earlier visit to a state can still act after the ticket comes back</td><td>Low</td><td>A customer reports it, or later improvements start</td></tr>
+<tr><td>Someone who was saving at the moment a rule got stricter may still get through. Closing a move works at once</td><td>Low</td><td>Before we add conditions such as "under 500"</td></tr>
+<tr><td>After a return to an older version, automatic steps on limited moves keep trying until they give up</td><td>Low</td><td>We stay on the older version for long</td></tr>
+<tr><td>The database knows that a rule was checked, not that the check was right</td><td>Low</td><td>A second program can change tickets</td></tr>
+<tr><td>A drawing with very many states may be hard to read. The list still works</td><td>Low</td><td>A customer has more than 20 states</td></tr>
+</table>
+
+<h2>7. The evidence</h2>
+<p>Tried on the database version we use, and with the drawing code of today's workflow builder.</p>
+<table>
+<tr><th>Experiment</th><th>First version</th><th>Now</th></tr>
+<tr><td>An old program version makes a limited or closed move</td><td><span class="good">Refused by the database</span></td><td>Same rule</td></tr>
+<tr><td>Using one check for two moves</td><td><span class="bad">It worked, and it mustn't</span></td><td>Each check now belongs to one change. A test will prove it</td></tr>
+<tr><td>A move is closed while someone is saving</td><td><span class="good">Refused</span></td><td>Same rule</td></tr>
+<tr><td>A rule changes while someone is saving</td><td><span class="warn">The old rule was used</span></td><td>Accepted for now, see section 6</td></tr>
+<tr><td>Adding what we need to 20,000 tickets</td><td><span class="good">No ticket is rewritten</span></td><td>Same</td></tr>
+<tr><td>Drawing arrows that go back</td><td><span class="bad">All 6 ran through boxes</span></td><td>With a rough fix, 5 of 6 were clean. Part 1 must get all of them right</td></tr>
+</table>
+<p><strong>Not tried yet:</strong> the real program, because none of it is built; the order in section 3; and how much time the check adds when a ticket moves. The task that builds it measures that.</p>
+
+<h2>8. Left for later</h2>
+<p>Drawing by hand, conditions such as "under 500 needs no approval", different approvals per arrow, and the drawing for customers. None of them has been decided.</p>
+<p class="src">The decision in full: <a href="ADR-034-one-main-workflow-per-record-type.md">ADR-034</a>. Proposal, reviews and checks: <code>docs/adr/ADR-034/</code>.</p>
+</main></body></html>

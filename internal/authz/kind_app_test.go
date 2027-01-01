@@ -25,7 +25,7 @@ func TestKindAppGetsNothingFromThePlanner(t *testing.T) {
 				to = `"to":["closed"],`
 			}
 			pol := ptDoc(t, fmt.Sprintf(`{"format":2,"conditions":[],"policies":[{"name":"p","ops":[%q],%s"when":%s}]}`, op, to, when))
-			for kind, want := range map[string]bool{"app": false, identity.PrincipalKindUser: true} {
+			for kind, want := range map[string]bool{identity.PrincipalKindApp: false, identity.PrincipalKindUser: true} {
 				p := identity.Principal{PrincipalID: id, Kind: kind}
 				if got := len(plan(pol, p, op)) > 0; got != want {
 					t.Errorf("rule %s, op %s, kind %s: planned = %v, want %v", name, op, kind, got, want)

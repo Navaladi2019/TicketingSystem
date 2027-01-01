@@ -1,0 +1,28 @@
+                                                       version                                                        
+----------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+1 loop arrow, old code (no proof): expect move_not_checked
+ERROR:  move_not_checked
+2 loop arrow, new code: expect UPDATE 1
+UPDATE 1
+3 an old proof does not carry over: back by an unguarded arrow, then old code again: expect UPDATE 1, then move_not_checked
+UPDATE 1
+ERROR:  move_not_checked
+4 exempt arrow into approved, old code: expect move_not_checked
+5 exempt arrow into approved, new code: expect UPDATE 1
+ERROR:  move_not_checked
+UPDATE 1
+6 other arrow into approved with no rule of its own, even with a proof: expect approval_required
+ERROR:  approval_required
+7 same arrow with the approved request: expect UPDATE 1
+UPDATE 1
+8 closed arrow, even with a proof: expect move_closed
+9 save that keeps the state: expect UPDATE 1
+ERROR:  move_closed
+UPDATE 1
+10 arrow without any rule: expect UPDATE 1
+UPDATE 1
+11 wrong tenant setting: expect no row changed
+UPDATE 0

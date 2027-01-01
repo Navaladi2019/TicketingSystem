@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012-E8 explained: switching AI off also stops AI agents that are already working</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-012-E8 · issue TICK-2004 · corrects ADR-012</span>
+<h1>Switching AI off also stops AI agents that are already working</h1>
+<blockquote><strong>The decision.</strong> An AI agent (a program that reads a ticket and suggests what to do) gets its answers from an AI model, a service that it sends ticket text to. It now asks "is AI still on, and is my model still in the region the customer allows?" before every such request, not only when it starts. If the answer is no, it sends nothing, and the ticket goes on by the steps the administrator chose for errors.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>When an administrator switches AI off, no new request with ticket text should go to the AI model (the service that reads the text and answers). When they change the region (the part of the world where the AI model may run), no more text should go to the old one.</td></tr>
+<tr><td><strong>Today</strong></td><td>Both settings are checked once, when an AI agent (a program that reads a ticket and suggests what to do) starts work. One agent can send several requests. An agent can wait up to 30 days for a person's answer. If AI is switched off in that time, the agent can still send ticket text afterwards. No customer is affected, because no customer can use agents yet.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The agent checks both settings before every request. We expect this to work because every request to the model goes through one place in our code, and the check goes there. A test that runs on every code change will fail if someone adds a second way.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators:</strong> "off" takes effect for agents that are already working too. The settings page will say so before they save either setting. <strong>People who work on tickets:</strong> suggestions that already wait stay open and can be accepted. If the agent needs the model again after that, it ends, and the ticket's workflow (its automatic series of steps) goes on by the path the administrator drew for errors, for example "give it to a person". <strong>Customers who don't change these settings</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A request that is already on its way can't be called back. It can take up to about two minutes to finish. Changing the region ends every agent whose model runs elsewhere, when it next needs the model. Nothing restarts it; its ticket goes on by the path for errors.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>First, a test switches AI off between two requests of an agent and counts what arrives at a stand-in model: one request, and no second. At the end, before customers can use agents, tests must also show that nothing new is sent after the region changes, when a failed request would be tried again, and when the switch comes during a request.</td></tr>
+</table>
+
+<h2>2. What happens before each request</h2>
+<figure>
+<svg viewBox="0 0 760 250" role="img" aria-label="Before each request the agent checks whether AI is on and the model is in the allowed region. If yes, the request is sent. If no, nothing is sent and the workflow takes the path for errors.">
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#59636e"/></marker></defs>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328">
+<rect x="10" y="92" width="180" height="62" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="100" y="118">The agent needs</text><text x="100" y="136">the AI model</text>
+<rect x="270" y="84" width="200" height="78" rx="8" fill="#ddf4ff" stroke="#0969da"/><text x="370" y="110" font-weight="700">Check, every time</text><text x="370" y="130">AI on? Model in the</text><text x="370" y="147">allowed region?</text>
+<rect x="550" y="25" width="200" height="56" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="650" y="49">The request is sent,</text><text x="650" y="67">at most 2 minutes</text>
+<rect x="550" y="165" width="200" height="56" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="650" y="189">Nothing is sent,</text><text x="650" y="207">path for errors</text>
+<text x="500" y="78">yes</text><text x="500" y="186">no</text></g>
+<g stroke="#59636e" fill="none" marker-end="url(#a)"><path d="M190,123 L267,123"/><path d="M470,110 L547,58"/><path d="M470,138 L547,188"/></g>
+</svg>
+<figcaption>Today this check is made only when the agent starts.</figcaption>
+</figure>
+
+<h2>3. Four situations</h2>
+<table>
+<tr><th>AI is switched off …</th><th>What happens</th></tr>
+<tr><td>while the agent is between two requests</td><td>The next request isn't sent. The workflow takes the path for errors</td></tr>
+<tr><td>while a request is on its way</td><td>It can finish, for up to about two minutes. We keep the answer and its cost, and a suggestion in it may still be accepted</td></tr>
+<tr><td>while a suggestion waits for a person</td><td>The suggestion stays. If it is accepted, the action runs. Only an agent that would then need the model again ends with the path for errors. The first agent we ship, which sorts new tickets, never does, because it suggests only once</td></tr>
+<tr><td>and on again</td><td>An agent that needed no request in between carries on. One that tried has ended and doesn't come back</td></tr>
+</table>
+
+<h2>4. Options we considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Check both settings before every request</td><td class="good">Chosen</td></tr>
+<tr><td>Let running agents finish, and say so on the settings page</td><td>Rejected. Text could leave up to 30 days after "off", or go to a region the customer has just ruled out.</td></tr>
+<tr><td>End all agents and suggestions at once</td><td>Rejected. It throws away decisions that people still have to make and keeps no more text back.</td></tr>
+<tr><td>Pause agents until AI is on again</td><td>Rejected. Tickets could wait with no end.</td></tr>
+<tr><td>Make "off" wait for requests on their way</td><td>Rejected. The text leaves just the same, and saving would take up to two minutes.</td></tr>
+</table>
+
+<h2>5. The fix</h2>
+<p>A small code change, not built yet: two more values in a database query that each request already makes, and an automatic test that only one part of our code talks to the AI model. No stored data changes and nothing has to be migrated. It must be in place before customers can use AI agents.</p>
+<p>The settings page, the description of our programming interface and the handbook will say: "A request that is already on its way can still finish, for up to about two minutes."</p>
+
+<h2>6. What we accept</h2>
+<table>
+<tr><th>Risk</th><th>Owner</th><th>We look again when</th></tr>
+<tr><td>A request that was checked just before the switch can still reach the model, or the old region, for up to two minutes</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>A customer needs a hard cut-off</td></tr>
+<tr><td>A region change ends the work of every agent whose model runs elsewhere, and nothing restarts it</td><td>Solution Architect</td><td>Customers report lost work</td></tr>
+<tr><td>Another company's page or program that a customer has allowed can already switch AI off. Now that also stops running agents. It can't switch AI on</td><td>Security &amp; Multi-Tenancy Reviewer</td><td>Somebody misuses it</td></tr>
+</table>
+<p><strong>Still open:</strong> later, AI may act without asking a person. Whether it may do so while AI is off must be decided before that feature opens.</p>
+
+<h2>7. Evidence</h2>
+<table>
+<tr><th>What was tested</th><th>Result</th></tr>
+<tr><td>AI switched off while an agent works, with today's code (Security)</td><td class="bad">The next request still went out</td></tr>
+<tr><td>A model that never answers, with our real time limits (Technical Architect)</td><td class="good">We closed the connection after 120 seconds</td></tr>
+<tr><td>A model that answers one character at a time, with the same limits</td><td class="good">Also closed after 120 seconds</td></tr>
+<tr><td>Three attempts in a row, with shorter limits</td><td class="good">Three separate requests, each closed at its limit, so each can be checked</td></tr>
+</table>
+<p>The new check has no test results yet, because it isn't built. The exact rules and its twelve tests are in <a href="ADR-012-E8-ai-settings-before-every-call.md">ADR-012-E8</a>; the <a href="ADR-012/E8/spikes/request-cancelled/README.md">time limit test</a> is archived beside it.</p>
+</main></body></html>
