@@ -444,6 +444,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>app_installation</code></td>
+<td>-</td>
+<td>all columns</td>
+<td><code>tenant_id</code>, <code>id</code>, <code>kind</code>, <code>app_key</code>, <code>agent_key</code>, <code>display_name</code>, <code>principal_id</code>, <code>principal_kind</code>, <code>scopes</code>, <code>rate_limit_share</code>, <code>installed_by</code></td>
+<td><code>display_name</code>, <code>scopes</code>, <code>state</code>, <code>rate_limit_share</code>, <code>version</code>, <code>updated_at</code></td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>audit_chain_head</code></td>
 <td><a href="../database/audit.html">audit</a></td>
 <td>all columns</td>
@@ -711,8 +719,8 @@ holds the whole list.</p>
 <td><code>principals</code></td>
 <td><a href="../database/identity.html">identity</a></td>
 <td>all columns</td>
-<td>-</td>
-<td><code>enabled</code>, <code>email</code>, <code>display_name</code></td>
+<td><code>tenant_id</code>, <code>id</code>, <code>kind</code>, <code>enabled</code>, <code>display_name</code>, <code>synced_at</code></td>
+<td><code>enabled</code>, <code>email</code>, <code>display_name</code>, <code>deleted_at</code></td>
 <td>-</td>
 </tr>
 <tr>
@@ -820,6 +828,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>scoped_token</code></td>
+<td>-</td>
+<td>all columns</td>
+<td><code>tenant_id</code>, <code>id</code>, <code>token_hash</code>, <code>audience</code>, <code>installation_id</code>, <code>principal_id</code>, <code>installation_kind</code>, <code>scopes</code>, <code>issued_by</code>, <code>expires_at</code></td>
+<td><code>expires_at</code>, <code>revoked_at</code>, <code>last_used_at</code></td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>tenant_adapter</code></td>
 <td><a href="../database/secret-store.html">secret-store</a></td>
 <td>all columns</td>
@@ -902,7 +918,7 @@ holds the whole list.</p>
 <tr>
 <td><code>tenants</code></td>
 <td><a href="../database/tenancy.html">tenancy</a></td>
-<td><code>id</code>, <code>state</code>, <code>time_zone</code>, <code>display_name</code>, <code>access_two_person</code></td>
+<td><code>id</code>, <code>state</code>, <code>time_zone</code>, <code>display_name</code>, <code>access_two_person</code>, <code>address_label</code></td>
 <td>-</td>
 <td><code>time_zone</code>, <code>display_name</code>, <code>access_two_person</code></td>
 <td>-</td>
@@ -958,7 +974,7 @@ holds the whole list.</p>
 </tbody>
 </table>
 <p>Functions: <code>public.acl2_bad(text,text)</code> (EXECUTE), <code>public.acl2_cond_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_expr(jsonb,text)</code> (EXECUTE), <code>public.acl2_id_pointers(jsonb)</code> (EXECUTE), <code>public.acl2_ids_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_max_under_sets()</code> (EXECUTE), <code>public.acl2_member_of_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_name_ok(text)</code> (EXECUTE), <code>public.acl2_problem(jsonb)</code> (EXECUTE), <code>public.acl2_rules_valid(jsonb)</code> (EXECUTE), <code>public.acl2_seg(text)</code> (EXECUTE), <code>public.acl2_under_key(jsonb)</code> (EXECUTE), <code>public.acl2_under_problem(jsonb,text)</code> (EXECUTE), <code>public.acl2_under_union(text,text)</code> (EXECUTE), <code>public.acl2_unknown_key(jsonb,text,text[])</code> (EXECUTE), <code>public.acl_cond_valid(jsonb)</code> (EXECUTE), <code>public.acl_masks_valid(jsonb)</code> (EXECUTE), <code>public.acl_rules_valid(jsonb)</code> (EXECUTE), <code>public.acl_subject_valid(jsonb)</code> (EXECUTE), <code>public.acl_uuids_valid(jsonb)</code> (EXECUTE), <code>public.record_field_coerce(jsonb,text)</code> (EXECUTE).</p>
-<p>Writes audited tables <code>access_change_request</code>, <code>acl_versions</code>, <code>agent_version</code>, <code>ai_model_config</code>, <code>comments</code>, <code>embedding_client</code>, <code>entity_action_versions</code>, <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>external_access_settings</code>, <code>external_customer</code>, <code>external_customer_domain</code>, <code>number_format_versions</code>, <code>number_formats</code>, <code>numbering_epochs</code>, <code>record_links</code>, <code>record_shares</code>, <code>records</code>, <code>tenant_adapter</code>, <code>tenant_ai_settings</code>, <code>tenant_secret</code>, <code>tenant_theme</code>, <code>workflow_definition_versions</code>, <code>workflow_definitions</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
+<p>Writes audited tables <code>access_change_request</code>, <code>acl_versions</code>, <code>agent_version</code>, <code>ai_model_config</code>, <code>app_installation</code>, <code>comments</code>, <code>embedding_client</code>, <code>entity_action_versions</code>, <code>entity_definition_versions</code>, <code>entity_definitions</code>, <code>external_access_settings</code>, <code>external_customer</code>, <code>external_customer_domain</code>, <code>number_format_versions</code>, <code>number_formats</code>, <code>numbering_epochs</code>, <code>record_links</code>, <code>record_shares</code>, <code>records</code>, <code>tenant_adapter</code>, <code>tenant_ai_settings</code>, <code>tenant_secret</code>, <code>tenant_theme</code>, <code>workflow_definition_versions</code>, <code>workflow_definitions</code>, so <code>nava-db migrate</code> also grants it INSERT on the R10 <code>audit_log</code> columns and SELECT on the commit-check columns, generated from <code>db/audited-tables.yaml</code>.</p>
 <h4 id="navaauditreader"><code>nava_audit_reader</code></h4>
 <table>
 <thead>
@@ -1757,6 +1773,14 @@ holds the whole list.</p>
 <td>-</td>
 </tr>
 <tr>
+<td><code>app_installation</code></td>
+<td>-</td>
+<td><code>tenant_id</code>, <code>id</code>, <code>principal_id</code>, <code>kind</code>, <code>agent_key</code>, <code>scopes</code>, <code>state</code></td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
 <td><code>audit_chain_head</code></td>
 <td><a href="../database/audit.html">audit</a></td>
 <td>all columns</td>
@@ -2169,6 +2193,13 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td>true</td>
 </tr>
 <tr>
+<td><code>app_installation</code></td>
+<td>audited</td>
+<td><code>nava_app</code></td>
+<td><code>app_installation</code></td>
+<td>true</td>
+</tr>
+<tr>
 <td><code>comments</code></td>
 <td>audited</td>
 <td><code>nava_app</code></td>
@@ -2535,7 +2566,7 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <tr>
 <td><code>principals</code></td>
 <td>exempt</td>
-<td>Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8). External rows (ADR-017) are written by nava_portal at sign-in, which also saves a changed address at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1), and by nava-core's audited administrator routes (subject external_user).</td>
+<td>Mirror of the identity provider written by group sync (T16); Keycloak holds the source and its event log. R2 has no subject type for it (I8). External rows (ADR-017) are written by nava_portal at sign-in, which also saves a changed address at a company sign-in, whose source is the company's system (ADR-017-E5 E5-1), and by nava-core's audited administrator routes (subject external_user). App and agent rows (ADR-025) are written by nava-core with their installation (subject app_installation).</td>
 <td>-</td>
 <td>-</td>
 </tr>
@@ -2606,6 +2637,13 @@ columns <code>nava_app</code> may write (AR-TICK-1517-01).</p>
 <td><code>schema_backfills</code></td>
 <td>exempt</td>
 <td>Schema backfill job state; each record rewrite is audited by the pipeline (ADR-009 D4).</td>
+<td>-</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>scoped_token</code></td>
+<td>exempt</td>
+<td>Purge deletes expired keys without an entry, and every key change raises the installation's version, which needs one (ADR-025 D15). The application raises it, not the database (TICK-1686).</td>
 <td>-</td>
 <td>-</td>
 </tr>
@@ -2745,7 +2783,7 @@ and shows CI-A3 fail, and the real manifest and grants pass.</p>
 <h3>ADR ADR-023</h3><ul><li><a href="../adr/adr-023-a1.html">ADR-023-A1: connections, an app&#x27;s calls to outside systems</a></li><li><a href="../adr/adr-023-e1.html">ADR-023-E1: the key again for changed operations</a></li><li><a href="../adr/adr-023.html">ADR-023: connectors and stored secrets</a></li><li><a href="../adr/adr-026.html">ADR-026: apps platform</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../database/migrations.html">Migration history</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/secret-store.html">Secrets and connectors</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/15-stored-secrets.html">15. Stored secrets: who can lock and unlock</a></li><li><a href="../stories/s85.html">S85: A safe place for other systems&#x27; keys, and connectors a customer can switch on</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/connectors.html">Connectors</a></li><li><a href="../system/nava-core.html">nava-core</a></li><li><a href="../system/nava-db.html">nava-db (db-roles, migrate: one-shot)</a></li><li><a href="../system/nava-secrets.html">nava-secrets</a></li></ul>
 <h3>ADR ADR-024</h3><ul><li><a href="../adr/adr-012-a3.html">ADR-012-A3: one exit from an AI step</a></li><li><a href="../adr/adr-019-e2.html">ADR-019-E2: four rules of named actions</a></li><li><a href="../adr/adr-019-e3.html">ADR-019-E3: a workflow&#x27;s refused action, and who sees it</a></li><li><a href="../adr/adr-021-e1.html">ADR-021-E1: a saved position never goes backwards</a></li><li><a href="../adr/adr-024-a1.html">ADR-024-A1: a workflow step that calls an app</a></li><li><a href="../adr/adr-024-a2.html">ADR-024-A2: all workflow activity on a ticket</a></li><li><a href="../adr/adr-024-e1.html">ADR-024-E1: a stop also ends the agent run</a></li><li><a href="../adr/adr-024-e2.html">ADR-024-E2: late attempts that the fence accepts</a></li><li><a href="../adr/adr-024-e3.html">ADR-024-E3: a repeated walk keeps its first answer</a></li><li><a href="../adr/adr-024-e4.html">ADR-024-E4: a failed run hides the choice</a></li><li><a href="../adr/adr-024.html">ADR-024: workflow builder and run view</a></li><li><a href="../adr/adr-034.html">ADR-034: one main workflow per kind of ticket</a></li><li><a href="../database/audit.html">Audit log and seal chain</a></li><li><a href="../database/idempotency.html">Idempotency</a></li><li><a href="../database/outbox.html">Outbox</a></li><li><a href="../database/records.html">Records</a></li><li><a href="../database/rls.html">Row-level security</a></li><li><a href="../database/workflow-state.html">Workflow state</a></li><li><a href="../security/04-database.html">4. Database: RLS, owner and roles</a></li><li><a href="../security/05-temporal.html">5. Temporal: workflow id, worker guard, Authorizer</a></li><li><a href="../security/09-acl-masks-read.html">9. ACL and field masks on the read side</a></li><li><a href="../stories/s36.html">S36: Running workflows number their signals and save their position</a></li><li><a href="../stories/s80.html">S80: Named actions on a record type, and why a record changed</a></li><li><a href="../stories/s87.html">S87: Draw a workflow on a screen, or build it by keyboard</a></li><li><a href="../stories/s88.html">S88: A board of a workflow&#x27;s runs, and Retry for a failed run</a></li><li><a href="../stories/s89.html">S89: See a ticket&#x27;s workflows, open a run, and stop it</a></li><li><a href="../stories/s90.html">S90: Draft, check, publish and switch off a workflow through the API</a></li><li><a href="../system/api-errors.html">API errors, strict JSON bodies and the request chain</a></li><li><a href="../system/console-admin.html">The admin console</a></li><li><a href="../system/console-workspace.html">The fulfiller workspace</a></li><li><a href="../system/core-cascades.html">Core: cascade bounds (I9)</a></li><li><a href="../system/core-masks.html">Core: field masks on read and write</a></li><li><a href="../system/core-write-pipeline.html">Core: record write pipeline (write, read, list)</a></li><li><a href="../system/nava-relay.html">nava-relay</a></li><li><a href="../system/nava-worker.html">nava-worker</a></li><li><a href="../tour/08-workflows.html">8. Workflows</a></li><li><a href="../workflows/date-sweep.html">Date sweep (date.sweep)</a></li><li><a href="../workflows/named-actions.html">Named actions</a></li><li><a href="../workflows/nava-interpreter.html">Workflow interpreter (nava.interpreter)</a></li><li><a href="../workflows/outbox-relay-worker.html">Outbox, relay and worker: the durable path</a></li><li><a href="../workflows/run-check.html">Hourly run check (run.check)</a></li></ul>
 </section>
-<footer><p class="hb-footer">Content generated against main @ 7147b40ef915 (2027-01-01)</p></footer>
+<footer><p class="hb-footer">Content generated against main @ a645bd9cd8dc (2027-01-01)</p></footer>
 </main>
 <script src="../assets/search-index.js"></script>
 <script src="../assets/handbook.js"></script>
