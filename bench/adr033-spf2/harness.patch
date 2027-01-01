@@ -40,10 +40,10 @@ index d825da22e6..5aac764515 100644
  const perfSchema = `{
 diff --git a/internal/server/records_perf_spf2_integration_test.go b/internal/server/records_perf_spf2_integration_test.go
 new file mode 100644
-index 0000000000..1a11b4dfb7
+index 0000000000..d9a898b429
 --- /dev/null
 +++ b/internal/server/records_perf_spf2_integration_test.go
-@@ -0,0 +1,1585 @@
+@@ -0,0 +1,1656 @@
 +//go:build integration && perf
 +
 +// SP-F2 of ADR-033 (TICK-2021): do 32 file transfers at once slow down
@@ -113,7 +113,8 @@ index 0000000000..1a11b4dfb7
 +
 +	spf2StaffPlaces, spf2OutsidePlaces = 22, 10
 +	spf2Places                         = spf2StaffPlaces + spf2OutsidePlaces
-+	spf2Few                            = 30               // fewer running at a sample: a flag
++	spf2Few                            = 30               // fewer requests open at a sample: a flag
++	spf2Moving                         = 28               // fewer moving bytes, in the median of a round: a flag, and no proof of a pass
 +	spf2FilesEach                      = 4                // files per person to download
 +	spf2Late                           = 30 * time.Second // more than this over plan: the machine was paused
 +)
@@ -765,6 +766,7 @@ index 0000000000..1a11b4dfb7
 +	PoolWait  map[string]float64 `json:"pool_wait_ms"`
 +	Up        int64              `json:"files_up"`
 +	Down      int64              `json:"files_down"`
++	Failed    int64              `json:"failed_transfers"` // reservations and deletions included
 +	Hashed    int64              `json:"blocks_hashed"`
 +	Checked   int64              `json:"blocks_checked"`
 +	MBUp      float64            `json:"mb_s_up"`
@@ -1009,10 +1011,14 @@ index 0000000000..1a11b4dfb7
 +		out.Flags = append(out.Flags, "other containers: "+strings.Join(in, " "))
 +	}
 +	if l != nil {
-+		failed := l.errors.Load()
++		out.Failed = l.errors.Load()
 +		l.end()
-+		if failed > 0 {
-+			out.Flags = append(out.Flags, fmt.Sprintf("%d failed transfers, last: %v", failed, l.errorText.Load()))
++		if out.Failed > 0 {
++			out.Flags = append(out.Flags, fmt.Sprintf("%d failed transfers, last: %v", out.Failed, l.errorText.Load()))
++		}
++		// A request that waits for a database connection is open, but moves nothing.
++		if spf2MedianActive(out.Load) < spf2Moving {
++			out.Flags = append(out.Flags, "fewer than 28 transfers moving bytes in the median")
 +		}
 +		if slices.ContainsFunc(out.Load, func(s spf2Second) bool { return s.Running < spf2Few }) || len(out.Load) == 0 {
 +			out.Flags = append(out.Flags, "fewer than 30 transfers running at some second")
@@ -1043,6 +1049,18 @@ index 0000000000..1a11b4dfb7
 +	out.Errors, out.ErrorText = b.errors, b.errorText
 +	out.Saves, out.P50, out.P95, out.P99 = len(b.lat), pct(b.lat, .5), pct(b.lat, .95), pct(b.lat, .99)
 +	return out
++}
++
++func spf2MedianActive(ss []spf2Second) float64 {
++	if len(ss) == 0 {
++		return 0
++	}
++	a := make([]int64, len(ss))
++	for i, s := range ss {
++		a[i] = s.Active
++	}
++	slices.Sort(a)
++	return float64(a[(len(a)-1)/2]+a[len(a)/2]) / 2
 +}
 +
 +// pair runs today against itself in blocks A B B A: the noise.
@@ -1211,7 +1229,7 @@ index 0000000000..1a11b4dfb7
 +		t.Logf("%s is there already", unit)
 +		return
 +	}
-+	f, err := os.Create(path + ".part")
++	f, err := spf2Part(path)
 +	if err != nil {
 +		t.Fatal(err)
 +	}
@@ -1229,6 +1247,18 @@ index 0000000000..1a11b4dfb7
 +		t.Fatal(err)
 +	}
 +	t.Logf("%s is complete", unit)
++}
++
++// spf2Part opens a new .part file. What a cut left of the last one keeps its
++// rows under another name: the unit runs again, but nothing measured is lost.
++func spf2Part(path string) (*os.File, error) {
++	part := path + ".part"
++	if old, err := os.Stat(part); err == nil && old.Size() > 0 {
++		if err := os.Rename(part, path+".cut-"+time.Now().UTC().Format("20060102T150405.000")); err != nil {
++			return nil, err
++		}
++	}
++	return os.Create(part)
 +}
 +
 +// TestSPF2Todo prints what is missing in NAVA_SPF2_OUT, for run.sh.
@@ -1262,6 +1292,9 @@ index 0000000000..1a11b4dfb7
 +	blocks, block, files, runs := 96, 5*time.Second, []int{20000, 50000}, 200
 +	if dry { // the same code on small data; its times mean nothing
 +		clients, rounds, d, blocks, block, files, runs = 2, 2, 4*time.Second, 8, 200*time.Millisecond, []int{200, 500}, 5
++		if os.Getenv("NAVA_SPF2_SMOKE") == "1" { // the slot's clients, and time for files of 25 MiB
++			clients, d = perfEnvInt("NAVA_PERF_CLIENTS", 8), 10*time.Second
++		}
 +	}
 +	began := time.Now()
 +	e := newSPF2Env(t, clients)
@@ -1362,6 +1395,44 @@ index 0000000000..1a11b4dfb7
 +	}
 +	if after[spf2One] != 2 || after[spf2Two] != 2 {
 +		t.Fatalf("today follows %v, want each of the others twice", after)
++	}
++}
++
++func TestSPF2MedianActive(t *testing.T) {
++	// SP-F2's first trial, two processes: 32 open, and the median moving was 11.
++	for want, active := range map[float64][]int64{0: nil, 11: {13, 5, 10, 12}, 28: {32, 2, 28}} {
++		var ss []spf2Second
++		for _, a := range active {
++			ss = append(ss, spf2Second{Running: 32, Active: a})
++		}
++		if got := spf2MedianActive(ss); got != want {
++			t.Errorf("median of %v = %v, want %v", active, got, want)
++		}
++	}
++}
++
++func TestSPF2CutKeepsRows(t *testing.T) {
++	dir := t.TempDir()
++	write := func(row string) {
++		f, err := spf2Part(filepath.Join(dir, "rounds.jsonl"))
++		if err != nil {
++			t.Fatal(err)
++		}
++		if _, err := f.WriteString(row); err != nil {
++			t.Fatal(err)
++		}
++		if err := f.Close(); err != nil {
++			t.Fatal(err)
++		}
++	}
++	write("13 rounds") // and then the run is cut
++	write("from the start")
++	cut, err := filepath.Glob(filepath.Join(dir, "rounds.jsonl.cut-*"))
++	if err != nil || len(cut) != 1 {
++		t.Fatalf("kept %v, %v", cut, err)
++	}
++	if b, err := os.ReadFile(cut[0]); err != nil || string(b) != "13 rounds" {
++		t.Fatalf("kept %q, %v", b, err)
 +	}
 +}
 +

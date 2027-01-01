@@ -9,6 +9,8 @@ import statistics
 import sys
 
 LINE, ROOM = 50.0, 2.8  # ms: the budget, and what the reference machine has to spare
+MOVING = 28  # of 32 transfers, in the median of a round
+PASS, FAIL, NOT_PROVEN, NO_ROWS, RULES = "PASS", "FAIL", "PASS NOT PROVEN", "NOT COMPLETE", "THE TECHNICAL ARCHITECT RULES"
 TODAY, ONE, TWO = "today", "32 transfers, one process", "32 transfers, two processes"
 LARGE, SMALL = "create, gaps, large tenant", "create, gaps, small tenants"
 RESAMPLES = 2000
@@ -67,30 +69,110 @@ def noise_of(pair, todays):
     return max([pair] + [abs(v - mid) for v in todays])
 
 
-def verdict(today, value, noise):
-    """One table, one deployment: the 50 ms line; if today is over it, the Technical Architect rules."""
-    if value is None:
-        return "not measured"
-    if value <= LINE:
-        return "pass"
-    if today is None or today <= LINE:
-        return "**fail**"
-    over = value - today - ROOM
-    if noise is None or abs(over) <= noise:
-        how = f"not resolved against {ROOM} ms"
+def missing(r):
+    """Why a round proves no pass: its transfers or its saves are missing."""
+    out = []
+    if r["state"] != TODAY:
+        if statistics.median([x["active"] for x in r.get("load") or []] or [0]) < MOVING:
+            out.append(f"fewer than {MOVING} transfers moving bytes in the median")
+        if r["files_up"] == 0 or r["files_down"] == 0:
+            out.append("no file finished in one direction")
+        if r["failed_transfers"] > 0.01 * (r["files_up"] + r["files_down"]):
+            out.append("over 1% of the transfers failed")
+    if r["saves"] == 0:
+        out.append("no save succeeded")
+    elif r["errors"] > 0.01 * (r["saves"] + r["errors"]):
+        out.append("over 1% of the saves failed")
+    return out
+
+
+def named(rows, why):
+    """Each reason once, with its rounds."""
+    at = {}
+    for r in rows:
+        for w in why(r):
+            at.setdefault(w, []).append(r["round"])
+    return [f"{w if len(w) <= 120 else w[:117] + '...'} (round{'s' if len(n) > 1 else ''} {', '.join(map(str, n))})" for w, n in at.items()]
+
+
+def p95s(rows):
+    """Each round's p95. A round in which every save failed has none: its 0 ms isn't a time."""
+    return [r["p95_ms"] for r in rows if r["saves"] > 0]
+
+
+def judge(rows, todays, pair):
+    """One table, one deployment.
+
+    A p95 over the line stays a fail when transfers are missing: more of them
+    wouldn't make it faster. A pass needs the transfers and the saves.
+    """
+    if not rows:
+        return {"status": NO_ROWS}
+    mine, base, near = p95s(rows), p95s(todays), noise_of(pair, p95s(todays))
+    value, today = (statistics.median(v) if v else None for v in (mine, base))
+    if near is not None and mine:  # rounds under load can differ more than today's
+        near = max([near] + [abs(v - value) for v in mine])
+    lacks = named(rows, missing) + [f"today: {w}" for w in named(todays, missing)]
+    out = {"value": value, "noise": near, "missing": lacks, "detail": "",
+           "flags": [w for w in named(rows, lambda r: r.get("flags") or []) if w not in lacks],
+           "within": value is not None and near is not None and abs(value - LINE) <= near}
+    if value is None or (value <= LINE and lacks):
+        out["status"] = NOT_PROVEN
+    elif value <= LINE:
+        out["status"] = PASS
+    elif today is not None and today <= LINE:
+        out["status"] = FAIL
     else:
-        how = f"adds {'less' if over < 0 else 'more'} than {ROOM} ms"
-    return f"**today is over the line too**: {how}; the Technical Architect rules"
+        out["status"] = RULES
+        if today is None:
+            out["detail"] = "today has no p95 to compare with"
+        else:
+            over = value - today - ROOM
+            how = f"not resolved against {ROOM} ms" if near is None or abs(over) <= near else f"adds {'less' if over < 0 else 'more'} than {ROOM} ms"
+            out["detail"] = f"today is over the line too ({today:.1f} ms): {how}"
+    return out
 
 
 def overall(by_table):
-    """The issue's table: one deployment passes only if it passes for the large and the small tenants."""
-    vs = [by_table.get(LARGE, "not measured"), by_table.get(SMALL, "not measured")]
-    if all(v == "pass" for v in vs):
-        return "PASS"
-    if "**fail**" in vs:
-        return "FAIL"
-    return "NOT COMPLETE" if "not measured" in vs else "THE TECHNICAL ARCHITECT RULES"
+    """One deployment in words. It passes only if it passes for the large and the small tenants."""
+    tables = {c: by_table.get(c, {"status": NO_ROWS}) for c in (LARGE, SMALL)}
+    status = next(s for s in (FAIL, NO_ROWS, NOT_PROVEN, RULES, PASS) if any(t["status"] == s for t in tables.values()))
+    short = lambda c: c.removeprefix("create, gaps, ")
+    why = lambda key: "; ".join(f"{short(c)}: {w}" for c, t in tables.items() for w in t.get(key, []))
+    text = status
+    # A fail is within the noise only if every table that fails is; for a pass, one is enough.
+    close = [t["within"] for t in tables.values() if t["status"] == status] if status in (PASS, FAIL) else [False]
+    if (all if status == FAIL else any)(close):
+        text += ", WITHIN THE NOISE"
+    lacks, flagged = why("missing"), why("flags")
+    if status == NOT_PROVEN:
+        text += f": {lacks}"
+    elif lacks or flagged:
+        text += f", with flagged rounds: {'; '.join(w for w in (lacks, flagged) if w)}"
+    places = []
+    for c, t in tables.items():
+        if t.get("value") is None:
+            places.append(f"{short(c)}: no p95")
+            continue
+        off = LINE - t["value"]
+        places.append(f"{short(c)}: p95 {t['value']:.1f} ms, {abs(off):.1f} ms {'below' if off >= 0 else 'over'} the line, noise "
+                      + (f"{t['noise']:.1f} ms" if t["noise"] is not None else "unknown") + (f", {t['detail']}" if t["detail"] else ""))
+    return f"{text} [{'; '.join(places)}]"
+
+
+def speed(rows):
+    """MB/s in both directions, median of the rounds."""
+    return statistics.median([r["mb_s_up"] + r["mb_s_down"] for r in rows]) if rows else 0
+
+
+def smoke(folder):
+    """Whether the slot may go on: every round of the smoke run had its transfers and its saves."""
+    rounds = read(folder, "rounds-")
+    bad = [f"{r['combo']}, {r['state']}, round {r['round']}: {w}" for r in rounds for w in missing(r)]
+    if not rounds:
+        bad = ["no round"]
+    print("Smoke run: " + ("STOP\n- " + "\n- ".join(bad) if bad else f"all {len(rounds)} rounds had their transfers and saves"))
+    return 1 if bad else 0
 
 
 def flags(rows, name):
@@ -118,15 +200,17 @@ def main(folder):
         out.append((p, diff, a, b, low, high))
     combos = list(dict.fromkeys(r["combo"] for r in rounds))
     kept = {c: [r for r in rounds if r["combo"] == c and r["round"] > 0] for c in combos}
+    at = {c: {s: [r for r in kept[c] if r["state"] == s] for s in (TODAY, ONE, TWO)} for c in combos}
     for c in combos:
-        of = lambda s: [r["p95_ms"] for r in kept[c] if r["state"] == s]
-        today = statistics.median(of(TODAY)) if of(TODAY) else None
         for s in (ONE, TWO):
-            results[s][c] = verdict(today, statistics.median(of(s)) if of(s) else None, noise_of(noise.get(c), of(TODAY)))
+            results[s][c] = judge(at[c][s], at[c][TODAY], noise.get(c))
+    share = {c: f"{100 * speed(at[c][TWO]) / speed(at[c][ONE]):.0f}%" for c in combos if speed(at[c][ONE]) and at[c][TWO]}
+    moved = ", ".join(f"{c.removeprefix('create, gaps, ')} {v}" for c, v in share.items())
     if trial:
         print("**TRIAL on small data: it shows that the harness works. None of its times is a result.**")
     else:
-        print(f"**In one process: {overall(results[ONE])}. In two processes: {overall(results[TWO])}.**")
+        print(f"**In one process: {overall(results[ONE])}. In two processes: {overall(results[TWO])}"
+              f"; MB/s compared with one process: {moved or 'unknown'}.**")
 
     if pairs:
         print("\n### Noise: today against itself\n")
@@ -139,19 +223,18 @@ def main(folder):
         flags(pairs, lambda p: p["combo"])
 
     for c in combos:
-        rows = {s: [r for r in kept[c] if r["state"] == s] for s in (TODAY, ONE, TWO)}
-        rows = {s: rs for s, rs in rows.items() if rs}
-        todays = [r["p95_ms"] for r in rows.get(TODAY, [])]
+        rows = {s: rs for s, rs in at[c].items() if rs}
+        todays = p95s(rows.get(TODAY, []))
         today, near = statistics.median(todays) if todays else None, noise_of(noise.get(c), todays)
         print(f"\n### {c}\n")
         if not trial:
-            print(f"Noise of this table: {near:.2f} ms.\n" if near is not None else "Noise of this table: unknown.\n")
-            print("| State | Rounds | Saves | p50 ms | p95 ms (each round) | Added p95, ms (%) | p99 ms | Failed | Line: 50 ms |\n|---|---|---|---|---|---|---|---|---|")
+            print(f"Noise of this table: {near:.2f} ms. In the first line, a deployment's own rounds can make it larger.\n" if near is not None else "Noise of this table: unknown.\n")
+            print("| State | Rounds | Saves | p50 ms | p95 ms (each round) | Added p95, ms (%) | p99 ms | Failed | Line: 50 ms | MB/s compared with one process |\n|---|---|---|---|---|---|---|---|---|---|")
             for s, rs in rows.items():
-                v = mid(rs, lambda r: r["p95_ms"])
+                v = statistics.median(p95s(rs) or [0])
                 print(f"| {s} | {len(rs)} | {sum(r['saves'] for r in rs)} | {mid(rs, lambda r: r['p50_ms']):.1f} "
                       f"| **{v:.1f}** ({', '.join(format(r['p95_ms'], '.1f') for r in rs)}) | {added(v, today) if s != TODAY and today is not None else ''} "
-                      f"| {mid(rs, lambda r: r['p99_ms']):.1f} | {sum(r['errors'] for r in rs)} | {results[s][c] if s != TODAY else ''} |")
+                      f"| {mid(rs, lambda r: r['p99_ms']):.1f} | {sum(r['errors'] for r in rs)} | {results[s][c]['status'] if s != TODAY else ''} | {share.get(c, '') if s == TWO else ''} |")
             print()
         print("Load, over all counted rounds:\n")
         print("| State | Transfers running at a second, least / median | Seconds with fewer than 30 | Moving bytes in the server, least / median | Files up / down | Blocks hashed / checked | Seconds without a block | MB/s up / down |")
@@ -167,12 +250,13 @@ def main(folder):
                   f"| {idle} | {'(trial)' if trial else format(mid(rs, lambda r: r['mb_s_up']), '.0f') + ' / ' + format(mid(rs, lambda r: r['mb_s_down']), '.0f')} |")
         print("\nMachine, median of the counted rounds. CPU in cores; memory is the highest of any round:\n")
         parts = ["core", "core16", "files", "store", "pg", "driver"]
-        print("| State | " + " | ".join(f"CPU {p}" for p in parts) + " | Whole machine busy | Peak memory, MiB | WAL flush, ms | Waits for a connection |\n|" + "---|" * (len(parts) + 5))
+        print("| State | " + " | ".join(f"CPU {p}" for p in parts) + " | Whole machine busy | Peak memory, MiB | WAL flush, ms | Had to wait for a connection | Requests waiting for one, on average |\n|" + "---|" * (len(parts) + 6))
         for s, rs in rows.items():
             peak = ", ".join(f"{p} {max(r['peak_rss_mib'].get(p, 0) for r in rs):.0f}" for p in sorted(rs[0]["peak_rss_mib"]))
             waits = ", ".join(f"{p} {sum(r['pool_waits'].get(p, 0) for r in rs)}" for p in sorted(rs[0]["pool_waits"]))
+            queue = ", ".join(f"{p} {statistics.mean(r['pool_wait_ms'].get(p, 0) / 1000 / r['seconds'] for r in rs):.1f}" for p in sorted(rs[0]["pool_wait_ms"]))
             print(f"| {s} | " + " | ".join(f"{mid(rs, lambda r: r['cores'].get(p, 0)):.2f}" for p in parts)
-                  + f" | {mid(rs, lambda r: r['cpu_busy_percent']):.0f}% | {peak} | {mid(rs, lambda r: r['wal_sync_ms']):.2f} | {waits} |")
+                  + f" | {mid(rs, lambda r: r['cpu_busy_percent']):.0f}% | {peak} | {mid(rs, lambda r: r['wal_sync_ms']):.2f} | {waits} | {queue} |")
         print()
         flags(kept[c], lambda r: f"{r['state']}, round {r['round']}")
 
@@ -186,4 +270,6 @@ def main(folder):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
+    if sys.argv[1] == "--smoke":
+        sys.exit(smoke(sys.argv[2]))
     main(sys.argv[1])

@@ -3,7 +3,7 @@
 # tickets? Method: README.md.
 #   sh bench/adr033-spf2/run.sh check   correctness tests on small data
 #   sh bench/adr033-spf2/run.sh break   breaks the routes in five ways; each time a test must fail. break TEXT: only those named so
-#   sh bench/adr033-spf2/run.sh trial   the whole slot on small data; its times mean nothing
+#   sh bench/adr033-spf2/run.sh trial   the whole slot, smoke run included, on small data; its times mean nothing
 #   sh bench/adr033-spf2/run.sh build   test binary and images, before the slot
 #   sh bench/adr033-spf2/run.sh slot    THE MEASUREMENT. Only in the slot, with NAVA_SPF2_SLOT=1
 #   sh bench/adr033-spf2/run.sh status  what is missing
@@ -51,13 +51,13 @@ cleanup() {
 }
 # program NAME CPUS [docker flags --] TEST: the one test binary in a container.
 program() {
-    part=$1 cpus=$2
+    part=$1 limit=$2 # not "cpus": sh has no local variables, and that one is stack's
     shift 2
     flags=""
     while [ "$1" != -- ]; do flags="$flags $1"; shift; done
     shift
     # shellcheck disable=SC2086 # words on purpose
-    docker run --name "$name-$part" --network "$name" --cpus "$cpus" $flags --env-file "$(native "$root/bin/spf2/run/env")" \
+    docker run --name "$name-$part" --network "$name" --cpus "$limit" $flags --env-file "$(native "$root/bin/spf2/run/env")" \
         -v "$(native "$root/bin/spf2"):/spf2" -v "$(native "$here"):/bench:ro" -v "$(native "$out"):/out" \
         -v /var/run/docker.sock:/var/run/docker.sock -w /spf2/src/internal/server \
         "$golang" /spf2/spf2.test -test.v -test.count=1 -test.timeout 8h -test.run "$1"
@@ -78,7 +78,7 @@ NAVA_SPF2_DIR=/bench
 NAVA_SPF2_CONFIG=/spf2/run/serve.json
 NAVA_SPF2_OUT=/out
 ENV
-    env | grep -E '^(NAVA_PERF_|NAVA_SPF2_(FILE_BYTES|DRY|SLOT)=)' >> "$root/bin/spf2/run/env" || true
+    env | grep -E '^(NAVA_PERF_|NAVA_SPF2_(FILE_BYTES|DRY|SMOKE|SLOT)=)' >> "$root/bin/spf2/run/env" || true
     docker network create "$name" >/dev/null
     docker volume create "$name-files" >/dev/null
     program driver 2 --rm -- '^TestSPF2Cert$' >/dev/null
@@ -93,6 +93,13 @@ serve() { # the same program three times; only two of them work in any state
     program core "$cpus" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=20 -- '^TestSPF2Serve$' >/dev/null
     program core16 "$cpus" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=16 -- '^TestSPF2Serve$' >/dev/null
     program files "$cpus" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=4 -- '^TestSPF2Serve$' >/dev/null
+}
+limits() { # the CPUs each container really may use, on record; stops if one isn't as asked
+    for p in pg store core core16 files; do
+        got=$(docker inspect -f '{{.HostConfig.NanoCpus}}' "$name-$p")
+        echo "CPU limit of $p: $((got / 1000000000)) (0: none)"
+        [ "$got" = "$((cpus * 1000000000))" ] || { echo "$name-$p has a limit of $got ns, not $cpus CPUs" >&2; exit 1; }
+    done
 }
 small() { # small data, for check and trial
     NAVA_SPF2_DRY=1 NAVA_PERF_SMALL_TENANTS=5 NAVA_PERF_LARGE_RECORDS=6000 NAVA_PERF_LARGE_USERS=20
@@ -127,6 +134,7 @@ measure() { # CPUs of a container, then postgres flags
         # A new database and an empty store for each table: all start at the same size.
         stack "$@"
         serve
+        limits >> "$out/machine.txt"
         program driver "$cpus" -- '^TestSPF2$' >> "$out/test.log" 2>&1 || {
             tail -n 20 "$out/test.log" >&2
             for p in core core16 files store; do echo "== $p"; docker logs --tail 10 "$name-$p" 2>&1; done >&2
@@ -140,6 +148,26 @@ measure() { # CPUs of a container, then postgres flags
     echo "finished: $out"
 }
 
+# smoke: small data and short rounds, but files of 25 MiB and the slot's own
+# settings. Stops here if transfers or saves are missing in any round; only the
+# trial goes on, because its CPU limits alone can keep transfers waiting.
+smoke() {
+    py -c '' || { echo "the smoke run is judged with Python 3, and there is none" >&2; exit 1; }
+    (
+        small
+        NAVA_SPF2_SMOKE=1 NAVA_SPF2_FILE_BYTES=26214400
+        export NAVA_SPF2_SMOKE NAVA_SPF2_FILE_BYTES
+        out=$out/smoke
+        mkdir -p "$out"
+        measure "$@"
+        py "$(native "$here")/report.py" --smoke "$(native "$out")" || {
+            mv "$out" "$out.failed-$(date -u +%Y%m%dT%H%M%S)" # so that the next start runs it again
+            [ "${1:-}" = 0 ] || { echo "capped at $1 CPUs a container, so that is no surprise: the trial goes on"; exit 0; }
+            exit 1
+        }
+    )
+}
+
 case "${1:-}" in
 check)
     compile
@@ -148,7 +176,7 @@ check)
     export NAVA_SPF2_FILE_BYTES
     outdir check
     stack 3 -c shared_buffers=512MB -c fsync=off
-    program driver 3 --rm -- '^TestSPF2(Order|Correct)$'
+    program driver 3 --rm -- '^TestSPF2(Order|MedianActive|CutKeepsRows|Correct)$'
     ;;
 break)
     compile
@@ -187,17 +215,20 @@ build)
     docker pull -q "postgres:$pgtag" >/dev/null
     ;;
 trial)
+    outdir trial
+    (NAVA_PERF_CLIENTS=2; export NAVA_PERF_CLIENTS; smoke 2 -c shared_buffers=512MB -c fsync=off)
     small
     NAVA_SPF2_FILE_BYTES=2621440
     export NAVA_SPF2_FILE_BYTES
-    outdir trial
-    measure 1 -c shared_buffers=512MB -c fsync=off
+    measure 2 -c shared_buffers=512MB -c fsync=off
     ;;
 slot)
     [ "${NAVA_SPF2_SLOT:-}" = 1 ] || { echo "only in the slot; then set NAVA_SPF2_SLOT=1" >&2; exit 1; }
     outdir slot
     # The budget row's server; fsync on.
-    measure 0 -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size=8GB
+    set -- 0 -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size=8GB
+    smoke "$@"
+    measure "$@"
     ;;
 status)
     outdir slot

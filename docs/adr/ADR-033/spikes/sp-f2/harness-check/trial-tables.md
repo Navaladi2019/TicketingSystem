@@ -4,11 +4,11 @@
 
 | Table | Blocks | Saves, A / B | p95 ms, A / B | Difference, ms (%) | 95% interval, ms | Failed |
 |---|---|---|---|---|---|---|
-| create, gaps, large tenant | 8 of 0.2 s | 154 / 174 | (trial) | | | 0 |
-| create, gaps, small tenants | 8 of 0.2 s | 200 / 214 | (trial) | | | 0 |
+| create, gaps, large tenant | 8 of 0.2 s | 59 / 63 | (trial) | | | 0 |
+| create, gaps, small tenants | 8 of 0.2 s | 91 / 101 | (trial) | | | 0 |
 
 - Flagged: create, gaps, large tenant: other containers: tick1354-pg tick1354-temporal tick1354-tpg
-- Flagged: create, gaps, small tenants: other containers: tick1354-pg tick1354-temporal tick1354-tpg
+- Flagged: create, gaps, small tenants: other containers: nava-iso-pg-1616050206 nava-iso-pgb-1616050206 secrev-s39-ai-16155 secrev-s39-db-16158 secrev-s39-dec-16156 tick1354-pg tick1354-temporal tick1354-tpg
 
 ### create, gaps, large tenant
 
@@ -16,19 +16,19 @@ Load, over all counted rounds:
 
 | State | Transfers running at a second, least / median | Seconds with fewer than 30 | Moving bytes in the server, least / median | Files up / down | Blocks hashed / checked | Seconds without a block | MB/s up / down |
 |---|---|---|---|---|---|---|---|
-| 32 transfers, one process | 32 / 32 | 0 of 4 | 13 / 15.5 | 182 / 324 | 524 / 975 | 0 | (trial) |
-| 32 transfers, two processes | 32 / 32 | 0 of 4 | 5 / 11 | 136 / 162 | 396 / 495 | 0 | (trial) |
+| 32 transfers, one process | 32 / 32 | 0 of 4 | 9 / 16 | 83 / 146 | 235 / 436 | 0 | (trial) |
+| 32 transfers, two processes | 32 / 32 | 0 of 4 | 11 / 12 | 64 / 84 | 189 / 258 | 0 | (trial) |
 
 Machine, median of the counted rounds. CPU in cores; memory is the highest of any round:
 
-| State | CPU core | CPU core16 | CPU files | CPU store | CPU pg | CPU driver | Whole machine busy | Peak memory, MiB | WAL flush, ms | Waits for a connection |
-|---|---|---|---|---|---|---|---|---|---|---|
-| today | 0.70 | 0.00 | 0.00 | 0.00 | 1.31 | 0.09 | 14% | core 117 | 0.00 | core 0, core, allocator 0 |
-| 32 transfers, one process | 2.04 | 0.00 | 0.00 | 1.67 | 1.93 | 0.58 | 41% | core 118 | 0.00 | core 565, core, allocator 0 |
-| 32 transfers, two processes | 0.00 | 0.54 | 1.65 | 1.29 | 2.05 | 0.48 | 39% | core16 67, files 134 | 0.00 | core16 0, core16, allocator 0, files 602, files, allocator 0 |
+| State | CPU core | CPU core16 | CPU files | CPU store | CPU pg | CPU driver | Whole machine busy | Peak memory, MiB | WAL flush, ms | Had to wait for a connection | Requests waiting for one, on average |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| today | 0.76 | 0.00 | 0.00 | 0.00 | 1.33 | 0.09 | 14% | core 103 | 0.00 | core 0, core, allocator 0 | core 0.0, core, allocator 0.0 |
+| 32 transfers, one process | 2.19 | 0.00 | 0.00 | 2.01 | 1.76 | 0.54 | 41% | core 126 | 0.00 | core 198, core, allocator 0 | core 1.8, core, allocator 0.0 |
+| 32 transfers, two processes | 0.00 | 0.49 | 2.07 | 1.88 | 2.07 | 0.49 | 42% | core16 67, files 123 | 0.00 | core16 0, core16, allocator 0, files 300, files, allocator 0 | core16 0.0, core16, allocator 0.0, files 25.0, files, allocator 0.0 |
 
-- Flagged: 32 transfers, two processes, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg
-- Flagged: 32 transfers, one process, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg
+- Flagged: 32 transfers, two processes, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg; fewer than 28 transfers moving bytes in the median
+- Flagged: 32 transfers, one process, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg; fewer than 28 transfers moving bytes in the median
 - Flagged: today, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg
 
 ### create, gaps, small tenants
@@ -37,20 +37,20 @@ Load, over all counted rounds:
 
 | State | Transfers running at a second, least / median | Seconds with fewer than 30 | Moving bytes in the server, least / median | Files up / down | Blocks hashed / checked | Seconds without a block | MB/s up / down |
 |---|---|---|---|---|---|---|---|
-| 32 transfers, one process | 32 / 32 | 0 of 4 | 16 / 23.5 | 45 / 353 | 141 / 1067 | 0 | (trial) |
-| 32 transfers, two processes | 32 / 32 | 0 of 4 | 15 / 21.5 | 52 / 314 | 168 / 952 | 0 | (trial) |
+| 32 transfers, one process | 32 / 32 | 0 of 4 | 11 / 12.5 | 76 / 130 | 212 / 394 | 0 | (trial) |
+| 32 transfers, two processes | 32 / 32 | 0 of 4 | 9 / 10 | 80 / 99 | 218 / 293 | 0 | (trial) |
 
 Machine, median of the counted rounds. CPU in cores; memory is the highest of any round:
 
-| State | CPU core | CPU core16 | CPU files | CPU store | CPU pg | CPU driver | Whole machine busy | Peak memory, MiB | WAL flush, ms | Waits for a connection |
-|---|---|---|---|---|---|---|---|---|---|---|
-| today | 0.74 | 0.00 | 0.00 | 0.00 | 1.29 | 0.10 | 21% | core 132 | 0.00 | core 0, core, allocator 0 |
-| 32 transfers, one process | 2.03 | 0.00 | 0.00 | 1.35 | 1.55 | 0.40 | 34% | core 148 | 0.00 | core 161, core, allocator 0 |
-| 32 transfers, two processes | 0.00 | 0.58 | 1.74 | 1.16 | 1.98 | 0.40 | 36% | core16 67, files 134 | 0.00 | core16 0, core16, allocator 0, files 744, files, allocator 0 |
+| State | CPU core | CPU core16 | CPU files | CPU store | CPU pg | CPU driver | Whole machine busy | Peak memory, MiB | WAL flush, ms | Had to wait for a connection | Requests waiting for one, on average |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| today | 0.62 | 0.00 | 0.00 | 0.00 | 1.59 | 0.08 | 29% | core 113 | 0.00 | core 0, core, allocator 0 | core 0.0, core, allocator 0.0 |
+| 32 transfers, one process | 2.20 | 0.00 | 0.00 | 1.65 | 1.52 | 0.54 | 55% | core 140 | 0.00 | core 233, core, allocator 0 | core 2.1, core, allocator 0.0 |
+| 32 transfers, two processes | 0.00 | 0.50 | 1.62 | 1.36 | 2.06 | 0.44 | 59% | core16 68, files 138 | 0.00 | core16 0, core16, allocator 0, files 347, files, allocator 0 | core16 0.0, core16, allocator 0.0, files 24.4, files, allocator 0.0 |
 
-- Flagged: 32 transfers, two processes, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg
-- Flagged: 32 transfers, one process, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg
-- Flagged: today, round 1: other containers: tick1354-pg tick1354-temporal tick1354-tpg
+- Flagged: 32 transfers, two processes, round 1: other containers: nava-iso-pg-1616050206 nava-iso-pgb-1616050206 secrev-s39-ai-16155 secrev-s39-db-16158 secrev-s39-dec-16156 tick1354-pg tick1354-temporal tick1354-tpg; fewer than 28 transfers moving bytes in the median
+- Flagged: 32 transfers, one process, round 1: other containers: nava-iso-pg-1616050206 nava-iso-pgb-1616050206 secrev-s39-ai-16155 secrev-s39-db-16158 secrev-s39-dec-16156 tick1354-pg tick1354-temporal tick1354-tpg; fewer than 28 transfers moving bytes in the median
+- Flagged: today, round 1: other containers: nava-iso-pg-1616050206 nava-iso-pgb-1616050206 secrev-s39-ai-16155 secrev-s39-db-16158 secrev-s39-dec-16156 tick1354-pg tick1354-temporal tick1354-tpg
 
 ### The two sums behind a reservation, as `nava_app` with row-level security
 
