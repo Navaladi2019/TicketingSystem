@@ -1,0 +1,8 @@
+meta {
+  name: S39-kit the story's checks
+  seq: 54
+}
+
+docs {
+  Story S39, TICK-1332 (ADR-012-A3 P11), kit TICK-1358: acceptance checks 1 to 5. Run it with `sh scripts/acceptance/s39.sh`: nothing can start an AI step before S40, so that script writes the AI runs into the database first and passes their ids. New names in every pass, so it can run again on the same stack.
+}

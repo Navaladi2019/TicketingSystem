@@ -94,8 +94,9 @@ fmt-check:
 
 vet:
 	go vet ./...
-	# docs/ is its own module, so ./... leaves out the S85 kit's program (TICK-1668).
+	# docs/ is its own module, so ./... leaves out the S85 and S39 kits' programs (TICK-1668, TICK-1358).
 	go vet docs/acceptance/S85/seed/*.go
+	go vet docs/acceptance/S39/seed/*.go
 
 # go vet once per build-tag set the Go files use (TICK-320): make vet builds
 # untagged files only, so a broken //go:build identitystack && acceptance file

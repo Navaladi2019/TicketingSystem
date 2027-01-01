@@ -1,0 +1,25 @@
+meta {
+  name: S39K.33 Check 5: the administrator who can't open the ticket: the ticket's decisions
+  type: http
+  seq: 33
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s39k_ticket_{{s39k_run}}/{{s39k_accepted}}/decisions
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s39k_other_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+}

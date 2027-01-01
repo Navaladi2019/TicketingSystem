@@ -1,0 +1,45 @@
+meta {
+  name: S39K.9 Check 1: a rejected run took the other path, and no action ran
+  type: http
+  seq: 9
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/runs/{{s39k_run}}-0039-4000-8000-000000000012
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const id = (kind, n) => `${N.v('s39k_run')}-0039-4000-8000-0000000000${kind}${n}`;
+  const at = N.v('s39k_at'), later = (s, us = '') => new Date(Date.parse(at) + s * 1000).toISOString().slice(0, 19) + us + 'Z';
+  const shown = (n, hidden) => ({ id: id(1, n), workflow_id: id(2, n), step_id: 'think', agent: { key: 's39k_' + N.v('s39k_run'), version: 3 }, created_at: at, outcome_hidden: hidden });
+  const ended = (b) => { expect(Date.parse(b.closed_at)).to.be.above(Date.parse(at)); return b.closed_at; };
+  test('nothing that nobody gets', () => expect(N.text()).to.not.include('NEVER'));
+  const full = (b, n, { exit = 'next', applied = true, cost = (i, o) => 2 * (i + o), text = true, verified = true } = {}) => {
+    const costs = [cost(100, 10), cost(101, 10)]; // as stored: the changed turn has another tokens_in, not another cost
+    const turn = (no, tin, said) => ({ turn_no: no, role: 'assistant', created_at: later(no, '.000005'), tokens_in: tin, tokens_out: 10, latency_ms: 1500,
+      cost_micros: costs[no], reported: true, ...(text ? said : { messages: null, reply: null, finish: null, failure: null }) });
+    const say = (role, text, id = null, calls = []) => ({ role, text, tool_call_id: id, tool_calls: calls });
+    return {
+      ...shown(n, false), status: 'succeeded', closed_at: ended(b), exit, applied, cost_micros: costs[0] === null ? null : costs[0] + costs[1], currency: 'EUR',
+      autonomy: 'apply', model_version: 2, model: 'kit-model', installation_model: null, usage: { input_tokens: verified ? 201 : 202, output_tokens: 20 }, text_expired: !text,
+      turns: [
+        turn(0, 100, { messages: [say('system', 'Suggest a plan.'), say('user', 'Laptop broken. Salary: S39-SALARY')],
+          reply: say('assistant', null, null, [{ id: 'c1', name: 'set_plan', arguments: { text: 'Replace the laptop' } }]), finish: 'tool_calls', failure: null }),
+        turn(1, verified ? 101 : 102, { messages: [say('tool', '{"ok":true}', 'c1')], reply: say('assistant', 'I suggested a new laptop.'), finish: 'stop', failure: null }),
+      ],
+      actions: [{ call_no: 1, name: 'set_plan', title: 'Set the plan', status: applied ? 'applied' : 'void', policy: 'needs_approval', gate: 'person', created_at: later(2) }],
+      suggestions: [{ id: id(3, n), call_no: 1, status: applied ? 'accepted' : 'rejected', expires_at: b.suggestions[0].expires_at, decided_at: b.suggestions[0].decided_at,
+        decided_by: { id: bru.getVar('s39k_admin'), display_name: N.v('s39k_admin_name') } }],
+      chain_head: b.chain_head, chain_verified: verified,
+    };
+  };
+  test('exactly this', () => expect(N.json()).to.eql(full(N.json(), 2, { exit: 'on_rejected', applied: false })));
+}

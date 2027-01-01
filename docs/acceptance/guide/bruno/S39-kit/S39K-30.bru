@@ -1,0 +1,29 @@
+meta {
+  name: S39K.30 Check 5: the administrator who can't open the ticket: the run: the same answer
+  type: http
+  seq: 30
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/runs/{{s39k_run}}-0039-4000-8000-000000000011
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s39k_other_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+  const id = N.header('X-Request-Id');
+  const headers = Object.entries(res.getHeaders()).filter(([k]) => !/^(date|x-request-id|(x-)?ratelimit.*|traceparent|traceresponse)$/i.test(k)).sort();
+  const answer = JSON.stringify([res.getStatus(), headers, id ? N.text().split(id).join('<request id>') : N.text()]);
+  test('status, headers and body are the same', () => expect(answer).to.eql(bru.getVar('s39k_answer')));
+}
