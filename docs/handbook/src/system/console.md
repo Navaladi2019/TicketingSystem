@@ -37,7 +37,7 @@ The console is Epic 26, planned in PLAN-014 ([plan-adr-013.md](../../../delivery
 | Assigning a ticket to any person, people search, a group directory. [S76](../stories/s76.md) has since given tenant admins a picker of every group. | A tenant's workflow needs routing across groups |
 | Free-text ticket search; a dry run of an access change | The owner asks for either; each needs an API design first |
 | Diagnostics screens for tenants (ADR-013 D9) | A diagnostics endpoint a tenant may call, or a support case that needs a run history |
-| The screen that shows an AI run | S39 is accepted |
+| The screen that shows an AI run | TICK-1872 is planned. The API is there ([AI run view](ai-run-view.md)) |
 | Approval and SLA views | Epic 20's first story is accepted |
 | Languages other than English | The first tenant that needs one, or M2 planning |
 | Live updates. An open ticket refreshes every 30 seconds and on focus instead. | No trigger set |

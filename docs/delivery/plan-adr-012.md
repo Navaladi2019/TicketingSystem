@@ -297,10 +297,21 @@ SP-1 may change field names or add a field; it may not remove the error rule. A 
 | Level | Reader | Answer |
 |---|---|---|
 | 1 | Can't open the ticket, or the run or the AI step is hidden from them; another tenant; our operators | 404, as for an unknown id |
-| 2 | A mask hides something from them | `id`, `workflow_id`, `step_id`, agent and version, `created_at`, `outcome_hidden: true`. Nothing else |
+| 2 | A mask hides something from them | `id`, `workflow_id`, `step_id`, `agent: {key, version}`, `created_at`, `outcome_hidden: true`. Nothing else |
 | 3 | No mask hides anything from them | The timeline of turns, tool calls, actions, suggestions, approvals, usage and cost (`null` = unknown, D-13-22) with its currency, with `chain_head`, `chain_verified` (CI-15), `exit` and `applied` (`null` = not recorded, for a stopped run) |
 
-S89's function (PLAN-024, contract 4) decides the level, from the copy on `agent_run` (D-13-20). P13-19 exports it for the suggestions API. **`action_run` entries of an AI action carry `ai_run_id` in their first op, `/action_run`** (P13-22 writes it): the filter on `decisions`, built by P13-19, needs it.
+S89's function (PLAN-024, contract 4) decides the level, from the copy on `agent_run` (D-13-20). P13-19 exports it for the suggestions API.
+
+**As built** (PR #1689; `api/paths/ai.yaml` is normative, [`ai-run-view.md`](../data/ai-run-view.md) explains it):
+- **Ids:** `workflow_id` is the id that `GET /workflow-runs/{id}` accepts, and `step_id` is the step's key there. Each step of that answer has `ai_run_id`, `null` without an AI run or without `ai.runs.read`.
+- **Level 3, also in the list:** `status`, `closed_at`, `exit`, `applied`, `cost_micros`, `currency`.
+- **Level 3, only for one run:** `autonomy`, `model_version`, `model` or `installation_model`, `usage` (`input_tokens`, `output_tokens`), `text_expired`, `turns[]`, `actions[]`, `suggestions[]`, `chain_head`, `chain_verified`.
+- **`turns[]`:** `turn_no`, `role`, `created_at`, `tokens_in`, `tokens_out`, `latency_ms`, `cost_micros`, `reported`, `messages`, `reply`, `finish`, `failure`. The last four are `null` once the text expired.
+- **`actions[]`:** `call_no`, `name`, `title`, `status`, `policy`, `gate`, `created_at`. **`suggestions[]`:** `id`, `call_no`, `status`, `expires_at`, `decided_at`, `decided_by`. How sure the AI was comes with P13-22.
+- **The list** is `{"items": [...]}`, oldest first, without paging. Level 1 runs are missing, without a count.
+- **Retried runs** (ADR-012-E9): level 1 for everyone from whom any choice in the workflow is hidden, or if `is_retry` is empty.
+
+**`action_run` entries of an AI action carry `ai_run_id` in their first op, `/action_run`** (P13-22 writes it): the filter on `decisions`, built by P13-19, needs it.
 
 **C5 · the secret store of S85** (consumed by S86, S41, S43, S44), as decided by [ADR-023](../adr/ADR-023-adapters-and-secrets.md):
 - **`nava-core`:** `(*Sealer).Put(ctx, tx, kind, value) (Ref, error)`, `(*Sealer).Replace(ctx, tx, ref, kind, value) error`, `Delete(ctx, tx, ref) error`, in the owner's own transaction.
@@ -432,7 +443,7 @@ Normative text: [ADR-012-A4](../adr/ADR-012-A4-ai-accuracy-check.md), above all 
 | S39 | `internal/ai/runview/**`, `internal/server/ai_runs*.go` + route registration, `api/`, Bruno collection, `docs/acceptance/S39/**` |
 | S40 | `internal/ai/gate/**`, `internal/ai/tools/**`, `internal/ai/agents/triage/**`, `internal/ai/eval/**`, `internal/server/ai_suggestions*.go` + routes, `api/`, `internal/workflowdefs/**` (publish), `internal/workflow/def/**`, `internal/tenancy/isolation/**`, `.github/workflows/ci.yml`, `tools/ci/**` (the check of A4-6), `docs/acceptance/S40/**` |
 
-**Overlaps and how they are ordered.** S36 and S37 did not run in parallel: both change `internal/purge/purge.go`, so S37 started after S36 was in `main`. S37 and S39 share `api/`, route registration and Bruno, and S39 needs S37's tables: **S39 waits for S37 to merge**, and since ADR-012-A3 also for S89 and S80. S38 needs S36 (the `nava.agent` child's `workflow_ref` takes D11 sequences) and S37 (tables, port): **S38 waits for both**. S38 and S39 share nothing and run in parallel. S40 shares `internal/workflow/def` with S38 and `api/` with S39: **S40 waits for both**. Phase 2 and 3 stories are checked when released.
+**Overlaps and how they are ordered.** S36 and S37 did not run in parallel: both change `internal/purge/purge.go`, so S37 started after S36 was in `main`. S37 and S39 share `api/`, route registration and Bruno, and S39 needs S37's tables: **S39 waits for S37 to merge**, and since ADR-012-A3 also for S89 and S80. S38 needs S36 (the `nava.agent` child's `workflow_ref` takes D11 sequences) and S37 (tables, port): **S38 waits for both**. S38 and S39 run in parallel, but they do share something (corrected 2027-01-01): S39 needs S38's AI step definition and hash function. Without them every AI run answers 404. A copy went into `main` first (PR #1673), and S39's story branch started after it. `docs/data/ai-tables.md` is S38's, so S39 wrote a page of its own. S40 shares `internal/workflow/def` with S38 and `api/` with S39: **S40 waits for both**. Phase 2 and 3 stories are checked when released.
 
 ## Decisions this plan makes
 

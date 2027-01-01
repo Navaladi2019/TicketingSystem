@@ -465,6 +465,14 @@ stories:
     evidence:
       - docs/acceptance/S37/README.md
       - docs/acceptance/S37/fresh-stack-run.txt
+  - id: S39
+    issue: TICK-1332
+    title: See what an AI step read, said, did and cost
+    status: in-progress
+    bruno: [S39, S39-kit]
+    evidence:
+      - docs/acceptance/S39/README.md
+      - docs/acceptance/S39/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"

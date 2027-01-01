@@ -61,6 +61,7 @@ tests:
   - TestActionWithConditionsOnALongNumber
   - TestDecisionsHideWhatTheReaderMayNotSee
   - TestDecisionsNeverCrossTenants
+  - TestDecisionsOfWorkflowsAndAI
   - TestNoOtherRouteShowsAnActionsInputs
   - TestDefaultActionsAreWrittenOnce
   - TestDefaultActionsUseTheTypesOwnFields
@@ -234,6 +235,8 @@ An input is hidden, as `{"name": "…", "hidden": true}`, when one of these is t
 - The reader can't read one of the fields it fills.
 - It fills no field, for example an input that only a condition reads.
 - The record type no longer has the field, or now marks it as a secret.
+
+**What a workflow or an AI did is left out** of `decisions` for a reader from whom any field of the record type is hidden, and so are erased entries (`TestDecisionsOfWorkflowsAndAI`). Nothing says so, and an empty list doesn't prove that no action ran ([all cases](../system/ai-run-view.md#where-else-an-ai-run-shows)). Neither can run an action yet: S81 and S40.
 
 **Today's access rules decide,** not those of the day the action ran. Administrators are no exception.
 

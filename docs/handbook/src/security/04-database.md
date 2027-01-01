@@ -6,7 +6,7 @@ sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
 adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024, ADR-012-E6, ADR-024-E1]
 invariants: [I1, I3]
-stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80, S89, S37]
+stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80, S89, S37, S39]
 tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys, entity_action_versions, workflow_walk_log, agent_run, agent_run_key, ai_suggestion]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
 tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned, TestTICK1348TenantIsolation, TestTICK1348Rights, TestTICK1348PoliciesArePinned, TestTICK1348AppOnlyStopsOpenRuns, TestTICK1348OneAppUpdatePolicy, TestTICK1348KeyOnlyForAnOpenRun, TestTICK1348SuggestionStartsOpen, TestTICK1348PurgeOnlyEndedRunsPastRetention, TestTICK1348PurgeRoleLimits]
@@ -199,7 +199,7 @@ The nine [AI tables](../database/ai.md) (PR #1634) follow the same rules: forced
 
 | Role | Can't | Proof |
 |---|---|---|
-| `nava_app` | read an agent's turns, actions, texts or keys, or a suggestion's content; start a run; end one except by stopping it now | `TestTICK1348Rights`, `TestTICK1348AppOnlyStopsOpenRuns` |
+| `nava_app` | read a run's key or `agent_payload`, a suggestion's content, or an action's `target` and `idempotency_key` (since [S39](../stories/s39.md) it reads turns and the rest of an action); start a run; end one except by stopping it now | `TestTICK1348Rights`, `TestTICK1348AppOnlyStopsOpenRuns` |
 | `nava_worker` | write a person's decision; store a key for a run that has ended | `TestTICK1348SuggestionStartsOpen`, `TestTICK1348KeyOnlyForAnOpenRun` |
 | `nava_purge` | read a text or a key; touch an open run | `TestTICK1348PurgeRoleLimits` |
 

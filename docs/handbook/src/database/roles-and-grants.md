@@ -141,6 +141,8 @@ No other role holds anything there: `nava_inbound` gets its rights in S34, `nava
 
 No role may delete a run, turn, action or suggestion.
 
+Since [S39](../stories/s39.md) (PR #1689) `nava_app` also reads turns, and actions without `target` and `idempotency_key` ([why](ai.md#what-the-api-reads-s39)).
+
 ## Roles
 
 <!-- gen:grants -->
