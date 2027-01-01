@@ -1,0 +1,38 @@
+meta {
+  name: S89.27 The workflow's board: 200, the run of Alice's ticket is at the step
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}/board
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/workflow-definitions/s89_{{s89_run}}/board', b => b.steps.some(s => s.key === 'hold' && s.runs.count === 1));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const b = N.json();
+  const hold = b.steps.find(s => s.key === 'hold');
+  test('one open run at hold, none failed, and the stopped run is not counted', () => {
+    expect(hold.runs).to.eql({ count: 1, not_all_counted: false });
+    expect(b.failed).to.eql({ count: 0, not_all_counted: false });
+    expect(b.workflow.current_version).to.eql(1);
+  });
+  bru.setVar('s89_hold', hold.id);
+}
+
+docs {
+  The numbers of S88's board (TICK-1969). Waits up to 90 s for the worker.
+}

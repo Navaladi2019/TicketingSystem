@@ -164,10 +164,14 @@ paths:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:publish"
   /api/v1/workflow-definitions/{key}/state:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1state"
+  /api/v1/workflow-definitions/{key}/board:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1board"
   /api/v1/workflow-runs/{id}:
     $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}"
   /api/v1/workflow-runs/{id}:stop:
     $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:stop"
+  /api/v1/workflow-runs/{id}:retry:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:retry"
   /api/v1/workflow-step-types:
     $ref: "paths/workflow-step-types.yaml#/paths/~1api~1v1~1workflow-step-types"
   /api/v1/workflows/date-sweep:restart:

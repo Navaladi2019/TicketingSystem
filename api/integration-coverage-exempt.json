@@ -82,10 +82,16 @@
   "listRecordRuns": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
+  "getWorkflowBoard": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
   "getWorkflowRun": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
   },
   "stopWorkflowRun": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "retryWorkflowRun": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
   },
   "checkWorkflowDefinitionDraft": {

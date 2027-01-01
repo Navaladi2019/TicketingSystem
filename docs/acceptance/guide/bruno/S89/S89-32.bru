@@ -1,0 +1,25 @@
+meta {
+  name: S89.32 The board of a workflow that does not exist: 404
+  type: http
+  seq: 32
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}_none/board
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(404);
+  test('problem+json, code not_found, no instance', () => {
+    expect(N.header('Content-Type') || '').to.include('application/problem+json');
+    expect(N.json().code).to.eql('not_found');
+    expect(N.json()).to.not.have.property('instance');
+  });
+}

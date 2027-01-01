@@ -50,7 +50,7 @@ the job turned off the alert fires by design.
 
 ## Upgrade before `on_rejected` and retries (S90)
 
-[S90](../stories/s90.md) teaches the worker two things an older one gets wrong. Replace **every** worker first:
+[S90](../stories/s90.md) teaches the worker two things an older one gets wrong. Replace **every** worker before anyone publishes `on_rejected`, and before [S88](../stories/s88.md)'s API, which has **Retry**, runs:
 
 | New | What an older worker does |
 |---|---|

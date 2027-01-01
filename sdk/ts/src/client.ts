@@ -96,6 +96,10 @@ export type MyTimeZone = components["schemas"]["MyTimeZone"] & { etag: string };
 
 export type WorkflowDefinitionList = components["schemas"]["WorkflowDefinitionList"];
 export type WorkflowDefinitionSummary = components["schemas"]["WorkflowDefinitionSummary"];
+export type WorkflowBoard = components["schemas"]["WorkflowBoard"];
+export type WorkflowBoardCard = components["schemas"]["WorkflowBoardCard"];
+export type WorkflowBoardCardList = components["schemas"]["WorkflowBoardCardList"];
+export type WorkflowRunCount = components["schemas"]["WorkflowRunCount"];
 export type WorkflowDefinitionVersionList = components["schemas"]["WorkflowDefinitionVersionList"];
 export type WorkflowStepType = components["schemas"]["WorkflowStepType"];
 export type WorkflowDraftCheck = components["schemas"]["WorkflowDraftCheck"];
@@ -113,6 +117,10 @@ export interface NavaClient {
   workflows: {
     /** One page, ordered by key. */
     list(o?: { cursor?: string; limit?: number }): Promise<WorkflowDefinitionList>;
+    /** How many runs are at each step (tenant admin or auditor). `version` counts the runs of that version alone. */
+    board(key: string, o?: { version?: number }): Promise<WorkflowBoard>;
+    /** One page of the runs of a board's entry, oldest first: `runs` is `failed`, `hidden` or the id of a step. */
+    boardRuns(key: string, runs: string, o?: { version?: number; cursor?: string; limit?: number }): Promise<WorkflowBoardCardList>;
     /** Published versions, newest first. */
     versions(key: string, o?: { limit?: number }): Promise<WorkflowDefinitionVersionList>;
     /** One published version, as text. */
@@ -209,6 +217,8 @@ export interface NavaClient {
     get(id: string): Promise<WorkflowRun>;
     /** Stops an open run (tenant admin, a person). One `Idempotency-Key` per submission: pass the same one on a retry. */
     stop(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
+    /** Starts a new run from the step where a failed one failed, and returns the new run (tenant admin, a person). `Idempotency-Key` as for `stop`. */
+    retry(id: string, opts?: { idempotencyKey?: string }): Promise<WorkflowRun>;
   };
   audit: {
     /** One page of the tenant's audit timeline (`audit.read`); diffs are masked for the caller. */
@@ -499,6 +509,12 @@ export function createClient(opts: ClientOptions): NavaClient {
         });
         return check(r).data;
       },
+      async retry(id, o = {}) {
+        const r = await api.POST("/api/v1/workflow-runs/{id}:retry", {
+          params: { path: { id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+        });
+        return check(r).data;
+      },
     },
     audit: {
       async listPage(o = {}) {
@@ -556,6 +572,16 @@ export function createClient(opts: ClientOptions): NavaClient {
     workflows: {
       async list(o = {}) {
         return check(await api.GET("/api/v1/workflow-definitions", { params: { query: { cursor: o.cursor, limit: o.limit } } })).data;
+      },
+      async board(key, o = {}) {
+        const r = await api.GET("/api/v1/workflow-definitions/{key}/board", { params: { path: { key }, query: { version: o.version } } });
+        return check(r).data as WorkflowBoard; // the cards only come with `runs`
+      },
+      async boardRuns(key, runs, o = {}) {
+        const r = await api.GET("/api/v1/workflow-definitions/{key}/board", {
+          params: { path: { key }, query: { runs, version: o.version, cursor: o.cursor, limit: o.limit } },
+        });
+        return check(r).data as WorkflowBoardCardList;
       },
       async versions(key, o = {}) {
         return check(await api.GET("/api/v1/workflow-definitions/{key}/versions", { params: { path: { key }, query: { limit: o.limit } } })).data;

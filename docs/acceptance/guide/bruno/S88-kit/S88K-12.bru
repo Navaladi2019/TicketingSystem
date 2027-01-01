@@ -1,0 +1,79 @@
+meta {
+  name: S88K.12 Setup: publish the workflow budget
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_budget_{{s88k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s88k_ticket_{{s88k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "budget"
+        }
+      }
+    },
+    "start": "look",
+    "steps": [
+      {
+        "key": "look",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/salary",
+            "op": "eq",
+            "value": "high",
+            "next": "cool_off"
+          }
+        ],
+        "default": "small"
+      },
+      {
+        "key": "cool_off",
+        "type": "timer",
+        "duration": "PT20S",
+        "next": "set_budget"
+      },
+      {
+        "key": "set_budget",
+        "type": "update_record",
+        "set": {
+          "outcome": "budget set"
+        },
+        "next": "granted"
+      },
+      {
+        "key": "granted",
+        "type": "end",
+        "result": "granted"
+      },
+      {
+        "key": "small",
+        "type": "end",
+        "result": "small"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}
