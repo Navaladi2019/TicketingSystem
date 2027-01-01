@@ -205,7 +205,7 @@ curl -s -X POST "$CORE/api/v1/workflow-runs/$RUN:stop" \
 
 **In the console:** open **Admin**, then **Workflows**. The list shows how many runs of each workflow failed. **See runs** opens the board: the failed runs first, then the runs at each step. Choose **View run**, correct the ticket if the page says that its change was refused, then press **Retry**. The new run starts at the step that failed.
 
-**Through the API:**
+**Through the API:** `$KEY` is the workflow's key. `$RUN` is the `id` of a failed run from the second answer.
 
 ```sh
 curl -s "$CORE/api/v1/workflow-definitions/$KEY/board" -H "Authorization: Bearer $ADMIN"

@@ -106,6 +106,8 @@ Pass the same `idempotencyKey` when you retry a submit, and a new one after any 
 | `workflows.publishDraft(key, { etag, includeAlreadyDue, idempotencyKey })` | `POST .../{key}/draft:publish` |
 | `workflows.setEnabled(key, enabled, { idempotencyKey })` | `PUT .../{key}/state` |
 
+In a board, a count is `{ count, not_all_counted }`. If `not_all_counted` is true, `count` is `null`. Don't show that as 0.
+
 **`version` and `draft` return the answer as text, and `saveDraft` takes text.** `JSON.parse` rounds long numbers such as `9007199254740993`, so a workflow that was parsed and sent back could change without anyone touching it.
 
 ## Run calls (S89)
@@ -116,8 +118,6 @@ Pass the same `idempotencyKey` when you retry a submit, and a new one after any 
 | `workflowRuns.get(id)` | `GET /api/v1/workflow-runs/{id}` | tenant admins and auditors |
 | `workflowRuns.stop(id, { idempotencyKey })` | `POST /api/v1/workflow-runs/{id}:stop` | tenant admins |
 | `workflowRuns.retry(id, { idempotencyKey })` (S88) | `POST /api/v1/workflow-runs/{id}:retry`; the answer is the new run, whose `state` is `unknown` until it has started | tenant admins |
-
-A count has `count`, or `not_all_counted: true` and no number. Don't show that as 0.
 
 If a stop or a retry gets no answer, send it again with the same `idempotencyKey`.
 

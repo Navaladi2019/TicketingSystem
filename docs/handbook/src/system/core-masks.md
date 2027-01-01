@@ -146,8 +146,9 @@ Which way a [workflow run](console-admin.md#one-workflow-run-s89) went can tell 
 | A retried run, on its page | No steps, reason or result, in every state. Where it starts would tell which way the first run went | `TestARetriedRunShowsNothingToAReaderWithAHiddenChoice` |
 | An open retried run, on the board | Only under **Hidden step**, wherever it is | `TestWorkflowBoardRetriedRuns` |
 | Any step has too many runs to count | **Hidden step** says "Not all counted" too. Otherwise a retried run that wasn't counted would show that it is at a busy step | `TestWorkflowBoardLimitKeepsRetriedRunsHidden` |
-| A run that can't be retried | No reason, only that it can't. This can hint at the way it went (AR-TICK-1563-01) | `TestARefusedRetryHidesItsReason` |
+| A run that can't be retried because of how it failed | If the page may not say why the run failed, it gives no reason here either, only that it can't be retried. This can hint at the way it went (AR-TICK-1563-01). "Already retried" and "switched off" are still named | `TestARefusedRetryHidesItsReason` |
 
+- **While a run is open,** the board and the run's page can show whether it got past a hidden choice or is stuck deciding it. A run that is stuck still counts at the step before (AR-TICK-1963-01).
 - **On the ticket,** staff from whom a choice is hidden see no result for a retried run either.
 - **Tickets you can't read** are never counted or hinted at, also when a limit is reached (`TestWorkflowBoardLimitTellsNothingOfUnseenRuns`).
 

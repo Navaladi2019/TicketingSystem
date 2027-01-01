@@ -439,7 +439,7 @@ sequenceDiagram
 
 ADR-024 D9 (TICK-1884, PR #1570). The [retry route](../system/core-cascades.md#a-start-by-retry-s88) of [S88](../stories/s88.md) creates such a start (PR #1636).
 
-A retry is a new run on the same record and version. It begins at the failed step, or at the next one if the failed step had already saved it ([ADR-024-E3](../adr/adr-024-e3.md) E3-5). That step uses the write key of the **first** run that tried it, so a change that run did save isn't saved twice.
+A retry is a new run on the same record and version. It begins at the failed step. If the walk that failed there had already saved the step it chose, the retry begins at that saved step instead ([ADR-024-E3](../adr/adr-024-e3.md) E3-5). That step uses the write key of the **first** run that tried it, so a change that run did save isn't saved twice.
 
 ```mermaid
 sequenceDiagram

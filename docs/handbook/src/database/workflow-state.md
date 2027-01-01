@@ -49,8 +49,9 @@ Workflow definitions, and the small tables that track workflow starts:
   and validated in a separate migration.
 
 `workflow_ref`, `workflow_cause` and `cascade_start` are exempt from the audit
-log, because the write that queued the start is audited. The exception is a
-person's stop, which [has its own entry](audit.md#stopping-a-workflow-run-s89).
+log, because the write that queued the start is audited. The exceptions
+are a person's [stop](audit.md#stopping-a-workflow-run-s89) and
+[retry](audit.md#retrying-a-workflow-run-s88), which have their own entries.
 `workflow_walk_log` is exempt because it holds only ids and times.
 `workflow_drafts` is exempt because a draft changes nothing that runs; publishing it writes the
 entry.
@@ -130,10 +131,11 @@ note: `docs/data/workflow-definitions.md`.
   fails at commit (`TestTICK1882OnOff`).
 - **One retry per failed run:** the unique index `workflow_ref_retry_of`
   (`TestTICK1882RetryColumns`).
-- **`workflow_ref_open`** is the index `draft:check` finds open runs with, on
+- **`workflow_ref_open`** is the index that `draft:check` and
+  [the board](#the-board-and-retry-s88) find open runs with, on
   `(tenant_id, definition_id, step_id, outbox_id)` where the run isn't closed.
-  It counts at most 1,000 of them, by version. SP-3 timed a different query on
-  this index, the exact count per step that a board needs: p95 27 ms for
+  `draft:check` counts at most 1,000 of them, by version. SP-3 timed a different query on
+  this index, the exact count per step that the board uses for exact numbers: p95 27 ms for
   100,772 open runs, among 800,000 runs on 4 vCPU with PostgreSQL 16.10
   (`docs/spikes/tick1563-sp3.md`). The price is 280 more bytes of WAL for
   each step a run takes than without `step_id`, and almost no HOT updates of a
@@ -216,9 +218,9 @@ SELECT l.at, l.from_step_id, l.steps
 **How the board counts:**
 
 - **At most 1,001 runs are read** for each step, and for the failed ones. If there are more than 1,000, the answer is "not all counted", without a number.
-- **Exact numbers from the index alone** go to a reader who may read every ticket of the type and has no field masked in any type. Being an administrator isn't the test. With `version`, the limit applies to everyone.
+- **Exact numbers from the index alone** go to a reader who may read every ticket of the type and has no field masked in any type, if nothing in the current version is hidden from them. Being an administrator isn't the test. With `version`, the limit applies to everyone.
 - **One read-only snapshot** per request, so the numbers add up.
-- **No statement scans the table** in `TestWorkflowBoardPlans` (20,000 open runs at 20 steps). When a large part of the table changed since the last vacuum, the exact count of failed runs can still scan it.
+- **No statement scans the table** in `TestWorkflowBoardPlans` (20,000 open runs at 20 steps). The exact count of failed runs can still scan it when they are a large part of the table and much of it changed since the last vacuum.
 
 **Migrations:** `20261231020000` and `20261231020100` ([the audit action](audit.md#retrying-a-workflow-run-s88)), `20261231020200` and `20261231020300` (the indexes, built `CONCURRENTLY`).
 

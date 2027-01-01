@@ -364,12 +364,13 @@ Entries are on one side, and the tickets of the chosen one, oldest first, on the
 |---|---|
 | **Failed** | Every failed run, wherever it failed. Always first, and chosen when the page opens |
 | Each step | The open runs that stand there, also "0". In the order of the workflow |
+| **Hidden step** | Open runs at a step that depends on something hidden from you, or that went on from such a choice, and open retried runs if any choice in their version is hidden from you ([rules](core-masks.md#the-board-and-retried-runs-s88)). Only there if something is hidden from you |
 | **Not in the current version** | Steps that only an older version has, if runs are still there |
-| **Hidden step** | Open runs at steps that depend on something hidden from you ([rules](core-masks.md#the-board-and-retried-runs-s88)). Only there if the workflow has such a step for you |
 
 - **Only records you can open are counted.** The page says so.
-- **"Not all counted"** stands in place of a number if there are more than 1,000 runs ([why](../database/workflow-state.md#the-board-and-retry-s88)). The list below it goes on with **Load more**.
-- **A failed run's row** says when it failed and at which step, "at or after" a step if that is all we know, or only when.
+- **"Not all counted"** stands in place of a number if there are more than 1,000 runs ([why](../database/workflow-state.md#the-board-and-retry-s88)). If you may read every ticket of the type and no field is masked from you in any type, you get exact numbers, as long as all versions are shown together. The list goes on with **Load more**.
+- **Version** limits the board to the runs of one version. It starts at **All versions**.
+- **A failed run's row** says when it failed and at which step, or "at or after" a step if that is all we know. If a decision in the workflow is hidden from you, the time is left out, and so is the step if the run may have failed at a hidden one.
 - **The ticket's number** is a link only if you have the workspace. The link to the builder is only for admins, in a window at least 1024 pixels wide.
 - **An address with an entry that isn't on your board** opens **Failed**.
 - **The board doesn't refresh by itself.**
@@ -410,11 +411,12 @@ The page shows the workflow and its version, the ticket, when the run started an
 | Started | The new run's page: "Retry started." While the run is "Starting", the page asks again every 2 seconds, for at most 20 seconds |
 | 409 `already_retried` | "The retry didn't start. This run had already been retried.", with a link to the retry |
 | 409 `workflow_off` or `not_retryable` | "The retry didn't start.", and that the workflow is switched off or the run can't be retried |
-| Another error, or no answer | "We couldn't confirm that the retry started. Trying again won't start a second run." It sends the same `Idempotency-Key` |
+| 403 or 404 | The dialog closes, and the permission-denied or "not found" page takes the place of the run |
+| Any other error, or nothing within 15 seconds | "We couldn't confirm that the retry started. Trying again won't start a second run." It sends the same `Idempotency-Key` |
 
 A run that can't be retried has no **Retry**. The page says why, unless [the reason is hidden from you](core-masks.md#the-board-and-retried-runs-s88). A retried run says "Started by: Retry" and links to the failed one.
 
-**List or diagram (S88, PR #1630).** **List** is the default and holds everything the diagram shows. **Diagram** draws the run's own version of the workflow, read-only, and marks each step it reached as done, waiting, failed or stopped. Lines the run took are solid, the others dashed. It is marked only from the steps in the server's answer: if later steps are hidden from you, they stay unmarked, with "Further progress hidden. It depends on information you can't see." In a window narrower than 1024 pixels there is only the list.
+**List or diagram (S88, PR #1630).** **List** is the default and shows the steps the run reached. **Diagram** draws the whole of the run's own version of the workflow, read-only, and marks each step it reached: done, running, waiting, not finished (the run isn't moving), failed, stopped, or how the workflow ended. Lines the run took are solid, the others dashed. It is marked only from the steps in the server's answer: if later steps are hidden from you, they stay unmarked, with "Further progress hidden. It depends on information you can't see." In a window narrower than 1024 pixels there is only the list.
 
 ## Audit log
 
