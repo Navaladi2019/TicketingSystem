@@ -17,6 +17,8 @@ deciders: Solution Architect (author); Technical Architect (round 1 CHANGES; rou
 
 > **Status: ACCEPTED** on 2026-11-02 by the Solution Architect (TICK-409), after the Technical Architect's fidelity check of PR #359 (comment 01a1988b-0779, F1–F3 applied) and the CTO's rulings (six locks: comment 01a19889-7338; F1: comment 01a1988b-3e8c). No human sign-off under the current policy. All three reviewers approved RFC-008 rev 1 in round 2; their conditions are written into this ADR as rules (marked **[TA C1]**, **[Sec]**, **[PG]** and so on). Changing a rule here needs a superseding ADR or an amendment.
 >
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (PROPOSED, 2027-01-01; not built yet). R2 gains the subject type `approval_request`.
+
 > **Invariants source.** The project description defines no invariants, so this ADR is checked against [[ADR-001-platform-blueprint]] §1, I1–I9.
 
 > **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). R2 gains the subject types `support_grant` and `support_session` and the source `support`. R12: `nava_onboard` gains policies on `audit_log` for those two subjects only.

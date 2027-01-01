@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-032 explained: approvals on tickets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<h1>Approvals on tickets</h1>
+<blockquote><strong>The decision.</strong> An administrator can say that a ticket needs approval before it enters a certain state. Then nobody and nothing can move it there without that approval. The last approval moves the ticket by itself. People behind the ticket or the request can't approve it.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>A purchase, a loan or a request for access should go ahead only after the right people have said yes. And we should be able to show later who they were.</td></tr>
+<tr><td><strong>Today</strong></td><td>There are no approvals. A workflow, which is a series of automatic steps, can wait for an event called "approve", but nothing ever sends it. Anyone who may move a ticket can move it to "approved".</td></tr>
+<tr><td><strong>What's new</strong></td><td>An administrator picks a state, such as "approved", and the teams that must agree. Someone asks for approval. The people in those teams see the request in a list and say yes or no. The last yes moves the ticket. We expect this to hold because the check sits in the one place through which every change of a ticket is saved, and the database checks a second time.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> set the rule. <strong>Staff</strong> ask and approve. <strong>Customers</strong> can't ask or approve; staff or a workflow does it for them. <strong>Companies that set no rule</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>An administrator can remove the rule and then move the ticket; that is logged but not prevented. Someone who knows the password of a program's account can raise a ticket with it and then approve it as themselves; approvers are told when such an account was involved.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>While we build it, tests try every way around the check and must be refused each time. At the end, a purchase request with two approvals in Finance moves by itself, and its history names both people.</td></tr>
+</table>
+
+<h2>2. How it runs</h2>
+<figure>
+<svg viewBox="0 0 800 125" role="img" aria-label="Four steps: someone asks, team one approves, team two approves, the ticket moves by itself."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="20" width="175" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="92.5" y="48" font-weight="600">1. Ask</text><text x="92.5" y="68">a person, or an</text><text x="92.5" y="86">automated step</text><path d="M180,62 L206,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="208" y="20" width="175" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="295.5" y="48" font-weight="600">2. First team</text><text x="295.5" y="68">for example the</text><text x="295.5" y="86">manager approves</text><path d="M383,62 L409,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="411" y="20" width="175" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="498.5" y="48" font-weight="600">3. Second team</text><text x="498.5" y="68">for example two</text><text x="498.5" y="86">people in Finance</text><path d="M586,62 L612,62" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="614" y="20" width="180" height="85" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="704.0" y="48" font-weight="600">4. The ticket moves</text><text x="704.0" y="68">in the same moment,</text><text x="704.0" y="86">nobody has to click</text></g></svg>
+<figcaption>One no ends the request. If nobody answers in time (7 days, unless set otherwise), it ends too, and someone can ask again.</figcaption>
+</figure>
+<p><strong>If the ticket changes in between,</strong> the approvals so far no longer count. Otherwise someone could get 100 approved and then make it 10,000. Changing the assigned person or team doesn't matter, and the administrator can name more fields that don't.</p>
+
+<h2>3. Why nobody gets around it</h2>
+<figure>
+<svg viewBox="0 0 800 230" role="img" aria-label="Every way to change a ticket passes the check in our program. Old program versions skip it, and the database stops them."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="10" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="32">A person edits or moves</text><rect x="5" y="54" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="76">A workflow</text><rect x="5" y="98" width="200" height="34" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="105" y="120">A named action</text><rect x="5" y="175" width="200" height="42" rx="8" fill="#f6f8fa" stroke="#cf222e"/><text x="105" y="193">An old version of our</text><text x="105" y="209">program</text><path d="M205,27 L298,27" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,71 L298,71" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,115 L298,115" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="300" y="10" width="190" height="125" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="395" y="62" font-weight="600">Check in our program</text><text x="395" y="82">approved? if not, refuse</text><text x="395" y="100">with a clear message</text><path d="M490,72 L548,72" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M205,196 L548,196" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="550" y="10" width="245" height="207" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="672" y="98" font-weight="600">Check in the database</text><text x="672" y="118">an approved request for exactly</text><text x="672" y="136">this ticket and this move?</text><text x="672" y="154">if not, nothing is saved</text></g></svg>
+<figcaption>The second check matters during an upgrade, or when we go back to an older version: that version doesn't know approvals.</figcaption>
+</figure>
+<table>
+<tr><th>Someone tries to</th><th>What happens</th></tr>
+<tr><td>Move the ticket with an ordinary edit instead of the button</td><td>Refused. Every change goes through the same check</td></tr>
+<tr><td>Approve their own ticket, or one they asked about</td><td>Refused. The same goes for a second account of that person, as far as its email address or login shows it</td></tr>
+<tr><td>Change the amount so that a workflow asks for approval, then approve</td><td>Refused. Everyone whose change started or woke that workflow is shut out, even if others changed the ticket after them</td></tr>
+<tr><td>Change the amount just before an approver clicks</td><td>Refused. The click names the version of the ticket that the approver saw</td></tr>
+<tr><td>Ask for approval and then lose the right to move or even see the ticket</td><td>The last approval is refused. Someone who still has the right must ask</td></tr>
+<tr><td>Use one approval twice</td><td>Refused. It belongs to one ticket, one move and one version</td></tr>
+<tr><td>Remove the rule with a stolen sign-in from another company's web page that shows our tickets</td><td>Refused. The rule can be changed only in our own application</td></tr>
+<tr><td>See or approve another customer's requests</td><td>Not possible. Our security reviewer looked for a way and found none</td></tr>
+</table>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th></tr>
+<tr><td>Check where every change is saved, and again in the database</td><td><span class="good">Chosen.</span></td></tr>
+<tr><td>Check only when someone uses the move button</td><td><span class="bad">Rejected.</span> An ordinary edit gets around it</td></tr>
+<tr><td>Check only in the workflow</td><td><span class="bad">Rejected.</span> Anyone who changes the ticket by hand gets around it</td></tr>
+<tr><td>Check only in the database</td><td><span class="bad">Rejected.</span> Its answer comes too late to give a clear message</td></tr>
+<tr><td>A switch that staff turn on after an upgrade</td><td><span class="bad">Rejected.</span> It doesn't help when an old version comes back</td></tr>
+<tr><td>Approve first, move the ticket later by hand</td><td><span class="bad">Rejected.</span> The ticket can change in between</td></tr>
+<tr><td>Choose the approvers inside each workflow</td><td><span class="bad">Rejected.</span> A second workflow could pick easier ones</td></tr>
+</table>
+
+<h2>5. What changes, and what we accept</h2>
+<p><strong>Existing tickets stay as they are.</strong> Nothing changes until an administrator sets a rule, and then it applies to every later move. We ship in two steps: first the checks, then the possibility to set rules. So every running version knows the check before the first rule is set. If an older version comes back later, the database still refuses.</p>
+<p><strong>For a while after the first step,</strong> a workflow can't ask for approval if an older workflow run started or woke it. We didn't record then who was behind it. The workflow takes its error path, the ticket doesn't move, and a person can ask instead.</p>
+<table>
+<tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
+<tr><td>An administrator can remove the rule and then move the ticket. It is logged</td><td>Not rated</td><td>A customer wants protection from its own administrators</td></tr>
+<tr><td>Someone with the password of a program's account raises or changes a ticket with it and approves as themselves</td><td>Medium</td><td>Each such account has a named owner</td></tr>
+<tr><td>Someone who edited the ticket, but isn't behind it or the request, may approve it</td><td>Low</td><td>A customer wants "nobody who touched it"</td></tr>
+<tr><td>An approver learns that something changed, perhaps in a field hidden from them</td><td>Low</td><td>A customer treats that as confidential</td></tr>
+<tr><td>A request waits until time runs out, because too few of the approvers can see the ticket</td><td>Low</td><td>It happens in a trial with a customer</td></tr>
+<tr><td>A ticket that changes often has to be approved again and again</td><td>Low</td><td>More than one request in five is asked again</td></tr>
+<tr><td>A waiting workflow isn't told that its request no longer counts; people see it on the ticket</td><td>Low</td><td>We can send messages</td></tr>
+<tr><td>Staff without a stored email address or login can't approve, and can block others</td><td>Low</td><td>It stops a real request</td></tr>
+</table>
+
+<h2>6. The evidence</h2>
+<p>Tried on the database version we use, with simplified tables.</p>
+<table>
+<tr><th>Experiment</th><th>First version</th><th>Final rules</th></tr>
+<tr><td>Two approvers click at the same moment</td><td><span class="good">One counts as the last, the ticket moves once</span></td><td>Same rules</td></tr>
+<tr><td>An edit and the last approval at the same moment</td><td><span class="good">One of them is refused, never both saved</span></td><td>Same rules</td></tr>
+<tr><td>A request and another change block each other</td><td><span class="bad">15 of 20 tries ended in an error</span></td><td><span class="good">None in 120 tries</span></td></tr>
+<tr><td>An old program version tries the move</td><td><span class="bad">It would have gone through</span> (found by reading)</td><td><span class="good">Refused by the database</span></td></tr>
+<tr><td>The database doesn't know which customer is asking</td><td>Not covered</td><td><span class="good">Refused</span></td></tr>
+<tr><td>It isn't known who was behind a workflow</td><td>Not covered</td><td><span class="good">It stays "not known" and is never taken for "nobody"</span></td></tr>
+</table>
+
+<p><strong>Not tried yet:</strong> the real program and the waiting workflow, because none of it is built, and how fast the list of open requests is. That speed test comes before the list is built, because a bad result could change the design. It needs computer time that the owner has to allot.</p>
+<p class="src">The decision in full: <a href="ADR-032-approvals-on-tickets.md">ADR-032</a>. Proposal, reviews and checks: <code>docs/adr/ADR-032/</code>.</p>
+</main></body></html>
