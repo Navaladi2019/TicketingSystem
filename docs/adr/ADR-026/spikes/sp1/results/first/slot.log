@@ -1,0 +1,73 @@
+2026-12-31T20:14:32Z
+base eb553d3d8c34d4dac22b47c13a0599ec4e29ecc2, postgres:16.10, docker 29.8.2
+4 CPUs, 8422617088 bytes, kernel 6.18.60-instabox, cgroup v2
+CPU: AMD EPYC
+disk: 15.2 of 19.5 GB free
+other containers: 
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, large tenant", still to do: pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl, pair-create-gaps-large-tenant-vs-today.jsonl, pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl, rounds-create-gaps-large-tenant.jsonl, costs-create-gaps-large-tenant.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 19s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 15s
+    records_perf_sp1_integration_test.go:873: create, gaps, large tenant | pair today / 0 handlers, no row: 96 blocks, prep 0.7 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, large tenant | pair today / today: 96 blocks, prep 1.0 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-today.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, large tenant | pair today / 0 handlers, 10 false: 96 blocks, prep 2.1 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl is complete
+Terminated
+2026-12-31T20:39:24Z
+base eb553d3d8c34d4dac22b47c13a0599ec4e29ecc2, postgres:16.10, docker 29.8.2
+4 CPUs, 8422617088 bytes, kernel 6.18.60-instabox, cgroup v2
+CPU: AMD EPYC
+disk: 15.2 of 19.5 GB free
+other containers: 
+20:59:21Z complete: ./costs-create-gaps-large-tenant.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl ./pair-create-gaps-large-tenant-vs-today.jsonl ./rounds-create-gaps-large-tenant.jsonl 
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 each | round 4: 12144 saves, p50 19.4 p95 25.6 p99 28.1 ms, prep 1.4 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 each | round 4: 22287 saves, p50 10.3 p95 15.7 p99 19.5 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 outbox row (b) | round 4: 24581 saves, p50 9.3 p95 15.3 p99 18.4 ms, prep 1.6 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 one statement (a) | round 4: 22561 saves, p50 10.2 p95 16.3 p99 19.4 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:876: rounds-create-gaps-large-tenant.jsonl is complete
+    records_perf_sp1_integration_test.go:892: costs-create-gaps-large-tenant.jsonl is complete
+--- PASS: TestSP1 (1194.99s)
+PASS
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, small tenants", still to do: pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl, pair-create-gaps-small-tenants-vs-today.jsonl, pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl, rounds-create-gaps-small-tenants.jsonl, costs-create-gaps-small-tenants.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 18s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 15s
+    records_perf_sp1_integration_test.go:873: create, gaps, small tenants | pair today / 0 handlers, no row: 96 blocks, prep 0.9 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, small tenants | pair today / today: 96 blocks, prep 1.0 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-today.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, small tenants | pair today / 0 handlers, 10 false: 96 blocks, prep 1.4 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl is complete
+Terminated
+2026-12-31T21:24:13Z
+base eb553d3d8c34d4dac22b47c13a0599ec4e29ecc2, postgres:16.10, docker 29.8.2
+4 CPUs, 8422617088 bytes, kernel 6.18.60-instabox, cgroup v2
+CPU: AMD EPYC
+disk: 15.1 of 19.5 GB free
+other containers: 
+21:41:08Z complete: ./costs-create-gaps-large-tenant.jsonl ./costs-create-gaps-small-tenants.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl ./pair-create-gaps-large-tenant-vs-today.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl ./pair-create-gaps-small-tenants-vs-today.jsonl ./rounds-create-gaps-large-tenant.jsonl ./rounds-create-gaps-small-tenants.jsonl 
+21:57:23Z complete: ./costs-create-gaps-large-tenant.jsonl ./costs-create-gaps-small-tenants-3-and-5-handlers.jsonl ./costs-create-gaps-small-tenants.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl ./pair-create-gaps-large-tenant-vs-today.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl ./pair-create-gaps-small-tenants-vs-today.jsonl ./rounds-create-gaps-large-tenant.jsonl ./rounds-create-gaps-small-tenants-3-and-5-handlers.jsonl ./rounds-create-gaps-small-tenants.jsonl 
+22:22:51Z complete: ./costs-create-gapless-large-tenant.jsonl ./costs-create-gaps-large-tenant.jsonl ./costs-create-gaps-small-tenants-3-and-5-handlers.jsonl ./costs-create-gaps-small-tenants.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl ./pair-create-gaps-large-tenant-vs-today.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl ./pair-create-gaps-small-tenants-vs-today.jsonl ./rounds-create-gapless-large-tenant.jsonl ./rounds-create-gaps-large-tenant.jsonl ./rounds-create-gaps-small-tenants-3-and-5-handlers.jsonl ./rounds-create-gaps-small-tenants.jsonl 
+run 'run.sh build' first
+2027-01-01T00:35:38Z
+base eb553d3d8c34d4dac22b47c13a0599ec4e29ecc2, postgres:16.10, docker 29.8.2
+4 CPUs, 8422617088 bytes, kernel 6.18.60-instabox, cgroup v2
+CPU: AMD EPYC
+disk: 15.1 of 19.5 GB free
+other containers: 
+{"rep" : 1, "rows" : 10000, "started" : 10000, "dead" : 0, "retried" : 0, "seconds" : 56.107, "rows_per_second" : 178.2}
+{"rep" : 2, "rows" : 10000, "started" : 10000, "dead" : 0, "retried" : 0, "seconds" : 56.724, "rows_per_second" : 176.3}
+{"rep" : 3, "rows" : 10000, "started" : 10000, "dead" : 0, "retried" : 0, "seconds" : 52.769, "rows_per_second" : 189.5}
+finished: /data/workspace/sp1/bin/sp1/slot
+2027-01-01T00:39:14Z
+base eb553d3d8c34d4dac22b47c13a0599ec4e29ecc2, postgres:16.10, docker 29.8.2
+4 CPUs, 8422617088 bytes, kernel 6.18.60-instabox, cgroup v2
+CPU: AMD EPYC
+disk: 15.1 of 19.5 GB free
+other containers: 
+00:55:16Z complete: ./costs-create-gapless-large-tenant.jsonl ./costs-create-gaps-large-tenant-3-and-5-handlers.jsonl ./costs-create-gaps-large-tenant.jsonl ./costs-create-gaps-small-tenants-3-and-5-handlers.jsonl ./costs-create-gaps-small-tenants.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl ./pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl ./pair-create-gaps-large-tenant-vs-today.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl ./pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl ./pair-create-gaps-small-tenants-vs-today.jsonl ./relay.jsonl ./rounds-create-gapless-large-tenant.jsonl ./rounds-create-gaps-large-tenant-3-and-5-handlers.jsonl ./rounds-create-gaps-large-tenant.jsonl ./rounds-create-gaps-small-tenants-3-and-5-handlers.jsonl ./rounds-create-gaps-small-tenants.jsonl 
+finished: /data/workspace/sp1/bin/sp1/slot
