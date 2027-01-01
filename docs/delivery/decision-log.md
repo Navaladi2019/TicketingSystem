@@ -7,9 +7,12 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2027-01-01: S88 as built: auditors get the audit log on screen, and Retry learns about AI steps in S38](decisions/2027-01-01-s88-as-built.md)
+- [2027-01-01: PLAN-033: ADR-033 (files on tickets) lands as S122, S123 and S124 after S40, and its speed test goes first](decisions/2027-01-01-plan-033-adr-033.md)
 - [2027-01-01: PLAN-031: ADR-031 (a customer gets an administrator again) lands as S102 after S95 and S100](decisions/2027-01-01-plan-031-adr-031.md)
+- [2027-01-01: PLAN-024-A2: ADR-024-A2 (all workflow activity on a ticket) lands as S121, and its first code task ships ahead](decisions/2027-01-01-plan-024-a2-adr-024-a2.md)
 - [2026-12-31: Up to five stories may be open at once, and paused work resumes](decisions/2026-12-31-five-open-stories.md)
 - [2026-12-31: AI triage only suggests at first, and AI that acts by itself comes before the freer kind](decisions/2026-12-31-ai-triage-only-suggests-first.md)
+- [2026-12-31: AI triage waits for a small part of S20 and S91, not for both stories](decisions/2026-12-31-agent-part-before-s40.md)
 - [2026-12-30: S89 accepts two small risks, and "needs attention" means five failed tries](decisions/2026-12-30-s89-accepted-risks.md)
 - [2026-12-30: The board and Retry (S88) go before the engine's action and rules steps (S81)](decisions/2026-12-30-s88-before-s81.md)
 - [2026-12-30: PLAN-017-A1 follows ADR-017-A2: the session check with a kept plan comes with S119, as a PR of its own](decisions/2026-12-30-plan-017-a1-follows-adr-017-a2.md)

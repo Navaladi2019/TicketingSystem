@@ -1,5 +1,7 @@
 # S21 acceptance kit: filter a large ticket type on a flagged field in milliseconds (TICK-739)
 
+**Evidence archive:** every recorded run in `evidence/` is also in [TicketingSystemDocs-Archive](https://github.com/Navaladi2019/TicketingSystemDocs-Archive/tree/main/S21/evidence) (copied unchanged at [`c42d59763c`](https://github.com/Navaladi2019/TicketingSystemDocs-Archive/tree/c42d59763c4cd592d42a0e2e721d90e7c2c69d44/S21/evidence)).
+
 **S21c gate GREEN (TICK-1099, PLAN-007-E2 T-E2-3 as amended by A4, 2026-12-07 22:49Z to 2026-12-08 00:06Z): two consecutive scored fresh stacks, every cell within budget, including the ≥ 40% ACL cell's 350 ms target.** Build: story head `ae77d03b8` (ADR-006-A6 count leg with the count pool live through `nava_count`, the driven count for reads that aren't split, workers off for the whole list transaction per E2-2a), `CountBudget` 170 ms. Kit from TICK-1099's branch. Both runs: run conditions clean (quiet host at start and during S21.19, both controls ≤ 80 ms).
 
 | Run (evidence) | admin `priority=1` (350) | Alice `priority=1` (350) | admin `priority=3` (150) | AND cells admin / Alice (150) | **≥ 40% ACL cell (350)** | worst `unknown` | `count_serial` (fallbacks) | controls admin / Alice (80) | Result |
