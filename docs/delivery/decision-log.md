@@ -7,6 +7,7 @@ Delivery decisions that change a task's contract, newest first.
 <!-- docindex:start -->
 
 - [2027-01-01: S88 as built: auditors get the audit log on screen, and Retry learns about AI steps in S38](decisions/2027-01-01-s88-as-built.md)
+- [2027-01-01: PLAN-034: ADR-034 (one main workflow per kind of ticket) lands as S125 now, and S126 and S127 after the approvals](decisions/2027-01-01-plan-034-adr-034.md)
 - [2027-01-01: PLAN-031: ADR-031 (a customer gets an administrator again) lands as S102 after S95 and S100](decisions/2027-01-01-plan-031-adr-031.md)
 - [2027-01-01: PLAN-024-A2: ADR-024-A2 (all workflow activity on a ticket) lands as S121, and its first code task ships ahead](decisions/2027-01-01-plan-024-a2-adr-024-a2.md)
 - [2026-12-31: Up to five stories may be open at once, and paused work resumes](decisions/2026-12-31-five-open-stories.md)
