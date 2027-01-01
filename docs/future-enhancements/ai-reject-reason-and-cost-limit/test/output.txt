@@ -1,0 +1,16 @@
+1 naive check, limit 1000, 60 calls of 30 at once: allowed 60, spent 1800
+2 counter, limit 1000, 60 calls of 30 at once: allowed 33, spent 990
+3 counter, no limit, 60 at once: allowed 60, spent 1800
+4 limit 0: call of 30 [], call of 0 [allowed]
+5 tenant A, one call settled 25 lower: next call of 30 [allowed]
+6 limit lowered to 500 below what is spent: call of 1 []
+7 last month is full, this month is empty:
+  call of 30 [allowed]
+8 worker of tenant B reads rows of A: 0
+9 worker of B writes for A: ERROR:  new row violates row-level security policy for table "ai_spend_month"
+10 nava_app changes a counter: ERROR:  permission denied for table ai_spend_month
+11 ('rejected','wrong_values'): stored
+11 ('rejected',NULL): stored
+11 ('accepted','other'): ERROR:  new row for relation "sug" violates check constraint "sug_reject_reason_check"
+11 ('pending','other'): ERROR:  new row for relation "sug" violates check constraint "sug_reject_reason_check"
+11 ('rejected','salary is 90000'): ERROR:  new row for relation "sug" violates check constraint "sug_reject_reason_check"

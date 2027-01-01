@@ -1,0 +1,17 @@
+CREATE ROLE nava_app; CREATE ROLE nava_worker;
+CREATE TABLE tenant_ai_settings (tenant_id uuid PRIMARY KEY, monthly_cost_cap_micros bigint CHECK (monthly_cost_cap_micros >= 0));
+CREATE TABLE ai_spend_month (
+  tenant_id uuid NOT NULL, month date NOT NULL,
+  spent_micros bigint NOT NULL DEFAULT 0, unpriced_calls bigint NOT NULL DEFAULT 0,
+  CONSTRAINT ai_spend_month_pkey PRIMARY KEY (tenant_id, month),
+  CONSTRAINT ai_spend_month_first_day CHECK (extract(day FROM month) = 1),
+  CONSTRAINT ai_spend_month_numbers CHECK (spent_micros >= 0 AND unpriced_calls >= 0));
+ALTER TABLE tenant_ai_settings ENABLE ROW LEVEL SECURITY; ALTER TABLE tenant_ai_settings FORCE ROW LEVEL SECURITY;
+ALTER TABLE ai_spend_month ENABLE ROW LEVEL SECURITY; ALTER TABLE ai_spend_month FORCE ROW LEVEL SECURITY;
+CREATE POLICY s ON tenant_ai_settings FOR SELECT TO nava_app, nava_worker USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY r ON ai_spend_month FOR SELECT TO nava_app, nava_worker USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY i ON ai_spend_month FOR INSERT TO nava_worker WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+CREATE POLICY u ON ai_spend_month FOR UPDATE TO nava_worker USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+GRANT SELECT ON tenant_ai_settings TO nava_app, nava_worker;
+GRANT SELECT ON ai_spend_month TO nava_app, nava_worker; GRANT INSERT, UPDATE (spent_micros, unpriced_calls) ON ai_spend_month TO nava_worker;
+INSERT INTO tenant_ai_settings VALUES ('00000000-0000-0000-0000-00000000000a', 1000), ('00000000-0000-0000-0000-00000000000b', NULL), ('00000000-0000-0000-0000-00000000000c', 0);

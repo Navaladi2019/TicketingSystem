@@ -1,0 +1,8 @@
+-- the check without the counter's row lock: read the sum, then write
+BEGIN;
+SELECT coalesce(sum(cost), 0) + :cost <= 1000 AS ok FROM naive_calls \gset
+SELECT pg_sleep(0.05) \g /dev/null
+\if :ok
+INSERT INTO naive_calls VALUES (:cost) RETURNING 'allowed';
+\endif
+COMMIT;
