@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
-	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/catalog"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
@@ -28,7 +27,9 @@ const (
 	appPrincipalsMigration = "20261231200200_app_principals.sql"
 	appTablesMigration     = "20261231200300_app_tables.sql"
 	// appTablesBefore steps down this story's migrations and nothing older.
-	appTablesBefore = 20261231200000 - 1
+	appTablesBefore        = 20261231200000 - 1
+	appTablesLast          = 20261231200400
+	appTablesLastMigration = "20261231200400_app_checks_validate.sql"
 
 	appA       = "00000000-0000-4000-8000-0000000016a1" // tenant A's app: installation and account
 	agentA     = "00000000-0000-4000-8000-0000000016a2" // tenant A's agent
@@ -868,7 +869,8 @@ func TestTICK1684UpgradeAndDown(t *testing.T) {
 			UNION ALL SELECT concat_ws(' ', 'function', proname, md5(replace(prosrc, E'\r', ''))) FROM pg_proc WHERE pronamespace = 'public'::regnamespace) s`)
 	}
 	old := schema()
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// Later migrations stay out: the refused downs would undo them first.
+	if _, err := migrateFS(t, m, migrationsThrough(t, appTablesLastMigration)); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	upgraded := schema()
@@ -907,7 +909,7 @@ func TestTICK1684UpgradeAndDown(t *testing.T) {
 	if got := schema(); got != old {
 		t.Errorf("schema after down:\n%s\nwant\n%s", got, old)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	if _, err := p.UpTo(t.Context(), appTablesLast); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(); got != upgraded {

@@ -520,3 +520,36 @@ func TestKeptByLeavesOutLabelsOfWhatIsGone(t *testing.T) {
 		t.Errorf("kept %+v", got)
 	}
 }
+
+// aiBody is a workflow with an AI step of type typ and a condition on applied.
+func aiBody(typ def.StepType) []byte {
+	return fmt.Appendf(nil, `{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"help","steps":[
+{"key":"help","type":%q,"agent":{"key":"triage","version":1},"apply":{"actions":["triage"]},"next":"end","on_rejected":"end","on_timeout":"end","on_error":"acted"},
+{"key":"acted","type":"condition","applied":"help","then":"end","else":"end"},{"key":"end","type":"end"}]}`, typ)
+}
+
+// ADR-012 D7, ADR-012-A3 CI-1: a worker of this release runs AI steps, but none
+// can be published, nor can a condition on one.
+func TestAIStepsAreNotPublishedYet(t *testing.T) {
+	want := []FieldError{{"/steps/help/type", RuleNotAvailable}, {"/steps/acted/applied", RuleNotAvailable}}
+	for _, typ := range []def.StepType{def.TypeAIClassify, def.TypeAIDecide, def.TypeAIDraft, def.TypeAgent} {
+		body := aiBody(typ)
+		if _, err := def.Parse(body); err != nil {
+			t.Errorf("%s: a worker can't load it: %v", typ, err)
+		}
+		if _, got, err := (Store{}).checkBody(body, false); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: problems %v, %v; want %v", typ, got, err, want)
+		}
+	}
+	// Once one AI type can be published, so can the condition.
+	s := Store{StepTypes: func() []steptype.Type {
+		types := registry.All()
+		for i := range types {
+			types[i].Publishable = types[i].Publishable || types[i].Name == def.TypeAgent
+		}
+		return types
+	}}
+	if _, got, err := s.checkBody(aiBody(def.TypeAgent), false); err != nil || len(got) != 0 {
+		t.Errorf("with agent turned on: problems %v, %v", got, err)
+	}
+}
