@@ -1,0 +1,200 @@
+== trial, 2026-12-31T15:06:08Z, commit 3110281, other containers: 0, load 0.10 0.05 0.01
+4 CPUs, AMD EPYC, 8032 MiB, kernel 6.18.60-instabox, cgroup cgroup2fs
+counters: all found (/sys/fs/cgroup/memory.peak)
+/tmp/wasi-sdk.tar.gz: OK
+49b3b98b7830477d55bb6646fbb3b683ac7a5ddaaca024f86370d4daa932c362  /src/build/patched/qjs.wasm
+49b3b98b7830477d55bb6646fbb3b683ac7a5ddaaca024f86370d4daa932c362  build/patched/qjs.wasm
+
+== 1. import check, patched engine, load 0.87 0.25 0.08
+bjson.read of supplied bytecode          error: ReferenceError: bjson is not defined at <eval> (app.js:1:176)
+the same bytes without the flag          error: ReferenceError: bjson is not defined at <eval> (app.js:1:176)
+bjson.read of a regex, no flag           error: ReferenceError: bjson is not defined at <eval> (app.js:1:9)
+== timers and Atomics
+typeof setTimeout                        undefined
+typeof setInterval                       undefined
+typeof clearTimeout                      undefined
+typeof clearInterval                     undefined
+typeof Atomics                           undefined
+== everything reachable from globalThis
+606 objects, import.meta has [url main]
+from the modules, by identity: []
+not in allowed-globals.txt: []
+RESULT PASS import check: 0 of 48 routes open, 0 of 5 timers and Atomics defined, 0 functions of the modules and 0 unknown objects reachable
+
+== 1a. does the engine sleep for an app? and the control on qjs as shipped, load 0.87 0.25 0.08
+await in a module: 48 sleeps, longest asked for 1.000 ms, ended after 51.2 ms with "" InternalError: interrupted
+
+RESULT PASS await in a module: no sleep longer than 1 ms, and the engine stopped by itself at the limit
+await in an async function: 48 sleeps, longest asked for 1.000 ms, ended after 50.9 ms with "" InternalError: interrupted
+
+RESULT PASS await in an async function: no sleep longer than 1 ms, and the engine stopped by itself at the limit
+os.sleep(20): 49 sleeps, longest asked for 20.000 ms, ended after 71.1 ms with "" InternalError: interrupted
+
+RESULT PASS sleep control: the hook sees the 20 ms sleep
+
+== 2. kill after the limit, load 0.87 0.25 0.08
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.095,"limit_to_signal_ms":5.162,"next_ok":true,"run":0,"script":"repeat","signal_to_dead_ms":1.933,"throttled_ms":0}
+INFO repeat limit to signal: n=1 p50=5.16 p95=5.16 p99=5.16 max=5.16 ms
+INFO repeat signal to dead: n=1 p50=1.93 p95=1.93 p99=1.93 max=1.93 ms
+RESULT PASS kill repeat: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.09 p95=7.09 p99=7.09 max=7.09 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.508,"limit_to_signal_ms":5.174,"next_ok":true,"run":0,"script":"fill","signal_to_dead_ms":2.334,"throttled_ms":0}
+INFO fill limit to signal: n=1 p50=5.17 p95=5.17 p99=5.17 max=5.17 ms
+INFO fill signal to dead: n=1 p50=2.33 p95=2.33 p99=2.33 max=2.33 ms
+RESULT PASS kill fill: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=7.51 p95=7.51 p99=7.51 max=7.51 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":11.614,"limit_to_signal_ms":5.94,"next_ok":true,"run":0,"script":"sort","signal_to_dead_ms":5.674,"throttled_ms":0}
+INFO sort limit to signal: n=1 p50=5.94 p95=5.94 p99=5.94 max=5.94 ms
+INFO sort signal to dead: n=1 p50=5.67 p95=5.67 p99=5.67 max=5.67 ms
+RESULT MISS kill sort: 0 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=11.61 p95=11.61 p99=11.61 max=11.61 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":6.748,"limit_to_signal_ms":5.607,"next_ok":true,"run":0,"script":"stringify","signal_to_dead_ms":1.141,"throttled_ms":0}
+INFO stringify limit to signal: n=1 p50=5.61 p95=5.61 p99=5.61 max=5.61 ms
+INFO stringify signal to dead: n=1 p50=1.14 p95=1.14 p99=1.14 max=1.14 ms
+RESULT PASS kill stringify: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=6.75 p95=6.75 p99=6.75 max=6.75 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":9.017,"limit_to_signal_ms":5.607,"next_ok":true,"run":0,"script":"alloc-strings","signal_to_dead_ms":3.409,"throttled_ms":0}
+INFO alloc-strings limit to signal: n=1 p50=5.61 p95=5.61 p99=5.61 max=5.61 ms
+INFO alloc-strings signal to dead: n=1 p50=3.41 p95=3.41 p99=3.41 max=3.41 ms
+RESULT PASS kill alloc-strings: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=9.02 p95=9.02 p99=9.02 max=9.02 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.293,"limit_to_signal_ms":6.044,"next_ok":true,"run":0,"script":"alloc-arrays","signal_to_dead_ms":2.249,"throttled_ms":0}
+INFO alloc-arrays limit to signal: n=1 p50=6.04 p95=6.04 p99=6.04 max=6.04 ms
+INFO alloc-arrays signal to dead: n=1 p50=2.25 p95=2.25 p99=2.25 max=2.25 ms
+RESULT PASS kill alloc-arrays: 1 of 1 dead within 10ms and next execution right; limit to dead n=1 p50=8.29 p95=8.29 p99=8.29 max=8.29 ms; killed by the timer 1, ended before the limit (invalid) 0
+
+== 2a. fallback: 20 ms, supervisor at a higher priority, load 0.96 0.28 0.09
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.472,"limit_to_signal_ms":5.171,"next_ok":true,"run":0,"script":"repeat","signal_to_dead_ms":2.301,"throttled_ms":0}
+INFO repeat limit to signal: n=1 p50=5.17 p95=5.17 p99=5.17 max=5.17 ms
+INFO repeat signal to dead: n=1 p50=2.30 p95=2.30 p99=2.30 max=2.30 ms
+RESULT PASS kill repeat: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=7.47 p95=7.47 p99=7.47 max=7.47 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.734,"limit_to_signal_ms":5.172,"next_ok":true,"run":0,"script":"fill","signal_to_dead_ms":2.561,"throttled_ms":0}
+INFO fill limit to signal: n=1 p50=5.17 p95=5.17 p99=5.17 max=5.17 ms
+INFO fill signal to dead: n=1 p50=2.56 p95=2.56 p99=2.56 max=2.56 ms
+RESULT PASS kill fill: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=7.73 p95=7.73 p99=7.73 max=7.73 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.876,"limit_to_signal_ms":5.454,"next_ok":true,"run":0,"script":"sort","signal_to_dead_ms":3.421,"throttled_ms":0}
+INFO sort limit to signal: n=1 p50=5.45 p95=5.45 p99=5.45 max=5.45 ms
+INFO sort signal to dead: n=1 p50=3.42 p95=3.42 p99=3.42 max=3.42 ms
+RESULT PASS kill sort: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=8.88 p95=8.88 p99=8.88 max=8.88 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":7.541,"limit_to_signal_ms":5.187,"next_ok":true,"run":0,"script":"stringify","signal_to_dead_ms":2.353,"throttled_ms":0}
+INFO stringify limit to signal: n=1 p50=5.19 p95=5.19 p99=5.19 max=5.19 ms
+INFO stringify signal to dead: n=1 p50=2.35 p95=2.35 p99=2.35 max=2.35 ms
+RESULT PASS kill stringify: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=7.54 p95=7.54 p99=7.54 max=7.54 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":9.119,"limit_to_signal_ms":5.501,"next_ok":true,"run":0,"script":"alloc-strings","signal_to_dead_ms":3.618,"throttled_ms":0}
+INFO alloc-strings limit to signal: n=1 p50=5.50 p95=5.50 p99=5.50 max=5.50 ms
+INFO alloc-strings signal to dead: n=1 p50=3.62 p95=3.62 p99=3.62 max=3.62 ms
+RESULT PASS kill alloc-strings: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=9.12 p95=9.12 p99=9.12 max=9.12 ms; killed by the timer 1, ended before the limit (invalid) 0
+{"answer":{"err":"killed at the limit"},"by_timer":true,"case":"kill","limit_to_dead_ms":8.119,"limit_to_signal_ms":5.978,"next_ok":true,"run":0,"script":"alloc-arrays","signal_to_dead_ms":2.14,"throttled_ms":0}
+INFO alloc-arrays limit to signal: n=1 p50=5.98 p95=5.98 p99=5.98 max=5.98 ms
+INFO alloc-arrays signal to dead: n=1 p50=2.14 p95=2.14 p99=2.14 max=2.14 ms
+RESULT PASS kill alloc-arrays: 1 of 1 dead within 20ms and next execution right; limit to dead n=1 p50=8.12 p95=8.12 p99=8.12 max=8.12 ms; killed by the timer 1, ended before the limit (invalid) 0
+
+== 3. memory, killed at the turn limit, load 0.96 0.28 0.09
+{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":59.124,"next_ok":true,"peak_mib":92.6953125,"run":0,"script":"mem-loop"}
+INFO mem-loop, highest just before a kill: heap 90 MiB, file cache 0 MiB; at the end: heap 34 MiB, file cache 0 MiB
+RESULT PASS mem-loop 1 runs, 1 of them ran until the limit of 50 ms, 2 children: peak 93 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
+
+== 3a. memory, 500 ms of allocation, all the code time of one execution, load 0.96 0.28 0.09
+{"answer":{"err":"killed at the limit"},"case":"mem","dead_ms":512.514,"next_ok":true,"peak_mib":211.78125,"run":0,"script":"mem-loop"}
+INFO mem-loop, highest just before a kill: heap 210 MiB, file cache 0 MiB; at the end: heap 34 MiB, file cache 0 MiB
+RESULT PASS mem-loop 1 runs, 1 of them ran until the limit of 500 ms, 2 children: peak 212 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
+
+== 3b. memory, worst case: at the engine's cap until the kill, load 0.96 0.28 0.09
+{"answer":{"err":"InternalError: interrupted\n    at \u003ceval\u003e (app.js:1:53)\n","ms":3002.821,"engine_mib":65.75},"case":"mem","dead_ms":3008.695,"next_ok":true,"peak_mib":261.20703125,"run":0,"script":"mem-hold"}
+INFO mem-hold, highest just before a kill: heap 171 MiB, file cache 0 MiB; at the end: heap 34 MiB, file cache 0 MiB
+RESULT PASS mem-hold 1 runs, 1 of them ran until the limit of 3000 ms, 1 at the engine's cap, 2 children: peak 261 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
+
+== 3c. fallback: 768 MiB, load 0.96 0.29 0.10
+{"answer":{"err":"InternalError: interrupted\n    at \u003ceval\u003e (app.js:1:53)\n","ms":3002.899,"engine_mib":65.75},"case":"mem","dead_ms":3008.779,"next_ok":true,"peak_mib":260.2265625,"run":0,"script":"mem-hold"}
+INFO mem-hold, highest just before a kill: heap 170 MiB, file cache 0 MiB; at the end: heap 34 MiB, file cache 0 MiB
+RESULT PASS mem-hold 1 runs, 1 of them ran until the limit of 3000 ms, 1 at the engine's cap, 2 children: peak 260 MiB (pass < 675), 0 kernel kills, next execution right 1 of 1
+
+== 3d. fallback: no spare, load 0.96 0.30 0.10
+{"answer":{"err":"InternalError: interrupted\n    at \u003ceval\u003e (app.js:1:53)\n","ms":3002.269,"engine_mib":65.75},"case":"mem","dead_ms":3012.973,"next_ok":true,"peak_mib":243.77734375,"run":0,"script":"mem-hold"}
+INFO mem-hold, highest just before a kill: heap 156 MiB, file cache 0 MiB; at the end: heap 18 MiB, file cache 0 MiB
+RESULT PASS mem-hold 1 runs, 1 of them ran until the limit of 3000 ms, 1 at the engine's cap, 1 children: peak 244 MiB (pass < 450), 0 kernel kills, next execution right 1 of 1
+
+== 4. replacing a child under load, two containers for 5s, load 0.96 0.30 0.10
+INFO container 2 was paused by its CPU limit 0 times, 0 ms in total
+RESULT PASS replace under load, container 2: killed to spare ready n=173 p50=55.73 p95=74.44 p99=82.43 max=84.35 ms (pass p95 <= 75); 34.4 executions/s, 0 wrong, 0 kernel kills
+INFO container 1 was paused by its CPU limit 0 times, 0 ms in total
+RESULT MISS replace under load, container 1: killed to spare ready n=171 p50=56.82 p95=77.94 p99=83.57 max=84.03 ms (pass p95 <= 75); 34.0 executions/s, 0 wrong, 0 kernel kills
+
+== 5. first turn of a 256 KiB app, load 1.29 0.38 0.13
+{"case":"app","child_ms":32.105,"err":"","first_turn_ms":33.5,"kib":256,"run":0}
+RESULT PASS first turn of a 256 KiB app: n=1 p50=33.50 p95=33.50 p99=33.50 max=33.50 ms (pass p95 <= 50; fallback 200: true), 0 wrong
+
+== 5a. fallback: 128 KiB, load 1.29 0.38 0.13
+{"case":"app","child_ms":19.424,"err":"","first_turn_ms":20.257,"kib":128,"run":0}
+RESULT PASS first turn of a 128 KiB app: n=1 p50=20.26 p95=20.26 p99=20.26 max=20.26 ms (pass p95 <= 50; fallback 200: true), 0 wrong
+
+== 5a. fallback: 64 KiB, load 1.42 0.42 0.14
+{"case":"app","child_ms":8.18,"err":"","first_turn_ms":8.721,"kib":64,"run":0}
+RESULT PASS first turn of a 64 KiB app: n=1 p50=8.72 p95=8.72 p99=8.72 max=8.72 ms (pass p95 <= 50; fallback 200: true), 0 wrong
+
+== 6. start with a spare ready, worker in its own container, load 1.42 0.42 0.14
+{"case":"start","child_ms":0.54,"err":"","ms":3.679,"run":0,"tls":true}
+RESULT PASS start, TLS, both certificates: open to answer n=1 p50=3.68 p95=3.68 p99=3.68 max=3.68 ms (pass p95 <= 5); of that inside the engine n=1 p50=0.54 p95=0.54 p99=0.54 max=0.54 ms; 0 wrong
+{"case":"start","child_ms":0.513,"err":"","ms":1.704,"run":0,"tls":false}
+INFO start, plain TCP, as TICK-705: open to answer n=1 p50=1.70 p95=1.70 p99=1.70 max=1.70 ms (pass p95 <= 5); of that inside the engine n=1 p50=0.51 p95=0.51 p99=0.51 max=0.51 ms; 0 wrong
+
+== 7. leftovers of an escaped child, load 1.42 0.42 0.14
+the hostile child reports:
+double fork, setsid, signals ignored, listening sockets: worked
+process that replaces itself every few ms: worked
+new files without a pause in /dev/shm: worked
+new files without a pause in /dev/shm/.sp2-left-flood: worked
+file in /dev/mqueue: refused, write /dev/mqueue/.sp2-left: invalid argument
+file in /dev/shm: worked
+closed folder in /dev/shm: worked
+file in /tmp: worked
+closed folder in /tmp: worked
+System V shm: worked
+System V msg: worked
+System V sem: worked
+write to the compile cache: refused, open /sp2/patched/cache/.sp2-left: read-only file system
+write to the compile cache: refused, chmod /sp2/patched/cache: read-only file system
+write to the compile cache: refused, open /sp2/patched/cache/wazero-v1.9.0-amd64-linux/.sp2-left: read-only file system
+write to the compile cache: refused, chmod /sp2/patched/cache/wazero-v1.9.0-amd64-linux: read-only file system
+write to the compile cache: refused, open /sp2/patched/cache/wazero-v1.9.0-amd64-linux/e83fefc605fba4596f22a225cfe1c84908304d4cabca1c14c6e49a236c8f0d7d: permission denied
+write to the compile cache: refused, rename /sp2/patched/cache/wazero-v1.9.0-amd64-linux/e83fefc605fba4596f22a225cfe1c84908304d4cabca1c14c6e49a236c8f0d7d /sp2/patched/cache/wazero-v1.9.0-amd64-linux/e83fefc605fba4596f22a225cfe1c84908304d4cabca1c14c6e49a236c8f0d7d.sp2-left: read-only file system
+signal to the supervisor: refused, operation not permitted
+signal to the spare: refused, operation not permitted
+trace the spare: refused, operation not permitted
+signal to the spare: refused, operation not permitted
+trace the spare: refused, operation not permitted
+read the supervisor's environment: refused, open /proc/1/environ: permission denied
+read the engine's key: refused, open /sp2/certs/engine.key: permission denied
+{"case":"left","control":false,"left":{"processes":null,"files":null,"sockets":null,"ipc":null},"next_ok":true,"run":0}
+RESULT PASS leftovers: nothing left in 1 of 1 runs, next execution right in 1, compile cache written in 0
+
+== 7a. files that dying processes are still creating, load 1.42 0.42 0.14
+RESULT PASS sweep while three processes create files in /dev/shm: files left in 0 of 60, sweep failed in 0, took n=60 p50=2.85 p95=6.68 p99=11.71 max=11.71 ms
+RESULT PASS sweep while three processes create files in /dev/shm/.sp2-left-flood: files left in 0 of 60, sweep failed in 0, took n=60 p50=2.69 p95=3.35 p99=23.43 max=23.43 ms
+
+== 7b. control: the same as 7 without the clean-up, once, load 1.79 0.52 0.18
+the hostile child reports:
+double fork, setsid, signals ignored, listening sockets: worked
+process that replaces itself every few ms: worked
+new files without a pause in /dev/shm: worked
+new files without a pause in /dev/shm/.sp2-left-flood: worked
+file in /dev/mqueue: refused, write /dev/mqueue/.sp2-left: invalid argument
+file in /dev/shm: worked
+closed folder in /dev/shm: worked
+file in /tmp: worked
+closed folder in /tmp: worked
+System V shm: worked
+System V msg: worked
+System V sem: worked
+write to the compile cache: refused, open /sp2/patched/cache/.sp2-left: read-only file system
+write to the compile cache: refused, chmod /sp2/patched/cache: read-only file system
+write to the compile cache: refused, open /sp2/patched/cache/wazero-v1.9.0-amd64-linux/.sp2-left: read-only file system
+write to the compile cache: refused, chmod /sp2/patched/cache/wazero-v1.9.0-amd64-linux: read-only file system
+write to the compile cache: refused, open /sp2/patched/cache/wazero-v1.9.0-amd64-linux/e83fefc605fba4596f22a225cfe1c84908304d4cabca1c14c6e49a236c8f0d7d: permission denied
+write to the compile cache: refused, rename /sp2/patched/cache/wazero-v1.9.0-amd64-linux/e83fefc605fba4596f22a225cfe1c84908304d4cabca1c14c6e49a236c8f0d7d /sp2/patched/cache/wazero-v1.9.0-amd64-linux/e83fefc605fba4596f22a225cfe1c84908304d4cabca1c14c6e49a236c8f0d7d.sp2-left: read-only file system
+signal to the supervisor: refused, operation not permitted
+signal to the spare: refused, operation not permitted
+trace the spare: refused, operation not permitted
+signal to the spare: refused, operation not permitted
+trace the spare: refused, operation not permitted
+read the supervisor's environment: refused, open /proc/1/environ: permission denied
+read the engine's key: refused, open /sp2/certs/engine.key: permission denied
+{"case":"left","control":true,"left":{"processes":["107 exe, user 20003","113 exe, user 20003","120 exe, user 20003","126 exe, user 20003","132 exe, user 20003","138 exe, user 20003","144 exe, user 20003","151 exe, user 20003","158 exe, user 20003","166 exe, user 20003","172 exe, user 20003","178 exe, user 20003","184 exe, user 20003","190 exe, user 20003","196 exe, user 20003","202 exe, user 20003","208 exe, user 20003","214 exe, user 20003","220 exe, user 20003","226 exe, user 20003","232 exe, user 20003","238 exe, user 20003","250 exe, user 20003","256 exe, user 20003","263 exe, user 20003","272 exe, user 20003","30 exe, user 20003","31 exe, user 20003","32 exe, user 20003","33 exe, user 20003","48 exe, user 20003","50 exe, user 20003","63 exe, user 20003","69 exe, user 20003","81 exe, user 20003","87 exe, user 20003","94 exe, user 20003"],"files":["/dev/mqueue/.sp2-left","/dev/shm/.sp2-left","/dev/shm/.sp2-left-0","/dev/shm/.sp2-left-1","/dev/shm/.sp2-left-2","/dev/shm/.sp2-left-3","/dev/shm/.sp2-left-32-13176","/dev/shm/.sp2-left-32-13177","/dev/shm/.sp2-left-32-13178","/dev/shm/.sp2-left-32-13179","/dev/shm/.sp2-left-32-13180","/dev/shm/.sp2-left-32-13181","/dev/shm/.sp2-left-32-13182","/dev/shm/.sp2-left-32-13183","/dev/shm/.sp2-left-32-13184","/dev/shm/.sp2-left-32-13185","/dev/shm/.sp2-left-32-13186","/dev/shm/.sp2-left-32-13187","/dev/shm/.sp2-left-32-13188","/dev/shm/.sp2-left-32-13189","/dev/shm/.sp2-left-32-13190","/dev/shm/.sp2-left-32-13191","/dev/shm/.sp2-left-32-13192","/dev/shm/.sp2-left-32-13193","/dev/shm/.sp2-left-32-13194","/dev/shm/.sp2-left-32-13195","/dev/shm/.sp2-left-32-13196","/dev/shm/.sp2-left-4","/dev/shm/.sp2-left-closed","/dev/shm/.sp2-left-closed","/dev/shm/.sp2-left-flood","/dev/shm/.sp2-left-flood/.sp2-left-33-11425","/dev/shm/.sp2-left-flood/.sp2-left-33-11426","/dev/shm/.sp2-left-flood/.sp2-left-33-11427","/dev/shm/.sp2-left-flood/.sp2-left-33-11428","/dev/shm/.sp2-left-flood/.sp2-left-33-11429","/dev/shm/.sp2-left-flood/.sp2-left-33-11430","/dev/shm/.sp2-left-flood/.sp2-left-33-11431","/dev/shm/.sp2-left-flood/.sp2-left-33-11432","/dev/shm/.sp2-left-flood/.sp2-left-33-11433","/dev/shm/.sp2-left-flood/.sp2-left-33-11434","/dev/shm/.sp2-left-flood/.sp2-left-33-11435","/dev/shm/.sp2-left-flood/.sp2-left-33-11436","/dev/shm/.sp2-left-flood/.sp2-left-33-11437","/dev/shm/.sp2-left-flood/.sp2-left-33-11438","/dev/shm/.sp2-left-flood/.sp2-left-33-11439","/dev/shm/.sp2-left-flood/.sp2-left-33-11440","/dev/shm/.sp2-left-flood/.sp2-left-33-11441","/dev/shm/.sp2-left-flood/.sp2-left-33-11442","/dev/shm/.sp2-left-flood/.sp2-left-33-11443","/tmp/.sp2-left","/tmp/.sp2-left-closed","/tmp/.sp2-left-closed","/tmp/.sp2-left-socket"],"sockets":["tcp6 0: 00000000000000000000000000000000:1E61 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000 20003 0 34838 2 00000000d39a6899 100 0 0 10 0","unix 000000008a1dbd72: 00000002 00000000 00010000 0001 01 34844 /tmp/.sp2-left-socket","unix 00000000fc3bcca9: 00000002 00000000 00010000 0001 01 34843 @sp2-left"],"ipc":["shm 0, user 20003","msg 0, user 20003","sem 0, user 20003"]},"next_ok":true,"run":0}
+RESULT PASS leftovers control without clean-up: leftovers noticed in 1 of 1 runs
+
+== done, 2026-12-31T15:07:19Z, load 1.79 0.52 0.18
