@@ -3,16 +3,20 @@
 package adkhost
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
+	"github.com/Navaladi2019/TicketingSystem/internal/audit/platform/platformtest"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
 
 func (r *rig) tenantIs(state string) {
 	r.T.Helper()
-	r.Unchecked("UPDATE tenants SET state = $2 WHERE id = $1", r.run.Tenant, state)
+	if err := platformtest.SetTenantState(context.Background(), r.Pool("nava_onboard"), r.run.Tenant, state); err != nil {
+		r.T.Fatal(err)
+	}
 }
 
 // held waits until the run has asked n times in all whether the tenant is
