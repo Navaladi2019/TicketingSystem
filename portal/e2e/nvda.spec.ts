@@ -46,13 +46,14 @@ test("guest path with NVDA", async ({ page }) => {
     seen = all.length
   }
   /** Keyboard only: Tab until the named control has focus. */
-  const tabTo = async (name: string | RegExp, role: "link" | "button" | "checkbox" | "textbox") => {
+  const tabTo = async (name: string | RegExp, role: "link" | "button" | "checkbox" | "textbox", press = "Tab") => {
     const target = page.getByRole(role, { name, exact: typeof name === "string" })
     await target.waitFor()
     for (let i = 0; i < 40; i++) {
       if (await target.evaluate((e) => e === document.activeElement)) return
-      await page.keyboard.press("Tab")
+      await page.keyboard.press(press)
       await page.waitForTimeout(250)
+      console.log("  focus:", await page.evaluate(() => `${document.hasFocus()} ${document.activeElement?.tagName} ${(document.activeElement?.textContent ?? "").trim().slice(0, 40)}`))
     }
     throw new Error(`Tab never reached ${name}`)
   }
@@ -91,9 +92,10 @@ test("guest path with NVDA", async ({ page }) => {
   await page.keyboard.press("Enter")
   await h1("Parcel arrived with a broken lid")
   await step("ticket")
-  await tabTo("Sign out", "button")
+  await tabTo("Sign out", "button", "Shift+Tab")
   await page.keyboard.press("Enter")
   await h1("Sign in to support")
+  await page.bringToFront()
   await step("signed out")
   await tabTo("I have a ticket code", "link")
   await page.keyboard.press("Enter")
