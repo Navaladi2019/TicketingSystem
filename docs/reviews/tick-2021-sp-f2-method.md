@@ -70,5 +70,32 @@ Step 3 of the issue asks for a smoke run in the slot. `run.sh slot` goes straigh
 - No connection is held while bytes move, each block is checked before it is sent, and both have a test that fails when the route is broken.
 - The order of states is balanced, every round starts after `VACUUM` and `CHECKPOINT`, and round 0 is dropped.
 - The median of four rounds' p95, the noise pair and the resampling follow TICK-1748.
-- CPU isn't limited in the slot, and each table gets a new database and an empty store.
+- Each table gets a new database and an empty store.
+- **Corrected:** I also wrote here that CPU isn't limited in the slot. That was wrong: a helper in `run.sh` would have capped each container at 2 CPUs. The repeated trial found it, and `58f1b26c` fixes it.
 - Two hours are enough for the estimated 80 minutes plus the smoke run.
+
+## Re-check, 2027-01-02, commit `58f1b26c`
+
+**VERDICT: APPROVE, with one small change to `smoke()` in `report.py` before the slot.** No further re-check is needed.
+
+| Point | Result |
+|---|---|
+| 1. False PASS | Fixed. All 16 report tests pass here too, and my own made-up rounds give `PASS NOT PROVEN` or a flagged `FAIL` |
+| 2. Load check | Fixed. The median of `active` decides, and the tables show the average number of requests waiting |
+| 3. Smoke run | Added, with the slot's own settings. The rule for stopping changes, see below |
+| CPU limit | The limit asked for now reaches every container, and `run.sh` stops if Docker reports another one for a server container |
+| Rounds before a cut | Kept as `.cut-<time>`, with a test |
+
+**When the smoke run stops the slot.** It should stop for a broken harness, not for a result we'd want to know.
+
+| In a smoke round | Slot |
+|---|---|
+| No save succeeded, over 1% of saves failed, over 1% of transfers failed, or there are no rounds | Stops |
+| No block moved in one direction (`blocks_hashed` or `blocks_checked` is 0) | Stops |
+| Median of `active` under 28 | Goes on, and prints it as a note |
+| No file finished in one direction, but blocks moved | Goes on, and prints it as a note |
+
+- **Low `active`:** a deployment that can't keep 28 transfers moving is a finding about that deployment. A FAIL still counts, and a low p95 gives `PASS NOT PROVEN` with the numbers the Technical Architect needs. My first review asked for the stop; that was too strict.
+- **Files finished:** smoke rounds last 10 s. In the trial, two rounds finished only 5 and 8 uploads, so a slow but working round could reach 0 and end the slot for nothing. The counted rounds last 60 s and keep the rule as it is.
+
+**Tests:** one for each row that goes on, and one for no block in one direction.
