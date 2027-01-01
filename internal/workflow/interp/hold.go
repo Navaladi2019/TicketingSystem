@@ -24,8 +24,9 @@ const AwaitTenantActiveActivity = "await_tenant_active"
 // The tenant states the hold reads (tenants.state). Any other state is
 // neither held nor active: a step runs, and AwaitTenantActive keeps waiting.
 const (
-	tenantActive    = "active"
-	tenantSuspended = "suspended"
+	tenantActive = "active"
+	// TenantSuspendedState is the state that holds a workflow.
+	TenantSuspendedState = "suspended"
 )
 
 // The poll of AwaitTenantActive: up to five minutes after a reactivation the
@@ -49,6 +50,12 @@ func AwaitTenantActiveRetryPolicy() *temporal.RetryPolicy {
 		MaximumInterval:    awaitMaximumInterval,
 		MaximumAttempts:    awaitMaxAttempts,
 	}
+}
+
+// AwaitTenantActiveOptions are the options every workflow runs AwaitTenantActive
+// with.
+func AwaitTenantActiveOptions() workflow.ActivityOptions {
+	return workflow.ActivityOptions{StartToCloseTimeout: awaitStartToClose, RetryPolicy: AwaitTenantActiveRetryPolicy()}
 }
 
 // TenantStates reads tenants.state of the activity's verified tenant. A
@@ -86,7 +93,7 @@ func (a *Activities) refuseSuspended(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if state == tenantSuspended {
+	if state == TenantSuspendedState {
 		return workerguard.TenantSuspended()
 	}
 	return nil
@@ -103,13 +110,13 @@ func (a *Activities) AwaitTenantActive(ctx context.Context) error {
 		return err
 	case state == tenantActive:
 		return nil
-	case state == tenantSuspended:
+	case state == TenantSuspendedState:
 		return workerguard.TenantStillSuspended()
 	}
 	return errNotActive
 }
 
-// executeStep runs the NextStep or ApplyStep activity on ref and decodes its
+// executeStep runs the NextStep, ApplyStep or StartAgent activity on ref and decodes its
 // result into out (nil for none). When the step was refused because the
 // tenant is suspended, it waits for the tenant and runs the same step again
 // with the same input, as often as it takes; a refused step wrote nothing,
@@ -134,10 +141,7 @@ func executeStep(ctx workflow.Context, name string, ref StepRef, out any) error 
 // awaitTenantActive runs AwaitTenantActive until the tenant is active or the
 // workflow is cancelled.
 func awaitTenantActive(ctx workflow.Context) error {
-	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
-		StartToCloseTimeout: awaitStartToClose,
-		RetryPolicy:         AwaitTenantActiveRetryPolicy(),
-	})
+	ctx = workflow.WithActivityOptions(ctx, AwaitTenantActiveOptions())
 	return workflow.ExecuteActivity(ctx, AwaitTenantActiveActivity).Get(ctx, nil)
 }
 
@@ -156,18 +160,35 @@ const (
 // registered name (CI-7). A new activity is added here with its answer to:
 // may it run for a suspended tenant? TestEveryActivityIsHeldOrExempt
 // (cmd/nava-worker) fails without it. An activity declared Held must call
-// refuseSuspended first (TestHeldActivitiesCheckFirst), and the workflow that
+// refuseSuspended first (TestHeldActivitiesCheckFirst), or, for an agent's, be
+// refused by the interceptor of adkhost (TestSuspendedTenantHoldsItsAgent), and the workflow that
 // runs it must wait and run it again, as executeStep does. The names are
 // literals: most of their packages are not ones the interpreter imports.
 func ActivityHolds() map[string]Hold {
 	return map[string]Hold{
 		// A customer's workflow steps.
-		NextStepActivity:  Held,
-		ApplyStepActivity: Held,
+		NextStepActivity:   Held,
+		ApplyStepActivity:  Held,
+		StartAgentActivity: Held,
+		// What became of an agent: they read or close its rows, and the run then
+		// waits at its next NextStep.
+		AgentOutcomeActivity: Exempt,
+		EndAgentActivity:     Exempt,
 		// The wait itself.
 		AwaitTenantActiveActivity: Exempt,
 		// A run that reaches its end while suspended still closes its ref.
 		workerguard.CloseWorkflowRefActivity: Exempt,
+		// An agent's own activities, held by its host's interceptor.
+		"nava.agent.Prepare":    Held,
+		"googleadk.InvokeModel": Held,
+		"nava.agent.Read":       Held,
+		"nava.agent.Propose":    Held,
+		"nava.agent.Apply":      Held,
+		"nava.agent.Decisions":  Held,
+		"nava.agent.Expire":     Held,
+		"nava.agent.Answer":     Held,
+		"nava.agent.Left":       Held,
+		"nava.agent.Finish":     Exempt,
 		// The date sweep (S77). The workflows it starts are held at their
 		// first NextStep.
 		"date.sweep.Book":  Exempt,

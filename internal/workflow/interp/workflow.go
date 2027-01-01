@@ -99,6 +99,9 @@ func decodeStrict(raw json.RawMessage, v any) bool {
 //   - update_record: ApplyStep, then NextStep for Next;
 //   - apply: ApplyStep, then NextStep for the step it answers, with the way out
 //     it answers as FromExit;
+//   - agent: the step's agent runs as a child workflow; once it has ended,
+//     NextStep for the step its outcome names (agentstep.go);
+//   - agent_wait: a wake or a timer until DueAt, then NextStep for the same step;
 //   - end: CloseWorkflowRef, then return.
 //
 // A run that fails or is cancelled closes its workflow_ref row too, with the
@@ -109,7 +112,8 @@ func decodeStrict(raw json.RawMessage, v any) bool {
 //
 // It continues as new, when the server suggests it, only between steps: after
 // NextStep returns and before the Directive's wait starts, never during one,
-// because Refs carries only the step and a new run would restart the wait.
+// because Refs carries only the step and a new run would restart the wait. The
+// wait for an agent is the exception: the new run finds the same agent.
 func Workflow(ctx workflow.Context, in workerguard.RunInput) error {
 	var at position
 	err := interpret(ctx, in, &at)
@@ -227,6 +231,20 @@ func interpret(ctx workflow.Context, in workerguard.RunInput, at *position) erro
 				ref.FromExit = &res.Exit
 				next, err = follow(&res.Next)
 			}
+		case workerguard.KindAgent:
+			step := StepRef{DefinitionVersionID: ref.DefinitionVersionID, RecordID: ref.RecordID, Step: d.Step, Cause: ref.Cause}
+			var res ApplyResult
+			if res, err = r.agent(ctx, step); err == nil {
+				ref.FromExit = &res.Exit
+				next, err = follow(&res.Next)
+			}
+		case workerguard.KindAgentWait:
+			// The rows decide, so the run asks again at the same step, which it
+			// has not left.
+			if err = r.agentWait(ctx, d.DueAt); err == nil {
+				ref.From, ref.FromExit = nil, nil
+				next = d.Step
+			}
 		case workerguard.KindEnd:
 			at.closing = true
 			// Every step is done, so a cancel that arrives now does not end the
@@ -343,6 +361,14 @@ func signalOf(d outbox.Delivery) (uuid.UUID, bool) {
 	return p.Signal, true
 }
 
+// keep puts a delivery that arrived during another wait behind the ones a later
+// waitSignal looks at first. One that names no signal can answer no wait.
+func (r *run) keep(got outbox.Delivery) {
+	if sig, ok := signalOf(got); ok && got.OutboxID != uuid.Nil {
+		r.pending = append(r.pending, delivered{outbox: got.OutboxID, signal: sig})
+	}
+}
+
 // continueAsNew carries step, the applied-signal set and every delivery not
 // yet acted on (carried, and still buffered on the channel) to a new run.
 func (r *run) continueAsNew(ctx workflow.Context, step, cause uuid.UUID) error {
@@ -351,9 +377,7 @@ func (r *run) continueAsNew(ctx workflow.Context, step, cause uuid.UUID) error {
 		if !r.ch.ReceiveAsync(&got) {
 			break
 		}
-		if sig, ok := signalOf(got); ok && got.OutboxID != uuid.Nil {
-			r.pending = append(r.pending, delivered{outbox: got.OutboxID, signal: sig})
-		}
+		r.keep(got)
 	}
 	refs := runRefs{Step: step, Cause: cause}
 	for _, p := range r.pending {

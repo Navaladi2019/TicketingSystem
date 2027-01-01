@@ -31,6 +31,9 @@ import (
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent/adkhost"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/claimcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
@@ -48,6 +51,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/runcheck/temporalstatus"
 	"github.com/Navaladi2019/TicketingSystem/internal/schemabackfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/agentports"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/recordports"
 )
@@ -102,11 +106,6 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	if cfg.Deps.TemporalAddress == "" || cfg.Deps.DatabaseURL == "" {
 		return errors.New("config: nava-worker needs NAVA_TEMPORAL_ADDRESS and NAVA_DATABASE_URL")
-	}
-	// The agent activities use it from TICK-1354 on; a wrong file stops the
-	// worker already now, as it stops nava-core.
-	if _, err := settings.LoadInstallation(cfg.AIConfigFile); err != nil {
-		return err
 	}
 	log := logging.New(stdout, cfg.Log)
 	telemetry.RouteErrors(log)
@@ -170,6 +169,14 @@ func exportLogs(log *slog.Logger, tel *telemetry.Telemetry, level slog.Leveler) 
 // interptest build refuses that combination below). The returned func closes the client and the pools; call it after the worker has
 // stopped.
 func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, cfg config.Config, lookup config.LookupFunc, fatal chan<- error) (worker.Worker, *health.Monitor, *estimates.Refresher, func(), error) {
+	models, err := settings.LoadInstallation(cfg.AIConfigFile)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	agents, err := agentsOn(cfg.AgentPinsOff)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
 	tlsConfig, err := temporaltls.Load(cfg.Deps.TemporalTLS)
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -192,27 +199,30 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	c, err := client.NewLazyClient(clientOptions(log, cfg.Deps.TemporalAddress, tlsConfig, tt))
-	if err != nil {
-		return nil, nil, nil, nil, errors.New("temporal: cannot create the client")
-	}
 	g, err := workerguard.New(log, tel.MeterProvider)
 	if err != nil {
-		c.Close()
 		return nil, nil, nil, nil, err
 	}
 
 	poolCfg, err := pgxpool.ParseConfig(cfg.Deps.DatabaseURL)
 	if err != nil {
-		c.Close()
 		// The error quotes the connection string, which is a credential.
 		return nil, nil, nil, nil, errors.New("config: NAVA_DATABASE_URL is not a valid PostgreSQL connection string")
 	}
 	poolCfg.MaxConns = workerMaxConns
 	pool, err := db.NewPool(ctx, poolCfg, tel)
 	if err != nil {
-		c.Close()
 		return nil, nil, nil, nil, err
+	}
+	conv, err := claimcheck.New(pool, log, tel.MeterProvider)
+	if err != nil {
+		pool.Close()
+		return nil, nil, nil, nil, err
+	}
+	c, err := client.NewLazyClient(clientOptions(log, cfg.Deps.TemporalAddress, tlsConfig, tt, conv))
+	if err != nil {
+		pool.Close()
+		return nil, nil, nil, nil, errors.New("temporal: cannot create the client")
 	}
 	pg, closePG, err := health.Postgres(ctx, cfg.Deps.DatabaseURL)
 	if err != nil {
@@ -240,6 +250,16 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 	if acts != nil && !workflows {
 		closeAll()
 		return nil, nil, nil, nil, errors.New("config: " + WorkflowsEnv + "=off cannot run the interpreter")
+	}
+
+	runs := agent.Runs{Pool: pool, Models: models, Pin: adkhost.Pin}
+	if acts != nil {
+		acts.Agents = agentports.Agents{Runs: runs}
+	}
+	host, err := newAgentHost(runs, tel)
+	if err != nil {
+		closeAll()
+		return nil, nil, nil, nil, err
 	}
 
 	// Temporal gates readiness here: a worker that cannot reach the frontend
@@ -322,7 +342,18 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 
 	w := worker.New(c, taskQueue, workerOptions(g, workflows, fatal))
 	bw := worker.New(c, schemabackfill.TaskQueue, workerOptions(g, workflows, fatal))
-	registerAll(w, bw, registrations{
+	others := []worker.Worker{bw}
+	// An agent's workflow and its activities run together, so a worker with no
+	// workflows has none of either.
+	var aw worker.Worker
+	if agents && workflows {
+		aw = worker.New(c, adkhost.TaskQueue, agentWorkerOptions(g, conv, pool, fatal))
+		others = append(others, aw)
+	} else {
+		log.WarnContext(ctx, "agents are off: their runs and new AI steps wait", slog.String("pin", adkhost.Pin))
+	}
+	registerAll(w, bw, aw, registrations{
+		agents:    host,
 		refs:      &workerguard.Activities{Pool: pool},
 		seal:      &seal.Activities{Pool: pool, Metrics: sm, Log: log},
 		dateSweep: &datesweep.Activities{Pool: pool, Records: recordports.DateSweepRecords{}, Interval: sweepInterval, Metrics: dm, Log: log},
@@ -334,11 +365,12 @@ func newWorker(ctx context.Context, log *slog.Logger, tel *telemetry.Telemetry, 
 			Metrics: bm, Log: log, Slots: sb.concurrency, SlotConn: sb.slotConn},
 		schemaWorkflow: &schemabackfill.Workflow{R6After: sb.r6After, PauseStart: sb.pauseStart},
 	}, workflows)
-	return workerGroup{Worker: w, others: []worker.Worker{bw}}, mon, refresher, closeAll, nil
+	return workerGroup{Worker: w, others: others}, mon, refresher, closeAll, nil
 }
 
 // registrations is everything the process registers on its workers.
 type registrations struct {
+	agents         *adkhost.Host
 	refs           *workerguard.Activities
 	seal           *seal.Activities
 	dateSweep      *datesweep.Activities
@@ -350,10 +382,11 @@ type registrations struct {
 }
 
 // registerAll is the one place the process registers workflows and
-// activities: w polls nava-tq, bw schema-backfill. Every activity it
+// activities: w polls nava-tq, bw schema-backfill, and aw the queue of the agent
+// host's pin, or is nil if that pin is off. Every activity it
 // registers is declared held or exempt for a suspended tenant in
 // interp.ActivityHolds (ADR-016 D6; TestEveryActivityIsHeldOrExempt).
-func registerAll(w, bw worker.Registry, r registrations, workflows bool) {
+func registerAll(w, bw, aw worker.Registry, r registrations, workflows bool) {
 	registerWorkflowRef(w, r.refs)
 	registerSealer(w, r.seal, workflows)
 	registerDateSweep(w, r.dateSweep, workflows)
@@ -361,10 +394,11 @@ func registerAll(w, bw worker.Registry, r registrations, workflows bool) {
 	registerFieldIndex(w, r.fields, workflows)
 	registerInterpreter(w, r.interp)
 	registerSchemaBackfill(bw, r.schema, r.schemaWorkflow, workflows)
+	registerAgents(aw, r.agents)
 }
 
 // workerGroup is the worker on nava-tq plus the others the process runs (the
-// schema backfill's, on schema-backfill). Its Registry is nava-tq's; Start
+// schema backfill's, on schema-backfill, and the agents'). Its Registry is nava-tq's; Start
 // starts them all, stopping the ones it started if one fails; Stop stops
 // them all. They share the client, so a fatal poll error on any of them
 // reaches OnFatalError, and serve stops the group.
@@ -482,15 +516,19 @@ func schemaBackfillConfig(lookup config.LookupFunc, poolURL string) (schemaBackf
 
 // clientOptions is the worker's Temporal client: namespace nava over mTLS,
 // with what workerguard.ConfigureClient sets (Propagator, tracing first, SDK
-// metrics, no worker heartbeats).
-func clientOptions(log *slog.Logger, address string, tlsConfig *tls.Config, tt *telemetry.Temporal) client.Options {
+// metrics, no worker heartbeats), then conv, which keeps the texts of an agent
+// out of its history and leaves every other workflow's payloads alone. The
+// identity names this worker's release.
+func clientOptions(log *slog.Logger, address string, tlsConfig *tls.Config, tt *telemetry.Temporal, conv *claimcheck.Converter) client.Options {
 	o := client.Options{
+		Identity:          workerguard.WorkerIdentity(),
 		HostPort:          address,
 		Namespace:         namespace,
 		Logger:            tlog.NewStructuredLogger(log),
 		ConnectionOptions: client.ConnectionOptions{TLS: tlsConfig},
 	}
 	workerguard.ConfigureClient(&o, tt)
+	conv.ConfigureClient(&o)
 	return o
 }
 
@@ -504,15 +542,16 @@ func clientOptions(log *slog.Logger, address string, tlsConfig *tls.Config, tt *
 // InvalidArgument, ...) and reports it only through OnFatalError, which sends
 // it to fatal (the first error; fatal has room for one) for serve.
 func workerOptions(g *workerguard.Guard, workflows bool, fatal chan<- error) worker.Options {
-	return workerguard.WorkerOptions(worker.Options{
-		DisableWorkflowWorker: !workflows,
-		OnFatalError: func(err error) {
-			select {
-			case fatal <- err:
-			default:
-			}
-		},
-	}, g)
+	return workerguard.WorkerOptions(worker.Options{DisableWorkflowWorker: !workflows, OnFatalError: report(fatal)}, g)
+}
+
+func report(fatal chan<- error) func(error) {
+	return func(err error) {
+		select {
+		case fatal <- err:
+		default:
+		}
+	}
 }
 
 // serve runs the admin listener until it fails, the worker reports a fatal

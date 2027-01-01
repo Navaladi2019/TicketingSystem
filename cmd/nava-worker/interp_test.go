@@ -132,7 +132,8 @@ func TestRegisterInterpreter(t *testing.T) {
 	if !slices.Equal(r.workflows, []string{interp.WorkflowType}) {
 		t.Errorf("workflows %v, want [%s]", r.workflows, interp.WorkflowType)
 	}
-	want := []string{interp.NextStepActivity, interp.ApplyStepActivity, interp.AwaitTenantActiveActivity}
+	want := []string{interp.NextStepActivity, interp.ApplyStepActivity, interp.StartAgentActivity,
+		interp.AgentOutcomeActivity, interp.EndAgentActivity, interp.AwaitTenantActiveActivity}
 	if !slices.Equal(r.activities, want) {
 		t.Errorf("activities %v, want %v", r.activities, want)
 	}

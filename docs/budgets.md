@@ -143,13 +143,14 @@ ADR-019 (TICK-1583, SP-2). Not built yet: the SQL was measured from `pgbench`, a
 
 ## Agent loop host (ADR-012)
 
-SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one run on a Windows laptop with PostgreSQL in Docker Desktop. The production host is not built yet (TICK-1354). The cold replay is measured on the production converter (TICK-1353, 2026-12-31). [Report](quality/ai-crash-rollout-spike.md).
+SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one run on a Windows laptop with PostgreSQL in Docker Desktop. The production host is `internal/ai/agent/adkhost` (TICK-1354); these rows were not measured on it. The cold replay is measured on the production converter (TICK-1353, 2026-12-31). [Report](quality/ai-crash-rollout-spike.md).
 
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
 | History length at which `nava.agent` continues as new | `GetCurrentHistoryLength()`, checked before each wait and after each wake | 2,000 events, or earlier if the server suggests it | Chosen, not measured: 2,000 plus the largest step is about 2,800 events | SP-3, "The continue-as-new threshold" | Principal Software Engineer |
 | Largest agent step: 50 turns, 100 tool calls | `TestSP3HistoryLimits` | ≤ 800 events, ≤ 160 KB of history, ≤ 600 KB in `agent_payload` | 776 events, 155 KB, 561 KB | SP-3, F9 and F10 | Principal Software Engineer |
 | `nava.agent` cold replay: blob time per workflow task | `TestColdReplayBudget`: 1 s injected per store call, history of about 2,800 events (the continue-as-new threshold plus one full step), empty cache | ≤ 5 s (half the 10 s task timeout) | 2 s: 1 read of all 1,021 texts and the key, and 1 write for the next command. The whole task took at most 2.2 s in three runs of about 3,000 events. The number of store calls is the same for 10 and 170 turns | P13-15 (TICK-1353), ADR-012-E6 | Principal Software Engineer |
+| `nava.agent` cold replay on the production host | `TestColdReplayOfTheHost` with `NAVA_TEST_COLD_REPLAY=full`: 50 turns, 100 tool calls, empty cache, PostgreSQL in Docker | ≤ 5 s a replay, ≤ 800 events, ≤ 160 KB of history | Not measured yet: it waits for a CPU slot | TICK-1354 | Principal Software Engineer |
 | `nava.agent` workflow task timeout | `WorkflowTaskTimeout` in the child options | 60 s | Inferred: a replay of 2,800 events would take about 26 s at the prototype's rate | SP-3, F9 | Principal Software Engineer |
 
 ## Apps platform (ADR-026)

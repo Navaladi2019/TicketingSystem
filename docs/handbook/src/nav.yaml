@@ -720,6 +720,8 @@
       label: "Upgrade: outside users"
     - page: operations/support-portal.md
       label: "Run the support page"
+    - page: operations/switch-off-agents.md
+      label: "Switch off agents"
     - page: operations/suspend-tenant.md
       label: "Suspend a tenant"
     - page: operations/cancel-setup.md

@@ -61,7 +61,9 @@ func TestAIHostAppCannotChangeRegionOrPrice(t *testing.T) {
 		"changes the region":    {own + `,"region":"us-east"}`, own + `,"region":"eu-central"}`},
 		"leaves the region out": {own + `,"region":"us-east"}`, own + `}`},
 		"makes it free":         {own + `,"price_input_micros":5,"price_output_micros":5}`, own + `,"price_input_micros":0,"price_output_micros":0}`},
-		"leaves the price out":  {own + `,"price_input_micros":0,"price_output_micros":0}`, own + `}`},
+		// At the same provider, but max_cost would count with the old price.
+		"picks another model":  {`{"role":"triage","base_url":"https://203.0.113.10/v1","model":"gpt-x"}`, `{"role":"triage","base_url":"https://203.0.113.10/v1","model":"gpt-y"}`},
+		"leaves the price out": {own + `,"price_input_micros":0,"price_output_micros":0}`, own + `}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newAIEnv(t)
@@ -87,7 +89,7 @@ func TestAIHostAppCannotChangeTheJob(t *testing.T) {
 func TestAIHostAppMaySaveWhatMovesNoData(t *testing.T) {
 	const own = `{"role":"triage","base_url":"https://203.0.113.10/v1","region":"eu-central","price_input_micros":5,"price_output_micros":0,"model":`
 	for name, tc := range map[string]struct{ before, after string }{
-		"another model name":             {own + `"gpt-x"}`, own + `"gpt-y"}`},
+		"the same model":                 {own + `"gpt-x"}`, own + `"gpt-x"}`},
 		"the same installation model":    {aiInstallation, aiInstallation},
 		"one without a region, the same": {`{"role":"triage","installation_model":"plain"}`, `{"role":"triage","installation_model":"plain"}`},
 	} {

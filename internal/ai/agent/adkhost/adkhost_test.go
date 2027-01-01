@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.temporal.io/googleadk"
 	"go.temporal.io/sdk/testsuite"
 	adkmodel "google.golang.org/adk/v2/model"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/model/fake"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
 
 func TestNew(t *testing.T) {
@@ -67,6 +69,26 @@ func TestActivitiesOfAnotherWorkflow(t *testing.T) {
 		env.RegisterActivity(act.fn)
 		if _, err := env.ExecuteActivity(act.fn, act.args...); !workerguard.IsTenantGuard(err) {
 			t.Errorf("%s: %v, want a denial", name, err)
+		}
+	}
+}
+
+// The interceptor holds exactly the activities that are declared held.
+func TestHeldAsDeclared(t *testing.T) {
+	if InvokeModelActivity != googleadk.InvokeModelActivityName {
+		t.Errorf("the add-on calls its model activity %s", googleadk.InvokeModelActivityName)
+	}
+	holds := interp.ActivityHolds()
+	for _, name := range []string{
+		PrepareActivity, InvokeModelActivity, ReadActivity, ProposeActivity, ApplyActivity, DecisionsActivity,
+		ExpireActivity, AnswerActivity, FinishActivity, LeftActivity, interp.AwaitTenantActiveActivity,
+	} {
+		want := interp.Held
+		if exempt(name) {
+			want = interp.Exempt
+		}
+		if holds[name] != want {
+			t.Errorf("%s is declared %v, and the interceptor treats it as %v", name, holds[name], want)
 		}
 	}
 }

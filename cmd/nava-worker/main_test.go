@@ -14,9 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/claimcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
@@ -117,8 +119,18 @@ func newTemporal(t *testing.T) (*telemetry.Telemetry, *telemetry.Temporal) {
 // tenant Propagator alone, the SDK tracing interceptor first, the SDK metrics
 // handler and no worker heartbeats.
 func TestClientOptionsAreConfiguredByWorkerguard(t *testing.T) {
-	_, tt := newTemporal(t)
-	o := clientOptions(slog.New(slog.DiscardHandler), "temporal:7233", nil, tt)
+	tel, tt := newTemporal(t)
+	conv, err := claimcheck.New(&pgxpool.Pool{}, slog.New(slog.DiscardHandler), tel.MeterProvider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := clientOptions(slog.New(slog.DiscardHandler), "temporal:7233", nil, tt, conv)
+	if r, ok := workerguard.WorkerReleaseOf(o.Identity); !ok || r != workerguard.WorkerRelease {
+		t.Errorf("identity %q has release %d, %v; want %d (ADR-012-E5 E5-4)", o.Identity, r, ok, workerguard.WorkerRelease)
+	}
+	if o.DataConverter == nil || o.FailureConverter == nil {
+		t.Error("the claim-check converter is not set: an agent's texts would be in its history")
+	}
 	if o.Namespace != "nava" || o.HostPort != "temporal:7233" {
 		t.Errorf("namespace %q, host %q; want nava, temporal:7233", o.Namespace, o.HostPort)
 	}

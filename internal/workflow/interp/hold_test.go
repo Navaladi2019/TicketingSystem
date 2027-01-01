@@ -361,7 +361,7 @@ func TestHeldActivitiesCheckFirst(t *testing.T) {
 	}
 	n := 0
 	for name, hold := range interp.ActivityHolds() {
-		if hold != interp.Held {
+		if hold != interp.Held || !strings.HasPrefix(name, interp.WorkflowType) {
 			continue
 		}
 		n++
@@ -372,8 +372,8 @@ func TestHeldActivitiesCheckFirst(t *testing.T) {
 			}
 		})
 	}
-	if n != 2 {
-		t.Errorf("%d activities are declared held, want NextStep and ApplyStep", n)
+	if n != 3 {
+		t.Errorf("%d activities are declared held, want NextStep, ApplyStep and StartAgent", n)
 	}
 }
 

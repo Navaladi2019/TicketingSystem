@@ -248,6 +248,8 @@ type harnessConfig struct {
 	workflowID string
 	records    func(root string) interp.RecordReader
 	tenants    interp.TenantStates
+	agents     interp.Agents
+	child      interceptor.WorkerInterceptor // outermost, if set
 	noGuard    bool
 	// firstLoad is how long the run's first read of its definition takes.
 	firstLoad time.Duration
@@ -302,6 +304,9 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 	}
 	opts2 := worker.Options{DeadlockDetectionTimeout: testDeadlockDetectionTimeout}
 	opts2.Interceptors = []interceptor.WorkerInterceptor{&optionsRecorder{h: h}}
+	if cfg.child != nil {
+		opts2.Interceptors = append(opts2.Interceptors, cfg.child)
+	}
 	if !cfg.noGuard {
 		g, err := workerguard.New(slog.New(slog.NewJSONHandler(h.logs, nil)), sdkmetric.NewMeterProvider())
 		if err != nil {
@@ -329,6 +334,7 @@ func newHarness(t *testing.T, tenant uuid.UUID, opts ...harnessOption) *harness 
 		Records:     interptest.FileRecords{Root: cfg.root},
 		Writer:      h.writer,
 		Tenants:     cfg.tenants,
+		Agents:      cfg.agents,
 	}
 	if cfg.records != nil {
 		acts.Records = cfg.records(cfg.root)

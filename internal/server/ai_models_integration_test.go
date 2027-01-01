@@ -676,7 +676,9 @@ func TestAIThroughAHostApplication(t *testing.T) {
 			nfProblem(t, call(http.MethodPut, aiModels+"/"+m.ID, 1, `{"role":"triage","base_url":"https://203.0.113.99/v1","model":"gpt-x"}`), http.StatusForbidden, "forbidden")
 			nfProblem(t, call(http.MethodPut, aiModels+"/"+m.ID, 1, aiInstallation), http.StatusForbidden, "forbidden")
 			aiWantWrites(t, e, 1, 0, 1)
-			aiDecode[aiModel](t, call(http.MethodPut, aiModels+"/"+m.ID, 1, `{"role":"triage","base_url":"https://203.0.113.10/v1","model":"gpt-y"}`), http.StatusOK)
+			nfProblem(t, call(http.MethodPut, aiModels+"/"+m.ID, 1, `{"role":"triage","base_url":"https://203.0.113.10/v1","model":"gpt-y"}`), http.StatusForbidden, "forbidden")
+			aiWantWrites(t, e, 1, 0, 1)
+			aiDecode[aiModel](t, call(http.MethodPut, aiModels+"/"+m.ID, 1, aiOwn), http.StatusOK) // the same again moves nothing
 
 			aiDecode[map[string]any](t, e.doIf(t, http.MethodPut, aiSettings, "admin-a", uuid.NewString(), `W/"0"`, aiOn), http.StatusOK)
 			nfProblem(t, call(http.MethodPut, aiSettings, 1, `{"opt_in":true,"residency":"us-east","turn_text_retention_days":7}`), http.StatusForbidden, "forbidden")

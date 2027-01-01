@@ -18,8 +18,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard/agentruntest"
 )
 
-// aiDefinition has a step of each AI type. The parser doesn't know them yet
-// (TICK-1354), so the version is stored without it.
+// aiDefinition has a step of each AI type, without the fields that the parser
+// asks for: the retry reads only the types.
 const aiDefinition = `{"format": "nava.workflow/v1", "trigger": {"on": "record.created", "entity": "incident"}, "start": "classify", "steps": [
   {"key": "classify", "type": "ai_classify"}, {"key": "decide", "type": "ai_decide"}, {"key": "draft", "type": "ai_draft"},
   {"key": "agent", "type": "agent"}, {"key": "pause", "type": "timer"}, {"key": "apply", "type": "update_record"}, {"key": "done", "type": "end"}]}`

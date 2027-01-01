@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
 
 const (
@@ -24,16 +26,6 @@ WHERE r.tenant_id = $1 AND r.outbox_id = $2 AND r.kind = '` + interpreterKind + 
 	// at most one agent run in a run.
 	agentRunsSQL = `SELECT run_key, applied_count FROM agent_run WHERE tenant_id = $1 AND run_key = ANY($2::text[])`
 )
-
-// isAIStep reports whether a step of this type starts an agent run (ADR-012 D1).
-// The parser doesn't know the types yet (TICK-1354).
-func isAIStep(stepType string) bool {
-	switch stepType {
-	case "ai_classify", "ai_decide", "ai_draft", "agent":
-		return true
-	}
-	return false
-}
 
 // aiSteps is what a retry needs to know of the AI steps of the run it retries
 // (ADR-012-A3 P16).
@@ -98,7 +90,7 @@ func readAISteps(ctx context.Context, tx pgx.Tx, tenant, run, start uuid.UUID) (
 		return aiSteps{}, fmt.Errorf("cascade: read the failed run's agents: %w", err)
 	}
 	for _, id := range passed {
-		if _, known := s.applied[id]; !known && isAIStep(types[id]) {
+		if _, known := s.applied[id]; !known && def.StepType(types[id]).AI() {
 			s.unknown = true
 		}
 	}

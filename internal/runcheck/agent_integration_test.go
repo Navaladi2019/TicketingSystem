@@ -20,6 +20,7 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/runcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/runcheck/runchecktest"
@@ -234,7 +235,7 @@ func TestAnAgentThatEndsMeanwhileKeepsItsEnd(t *testing.T) {
 	tenant := e.newTenant(t)
 	id := e.agent(t, agentruntest.Run{Tenant: tenant, Parent: e.newRun(t, tenant, outbox.InterpreterKind)})
 	c, _ := e.checker(t, answers{id: func() (*runchecktest.Response, error) {
-		if won, err := finishAgent(context.Background(), e, tenant, id, nil); err != nil || !won {
+		if won, err := finishAgent(context.Background(), e, tenant, id); err != nil || !won {
 			t.Errorf("finish: %v, %v", won, err)
 		}
 		return answer(enumspb.WORKFLOW_EXECUTION_STATUS_FAILED), nil
@@ -243,7 +244,7 @@ func TestAnAgentThatEndsMeanwhileKeepsItsEnd(t *testing.T) {
 	if res := check(t, c, tenant); res != (runcheck.Result{Asked: 1}) {
 		t.Errorf("result %+v, want nothing closed", res)
 	}
-	if got := e.agentState(t, id); got != "closed completed | succeeded next 1" {
+	if got := e.agentState(t, id); got != "closed completed | succeeded next 0" {
 		t.Error(got)
 	}
 	if n, logged := alerts(); n != 0 || logged != 0 {
@@ -251,24 +252,14 @@ func TestAnAgentThatEndsMeanwhileKeepsItsEnd(t *testing.T) {
 	}
 }
 
-// finishAgent is an agent's own end (ADR-024-E1 E1-1), as nava_worker; TICK-1354
-// builds the real one. between runs between its two writes.
-func finishAgent(ctx context.Context, e itEnv, tenant, id uuid.UUID, between func()) (won bool, err error) {
-	err = tenancy.InTenantTx(ctx, e.worker, tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE workflow_ref SET closed_at = now(), outcome = 'completed'
-			WHERE tenant_id = $1 AND outbox_id = $2 AND kind = 'nava.agent' AND closed_at IS NULL`, tenant, id)
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
-		}
-		if between != nil {
-			between()
-		}
-		tag, err = tx.Exec(ctx, `UPDATE agent_run SET closed_at = now(), status = 'succeeded', exit = 'next', applied_count = 1
-			WHERE tenant_id = $1 AND id = $2 AND closed_at IS NULL`, tenant, id)
-		won = err == nil && tag.RowsAffected() == 1
-		return err
-	})
-	return won, err
+// finishAgent is an agent's own end (ADR-024-E1 E1-1), as its worker does it.
+// won is false if another place ended the run first.
+func finishAgent(ctx context.Context, e itEnv, tenant, id uuid.UUID) (won bool, err error) {
+	_, err = agent.Runs{Pool: e.worker}.Finish(workerguard.ContextWithTenant(ctx, tenant), agent.RunRef{Tenant: tenant, ID: id}, false)
+	if workerguard.IsRunClosed(err) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func stopRun(ctx context.Context, e itEnv, tenant, run uuid.UUID) error {
@@ -328,26 +319,41 @@ func TestTheCheckCountsAWriteInProgress(t *testing.T) {
 	}
 }
 
-// The lock order (ADR-024-E1 E1-4): a stop that comes between an agent's two
-// writes waits for it. With agent_run locked before workflow_ref the two
-// deadlock.
+// The lock order (ADR-024-E1 E1-4): a stop that comes while an agent ends, after
+// the agent has locked its first row and before it has its second, waits for it.
+// With agent_run locked before workflow_ref the two deadlock.
 func TestAStopWaitsForAnAgentThatEnds(t *testing.T) {
 	e := migrated(t)
 	tenant := e.newTenant(t)
 	parent := e.newRun(t, tenant, outbox.InterpreterKind)
 	id := e.agent(t, agentruntest.Run{Tenant: tenant, Parent: parent})
-	stopped := make(chan error, 1)
-	won, err := finishAgent(context.Background(), e, tenant, id, func() {
-		go func() { stopped <- stopRun(context.Background(), e, tenant, parent) }()
+	finished, stopped := make(chan error, 1), make(chan error, 1)
+	// The test holds agent_run, so the agent's end stops between its two locks.
+	if err := pgx.BeginFunc(context.Background(), e.super, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(context.Background(), "SELECT 1 FROM agent_run WHERE id = $1 FOR UPDATE", id); err != nil {
+			return err
+		}
+		go func() {
+			won, err := finishAgent(context.Background(), e, tenant, id)
+			if err == nil && !won {
+				err = errors.New("the stop was first")
+			}
+			finished <- err
+		}()
 		e.waitForLocks(t, 1)
-	})
-	if err != nil || !won {
-		t.Errorf("the agent's end: %v, %v", won, err)
+		go func() { stopped <- stopRun(context.Background(), e, tenant, parent) }()
+		e.waitForLocks(t, 2)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-finished; err != nil {
+		t.Errorf("the agent's end: %v", err)
 	}
 	if err := <-stopped; err != nil {
 		t.Errorf("the stop: %v", err)
 	}
-	if got := e.agentState(t, id); got != "closed completed | succeeded next 1" {
+	if got := e.agentState(t, id); got != "closed completed | succeeded next 0" {
 		t.Error(got)
 	}
 	if got := e.state(t, parent); got != (state{closed: true, outcome: "stopped"}) {
@@ -362,10 +368,10 @@ func TestStopFinishAndCheckOfAgentsAtOnce(t *testing.T) {
 	e := migrated(t)
 	tenant := e.newTenant(t)
 	valid := map[string]bool{
-		"closed stopped | cancelled": true, "closed completed | succeeded next 1": true, "closed failed | failed on_error 0": true,
+		"closed stopped | cancelled": true, "closed completed | succeeded next 0": true, "closed failed | failed on_error 0": true,
 	}
 	seen := map[string]int{}
-	for range 40 {
+	for i := range 40 {
 		parent := e.stale(t, tenant)
 		agents := []uuid.UUID{e.agent(t, agentruntest.Run{Tenant: tenant, Parent: parent}), e.agent(t, agentruntest.Run{Tenant: tenant, Parent: parent})}
 		var once sync.Once
@@ -397,7 +403,8 @@ func TestStopFinishAndCheckOfAgentsAtOnce(t *testing.T) {
 		for _, id := range agents {
 			run("finish", func() error {
 				<-gate
-				_, err := finishAgent(ctx, e, tenant, id, nil)
+				time.Sleep(time.Duration(i%8) * time.Millisecond) // so that each of the three is first at times
+				_, err := finishAgent(ctx, e, tenant, id)
 				return err
 			})
 		}

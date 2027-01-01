@@ -277,6 +277,30 @@ func registerSchemaBackfill(w worker.Registry, acts *schemabackfill.Activities, 
 	acts.Register(w)
 }
 """,
+    # TICK-1354: the agent host registers its workflow and activities itself.
+    "internal/ai/agent/adkhost/adkhost.go": """package adkhost
+
+const PrepareActivity = "nava.agent.Prepare"
+
+func (h *Host) RegisterWorkflow(w worker.WorkflowRegistry) {
+	w.RegisterWorkflowWithOptions(h.Agent, workflow.RegisterOptions{Name: workerguard.AgentWorkflowType})
+}
+
+func (h *Host) Register(w worker.ActivityRegistry) {
+	w.RegisterActivityWithOptions(h.prepare, activity.RegisterOptions{Name: PrepareActivity})
+}
+""",
+    "internal/workerguard/agent.go": """package workerguard
+
+const AgentWorkflowType = "nava.agent"
+""",
+    "cmd/nava-worker/agents.go": """package main
+
+func registerAgents(w worker.Registry, host *adkhost.Host) {
+	host.RegisterWorkflow(w)
+	host.Register(w)
+}
+""",
     # TICK-1577: the date sweep registers like the sealer.
     "internal/datesweep/workflow.go": """package datesweep
 
@@ -640,9 +664,9 @@ class TestReferences(Base):
                                    "run.check": "EnqueueRunCheck"})
         self.assertEqual(r.workflows(), ["audit.seal", "date.sweep", "field_index.backfill.run", "field_index.coordinator",
                                          "field_index.demote.run", "field_index.promote.run", "field_index.remove.run",
-                                         "nava.interpreter", "run.check", "schema.backfill"])
+                                         "nava.agent", "nava.interpreter", "run.check", "schema.backfill"])
         self.assertEqual(r.activities(), ["audit.seal.Reschedule", "audit.seal.Seal", "date.sweep.Book", "date.sweep.Sweep", "field_index.Barrier", "field_index.Batch",
-                                          "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
+                                          "nava.agent.Prepare", "nava.interpreter.ApplyStep", "nava.interpreter.NextStep", "nava.workflow_ref.Close",
                                           "run.check.Book", "run.check.Check",
                                           "schema_backfill.Admit", "schema_backfill.Page"])
 

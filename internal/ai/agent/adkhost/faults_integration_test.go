@@ -25,6 +25,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflowruns"
 )
 
 // faults breaks the connection at the statement with the number at, counted
@@ -150,7 +151,7 @@ func TestEveryStatementBreaks(t *testing.T) {
 	// repeat would be too late, which is what RunClosed says.
 	f.each(t, "Decide", func() error {
 		return tenancy.InTenantTx(ctx, app, run.Tenant, func(tx pgx.Tx) error {
-			return agent.Decide(ctx, tx, run, open[0].ID, true, run.Tenant)
+			return agent.Decide(ctx, tx, open[0].ID, true, run.Tenant)
 		})
 	})
 	var left agent.Left
@@ -446,21 +447,11 @@ func TestOtherWorkflowsAreLeftAlone(t *testing.T) {
 
 // --- a run that was stopped -----------------------------------------------------
 
-// stop is ADR-024-E1 E1-3 for one agent, as the API does it.
+// stop stops the parent, and with it the agent, as the API does it.
 func (r *rig) stop() {
 	r.T.Helper()
 	if err := tenancy.InTenantTx(context.Background(), r.app, r.run.Tenant, func(tx pgx.Tx) error {
-		for _, sql := range []string{
-			"SELECT 1 FROM workflow_ref WHERE outbox_id = $1 AND closed_at IS NULL FOR UPDATE",
-			"SELECT 1 FROM agent_run WHERE id = $1 AND closed_at IS NULL FOR UPDATE",
-			"UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped' WHERE outbox_id = $1 AND closed_at IS NULL",
-			"UPDATE agent_run SET closed_at = now(), status = 'cancelled' WHERE id = $1 AND closed_at IS NULL",
-		} {
-			if _, err := tx.Exec(context.Background(), sql, r.run.ID); err != nil {
-				return err
-			}
-		}
-		return nil
+		return workflowruns.Stop(context.Background(), tx, r.run.Tenant, r.parent)
 	}); err != nil {
 		r.T.Error(err)
 	}

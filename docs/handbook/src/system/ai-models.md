@@ -49,11 +49,12 @@ The codes are on [API errors](api-errors.md#ai-model-and-settings-codes-s37), th
 
 ### Through a host app
 
-A script on a host app's page can copy the administrator's token. So through a host app, nobody can change where data goes, the stored price or how long texts stay.
+A script on a host app's page can copy the administrator's token. So through a host app, nobody can change where data goes, which model answers, the stored price or how long texts stay.
 
-- **Refused with 403:** a new model; another job, address, installation model, region or price; switching AI on; another allowed region or retention.
+- **Refused with 403:** a new model; another job, address, model name, installation model, region or price; switching AI on; another allowed region or retention.
 - **Also refused:** saving the same installation model again after the operator moved it to another region, because that would store the new region (`TestAIHostAppCannotAcceptAMovedInstallationModel`).
-- **Allowed:** switching AI off, and another model name at the same address. That model can cost more than the stored price says; TICK-1354 closes this before the first model call.
+- **Another model name is refused** because that model can cost more than the stored price says, and `max_cost` counts with the stored one (`TestAIHostAppCannotChangeRegionOrPrice`).
+- **Allowed:** switching AI off, and saving the same values again.
 
 ### The address
 

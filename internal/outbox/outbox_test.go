@@ -370,6 +370,8 @@ func TestValidateKindPayload(t *testing.T) {
 		{DateSweepKind, `{"tenant_id":` + ref + `}`, false},
 		{RunCheckKind, `{}`, true},
 		{RunCheckKind, `{"tenant_id":` + ref + `}`, false},
+		{AgentWakeKind, `{}`, true},
+		{AgentWakeKind, `{"run_id":` + ref + `}`, false},
 		{FieldIndexBackfillKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `}`, true},
 		{FieldIndexBackfillKind, `{"tenant_id":` + ref + `,"field_id":` + ref + `,"record_id":` + ref + `}`, false},
 		{FieldIndexBackfillKind, `{"field_id":` + ref + `}`, false},
@@ -416,6 +418,11 @@ func TestInterpreterEntriesRefusedBeforeAnyWrite(t *testing.T) {
 	}
 	if _, err := EnqueueAtVersion(ctx, nil, interpSignal(), 1); !errors.Is(err, ErrInvalidEntry) {
 		t.Errorf("EnqueueAtVersion of an interpreter signal = %v, want ErrInvalidEntry", err)
+	}
+	wake := Entry{Kind: AgentWakeKind, KindVersion: 1, DedupeKey: "w", RecordID: uuid.New(), Target: TargetSignal{Kind: AgentKind, SignalName: AgentWakeKind},
+		Causation: Causation{OriginID: uuid.New()}}
+	if _, err := EnqueueAtVersion(ctx, nil, wake, 1); !errors.Is(err, ErrInvalidEntry) {
+		t.Errorf("EnqueueAtVersion of an agent's wake = %v, want ErrInvalidEntry: it would wake the newest agent on the ticket", err)
 	}
 	if _, err := EnqueueSignal(ctx, nil, uuid.Nil, interpSignal(), 1); !errors.Is(err, ErrInvalidEntry) {
 		t.Errorf("EnqueueSignal with no ref = %v, want ErrInvalidEntry", err)

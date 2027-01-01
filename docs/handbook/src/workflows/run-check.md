@@ -73,4 +73,4 @@ Proof: `TestWhatEachAnswerDoes`, `TestTheFlagComesAndGoes`. The check writes no 
 
 **Release order:** the Temporal server image, then the migrations, then the workers. An older image refuses the check and its question.
 
-The alerts and the repair steps are in `docs/operator/run-check.md`. Runs of AI agents are not checked yet: TICK-1354 adds them.
+The alerts and the repair steps are in `docs/operator/run-check.md`. It also checks the runs of AI agents; the same page says what it does with them.

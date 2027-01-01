@@ -17,6 +17,7 @@ import (
 	failurepb "go.temporal.io/api/failure/v1"
 	historypb "go.temporal.io/api/history/v1"
 	namespacepb "go.temporal.io/api/namespace/v1"
+	"go.temporal.io/api/serviceerror"
 	taskqueuepb "go.temporal.io/api/taskqueue/v1"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/converter"
@@ -171,14 +172,30 @@ func (f *Frontend) Signal(name, header string, inputs ...*commonpb.Payload) {
 	f.LockIdle()
 	defer f.Mu.Unlock()
 	for _, p := range inputs {
-		f.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED, func(e *historypb.HistoryEvent) {
-			e.Attributes = &historypb.HistoryEvent_WorkflowExecutionSignaledEventAttributes{WorkflowExecutionSignaledEventAttributes: &historypb.WorkflowExecutionSignaledEventAttributes{
-				SignalName: name, Input: &commonpb.Payloads{Payloads: []*commonpb.Payload{p}},
-				Header: &commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: h}},
-			}}
-		})
+		f.signaled(name, &commonpb.Header{Fields: map[string]*commonpb.Payload{workerguard.TenantHeader: h}}, &commonpb.Payloads{Payloads: []*commonpb.Payload{p}})
 	}
 	f.ScheduleTask()
+}
+
+func (f *Frontend) signaled(name string, h *commonpb.Header, input *commonpb.Payloads) {
+	f.add(enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_SIGNALED, func(e *historypb.HistoryEvent) {
+		e.Attributes = &historypb.HistoryEvent_WorkflowExecutionSignaledEventAttributes{WorkflowExecutionSignaledEventAttributes: &historypb.WorkflowExecutionSignaledEventAttributes{
+			SignalName: name, Input: input, Header: h,
+		}}
+	})
+}
+
+// SignalWorkflowExecution is part of the WorkflowService. Only the one
+// execution is there, by its workflow id.
+func (f *Frontend) SignalWorkflowExecution(_ context.Context, r *workflowservice.SignalWorkflowExecutionRequest) (*workflowservice.SignalWorkflowExecutionResponse, error) {
+	f.LockIdle()
+	defer f.Mu.Unlock()
+	if f.Closed || r.GetWorkflowExecution().GetWorkflowId() != f.ID {
+		return nil, serviceerror.NewNotFound("workflow not found")
+	}
+	f.signaled(r.GetSignalName(), r.GetHeader(), r.GetInput())
+	f.ScheduleTask()
+	return &workflowservice.SignalWorkflowExecutionResponse{}, nil
 }
 
 // FireTimers ends every running timer.

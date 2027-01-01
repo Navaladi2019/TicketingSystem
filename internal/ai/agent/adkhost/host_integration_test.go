@@ -9,6 +9,7 @@ package adkhost
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
@@ -34,6 +36,7 @@ import (
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/grpc"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent/agenttest"
@@ -45,6 +48,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/relay"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
@@ -166,6 +170,14 @@ type rig struct {
 	logs  *lockedBuffer
 	opts  worker.WorkflowReplayerOptions
 	host  *Host
+	relay *relay.Dispatcher
+
+	look               step
+	ai                 *def.Step
+	body               string // of the definition
+	definition, parent uuid.UUID
+	address, queue     string // of the Temporal server, and the worker's
+	dial               []grpc.DialOption
 }
 
 type lockedBuffer struct {
@@ -215,12 +227,24 @@ func seed(db *aitest.Database) {
 	db.Unchecked("INSERT INTO records (tenant_id, id) VALUES ($1, $1), ($2, $2)", aitest.TenantA, aitest.TenantB)
 }
 
-// newRig creates an agent run as the parent does.
+// newRig creates an agent run as the parent does, and its worker.
 func newRig(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *rig {
 	t.Helper()
-	db.T = t
-	r := &rig{Database: db, f: aitest.NewFrontend(t), app: db.Pool("nava_app"), logs: &lockedBuffer{}, step: uuid.New()}
+	r := newRows(t, db, s, script...)
+	r.f = aitest.NewFrontend(t)
 	r.f.Chain = true
+	r.address, r.queue = r.f.Address, "tq"
+	r.create()
+	r.work()
+	return r
+}
+
+// newRows stores what an agent run needs: the agent, the definition and the
+// open parent run.
+func newRows(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *rig {
+	t.Helper()
+	db.T = t
+	r := &rig{Database: db, app: db.Pool("nava_app"), logs: &lockedBuffer{}, step: uuid.New(), look: s}
 	r.wire = &requests{Provider: fake.New(t, script...)}
 	r.tools = &tools{double: &double{Decision: agent.DecisionSuggest, Actions: []string{"triage"}, LeftOut: s.leftOut, Reads: []string{"get_subject"}}, pool: db.Worker}
 	if s.decision != "" {
@@ -257,31 +281,38 @@ func newRig(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *rig
 	if s.timeout != "" {
 		aiStep["approval_timeout"] = s.timeout
 	}
-	autonomy := def.AutonomySuggest
 	if s.autonomy != "" {
-		autonomy = s.autonomy
+		aiStep["autonomy"] = s.autonomy
 	}
 	entity := uuid.New()
-	body := toJSON(t, map[string]any{"format": "nava.workflow/v1", "trigger": map[string]any{"on": "record.created", "entity": "ticket"}, "start": "ai",
+	r.body = toJSON(t, map[string]any{"format": "nava.workflow/v1", "trigger": map[string]any{"on": "record.created", "entity": "ticket"}, "start": "ai",
 		"steps": []any{aiStep, map[string]any{"key": "end", "type": "end"}}})
-	if _, err := def.Parse([]byte(body)); err != nil {
-		t.Fatal(err)
-	}
-	definition, parent := uuid.New(), uuid.New()
-	r.Exec("SET session_replication_role = replica")
-	r.Exec("INSERT INTO agent_version (tenant_id, agent_key, version, source, spec) VALUES ($1, 'triage', $2, 'platform', $3)", aitest.TenantA, agentVersions, toJSON(t, spec))
-	r.Exec(`INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id)
-		VALUES ($1, $2, $2, 1, $3::text::json, sha256(convert_to($3::text, 'UTF8')), $4, 'record.created', $5)`, aitest.TenantA, definition, body, toJSON(t, map[string]any{"ai": r.step}), entity)
-	r.Exec("RESET session_replication_role")
-	r.Exec("INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_version_id) VALUES ($1, $2, $1, $3, $4)", aitest.TenantA, parent, outbox.InterpreterKind, definition)
-	run, err := r.runs.Create(r.as(), agent.NewRun{ParentID: workerguard.WorkflowID(aitest.TenantA, outbox.InterpreterKind, parent), Step: r.step,
-		Agent: def.AgentRef{Key: "triage", Version: def.Whole(agentVersions)}, Autonomy: autonomy})
+	d, err := def.Parse([]byte(r.body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.run = run
-	r.work(s)
+	r.ai = &d.Steps[0]
+	r.definition, r.parent = uuid.New(), uuid.New()
+	r.Exec("SET session_replication_role = replica")
+	r.Exec("INSERT INTO agent_version (tenant_id, agent_key, version, source, spec) VALUES ($1, 'triage', $2, 'platform', $3)", aitest.TenantA, agentVersions, toJSON(t, spec))
+	r.Exec(`INSERT INTO workflow_definition_versions (tenant_id, id, definition_id, version, body, body_sha256, step_ids, trigger_on, trigger_entity_definition_id)
+		VALUES ($1, $2, $2, 1, $3::text::json, sha256(convert_to($3::text, 'UTF8')), $4, 'record.created', $5)`, aitest.TenantA, r.definition, r.body, toJSON(t, map[string]any{"ai": r.step}), entity)
+	r.Exec("RESET session_replication_role")
+	r.Exec("INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_version_id) VALUES ($1, $2, $1, $3, $4)", aitest.TenantA, r.parent, outbox.InterpreterKind, r.definition)
 	return r
+}
+
+func (r *rig) parentID() string {
+	return workerguard.WorkflowID(aitest.TenantA, outbox.InterpreterKind, r.parent)
+}
+
+// create makes the agent's rows, as the parent's activity does.
+func (r *rig) create() {
+	r.T.Helper()
+	var err error
+	if r.run, err = r.runs.Create(r.as(), agent.NewRun{ParentID: r.parentID(), Step: r.step, Agent: *r.ai.Agent, Autonomy: cmp.Or(r.ai.Autonomy, def.AutonomySuggest)}); err != nil {
+		r.T.Fatal(err)
+	}
 }
 
 func toJSON(t *testing.T, v any) string {
@@ -297,9 +328,10 @@ func (r *rig) as() context.Context {
 	return workerguard.ContextWithTenant(context.Background(), aitest.TenantA)
 }
 
-// work starts the worker, set up as cmd/nava-worker does it.
-func (r *rig) work(s step) {
-	t := r.T
+// work starts the worker, set up as cmd/nava-worker does it. The result stops
+// it, and so does the end of the test.
+func (r *rig) work() (stop func()) {
+	t, s := r.T, r.look
 	t.Helper()
 	log, mp := slog.New(slog.NewJSONHandler(r.logs, nil)), sdkmetric.NewMeterProvider()
 	conv, err := claimcheck.New(r.Worker, log, mp)
@@ -319,7 +351,9 @@ func (r *rig) work(s step) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := client.Options{HostPort: r.f.Address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
+	r.carry(tracing, log)
+	o := client.Options{HostPort: r.address, Namespace: "nava", Identity: workerguard.WorkerIdentity(), Logger: tlog.NewStructuredLogger(log),
+		ConnectionOptions: client.ConnectionOptions{DialOptions: r.dial}}
 	workerguard.ConfigureClient(&o, tracing)
 	conv.ConfigureClient(&o)
 	c, err := client.Dial(o)
@@ -335,16 +369,17 @@ func (r *rig) work(s step) {
 	}
 	r.host.parallelTools = s.parallel
 	wo := claimcheck.WorkerOptions(worker.Options{WorkerStopTimeout: time.Second}, guard, &Interceptor{Converter: conv, Pool: r.Worker})
-	w := worker.New(c, "tq", wo)
-	if err := r.host.Register(w); err != nil {
-		t.Fatal(err)
-	}
+	w := worker.New(c, r.queue, wo)
+	r.host.RegisterWorkflow(w)
+	r.host.Register(w)
 	registerOther(w)
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { w.Stop(); c.Close() })
+	stop = sync.OnceFunc(func() { w.Stop(); c.Close() })
+	t.Cleanup(stop)
 	r.opts = worker.WorkflowReplayerOptions{DataConverter: o.DataConverter, FailureConverter: o.FailureConverter, ContextPropagators: o.ContextPropagators, Interceptors: wo.Interceptors}
+	return stop
 }
 
 // otherWorkflow is one that isn't an agent, on the same worker.
@@ -372,20 +407,51 @@ func (r *rig) start() *rig {
 	return r
 }
 
-// decide decides on the open suggestion and wakes the run.
+// decide decides on the open suggestion. The real relay carries the wake signal
+// from the outbox to the run.
 func (r *rig) decide(accept bool) {
 	r.T.Helper()
 	r.f.AwaitTimer()
-	var id uuid.UUID
-	if err := r.Super.QueryRow(context.Background(), "SELECT id FROM ai_suggestion WHERE run_id = $1 AND status = 'pending'", r.run.ID).Scan(&id); err != nil {
-		r.T.Fatalf("no open suggestion: %v", err)
-	}
-	if err := tenancy.InTenantTx(context.Background(), r.app, r.run.Tenant, func(tx pgx.Tx) error {
-		return agent.Decide(context.Background(), tx, r.run, id, accept, r.run.Tenant)
-	}); err != nil {
+	if err := r.decideNow(accept); err != nil {
 		r.T.Fatal(err)
 	}
-	r.wake()
+}
+
+func (r *rig) decideNow(accept bool) error {
+	ctx := context.Background()
+	if err := tenancy.InTenantTx(ctx, r.app, r.run.Tenant, func(tx pgx.Tx) error {
+		var id uuid.UUID
+		if err := tx.QueryRow(ctx, "SELECT id FROM ai_suggestion WHERE run_id = $1 AND status = 'pending'", r.run.ID).Scan(&id); err != nil {
+			return fmt.Errorf("no open suggestion: %w", err)
+		}
+		return agent.Decide(ctx, tx, id, accept, r.run.Tenant)
+	}); err != nil {
+		return err
+	}
+	if n, err := r.relay.Poll(ctx); err != nil || n != 1 {
+		return fmt.Errorf("the relay took %d rows, want the wake signal: %w", n, err)
+	}
+	return nil
+}
+
+// carry is a relay as cmd/nava-relay runs it.
+func (r *rig) carry(tracing *telemetry.Temporal, log *slog.Logger) {
+	r.T.Helper()
+	o := client.Options{HostPort: r.address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
+	workerguard.ConfigureClient(&o, tracing)
+	c, err := client.Dial(o)
+	if err != nil {
+		r.T.Fatal(err)
+	}
+	r.T.Cleanup(c.Close)
+	mp := sdkmetric.NewMeterProvider()
+	rl, err := relay.New(r.Pool("nava_relay"), mp, log, relay.Options{})
+	if err != nil {
+		r.T.Fatal(err)
+	}
+	if r.relay, err = relay.NewDispatcher(rl, c, tracenoop.NewTracerProvider(), mp, log, relay.DispatcherOptions{}); err != nil {
+		r.T.Fatal(err)
+	}
 }
 
 func (r *rig) wake() { r.wakes(1) }
@@ -426,6 +492,11 @@ func (r *rig) scheduled(name string) (n int) {
 func (r *rig) ended(want workerguard.Exit, applied int) {
 	r.T.Helper()
 	last := r.f.AwaitClose()
+	r.check(last, r.histories(), r.f.FailedTasks(), want, applied)
+}
+
+func (r *rig) check(last *historypb.HistoryEvent, hs []*historypb.History, failedTasks int, want workerguard.Exit, applied int) {
+	r.T.Helper()
 	if last.GetEventType() != enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED {
 		r.T.Fatalf("ended with %s\nlog:\n%s", last, r.logs)
 	}
@@ -437,14 +508,13 @@ func (r *rig) ended(want workerguard.Exit, applied int) {
 	if exit == nil || *exit != string(want) || n == nil || *n != applied {
 		r.T.Errorf("left by %s with %s applied, want %s with %d\nlog:\n%s", show(exit), show(n), want, applied, r.logs)
 	}
-	if f := r.f.FailedTasks(); f != 0 {
-		r.T.Errorf("%d workflow tasks failed:\n%s", f, r.logs)
+	if failedTasks != 0 {
+		r.T.Errorf("%d workflow tasks failed:\n%s", failedTasks, r.logs)
 	}
 	log := r.logs.String()
 	if strings.Contains(log, `"alert":true`) {
 		r.T.Errorf("an alert:\n%s", log)
 	}
-	hs := r.histories()
 	for where, s := range map[string]string{"log": log, "history": fmt.Sprint(hs)} {
 		if strings.Contains(s, "Smith") {
 			r.T.Errorf("the %s holds the text", where)
@@ -474,11 +544,9 @@ func (r *rig) replay(h *historypb.History) error {
 	if err != nil {
 		return err
 	}
-	if err := r.host.Register(replayRegistry{rp}); err != nil {
-		return err
-	}
+	r.host.RegisterWorkflow(rp)
 	return rp.ReplayWorkflowHistoryWithOptions(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)), h,
-		worker.ReplayWorkflowHistoryOptions{OriginalExecution: r.execution(h)})
+		worker.ReplayWorkflowHistoryOptions{OriginalExecution: execution(r.run.ID, h)})
 }
 
 // store stages a proposal behind the workflow's back.

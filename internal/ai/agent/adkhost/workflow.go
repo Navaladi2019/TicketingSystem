@@ -243,7 +243,9 @@ func (l *loop) wait() (status agent.SuggestionStatus, again bool) {
 		var d outbox.Delivery
 		for wake.ReceiveAsync(&d) {
 		}
-		if info := workflow.GetInfo(l.ctx); info.GetCurrentHistoryLength() >= l.h.maxHistory || info.GetContinueAsNewSuggested() {
+		// Once the timer has fired, expire first: the next run would wait again
+		// before it does, and the person's time is over.
+		if info := workflow.GetInfo(l.ctx); read != ExpireActivity && (info.GetCurrentHistoryLength() >= l.h.maxHistory || info.GetContinueAsNewSuggested()) {
 			return "", true
 		}
 		var all []agent.Suggestion

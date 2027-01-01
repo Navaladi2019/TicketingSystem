@@ -71,6 +71,7 @@ by default. The list:
 | `server.address`, `http.request.method`, `http.response.status_code`, `http.response.body.size`, `http.route`, `url.scheme` | The server span keys the golden test pins; all bounded or server-chosen. `server.address` is fixed to `nava-core` (`WithServerName`); outbound HTTP client spans drop it (below) |
 | `error.type`, `exception.type`, `exception.stacktrace` | Error class without its text |
 | `nava.tenant_id`, `nava.request_id`, `nava.outbox_id` | Platform-generated ids, each a named constant in `filter.go` |
+| `nava.ai_model_config_id`, `nava.ai_model_config_version` | The `ai_model_config` row that an agent's turn used, on the turn's activity span. They stand in for the model's name, which a tenant types. An id that isn't a UUID becomes `_OTHER`; the version is kept only as an integer |
 | `temporalWorkflowID`, `temporalRunID` | Workflow id (built only by the relay) and run id |
 | `gen_ai.request.model` | Model name, set only by `internal/ai/model/openaicompat`. An operator-configured model keeps its name; a tenant's model is `_OTHER`. The filter also replaces any value that is not 1 to 128 characters of `A-Z a-z 0-9 _ . : / @ -` |
 | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens` | Token counts, kept only as integers |

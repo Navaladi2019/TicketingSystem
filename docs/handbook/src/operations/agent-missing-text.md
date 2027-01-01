@@ -9,7 +9,7 @@ tests: [TestReadsFailClosed, TestEndedRunEndsQuietly]
 
 For an operator who sees the `claim_check` alert. The AI's texts are in our table `agent_payload`; Temporal, our workflow engine, has only references to them. If a text of an open AI step is missing or doesn't match, the step stops there and Temporal retries it for ever. **It never goes on with a wrong text, and it never ends by itself.** Someone has to end it.
 
-The AI step itself is not built yet (TICK-1354). This page describes what it will do.
+The workers can run an AI step, but no workflow with one can be published yet. So no run can get here today.
 
 ## Find the step
 

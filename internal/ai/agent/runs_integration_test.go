@@ -24,6 +24,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflowruns"
 )
 
 const testPin = "test"
@@ -86,7 +87,7 @@ func (w *world) stage(run RunRef, n NewRun, callNo int, wait int32) Suggestion {
 // decide is a person's decision, as the API will make it.
 func (w *world) decide(run RunRef, suggestion uuid.UUID, accept bool) error {
 	return tenancy.InTenantTx(context.Background(), w.app, run.Tenant, func(tx pgx.Tx) error {
-		return Decide(context.Background(), tx, run, suggestion, accept, run.Tenant)
+		return Decide(context.Background(), tx, suggestion, accept, run.Tenant)
 	})
 }
 
@@ -95,20 +96,16 @@ func (w *world) ran(run RunRef, callNo int) {
 	w.Exec("UPDATE agent_action SET status = 'applied' WHERE run_id = $1 AND call_no = $2", run.ID, callNo)
 }
 
-// stop is ADR-024-E1 E1-3 for one agent, as the API does it.
+// stop stops the run's parent, and with it the run, as the API does it.
 func (w *world) stop(run RunRef) error {
-	return tenancy.InTenantTx(context.Background(), w.app, run.Tenant, func(tx pgx.Tx) error {
-		for _, sql := range []string{
-			"SELECT 1 FROM workflow_ref WHERE outbox_id = $1 AND closed_at IS NULL FOR UPDATE",
-			"SELECT 1 FROM agent_run WHERE id = $1 AND closed_at IS NULL FOR UPDATE",
-			"UPDATE workflow_ref SET closed_at = now(), outcome = 'stopped' WHERE outbox_id = $1 AND closed_at IS NULL",
-			"UPDATE agent_run SET closed_at = now(), status = 'cancelled' WHERE id = $1 AND closed_at IS NULL",
-		} {
-			if _, err := tx.Exec(context.Background(), sql, run.ID); err != nil {
-				return err
-			}
+	ctx := context.Background()
+	return tenancy.InTenantTx(ctx, w.app, run.Tenant, func(tx pgx.Tx) error {
+		var parentID string
+		if err := tx.QueryRow(ctx, "SELECT workflow_id FROM agent_run WHERE id = $1", run.ID).Scan(&parentID); err != nil {
+			return err
 		}
-		return nil
+		_, parent, _ := workerguard.InterpreterRunOf(parentID)
+		return workflowruns.Stop(ctx, tx, run.Tenant, parent)
 	})
 }
 
@@ -133,6 +130,8 @@ func TestRuns(t *testing.T) {
 		"accept against expiry":  acceptAgainstExpiry,
 		"a decision too late":    lateDecision,
 		"another tenant":         otherTenant,
+		"a decision wakes":       decisionWakes,
+		"decide while saving":    decideWhileSaving,
 		"stop waits for a write": stopWaitsForAWrite,
 		"stop and finish":        stopAndFinish,
 	} {
@@ -451,6 +450,7 @@ func lateDecision(t *testing.T, w *world) {
 	if got, err := w.runs.Decisions(as(aitest.TenantA), run); err != nil || got[0].Status != SuggestionPending {
 		t.Errorf("status %+v, %v", got, err)
 	}
+	w.wakes(run, 0)
 	run, n = w.start(aitest.TenantA)
 	s = w.stage(run, n, 0, 60)
 	if err := w.decide(run, s.ID, false); err != nil {
@@ -458,20 +458,97 @@ func lateDecision(t *testing.T, w *world) {
 	}
 	wantClosed(t, "a second decision", w.decide(run, s.ID, true))
 	wantClosed(t, "a missing suggestion", w.decide(run, uuid.New(), true))
+	w.wakes(run, 1)
+}
+
+// wakes checks how many wake signals the run was sent.
+func (w *world) wakes(run RunRef, want int) {
+	w.T.Helper()
+	if n := w.Count("SELECT count(*) FROM outbox WHERE target_key = $1", outbox.AgentKind+":"+run.ID.String()); n != want {
+		w.T.Errorf("%d wake signals, want %d", n, want)
+	}
+}
+
+// ADR-012-E4: a decision wakes the agent it is about, by a row in its own
+// transaction. Another agent that waits on the same ticket, and is newer,
+// hears nothing.
+func decisionWakes(t *testing.T, w *world) {
+	run, n := w.start(aitest.TenantA)
+	s := w.stage(run, n, 0, 60)
+	other, m := w.start(aitest.TenantA)
+	w.stage(other, m, 0, 60)
+	if err := w.decide(run, s.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	w.wakes(run, 1)
+	w.wakes(other, 0)
+	if n := w.Count(`SELECT count(*) FROM outbox o JOIN workflow_ref r ON r.tenant_id = o.tenant_id AND r.outbox_id = $1
+		WHERE o.tenant_id = $2 AND o.target_key = $3 AND o.kind = $4 AND o.payload::text = '{}' AND o.target_seq = 1 AND r.signal_seq = 1
+		AND o.causation_id = o.id AND o.causation_depth = 0`, run.ID, run.Tenant, outbox.AgentKind+":"+run.ID.String(), outbox.AgentWakeKind); n != 1 {
+		t.Error("the row isn't a wake signal of its own, numbered by the run's workflow_ref")
+	}
+	// The decision and its signal are one: without the signal, no decision.
+	s = w.stage(run, n, 1, 60)
+	boom := errors.New("rolled back")
+	if err := tenancy.InTenantTx(context.Background(), w.app, run.Tenant, func(tx pgx.Tx) error {
+		if err := Decide(context.Background(), tx, s.ID, false, run.Tenant); err != nil {
+			return err
+		}
+		return boom
+	}); !errors.Is(err, boom) {
+		t.Fatal(err)
+	}
+	w.wakes(run, 1)
+}
+
+// A save locks the ticket and then its runs. A decision locks the run only, so
+// neither can wait for the other in a circle.
+func decideWhileSaving(t *testing.T, w *world) {
+	for range 10 {
+		run, n := w.start(aitest.TenantA)
+		s := w.stage(run, n, 0, 60)
+		locked, release := make(chan struct{}), make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if err := tenancy.InTenantTx(context.Background(), w.app, run.Tenant, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(context.Background(), "SELECT 1 FROM records WHERE id = $1 FOR UPDATE", run.Tenant); err != nil {
+					return err
+				}
+				close(locked)
+				<-release
+				_, err := tx.Exec(context.Background(), "UPDATE workflow_ref SET signal_seq = signal_seq + 1 WHERE outbox_id = $1", run.ID)
+				return err
+			}); err != nil {
+				t.Errorf("the save: %v", err)
+			}
+		})
+		<-locked
+		decided := make(chan error, 1)
+		go func() { decided <- w.decide(run, s.ID, true) }()
+		select {
+		case err := <-decided:
+			if err != nil {
+				t.Errorf("the decision: %v", err)
+			}
+			close(release)
+		case <-time.After(5 * time.Second):
+			t.Error("a decision waits for the ticket's lock")
+			close(release)
+			<-decided
+		}
+		wg.Wait()
+	}
 }
 
 func otherTenant(t *testing.T, w *world) {
 	run, n := w.start(aitest.TenantB)
 	s := w.stage(run, n, 0, 60)
-	// A's person names B's run and suggestion: as a missing one.
+	// A's person names B's suggestion: as a missing one.
 	err := tenancy.InTenantTx(context.Background(), w.app, aitest.TenantA, func(tx pgx.Tx) error {
-		return Decide(context.Background(), tx, RunRef{Tenant: aitest.TenantA, ID: run.ID}, s.ID, true, aitest.TenantA)
+		return Decide(context.Background(), tx, s.ID, true, aitest.TenantA)
 	})
 	wantClosed(t, "A decides for B", err)
-	err = tenancy.InTenantTx(context.Background(), w.app, aitest.TenantA, func(tx pgx.Tx) error {
-		return Decide(context.Background(), tx, run, s.ID, true, aitest.TenantA)
-	})
-	wantClosed(t, "A decides under B's id", err)
+	w.wakes(run, 0)
 	mine := RunRef{Tenant: aitest.TenantA, ID: run.ID}
 	if _, err := w.runs.Finish(as(aitest.TenantA), mine, true); !workerguard.IsNoRow(err) {
 		t.Errorf("A finishes B's run: %v", err)

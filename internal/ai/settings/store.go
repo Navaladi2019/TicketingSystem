@@ -284,7 +284,7 @@ func (in *Installation) checkChange(ctx context.Context, tx pgx.Tx, id uuid.UUID
 	// Compared is what would be stored: an installation model's region can have
 	// changed although the input is the same. These decide where data goes and
 	// whether max_cost can stop a run.
-	if m.Role != before.Role || m.BaseURL != value(before.BaseURL) || m.InstallationModel != value(before.InstallationModel) ||
+	if m.Role != before.Role || m.Model != value(before.Model) || m.BaseURL != value(before.BaseURL) || m.InstallationModel != value(before.InstallationModel) ||
 		in.regionOf(m) != value(before.Region) || !samePrice(m.PriceInput, before.PriceInput) || !samePrice(m.PriceOutput, before.PriceOutput) {
 		if err := RefuseHostApp(ctx); err != nil {
 			return Model{}, err

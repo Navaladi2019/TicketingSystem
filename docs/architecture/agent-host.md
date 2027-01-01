@@ -66,7 +66,69 @@ every history. Run them again at each upgrade ([pins.md](../pins.md)).
 The tools are activities of our own. The add-on's `ActivityAsTool` isn't used,
 because the arguments must come from the stored turn and not from ADK.
 
+## Who starts it
+
+The interpreter does, and then waits:
+[workflow-interpreter.md](workflow-interpreter.md#an-ai-step-adr-012-e4-adr-012-a3).
+It takes the outcome from `agent_run`, never from the child's result.
+
+## A suspended tenant
+
+Every activity of the agent but `Finish` is refused for a suspended tenant
+(ADR-016 D6). The host's interceptor then waits with `await_tenant_active` and
+runs the same activity again, so ADK sees neither. A stop still ends the run
+meanwhile.
+
+## The worker
+
+`nava-worker` runs the agents of a pin on a worker of their own
+(`cmd/nava-worker/agents.go`).
+
+- **The off switch** is `NAVA_AGENT_PINS_OFF`, read when the process starts. The
+  runbook is the handbook page "Switch off agents".
+- **Only what we use is registered.** The add-on also brings an activity that
+  calls MCP servers. It is left out.
+- **The release** is in the Temporal identity of every worker,
+  `nava-worker/r<release>@<pid>@<host>`. `workerguard.WorkerReleaseOf` reads it.
+  Release 1 is the first that knows AI steps.
+
 ## Versions
 
 A run finishes on the versions it started on. They are in the task queue's name
 (`nava-agent-gadk1.0.0-adk2.8.0`) and in `agent_run.loop_pin`.
+
+The queue's name doesn't cover our own `workflow.go`. A change to which commands
+`nava.agent` issues, or to their order, would strand every run in flight, and a
+run can wait 30 days. Such a change needs one of these:
+
+- `workflow.GetVersion` around the change. The old order stays for the runs that
+  started with it.
+- A new queue: a suffix on `Pin`, such as `-h2`. The old queue drains first.
+
+Recorded runs in `internal/ai/agent/adkhost/testdata/histories` guard this.
+`TestReplayRecordedRuns` replays them, and fails if a change would strand them.
+Each new path gets a new recording (`make agent-record-histories`). Recordings
+that are on `main` are never changed or removed. The histories hold only
+references, so each file also has the texts and the run's key, all made up.
+
+## Tests on a real Temporal server
+
+Most tests use a fake server, which hands out the whole history with each task.
+Five need the real one (`make agent-temporal-test`, `server_test.go`):
+
+- A decision and its wake signal arrive while the run is continuing as new.
+- `on_timeout` comes within 1.5 s of `expires_at` after a run continued as new.
+- The interpreter continues as new while its agent is open.
+- The pin is off while a decision is made.
+- The pollers of both queues show the worker's release.
+
+The server is a `temporalio/auto-setup` of the version in `docs/pins.md`, with:
+
+- a PostgreSQL of its own, because the tests recreate every database of theirs
+- the namespace `nava` (`DEFAULT_NAMESPACE=nava`)
+- the search attribute `NavaTenantId` of type `Keyword`
+- the dynamic setting `limit.historyCount.suggestContinueAsNew: 40`, so that a
+  run of the interpreter soon continues as new
+
+CI doesn't run them. Run them at every upgrade of the server, the SDK, ADK or its
+add-on.

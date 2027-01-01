@@ -47,6 +47,10 @@ const WorkflowType = workerguard.DirectiveWorkflow
 const (
 	NextStepActivity  = workerguard.DirectiveActivity
 	ApplyStepActivity = "nava.interpreter.ApplyStep"
+	// The activities of an AI step (agentstep.go).
+	StartAgentActivity   = "nava.interpreter.StartAgent"
+	AgentOutcomeActivity = "nava.interpreter.AgentOutcome"
+	EndAgentActivity     = "nava.interpreter.EndAgent"
 )
 
 // SignalName is the one Temporal signal name the interpreter listens on

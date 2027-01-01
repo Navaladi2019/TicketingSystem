@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
+	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 )
@@ -409,7 +411,8 @@ func suggestions(ctx context.Context, tx pgx.Tx, run RunRef) ([]Suggestion, erro
 }
 
 const (
-	decideSQL = `UPDATE ai_suggestion SET status = $4, decided_by = $5, decided_at = now()
+	suggestionRunSQL = `SELECT run_id FROM ai_suggestion WHERE tenant_id = $1 AND id = $2`
+	decideSQL        = `UPDATE ai_suggestion SET status = $4, decided_by = $5, decided_at = now()
 WHERE tenant_id = $1 AND run_id = $2 AND id = $3 AND status = 'pending' AND expires_at > now()`
 	expireSQL = `UPDATE ai_suggestion SET status = 'timed_out', decided_at = now()
 WHERE tenant_id = $1 AND run_id = $2 AND status = 'pending' AND expires_at <= now()`
@@ -420,9 +423,20 @@ WHERE tenant_id = $1 AND run_id = $2 AND status = 'pending' AND expires_at <= no
 // RunClosed if it is too late: the run has ended, or the suggestion is decided
 // or expired (ADR-012-A3 P10). It never says which.
 //
-// run and suggestion must come from the ai_suggestion row that the caller has
-// read, never from the request alone.
-func Decide(ctx context.Context, tx pgx.Tx, run RunRef, suggestion uuid.UUID, accept bool, by uuid.UUID) error {
+// The run is the one that the suggestion's row names, so a caller can't name
+// another. In the same transaction Decide sends that run its wake signal.
+func Decide(ctx context.Context, tx pgx.Tx, suggestion uuid.UUID, accept bool, by uuid.UUID) error {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("agent: decide: %w", err)
+	}
+	run := RunRef{Tenant: tenant}
+	switch err := tx.QueryRow(ctx, suggestionRunSQL, tenant, suggestion).Scan(&run.ID); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return workerguard.RunClosed()
+	case err != nil:
+		return fmt.Errorf("agent: read the suggestion: %w", err)
+	}
 	switch err := lockBoth(ctx, tx, run); {
 	case workerguard.IsNoRow(err): // row security hides a closed row from nava_app
 		return workerguard.RunClosed()
@@ -439,6 +453,9 @@ func Decide(ctx context.Context, tx pgx.Tx, run RunRef, suggestion uuid.UUID, ac
 		return fmt.Errorf("agent: decide: %w", err)
 	case tag.RowsAffected() == 0:
 		return workerguard.RunClosed()
+	}
+	if _, err := outbox.EnqueueAgentWake(ctx, tx, run.ID, suggestion); err != nil {
+		return fmt.Errorf("agent: wake the run: %w", err)
 	}
 	return nil
 }
@@ -584,6 +601,27 @@ func (r Runs) Outcome(ctx context.Context, parentID string, step uuid.UUID) (exi
 		return err
 	})
 	return exit, err
+}
+
+// End ends the agent that the step of the interpreter run parentID started as
+// failed, unless it has ended, and returns its path. The parent calls it once
+// the agent's workflow has ended or could not start (ADR-012-A3 P9).
+func (r Runs) End(ctx context.Context, parentID string, step uuid.UUID) (workerguard.Exit, error) {
+	tenant, _, ok := workerguard.InterpreterRunOf(parentID)
+	if !ok {
+		return "", workerguard.NoRow()
+	}
+	run := RunRef{Tenant: tenant}
+	if err := r.tx(ctx, tenant, func(tx pgx.Tx) error {
+		found, _, err := runByKey(ctx, tx, &run, workerguard.AgentRunKey(parentID, step))
+		if err == nil && !found {
+			err = workerguard.NoRow()
+		}
+		return err
+	}); err != nil {
+		return "", err
+	}
+	return r.Finish(ctx, run, true)
 }
 
 func storedExit(ctx context.Context, tx pgx.Tx, sql string, args ...any) (workerguard.Exit, error) {

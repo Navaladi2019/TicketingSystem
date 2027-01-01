@@ -12,6 +12,7 @@ Workflow code holds the definition version id, the record id, the current step i
 | `NextStep` / `ApplyStep` argument | one `StepRef{definition_version_id, record_id, step, signal?, cause, taken?, from_step_id?, from_exit?}` (an unset field is omitted, never null; `step` nil = start). The last three are for `NextStep` only ([The saved position](#the-saved-position-adr-021-tick-1589)) | generic: UUID-only object |
 | `NextStep` result | `workerguard.Directive` | `directiveOK`, only for the regular activity `workerguard.DirectiveActivity` (= `NextStep`) called from workflow type `workerguard.DirectiveWorkflow` (= `nava.interpreter`) |
 | `ApplyStep` result | none for `update_record`; `ApplyResult{next, exit}`, two UUIDs, for `apply` | generic: UUID-only object, or none |
+| `StartAgent` / `AgentOutcome` / `EndAgent` | the same `StepRef`; the results are UUIDs: `{agent}` or `{next, exit}`, `ApplyResult` or none, `ApplyResult` | generic: UUID-only object, or none |
 | Signal | `outbox.Delivery` on `nava.interpreter.signal`, payload `{signal}` | `deliveryOK` |
 | Continue-as-new input | `RunInput`: `Seen`, `Refs{step, pending_outbox[], pending_signal[]}` | `runInputOK` |
 | Close input, only for a run that failed or was cancelled | `workerguard.CloseInput{step, code, version}`, three UUIDs; `code` stands for a fixed word | generic: UUID-only object |
@@ -33,21 +34,37 @@ flowchart TD
   W -- timeout --> N
   K -- update_record --> A[ApplyStep activity<br/>RecordWriter.Write, key wf:id:step] --> N
   K -- apply --> AP[ApplyStep activity<br/>RecordWriter.Apply, key wf:id:step] -- "{next, exit}" --> N
+  K -- agent --> G["StartAgent, child nava.agent,<br/>EndAgent or AgentOutcome"] -- "{next, exit}" --> N
   K -- end --> E[CloseWorkflowRef, no input] --> R([return])
   K -- other --> F[any error, or cancelled:<br/>CloseWorkflowRef step, code, version]
   N -- error --> F
   A -- error --> F
   AP -- error --> F
+  G -- error --> F
   F --> X([fail with the run's own error])
 ```
 
-- **Continue-as-new happens only between steps.** The check runs after `NextStep` returns and before the Directive's wait starts, never during a wait: `Refs` carries only the step, so a new run would restart the wait. A run continues at `Directive.Step`, which the next run's `NextStep` returns again. Deliveries still buffered on the channel are carried in `Refs.pending_*` and checked first by the next wait.
+- **Continue-as-new happens only between steps,** and while the run waits for an agent ([An AI step](#an-ai-step-adr-012-e4-adr-012-a3)). The check runs after `NextStep` returns and before the Directive's wait starts, never during a wait: `Refs` carries only the step, so a new run would restart the wait. A run continues at `Directive.Step`, which the next run's `NextStep` returns again. Deliveries still buffered on the channel are carried in `Refs.pending_*` and checked first by the next wait.
 - **Signals.** A delivery is applied only when its `signal` is the one the wait awaits and its outbox id is new (`AppliedSignals.TryApply`, I7). Any other delivery is dropped. One timer covers the whole wait.
 - **Retries.** `NextStep` and `ApplyStep` run with an explicit `RetryPolicy` (`interp.ActivityRetryPolicy`: 1 s initial, x2, 1 min maximum interval, `ActivityMaxAttempts` = 10), never the SDK default that retries forever, so a persistent retryable adapter fault fails the run as `nava.Opaque` (TICK-384 review).
 - **Failures.** A business rejection from `RecordWriter` (`ErrValidation`, `ErrIllegalTransition`, `ErrForbidden`, `ErrLoopLimit`, `ErrRunClosed`) and a missing version, record or step (`ErrNotFound`) are non-retryable `workerguard.Rejected` errors with fixed text. Anything else is retried (the policy above, 10 s per attempt), and the guard withholds its text as `nava.Opaque`. The guard keeps a `nava.WorkflowRejected` message only if it is one `Rejected` writes. AR-044's `guarderrtype` reports the type anywhere else.
 - **Tenancy.** The activities take the tenant only from the context the activity guard set from the `nava-tenant` header, and pass it to the ports. The real adapters read in `workerguard.InTenantTx` (P3-22b, P3-43).
 
 - **Step types.** `NextStep` finds a step's type through `steptype/registry` and has no switch over the types: see [Step types](workflow-definition.md#step-types-adr-024-d13-tick-1881).
+
+## An AI step (ADR-012-E4, ADR-012-A3)
+
+`agent` names the step alone, like `apply`. The interpreter then does this (`agentstep.go`):
+
+1. **`StartAgent`** creates the agent's rows, or finds them, and returns the agent's id. If no agent can run, it returns the step at `on_error` instead. If the agent has ended already, it returns the step that the agent's own way out leads to.
+2. **The child workflow** `nava.agent` starts under that id, on the queue of its pin. Its parent close policy is `ABANDON`, and a second start is refused.
+3. **The wait.** The run that started the child waits for it. It keeps every signal that arrives meanwhile for a later `wait_signal` step. If the server suggests it, the run continues as new and the agent keeps running.
+4. **A later run of the interpreter** can't wait for a child that isn't its own. Its start is answered with "already started", and it then calls **`AgentOutcome`** after 10 s, doubling up to 5 minutes.
+5. **`EndAgent`** reads the way out once the child has ended, or couldn't start. An agent that is still open then ends as `failed` with `on_error`. The child's own result is never used.
+
+`agent_wait` is for external agents and no step sends it yet. It waits for a signal or for `due_at`, and then calls `NextStep` for the same step again.
+
+[agent-host.md](agent-host.md) says what the agent does.
 
 ## A refused change that goes on (ADR-024 D14, TICK-1881)
 
@@ -340,7 +357,7 @@ sequenceDiagram
 - **Timers and signals keep arriving** while a run is held. A signal waits on the channel and each is acted on once, after reactivation. A timeout that passed while the tenant was suspended counts as passed.
 - **The guard must know the type.** `workerguard.ErrTypeTenantSuspended` is in `failureTypeAllowed`. Withheld as `nava.Opaque`, the interpreter could not recognise it and the run would fail for good.
 - **No `workflow.GetVersion`.** No history recorded before the hold can contain the failure that leads to the new branch, so every older history replays unchanged. `held.json` is a held run recorded on a real server.
-- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, the date sweep, the hourly run check, audit sealing, and the field-index and schema-backfill jobs.
+- **Held or exempt.** `interp.ActivityHolds` declares every activity `nava-worker` registers. `TestEveryActivityIsHeldOrExempt` (`cmd/nava-worker`) fails on one that is missing. Held: `NextStep`, `ApplyStep`, `StartAgent`. Exempt: `await_tenant_active`, `CloseWorkflowRef`, `AgentOutcome`, `EndAgent`, the date sweep, the hourly run check, audit sealing, and the field-index and schema-backfill jobs.
 
 ## The step log and the starters of a run (TICK-1946)
 

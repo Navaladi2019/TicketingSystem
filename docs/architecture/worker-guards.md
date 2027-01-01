@@ -213,8 +213,10 @@ API's error code. The two
 `nava.audit.seal` types (TICK-585) may also be built in `internal/audit/seal`,
 and there `guarderrtype` reports any call that builds one with a message that
 is not a constant (TICK-594). An activity panic is recovered in the guard and withheld,
-so neither its value nor its stack is recorded. A workflow panic is not: see
-AR-042. In `nava.agent` the guard replaces the panic's value with its shape, for
+so neither its value nor its stack is recorded. A workflow panic passes the
+guard, and the claim-check failure converter of `nava-worker` replaces its text
+with a fixed one before it is recorded, for every workflow type (AR-042,
+closed). In `nava.agent` the guard replaces the panic's value with its shape, for
 the SDK's log. `nava.RunClosed` (TICK-1353), which only
 `workerguard.RunClosed` builds, is on the allowed list with its fixed text. The full path table, with severities, is in
 `docs/security/temporal-ci6.md` ("Remaining history-write paths").
@@ -249,8 +251,8 @@ the SDK's log. `nava.RunClosed` (TICK-1353), which only
   ([AR-025](../security/accepted-risks.md)).
 - Update arguments a handler's decoding drops (an unknown field, a payload
   past its last parameter) reach the history unchecked (TODO-010).
-- A workflow panic's value and stack reach `WorkflowTaskFailed` (AR-042);
-  activity heartbeat details (TODO-012) and user metadata summaries
+- A workflow panic's value reaches the worker's log, except in `nava.agent`.
+- Activity heartbeat details (TODO-012) and user metadata summaries
   (TODO-013) are not checked.
 - Within 48 h the applied-signal set grows with every distinct signal; a flood
   to one workflow grows its continue-as-new input (Epic 08 flood test, R9).
