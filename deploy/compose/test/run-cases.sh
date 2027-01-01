@@ -1,8 +1,10 @@
 #!/bin/sh
 # The stack-test registry, derived from the files in cases/. Each case carries one header line:
-#   # stack-case: job=<stack|stack-db|stack-internal|none>[,<job>] order=<n> mode=<serial|parallel> [area=<keycloak|pgbouncer|db>] [tier=smoke]
+#   # stack-case: job=<stack|stack-stories|stack-db|stack-internal|none>[,<job>] order=<n> mode=<serial|parallel> [area=<keycloak|pgbouncer|db>] [tier=smoke]
 #                [profile=operator]
-# job: the CI job that runs it (none: by name only). order: run order, lower first; the
+# job: the CI stack that runs it (none: by name only). stack-stories (TICK-1979) is a CI job of its own, on full
+# runs only: the slowest story kits, on a stack that has seen no other case, so each seeds what it needs.
+# TestEveryCaseRunsOnceInAFullRun fails when a case would run in no job, or in two. order: run order, lower first; the
 # default is 20; cases that stop or restart services sort after the read-only ones.
 # mode: parallel cases only read the stack, so `PARALLEL=1` runs them at once.
 # area (TICK-563): the service the case tests. `run` skips it unless AREAS names that area
@@ -56,7 +58,7 @@ load() {
             done
             [ -n "$j" ] || die "$f: no job="
             for one in $(echo "$j" | tr ',' ' '); do
-                case $one in stack|stack-db|stack-internal|none) ;; *) die "$f: unknown job '$one'" ;; esac
+                case $one in stack|stack-stories|stack-db|stack-internal|none) ;; *) die "$f: unknown job '$one'" ;; esac
             done
             case $o in ''|*[!0-9]*) die "$f: order '$o' is not a number" ;; esac
             case $m in serial|parallel) ;; *) die "$f: mode '$m' is not serial or parallel" ;; esac

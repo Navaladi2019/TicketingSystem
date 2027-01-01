@@ -1,5 +1,5 @@
 #!/bin/sh
-# stack-case: job=stack order=70 mode=serial profile=operator
+# stack-case: job=stack-stories order=70 mode=serial profile=operator
 # Stories S22 (TICK-740) and S29 (TICK-915), kit TICK-754, on the running stack:
 # the Bruno folders "S22 unflag and quota" and "S29 schema backfill", headless,
 # with their seed, expectation and verify SQL (docs/acceptance/S22/README.md,
@@ -9,8 +9,8 @@
 # docs/acceptance/S22/evidence/ and docs/acceptance/S29/evidence/; the Bruno
 # reports to docs/acceptance/guide/reports/S22.* and S29.*.
 #
-# Order 70: after every read-only and story case (s28 is 61, dbroles 62). It
-# writes: the type s22_asset, a quota type, tenant A's tenant_limits row (10),
+# Order 70: after console_e2e (32), before the cases that give tenant A a second
+# administrator. It seeds the tenants itself (TICK-1979). It writes: the type s22_asset, a quota type, tenant A's tenant_limits row (10),
 # about 2,000 incidents and two incident versions, and admin@tenant-b. Serial.
 # profile=operator: S29.8 and S29.17 list workflow runs through the Temporal UI.
 #
@@ -40,6 +40,9 @@ export COMPOSE_PROJECT_NAME="$PROJECT"
 trap 'sh "$GUIDE/tools/tunnels.sh" down >/dev/null 2>&1 || true' EXIT
 sh "$GUIDE/tools/tunnels.sh" up || fail "tools/tunnels.sh up failed"
 pass "tunnels up"
+
+sh "$GUIDE/tools/seed.sh" || fail "tools/seed.sh failed"
+pass "seeded"
 
 node docs/acceptance/S18/tools/kit.mjs admin-b || fail "seeding admin@tenant-b failed"
 compose run --rm --no-deps nava-groupsync --once || fail "one group sync cycle failed"

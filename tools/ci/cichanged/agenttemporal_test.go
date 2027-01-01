@@ -55,7 +55,7 @@ func TestFullSuiteAgentTemporal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const green = "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	const green = "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success stack-stories=success coverage=success sdk=success widget=success console=success"
 	for _, c := range []struct {
 		job, result, changed string
 		ok                   bool
@@ -69,7 +69,7 @@ func TestFullSuiteAgentTemporal(t *testing.T) {
 	} {
 		cmd := exec.CommandContext(context.Background(), sh, filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh"))
 		cmd.Env = append(os.Environ(), "RESULTS="+strings.Replace(green, " "+c.job+"=success", " "+c.job+"="+c.result, 1),
-			"AGENT_TEMPORAL="+c.changed, "TEMPORAL_SERVER=true", "SDK=true", "WIDGET=true", "FULL=true")
+			"AGENT_TEMPORAL="+c.changed, "TEMPORAL_SERVER=true", "SDK=true", "WIDGET=true", "FULL=true", "STACK_STORIES=true")
 		if out, err := cmd.CombinedOutput(); (err == nil) != c.ok {
 			t.Errorf("%s %s with %q: %v, want success %v\n%s", c.job, c.result, c.changed, err, c.ok, out)
 		}

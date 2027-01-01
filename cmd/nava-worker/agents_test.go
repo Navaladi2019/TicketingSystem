@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -72,7 +73,11 @@ func TestNewAgentHost(t *testing.T) {
 
 // The SDK's own limit is 1,000 activities at once, on a pool of 10 connections.
 func TestAgentActivitiesAreLimited(t *testing.T) {
-	_, g := newTemporal(t)
+	tel, _ := newTemporal(t)
+	g, err := workerguard.New(slog.New(slog.DiscardHandler), tel.MeterProvider)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if n := agentWorkerOptions(g, nil, nil, nil).MaxConcurrentActivityExecutionSize; n != maxAgentActivities {
 		t.Errorf("%d activities of agents at once, want %d", n, maxAgentActivities)
 	}
