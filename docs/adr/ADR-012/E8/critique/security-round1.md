@@ -1,6 +1,6 @@
 # Security & Multi-Tenancy Reviewer, round 1
 
-> Archived from TICK-2004, comment of 2027-01-01T04:52:47Z. Reviews RFC-065.
+> Archived from TICK-2004, comment of 2027-01-01T04:52:47Z. "RFC-065" below is now RFC-068.
 
 **Critique, round 1 (security): the gap in R4 is acceptable for both settings, and a late reply may be stored.** No blocking objection. Four small changes should go into the ADR.
 

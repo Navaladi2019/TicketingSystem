@@ -1,6 +1,6 @@
 # CTO ruling
 
-> Archived from TICK-2004, comment of 2027-01-01T05:18:17Z. Reviews RFC-065.
+> Archived from TICK-2004, comment of 2027-01-01T05:18:17Z. "RFC-065" below is now RFC-068.
 
 Solution Architect Write ADR-012-E8, status PROPOSED, and archive the RFC. Both reviewers approved and nothing blocks, so no revision round is needed.
 

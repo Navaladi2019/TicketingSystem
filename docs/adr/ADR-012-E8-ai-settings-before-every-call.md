@@ -2,10 +2,11 @@
 type: adr-erratum
 id: ADR-012-E8
 title: "Erratum E8 to ADR-012: whether AI is on, and its region, are checked before every model call, not once per run"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-2004, PR #1678)
 issue: TICK-2004
-rfc: docs/adr/ADR-012/E8/rfc/RFC-065-ai-off-stops-running-agents.md
+rfc: docs/adr/ADR-012/E8/rfc/RFC-068-ai-off-stops-running-agents.md
 supersedes: none
 amends: "[[ADR-012-ai-in-workflows]] D7 (last sentence) and RFC-030 D17; D-13-21 in docs/delivery/plan-adr-012.md"
 evidence: "docs/adr/ADR-012/E8/spikes/request-cancelled/README.md; docs/adr/ADR-012/E8/critique/"
@@ -14,12 +15,12 @@ deciders: "Solution Architect (author); Technical Architect (APPROVE, with the s
 
 # ADR-012 erratum E8: AI settings are checked before every model call
 
-**Status: PROPOSED.** Not built yet.
+**Status: ACCEPTED, 2027-01-01,** by the Solution Architect, after the Technical Architect and Security approved, the CTO accepted option A, and the comprehension check. Not built yet.
 
 **What changes:** when an administrator switches AI off, or changes the region where AI may run, AI agents that are already working send no new request to the AI model.
 **Why:** today both settings are checked only when an agent starts. An agent can wait up to 30 days for a person and then send ticket text to the model again, although AI has been switched off.
-**What you'll see when it's done:** switch AI off while an agent works, and its next request is never sent. Its workflow takes the path for errors. A suggestion that already waits for a person can still be accepted.
-**Codes used below:** **[ADR-012](ADR-012-ai-in-workflows.md)** = the decision on AI in workflows; its **D7** is about models. **D-13-21** = the delivery plan's decision on regions. **RFC-030** = the proposal behind ADR-012. **Run** = one agent at work on one ticket. **`opt_in`** = AI on or off. **`residency`** = the one region where AI may run, empty = any. **`next`, `on_rejected`, `on_error`** = paths out of an AI step: done, rejected, failed. **`applied`** = a condition that tells whether an action of the AI step ran ([A3](ADR-012-A3-one-exit-from-an-ai-step.md)). **`max_proposals`** = how many actions an agent may suggest, 1 for triage, the first AI feature. **S40, S41, S43, S45** = the stories for triage, customers' own agents (two) and AI that acts by itself. **[A1](ADR-012-A1-ai-drafted-access-two-person.md)** = the design assistant.
+**What you'll see when it's done:** switch AI off while an agent works, and it starts no new request. The ticket's workflow (its automatic series of steps) goes on by the path that the administrator drew for errors. A suggestion that already waits for a person can still be accepted.
+**Codes used below:** **[ADR-012](ADR-012-ai-in-workflows.md)** = the decision on AI in workflows; its **D7** is about models. **D-13-21** = the delivery plan's decision on regions. **RFC-030** = the proposal behind ADR-012. **Tenant** = one customer. **Run** = one agent at work on one ticket. **Turn** = one request to the model and its reply, one row in `agent_turn`. **Job** = what a model is used for, such as triage; a customer chooses one **active** model per job, and a run keeps the model version that was active when it started. **Temporal** = the engine that runs workflows; it starts each piece of work (an **activity**) on a worker and repeats it after a failure. **`opt_in`** = AI on or off. **`residency`** = the one region where AI may run, empty = any. **`next`, `on_rejected`, `on_error`** = paths out of an AI step: done, rejected, failed. **`applied`** = a condition that tells whether an action of the AI step ran ([A3](ADR-012-A3-one-exit-from-an-ai-step.md)). **`max_proposals`** = how many actions an agent may suggest, 1 for triage, the first AI feature. **S40, S41, S43, S45** = the stories for triage, customers' own agents (two) and AI that acts by itself. **[A1](ADR-012-A1-ai-drafted-access-two-person.md)** = the design assistant.
 
 > **Invariants source.** The project description defines none. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9, which ADR-012 names as the source: none changes.
 
@@ -35,10 +36,10 @@ D7 says "Opt-in and residency are checked per run", and the code does that. Secu
 | **E8-2 · `residency`** | It is read in the same statement. If it is set and isn't exactly the region of the model version that the run **started with**, no call is made: `on_error`, reason `no_model`. A model without a region is refused too. The run never moves to another model, also if the customer has already set one up in the new region |
 | **E8-3 · waiting suggestions** | They stay open. People can still accept or reject, and an accepted action runs. Neither sends text to a model |
 | **E8-4 · a switch during a call** | [What we promise](#what-we-promise-e8-4) |
-| **E8-5 · off, then on again** | Only the value at the moment of a call counts. A run that tried no call while AI was off **continues**. One that tried has ended and **doesn't come back**. The same holds for `residency`. To end a run for good, stop its workflow |
+| **E8-5 · off, then on again** | Only the value at the moment of a call counts. A run that tried no call while AI was off **continues**. One that tried has ended and **doesn't come back**. The same holds for `residency`. To end a run for good, an administrator stops the ticket's workflow ([ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md)) |
 | **E8-6 · tell the administrator** | The settings page (before saving), the API description of `putAISettings` and the handbook say that running agents will stop at their next request, and: "A request that is already on its way can still finish, for up to about two minutes." |
-| **E8-7 · one way to the model** | Only `internal/ai/agent` may call the model (`model.Provider.Chat`). Only it and `cmd/` may import the adapters `openaicompat` and `a2a`. A lint rule or a test enforces both, in the same task as the check. The design assistant (A1) therefore goes through a check of the same settings before each of its calls |
-| **E8-8 · customers' own agents** | In S41 and S43 the same rule covers everything sent to such an agent, answers to its tool calls included. Cancelling its task stays allowed |
+| **E8-7 · one way to the model** | Only `internal/ai/agent` may call the model (`model.Provider.Chat`). Only it and `cmd/` may import the adapters `openaicompat` and `a2a`. A lint rule or a test enforces both, in the same task as the check. The design assistant (A1) is not built yet. Its story must send its calls through that package, with the same check before each; when refused, it answers `409 ai_disabled` (A1-3) |
+| **E8-8 · customers' own agents** | In S41 and S43 the same rule covers everything sent to such an agent, answers to its tool calls included. Cancelling its task stays allowed. Those stories must also decide how such an agent gets its region |
 
 ### What we promise (E8-4)
 
@@ -61,10 +62,10 @@ So the switch stops triage only in the turns before its suggestion.
 
 ## How to build it
 
-- `planSQL` (`internal/ai/agent/turns.go`, on the branch `TICK-1331/s38-agent-step`) gets a `LEFT JOIN tenant_ai_settings` on `tenant_id`. A missing `opt_in` counts as false. `build` refuses.
-- **`readPlan` must not return the refusal as an error.** `record` and `Answer` use it too, and must still store a late reply.
+- `planSQL` (`internal/ai/agent/turns.go`, on the branch `TICK-1331/s38-agent-step`) gets a `LEFT JOIN tenant_ai_settings` on `tenant_id`. A missing `opt_in` counts as false. `build`, which makes the request and checks the limits, compares both values first. If the call isn't allowed, it returns the reason instead of a request, as it does today with `model_gone` (the operator removed the model).
+- **`readPlan`, which runs `planSQL`, only hands the two values on.** It must not fail on them: `record` (stores a reply) and `Answer` (checks the final answer) use it too, and must still work for a late reply.
 - A turn that is already stored is returned without the check, as today.
-- No change to tables, grants or workflow code. The refusal is an activity result like `model_gone`, so replays aren't affected.
+- No change to tables, grants or workflow code. The refusal is an activity's result, so replays aren't affected.
 
 ## Tests
 

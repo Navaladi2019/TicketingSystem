@@ -24,19 +24,19 @@ figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style>
 </head><body><main>
-<span class="pill prop" id="status">PROPOSED</span> <span class="src">ADR-012-E8 · issue TICK-2004 · corrects ADR-012</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-012-E8 · issue TICK-2004 · corrects ADR-012</span>
 <h1>Switching AI off also stops AI agents that are already working</h1>
-<blockquote><strong>The decision.</strong> An AI agent asks "is AI still on, and is my model still in the allowed region?" before every request to the AI model, not only when it starts. If the answer is no, it sends nothing and the ticket's workflow takes the path for errors.</blockquote>
+<blockquote><strong>The decision.</strong> An AI agent (a program that reads a ticket and suggests what to do) gets its answers from an AI model, a service that it sends ticket text to. It now asks "is AI still on, and is my model still in the region the customer allows?" before every such request, not only when it starts. If the answer is no, it sends nothing, and the ticket goes on by the steps the administrator chose for errors.</blockquote>
 
 <h2>1. In plain words</h2>
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
-<tr><td><strong>Goal</strong></td><td>When an administrator switches AI off, no more ticket text should go to the AI model. When they change the region (the part of the world where the AI model may run), no more text should go to the old one.</td></tr>
-<tr><td><strong>Today</strong></td><td>Both settings are checked once, when an AI agent (a program that reads a ticket and suggests what to do) starts work. An agent can wait up to 30 days for a person's answer. If AI is switched off in that time, the agent can still send ticket text afterwards. No customer is affected, because no customer can use agents yet.</td></tr>
-<tr><td><strong>What's new</strong></td><td>The agent checks both settings before every request. We expect this to work because every request to the model goes through one place in our code, and the check goes there. An automatic rule will stop anyone from adding a second way.</td></tr>
-<tr><td><strong>Who is affected</strong></td><td><strong>Administrators:</strong> "off" takes effect for agents that are already working too. The settings page says so before they save. <strong>People who work on tickets:</strong> suggestions that already wait stay open and can be accepted. If an agent still needed the model, the ticket's workflow (its automatic series of steps) goes on by the path for errors. <strong>Other customers</strong> notice nothing.</td></tr>
-<tr><td><strong>Risks</strong></td><td>A request that is already on its way can't be called back. It can take up to about two minutes to finish. Changing the region ends the work of every agent whose model runs elsewhere, and nothing restarts it.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>First, a test switches AI off between two requests of an agent and counts what arrives at a stand-in model: one request, and no second. At the end, before customers can use agents, the same must hold for a changed region, a repeated request and a switch during a request.</td></tr>
+<tr><td><strong>Goal</strong></td><td>When an administrator switches AI off, no new request with ticket text should go to the AI model (the service that reads the text and answers). When they change the region (the part of the world where the AI model may run), no more text should go to the old one.</td></tr>
+<tr><td><strong>Today</strong></td><td>Both settings are checked once, when an AI agent (a program that reads a ticket and suggests what to do) starts work. One agent can send several requests. An agent can wait up to 30 days for a person's answer. If AI is switched off in that time, the agent can still send ticket text afterwards. No customer is affected, because no customer can use agents yet.</td></tr>
+<tr><td><strong>What's new</strong></td><td>The agent checks both settings before every request. We expect this to work because every request to the model goes through one place in our code, and the check goes there. A test that runs on every code change will fail if someone adds a second way.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators:</strong> "off" takes effect for agents that are already working too. The settings page will say so before they save either setting. <strong>People who work on tickets:</strong> suggestions that already wait stay open and can be accepted. If the agent needs the model again after that, it ends, and the ticket's workflow (its automatic series of steps) goes on by the path the administrator drew for errors, for example "give it to a person". <strong>Customers who don't change these settings</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A request that is already on its way can't be called back. It can take up to about two minutes to finish. Changing the region ends every agent whose model runs elsewhere, when it next needs the model. Nothing restarts it; its ticket goes on by the path for errors.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>First, a test switches AI off between two requests of an agent and counts what arrives at a stand-in model: one request, and no second. At the end, before customers can use agents, tests must also show that nothing new is sent after the region changes, when a failed request would be tried again, and when the switch comes during a request.</td></tr>
 </table>
 
 <h2>2. What happens before each request</h2>
@@ -74,7 +74,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>5. The fix</h2>
-<p>A small code change, not built yet: two more values in a database query that each request already makes, and an automatic rule that only one part of our code may talk to the AI model. No stored data changes and nothing has to be migrated. It must be in place before customers can use AI agents.</p>
+<p>A small code change, not built yet: two more values in a database query that each request already makes, and an automatic test that only one part of our code talks to the AI model. No stored data changes and nothing has to be migrated. It must be in place before customers can use AI agents.</p>
 <p>The settings page, the description of our programming interface and the handbook will say: "A request that is already on its way can still finish, for up to about two minutes."</p>
 
 <h2>6. What we accept</h2>
