@@ -32,7 +32,24 @@ const MessagesMetric = "nava.mail.messages"
 type Message struct {
 	TenantID          uuid.UUID
 	To, Subject, Body string
+	// ID is the Message-ID without the sender's domain, and Date the Date
+	// header. With both set, every try is the same mail. Empty: a random ID and
+	// the time of sending.
+	ID   string
+	Date time.Time
 }
+
+// Outcome is what is known about a message after one try.
+type Outcome string
+
+// The outcomes. Only OutcomeRetry may be tried again: after OutcomeUnknown the
+// relay may have the message.
+const (
+	OutcomeAccepted Outcome = "accepted" // the relay took it
+	OutcomeRetry    Outcome = "retry"    // not sent; a later try may work
+	OutcomeRefused  Outcome = "refused"  // not sent, and the relay said never
+	OutcomeUnknown  Outcome = "unknown"  // ended, with no clear answer
+)
 
 // Sender hands one message to the relay. Its error must not hold the address,
 // the text, or anything the relay said: it is logged.
