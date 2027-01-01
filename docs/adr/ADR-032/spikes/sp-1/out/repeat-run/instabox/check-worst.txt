@@ -1,0 +1,15 @@
+1 team                         list  7 rows, first [01a2680f-8f54-7249-848c-c54145695263]
+1 team                         count 1 rows, first [7]
+5 teams                        list  38 rows, first [01a236fc-675c-779c-8342-2ac77aaf5a82]
+5 teams                        count 1 rows, first [38]
+20 teams                       list  51 rows, first [01a236fc-675c-779c-8342-2ac77aaf5a82]
+20 teams                       count 1 rows, first [100]
+1 team, reads almost nothing   list  0 rows, first []
+1 team, reads almost nothing   count 1 rows, first [0]
+all variants agree: asked-asis,asked-100000
+1 team, reads everything       list  51 rows, first [01a236fc-675c-779c-8342-2ac77aaf5a82]
+1 team, reads everything       count 1 rows, first [100]
+1 team, reads everything, no email list  0 rows, first []
+1 team, reads everything, no email count 1 rows, first [0]
+all variants agree: asked-asis,asked-100000
+row security: nothing returned under another tenant's setting

@@ -2,7 +2,44 @@
 
 TICK-2005, 2027-01-01, for RFC-066 section 10. Spike code, never used by the product.
 
-**As designed: no.** The list and its count both miss their limits. **No table and no index has to change. The query and the API do:** check access first, and examine a limited number of requests per call. For a reader in one team that makes the count about 27 times cheaper. **Not confirmed:** that the changed version stays within the limits with 8 clients. The machine was too busy to show it.
+**As ADR-032 rev 4 has it: yes.** The list, its count, "My teams" and "least busy" stay within their limits for every reader, in all three repeats, on a machine with nothing else running. **The first design: no.** Its list and count were too slow.
+
+**No change to the tables or indexes in ADR-032 rev 4 is needed.**
+
+## Result of the repeat run
+
+p95 in ms, 8 clients, 3 repeats, with "ask one person first" (RFC-066 section 18). Limits: count 50, lists 150. At most 500 requests are examined.
+
+| Reader | Count, half picked | Count, worst case | List, half picked | List, worst case | "My teams" |
+|---|---|---|---|---|---|
+| 1 team | 19 / 20 / 20 | 27 / 28 / 28 | 22 / 20 / 24 | 32 / 28 / 32 | 16 / 17 / 18 |
+| 5 teams | 18 / 20 / 22 | 29 / 28 / 31 | 22 / 22 / 25 | 38 / 31 / 34 | 19 / 22 / 23 |
+| 20 teams | 24 / 26 / 29 | 33 / 32 / 34 | 24 / 24 / 29 | 39 / 32 / 36 | 21 / 20 / 24 |
+| 1 team, can read almost no ticket | 16 / 15 / 17 | 21 / 18 / 20 | 16 / 16 / 19 | 23 / 20 / 21 | 16 / 16 / 16 |
+
+| "Least busy" (limit 50) | Half picked | Worst case |
+|---|---|---|
+| Team of 50 | 4 / 4 / 4 | 5 / 4 / 4 |
+| 500 people | 12 / 12 / 13 | 16 / 13 / 12 |
+
+- **Half picked:** half of the pending requests have one person asked. **Worst case:** in the big team all but about 115 of 6,037 live requests are still held back, so the query reads past about 5,900 rows.
+- **Machine:** InstaBox `naval1`, 4 vCPUs (AMD EPYC), 8 GB, PostgreSQL 16.10, clients in the same container. Nothing else used more than 0.5 vCPU during any cell.
+- **The first design on the same machine,** one run: list 267 to 384 ms. Count 255 ms (1 team), 88 ms (5 teams), 24 ms (20 teams) and 279 ms (can read almost nothing). **So the count for 20 teams passes there:** the fail below came from the busy laptop.
+- **Readers who see every ticket,** one run, half picked: at most 20 ms, also for the one without an email.
+- **Checked:** the new query returns the same rows as the rule written out plainly, and nothing under another tenant's setting (`check.txt`, `check-worst.txt`).
+
+**What isn't needed,** though I tried it:
+- **Another index.** `INCLUDE (share_at)` alone can't work: PostgreSQL filters on an included column without reading the table only in an index-only scan, and the query also needs `record_id`. `INCLUDE (record_id, share_at)` does work, and was timed on the laptop only. The limits hold without it.
+- **A cap of 300,** timed on the laptop only. It helped the reader in 20 teams very little.
+- **Two rewrites of the query** (`tuned` in `runner/main.go`): no gain on the quiet machine.
+
+**Differences from the product:** seven `records_list_*` indexes were dropped on InstaBox to save disk space. No plan uses them.
+
+Files: [`out/repeat-run/instabox`](out/repeat-run/instabox/) has the scored run and its plans. [`out/repeat-run/laptop`](out/repeat-run/laptop/) has the same queries on the busy laptop, where most cells passed and the count for 20 teams mostly didn't. `instabox.sh` and `04_asked.sql` repeat it.
+
+---
+
+# The first run, on a busy laptop
 
 ## Result for the design in RFC-066
 
@@ -12,10 +49,10 @@ p95 in ms, 8 clients, 3 repeats. Limits: list 150, count 50.
 |---|---|---|---|
 | 1 team | 2,424 / 3,075 / 1,730 **fail** | 1,317 / 2,635 / 1,352 **fail** | 211 / 195 |
 | 5 teams | 1,199 / 2,356 / 1,470 **fail** | 297 / 692 / 458 **fail** | 239 / 67 |
-| 20 teams | 1,471 / 3,845 / 2,528 **fail** | 145 / 171 / 128 **fail, but see below** | 277 / 17 |
+| 20 teams | 1,471 / 3,845 / 2,528 **fail** | 145 / 171 / 128 **fail; 24 on a quiet machine** | 277 / 17 |
 | 1 team, can read almost no ticket (my addition) | 804 / 1,707 / 1,398 **fail** | 1,174 / 1,989 / 1,222 **fail** | 274 / not taken |
 
-The last column is the time in PostgreSQL alone, without planning. Every list is over 150 ms there already, and so is the count for 1 team over 50 ms, so the load on the machine doesn't explain these fails. **Only the count for 20 teams** could pass on a quiet machine.
+The last column is the time in PostgreSQL alone, without planning. Every list is over 150 ms there already, and so is the count for 1 team over 50 ms, so the load on the machine doesn't explain these fails. **Only the count for 20 teams** passes on a quiet machine.
 
 **Why:** PostgreSQL runs the same-person check before the access check, on each of the reader's live requests (6,041 for the big team). It reads 3 accounts and compares their logins each time: about 111,000 buffers for one count.
 
@@ -46,9 +83,8 @@ p95 in ms, 8 clients. Each number is one repeat; all ran on a busy machine.
 
 - **List:** 11 of 12 cells pass. **Count:** 5 of 24 pass.
 - **In the calmest repeat** (`scored-2-capped.md`, the control's p95 was 5.0 ms) every cell passes: count 23 to 37 ms, list 41 to 59 ms. In the others the control's p95 was 7 to 16 ms.
-- **Fastest single run, planning included:** count 7 to 14 ms, list 9 to 13 ms ([`cost-capped.md`](out/cost-capped.md)). So I expect a pass on a quiet machine, but **that is an inference, not a measurement.**
+- **Fastest single run, planning included:** count 7 to 14 ms, list 9 to 13 ms ([`cost-capped.md`](out/cost-capped.md)). The repeat run confirmed the pass.
 - **At most 1,000 instead:** the list passes 11 of 19 cells and the count 2 of 16. That is why I recommend 500 for both.
-- **To settle it:** `quietcells.sh`, about 10 minutes with nothing else running on the machine. The three `quiet-*.md` runs timed the list at 1,000; the script now times it at 500.
 
 ## How it was measured
 
