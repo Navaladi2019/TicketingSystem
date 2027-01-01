@@ -1,0 +1,23 @@
+{
+  "format": "nava.workflow/v1",
+  "trigger": { "on": "record.created", "entity": "incident" },
+  "start": "triage",
+  "steps": [
+    {
+      "key": "triage",
+      "type": "ai_decide",
+      "agent": { "key": "triage", "version": 1 },
+      "autonomy": "suggest",
+      "threshold": 0.8,
+      "budget": { "max_turns": 10, "max_tool_calls": 20, "max_input_tokens": 32768, "max_output_tokens": 4096, "max_cost": 50000 },
+      "apply": { "actions": ["triage"] },
+      "approval_timeout": "P5D",
+      "next": "done",
+      "on_rejected": "done",
+      "on_timeout": "done",
+      "on_error": "did_it_act"
+    },
+    { "key": "did_it_act", "type": "condition", "applied": "triage", "then": "done", "else": "done" },
+    { "key": "done", "type": "end" }
+  ]
+}

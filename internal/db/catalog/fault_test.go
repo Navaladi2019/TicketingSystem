@@ -129,6 +129,7 @@ func TestCheckFailsWhenTheGateCannotRun(t *testing.T) {
 		{"current database scan", fault{"SELECT current_database()::text", "scan"}, ""},
 		{"ci1 relations query", fault{"security_invoker", "query"}, "catalogue gate: "},
 		{"ci1 relations scan", fault{"security_invoker", "scan"}, "catalogue gate: "},
+		{"kind app due query", fault{akDue, "query"}, "catalogue gate: "},
 		{"ci1 relations rows", fault{"security_invoker", "rows"}, "catalogue gate: "},
 		{"ci1 policies query", fault{"pg_catalog.pg_policies", "query"}, "catalogue gate: "},
 		{"ci1 policies scan", fault{"pg_catalog.pg_policies", "scan"}, "catalogue gate: "},

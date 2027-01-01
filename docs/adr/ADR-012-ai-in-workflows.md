@@ -37,6 +37,10 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 > **Erratum [ADR-012-E4](ADR-012-E4-agent-plain-ids-and-adk-ceiling.md) (ACCEPTED 2026-12-26).** D1a: SP-0 chose ADK. The child's start input, signals and result stay plain, the result is the run id only, and a run is addressed as `nava.agent:<agent_run.id>`. R7: the ADK version ceiling.
 
+> **Erratum [ADR-012-E10](ADR-012-E10-hidden-ai-step-no-decider.md) (ACCEPTED 2027-01-01).** Nobody gets or decides an AI suggestion whose AI step or run is hidden from them.
+
+> **Erratum [ADR-012-E9](ADR-012-E9-ai-run-of-a-retried-run.md) (ACCEPTED 2027-01-01).** D10: the AI run view hides the AI step of a retried run from everyone from whom a choice in the workflow is hidden.
+
 > **Erratum [ADR-012-E6](ADR-012-E6-one-key-per-agent-run.md) (ACCEPTED 2026-12-26).** D1a and D10: stored agent text and the turn log are hashed with a secret key, one per run, which is deleted with the text.
 
 ## In plain words

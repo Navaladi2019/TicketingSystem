@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
-	"github.com/Navaladi2019/TicketingSystem/db"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/audited"
 	"github.com/Navaladi2019/TicketingSystem/internal/db/grants"
 )
@@ -145,8 +144,8 @@ func TestTICK1512NobodyCreatesAnExternalPrincipal(t *testing.T) {
 		t.Errorf("nava_groupsync inserts a member of staff: %v", err)
 	}
 	if got := queryString(t, super, `SELECT string_agg(policyname || ':' || array_to_string(roles::text[], ','), ' ' ORDER BY policyname)
-		FROM pg_policies WHERE tablename = 'principals' AND cmd IN ('INSERT', 'ALL')`); got != "principals_external_insert:nava_portal principals_insert:nava_groupsync" {
-		t.Errorf("policies that let a role insert a principal = %s, want principals_external_insert:nava_portal and principals_insert:nava_groupsync", got)
+		FROM pg_policies WHERE tablename = 'principals' AND cmd IN ('INSERT', 'ALL')`); got != "principals_app_insert:nava_app principals_external_insert:nava_portal principals_insert:nava_groupsync" {
+		t.Errorf("policies that let a role insert a principal = %s, want nava_app's for apps, nava_portal's for outside users and nava_groupsync's for staff", got)
 	}
 	if got := queryString(t, super, "SELECT count(*)::text FROM principals WHERE kind = 'external'"); got != "0" {
 		t.Errorf("external principals = %s, want 0", got)
@@ -202,7 +201,8 @@ func TestTICK1512UpgradeAndDown(t *testing.T) {
 				WHERE conrelid = 'audit_log'::regclass AND conname = 'audit_log_subject_type_check')::text`)
 	}
 	before, old := rows(), schema()
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// Up to TICK-1684, which changes the same checks and has its own test.
+	if _, err := migrateFS(t, m, migrationsBefore(t, addressLabelMigration)); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if got := rows(); got != before {
@@ -247,7 +247,7 @@ func TestTICK1512UpgradeAndDown(t *testing.T) {
 	if got := rows(); got != before {
 		t.Errorf("principals changed by down:\n before %s\n after  %s", before, got)
 	}
-	if _, err := p.Up(t.Context()); err != nil {
+	if _, err := p.UpTo(t.Context(), appTablesBefore); err != nil {
 		t.Fatalf("up again: %v", err)
 	}
 	if got := schema(); got != upgraded {

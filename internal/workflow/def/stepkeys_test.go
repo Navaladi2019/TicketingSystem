@@ -80,6 +80,10 @@ func TestOnRejectedIsAnEdge(t *testing.T) {
 	wantInvalidAt(t, err, "/steps/0/on_rejected")
 }
 
+func aiStandalone(typ def.StepType) string {
+	return `{"key":"a","type":"` + string(typ) + `","agent":{"key":"k","version":1},"apply":{"actions":["x"]},"next":"b","on_rejected":"b","on_timeout":"b","on_error":"b"}`
+}
+
 // StepSchema is schema.json's own definition of the step, with every $defs
 // entry it refers to, so it compiles by itself.
 func TestStepSchemaStandsAlone(t *testing.T) {
@@ -89,6 +93,10 @@ func TestStepSchemaStandsAlone(t *testing.T) {
 		def.TypeTimer:        `{"key":"a","type":"timer","duration":"P1D","next":"b"}`,
 		def.TypeWaitSignal:   `{"key":"a","type":"wait_signal","name":"n","timeout":"P1D","next":"b","on_timeout":"c"}`,
 		def.TypeUpdateRecord: `{"key":"a","type":"update_record","set":{"a":1},"next":"b","on_rejected":"c"}`,
+		def.TypeAIClassify:   aiStandalone(def.TypeAIClassify),
+		def.TypeAIDecide:     aiStandalone(def.TypeAIDecide),
+		def.TypeAIDraft:      aiStandalone(def.TypeAIDraft),
+		def.TypeAgent:        aiStandalone(def.TypeAgent),
 		def.TypeEnd:          `{"key":"a","type":"end","result":"ok"}`,
 	} {
 		t.Run(string(typ), func(t *testing.T) {
