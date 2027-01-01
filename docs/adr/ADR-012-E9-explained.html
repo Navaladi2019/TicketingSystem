@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-012 erratum E9 explained: starting a workflow again doesn't give away hidden information through the AI view</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-012-E9 · issue TICK-1357 · corrects ADR-012-A3 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>Starting a workflow again doesn't give away hidden information through the AI view</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket. In an AI step, an AI reads the ticket and may suggest a change. The AI view shows administrators what the AI did. It must not give away information that is hidden from the person looking, such as a salary.</dd>
+<dt>Today</dt><dd>The AI view isn't built yet. While planning it we found a gap. When a workflow fails, an administrator can start it again, and it goes on from where it failed. Its page already hides where that was. The AI view would have shown that the second attempt came to the AI step, and that can tell where the first one failed.</dd>
+<dt>What's new</dt><dd>If a workflow was started again, the AI view answers "not found" for its AI work to anybody from whom something on the ticket is hidden. For a workflow that simply failed, such a reader still sees that the AI step was reached and when, but not how it went, unless a hidden decision can come before the AI step.</dd>
+<dt>Who is affected</dt><dd>Administrators from whom some information on the ticket is hidden, and only for workflows that were started again. Everyone else sees what was planned before. All of this is inside one customer: no customer could see another's data.</dd>
+<dt>Risks</dt><dd>These administrators see nothing of the AI's work in a second attempt, and may need a colleague who can see every field. A small hint remains: if the second attempt starts another workflow, that one isn't hidden.</dd>
+<dt>How we'll know it worked</dt><dd>Tests start workflows again from different places. This reader must get the same "not found" each time. A colleague who can see everything must still get the full view.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<figure><svg viewBox="0 0 760 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="After a wait, an urgent ticket goes to the AI step. Another one goes to the hidden salary decision and then to a change of the ticket." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="62" width="130" height="46" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="75.0" y="82" text-anchor="middle" font-weight="700">Wait</text><text x="75.0" y="99" text-anchor="middle">one hour</text><line x1="140" y1="85" x2="185" y2="85" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="185" y="62" width="140" height="46" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="255.0" y="82" text-anchor="middle" font-weight="700">Urgent?</text><text x="255.0" y="99" text-anchor="middle">visible</text><line x1="325" y1="75" x2="390" y2="42" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><text x="345" y="44">yes</text><rect x="390" y="14" width="150" height="46" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="465.0" y="34" text-anchor="middle" font-weight="700">AI step</text><text x="465.0" y="51" text-anchor="middle">the AI works</text><line x1="325" y1="95" x2="390" y2="133" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><text x="345" y="134">no</text><rect x="390" y="112" width="150" height="46" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="465.0" y="132" text-anchor="middle" font-weight="700">Salary high?</text><text x="465.0" y="149" text-anchor="middle">hidden</text><line x1="540" y1="135" x2="590" y2="135" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><text x="553" y="128">yes</text><rect x="590" y="112" width="160" height="46" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="670.0" y="132" text-anchor="middle" font-weight="700">Change the ticket</text><text x="670.0" y="149" text-anchor="middle">may fail</text></svg><figcaption>A workflow with one decision that this reader may not see (red).</figcaption></figure>
+<p>The ticket isn't urgent, and the workflow fails. Somebody marks the ticket as urgent and starts the workflow again.</p>
+<table><thead><tr><th>The first attempt failed</th><th>The second attempt</th><th>The AI view, without this correction</th></tr></thead><tbody>
+<tr><td>while deciding on the salary</td><td>checks "Urgent?" again, and now goes to the AI step</td><td><span class="bad">Shows that the AI step was reached</span></td></tr>
+<tr><td>after the salary decision</td><td>goes on with "Change the ticket"</td><td><span class="bad">Shows nothing</span></td></tr>
+</tbody></table>
+<p>The difference tells the reader whether the first attempt got past the salary decision. In this workflow, only a high salary leads to another step. So if the first attempt got past the decision and then failed, the salary must be high.</p>
+
+<h2>3. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td><strong>Hide the AI's work in workflows that were started again</strong></td><td><span class="good">Chosen.</span> The workflow's own page follows the same rule: for such a reader, it shows no steps of a second attempt.</td></tr>
+<tr><td>Hide it for every failed workflow too</td><td><span class="bad">Rejected.</span> A first attempt always begins at the start. If this reader may see the AI step at all, no hidden decision comes before it, so reaching it tells nothing hidden. We would also have to change the AI's record after it is finished, and today that is forbidden so that nobody can alter it.</td></tr>
+<tr><td>Change nothing</td><td><span class="bad">Rejected.</span> It leaves the gap.</td></tr>
+<tr><td>Look up the workflow's own record each time</td><td><span class="bad">Rejected.</span> We delete that record 30 days after the workflow ends, so the answer would change.</td></tr>
+</tbody></table>
+
+<h2>4. The decision</h2>
+<table><thead><tr><th>Workflow</th><th>A reader with hidden information</th><th>A reader who sees everything</th></tr></thead><tbody>
+<tr><td>Started again after a failure</td><td>"Not found"</td><td>Everything</td></tr>
+<tr><td>Failed, running, stopped or finished, first attempt</td><td>That the AI step was reached, when, and by which AI agent. Not how it went. "Not found" if a hidden decision can come before the AI step</td><td>Everything</td></tr>
+</tbody></table>
+<p>The AI's record gets one new yes-or-no entry: was this workflow started again? It is written once, when the AI begins. If it is missing because of a fault in our program, nobody sees the record, not even a reader who sees everything.</p>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing is live, so nothing has to be converted. Two tasks change: the one that writes the AI's record, and the one that builds the AI view.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>Administrators with a hidden field see nothing of the AI's work in a second attempt</td><td>A customer reports it</td></tr>
+<tr><td>If a workflow failed after its AI step, they can tell that the AI had finished, but not how. The state "Failed" on the ticket tells them. We had already accepted the same for the state "Finished", in ADR-012-A3. Security risk: low</td><td>A customer treats a workflow's state as confidential, or we add steps that run side by side. Today a workflow is at one step at a time, and our reasoning for first attempts depends on that</td></tr>
+<tr><td>If the second attempt changes the ticket at a step that isn't hidden, that change can start another workflow. That workflow and its AI work aren't hidden, and can hint at where the second attempt went. We had already accepted this for the workflow's page (in ADR-024-E4), which we delete after 30 days. The AI's record stays. Security risk: low</td><td>A customer treats a workflow's state as confidential, a new kind of step can fail because of a hidden value, or failing decisions are repeated for more than 10 minutes</td></tr>
+</tbody></table>
+<p><strong>Not covered yet:</strong> the list of AI suggestions that wait for a person. It doesn't check yet whether the AI step is hidden from the reader. We decide that separately, before that list is built.</p>
+
+<h2>6. The evidence</h2>
+<table><thead><tr><th>What we tried, with the program that decides who sees what</th><th>Before</th><th>With this correction</th></tr></thead><tbody>
+<tr><td>Can the two second attempts above be told apart?</td><td><span class="bad">Yes</span></td><td><span class="good">No</span></td></tr>
+<tr><td>A first attempt that was running, stopped, finished, or failed in two different places</td><td>The same level of detail each time</td><td>The same level of detail each time</td></tr>
+</tbody></table>
+<p>Our security reviewer also made up random workflows. In all 116 where this reader may see the AI step, the hidden information never changed whether a first attempt reached it.</p>
+<p>Not tried yet: the AI view itself and its database, because neither is built.</p>
+</main></body></html>

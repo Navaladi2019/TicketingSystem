@@ -37,6 +37,9 @@ const MaxSteps = 200
 // maxCases bounds the number of cases of one branch step (also in schema.json).
 const maxCases = 50
 
+// maxActions bounds the actions of one AI step (also in schema.json).
+const maxActions = 20
+
 // schemaURL is the $id of schema.json. It is never fetched.
 const schemaURL = "https://nava.local/schemas/workflow/v1/schema.json"
 
@@ -245,6 +248,10 @@ type Step struct {
 	// instead of Field and Value. Holds does not evaluate it.
 	Policy *PolicyRef `json:"policy,omitempty"`
 	Who    string     `json:"who,omitempty"`
+	// Applied is the key of an AI step: the condition holds if at least one of
+	// that step's actions ran (ADR-012-A3 P15). Set instead of the other tests.
+	// Holds does not evaluate it.
+	Applied string `json:"applied,omitempty"`
 
 	// branch
 	Cases   []Case `json:"cases,omitempty"`
@@ -261,19 +268,32 @@ type Step struct {
 	// update_record
 	Set map[string]json.RawMessage `json:"set,omitempty"`
 	// OnRejected, if set, is where the run goes on when the change is refused
-	// (ADR-024 D14). Without it a refused change fails the run.
+	// (ADR-024 D14). Without it a refused change fails the run. An AI step
+	// always has it: a person rejected what the AI proposed.
 	OnRejected string `json:"on_rejected,omitempty"`
+
+	// ai_classify, ai_decide, ai_draft, agent (ai.go). Their ways out are Next,
+	// OnRejected, OnTimeout and OnError.
+	Agent     *AgentRef `json:"agent,omitempty"`
+	Autonomy  Autonomy  `json:"autonomy,omitempty"` // see AutonomyOrDefault
+	Threshold *float64  `json:"threshold,omitempty"`
+	Budget    *Budget   `json:"budget,omitempty"` // see Limits
+	// Apply lists the actions the step may propose.
+	Apply           *ApplyActions `json:"apply,omitempty"`
+	ApprovalTimeout string        `json:"approval_timeout,omitempty"` // see ApprovalSeconds
+	OnError         string        `json:"on_error,omitempty"`
 
 	// Result, on an end step, is the key of the run's business result
 	// (ADR-024 D12). The interpreter ignores it.
 	Result string `json:"result,omitempty"`
 
-	// timer, wait_signal (on signal), update_record
+	// timer, wait_signal (on signal), update_record, the AI steps
 	Next string `json:"next,omitempty"`
 
-	waitSeconds int32
-	pos         int  // position in the submitted steps
-	malformed   bool // the schema has a problem with the step
+	waitSeconds     int32
+	approvalSeconds int32
+	pos             int  // position in the submitted steps
+	malformed       bool // the schema has a problem with the step
 }
 
 // Position is the step's place in the submitted list of steps.
@@ -286,7 +306,7 @@ func (s *Step) WaitSeconds() int32 { return s.waitSeconds }
 // Edge is one out-edge of a step: the JSON pointer of the field that names it
 // (relative to the step) and the target key.
 type Edge struct {
-	Field string // "/next", "/then", "/else", "/cases/0/next", "/default", "/on_timeout", "/on_rejected"
+	Field string // "/next", "/then", "/else", "/cases/0/next", "/default", "/on_timeout", "/on_rejected", "/on_error"
 	To    string
 }
 
@@ -310,6 +330,8 @@ func (s *Step) Edges() []Edge {
 		}
 	case TypeWaitSignal:
 		out = append(out, Edge{"/next", s.Next}, Edge{"/on_timeout", s.OnTimeout})
+	case TypeAIClassify, TypeAIDecide, TypeAIDraft, TypeAgent:
+		out = append(out, Edge{"/next", s.Next}, Edge{"/on_rejected", s.OnRejected}, Edge{"/on_timeout", s.OnTimeout}, Edge{"/on_error", s.OnError})
 	case TypeEnd:
 	}
 	return out
@@ -345,7 +367,7 @@ func (d *Definition) SignalNames() []string {
 const (
 	RuleLoop               = "loop"                  // the edge closes a loop
 	RuleUnreachable        = "unreachable"           // no way leads from start to the step
-	RuleMissingTarget      = "missing_target"        // start or an edge names no step
+	RuleMissingTarget      = "missing_target"        // start, an edge or applied names no step
 	RuleDurationOutOfRange = "duration_out_of_range" // a wait below 1 second or over 30 days
 	RuleDuplicateKey       = "duplicate_key"         // an earlier step has the key
 	RuleRequired           = condition.RuleRequired  // the property is missing
@@ -419,7 +441,7 @@ func Check(b []byte) (*Definition, []condition.Problem, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	cutLists(doc)
+	prepare(doc)
 	var bad condition.Problems
 	// broken holds each pointer the schema has a problem with and every pointer
 	// above it. Unlike bad it has them all.
@@ -450,10 +472,12 @@ func Check(b []byte) (*Definition, []condition.Problem, error) {
 	return d, bad.List(), nil
 }
 
-// cutLists shortens a list of steps or cases that is too long to one more than
-// it may have. The schema still refuses it, but does not make a list of what is
-// wrong with each of up to a million items.
-func cutLists(doc any) {
+// prepare makes doc safe to check. It shortens a list of steps, cases or actions
+// that is too long to one more than it may have: the schema still refuses it,
+// but does not make a list of what is wrong with each of up to a million items.
+// It also takes out the numbers the schema library can't compare
+// (refuseHugeNumbers).
+func prepare(doc any) {
 	m, _ := doc.(map[string]any)
 	steps, _ := m["steps"].([]any)
 	if len(steps) > MaxSteps {
@@ -465,6 +489,11 @@ func cutLists(doc any) {
 		if cases, _ := step["cases"].([]any); len(cases) > maxCases {
 			step["cases"] = cases[:maxCases+1]
 		}
+		apply, _ := step["apply"].(map[string]any)
+		if actions, _ := apply["actions"].([]any); len(actions) > maxActions {
+			apply["actions"] = actions[:maxActions+1]
+		}
+		refuseHugeNumbers(step)
 	}
 }
 
@@ -541,7 +570,7 @@ func decodeMalformed(raw json.RawMessage, i int, refused map[string]bool) (s Ste
 		return s, false
 	}
 	for name, to := range map[string]*string{"then": &s.Then, "else": &s.Else, "default": &s.Default, "next": &s.Next,
-		"on_timeout": &s.OnTimeout, "on_rejected": &s.OnRejected} {
+		"on_timeout": &s.OnTimeout, "on_rejected": &s.OnRejected, "on_error": &s.OnError} {
 		if v, ok := m[name]; ok && (refused[at+"/"+name] || json.Unmarshal(v, to) != nil) {
 			*to = ""
 			// The others are required, and seen below.
@@ -687,17 +716,22 @@ func (d *Definition) check(bad *condition.Problems) {
 
 	for i := range d.Steps {
 		s := &d.Steps[i]
-		field, wait := "", ""
+		field, wait, seconds := "", "", &s.waitSeconds
 		switch s.Type {
 		case TypeTimer:
 			field, wait = "/duration", s.Duration
 		case TypeWaitSignal:
 			field, wait = "/timeout", s.Timeout
+		case TypeAIClassify, TypeAIDecide, TypeAIDraft, TypeAgent:
+			if s.ApprovalTimeout == "" {
+				continue
+			}
+			field, wait, seconds = "/approval_timeout", s.ApprovalTimeout, &s.approvalSeconds
 		case TypeCondition, TypeBranch, TypeUpdateRecord, TypeEnd:
 			continue
 		}
 		n, err := ParseDuration(wait)
-		s.waitSeconds = n
+		*seconds = n
 		if err != nil {
 			rule := RuleDurationOutOfRange
 			if wait == "" || wait == "P" || strings.HasSuffix(wait, "T") { // schema.json accepts the last two
@@ -717,6 +751,17 @@ func (d *Definition) check(bad *condition.Problems) {
 			if _, ok := first[e.To]; !ok && (e.To != "" || !s.malformed) {
 				fail(s, e.Field, RuleMissingTarget)
 			}
+		}
+	}
+	for i := range d.Steps {
+		s := &d.Steps[i]
+		if s.Applied == "" {
+			continue
+		}
+		if at, ok := g.index[s.Applied]; !ok {
+			fail(s, "/applied", RuleMissingTarget)
+		} else if to := all[at]; !to.Type.AI() && to.Type != "" { // "" is a type the schema refused
+			fail(s, "/applied", condition.RuleInvalid)
 		}
 	}
 	start, started := g.index[d.Start]

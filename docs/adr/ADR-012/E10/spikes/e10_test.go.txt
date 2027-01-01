@@ -1,0 +1,52 @@
+package visibility_test
+
+import (
+	"testing"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
+)
+
+const e10AI = `{"key":"help","type":"agent","agent":{"key":"triage","version":1},"apply":{"actions":["triage"]},"next":"z","on_rejected":"z","on_timeout":"z","on_error":"z"}`
+
+// mayDecide is E10-1 and E10-2 for an action with closed choices, for a person
+// who has the rights. today is ADR-012-A3 as it stands.
+func mayDecide(r visibility.Result) (today, e10, withoutException bool) {
+	return true, !r.StepHidden("help"), !r.StepHidden("help") && !r.AnyHiddenChoice
+}
+
+func TestE10(t *testing.T) {
+	behind := version(t, condition("salary", "/salary", "help", "z"), e10AI, end("z"))
+	before := version(t, condition("urgent", "/urgent", "help", "salary"), condition("salary", "/salary", "x", "z"), e10AI, end("x"), end("z"))
+	due := triggered(t, `"on":"record.created","when":{"field":{"path":"/salary","op":"eq","value":1}}`, e10AI, end("z"))
+	for _, c := range []struct {
+		name   string
+		v      *visibility.Version
+		masked []string
+		chain  visibility.Chain
+		want   bool
+	}{
+		{"AI step behind the salary check, salary hidden", behind, []string{"salary"}, started, false},
+		{"the same, another field hidden", behind, []string{"cost"}, started, true},
+		{"the same, nothing hidden", behind, nil, started, true},
+		{"trigger on the salary, salary hidden", due, []string{"salary"}, started, false},
+		{"no recorded chain of starters", behind, nil, visibility.Chain{}, false},
+		{"AI step beside the salary check, salary hidden", before, []string{"salary"}, started, true},
+	} {
+		r := visibility.Of(registry.ByName, c.v, reader(c.masked...), c.chain)
+		today, e10, strict := mayDecide(r)
+		t.Logf("%-48s today %-5v E10 %-5v if retried runs were hidden too %v", c.name, today, e10, strict)
+		if e10 != c.want {
+			t.Errorf("%s: %v, want %v", c.name, e10, c.want)
+		}
+	}
+	// E10-4: the publish check, for anybody from whom a field may be hidden.
+	for name, c := range map[string]struct {
+		v    *visibility.Version
+		want bool
+	}{"behind": {behind, true}, "beside": {before, false}, "trigger": {due, true}} {
+		if got := visibility.OfDefinition(registry.ByName, c.v.Definition, visibility.MaskOfAnyone(policy("salary"), fixed)).StepHidden("help"); got != c.want {
+			t.Errorf("publish, %s: warns %v, want %v", name, got, c.want)
+		}
+	}
+}

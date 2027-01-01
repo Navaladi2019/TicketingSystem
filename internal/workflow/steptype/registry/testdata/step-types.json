@@ -72,7 +72,8 @@
       }
     ],
     "read_only_if": [
-      "/policy"
+      "/policy",
+      "/applied"
     ]
   },
   {
@@ -293,6 +294,306 @@
       }
     ],
     "read_only_if": []
+  },
+  {
+    "type": "ai_classify",
+    "label": "AI: classify",
+    "description": "Let AI sort the record into a category",
+    "defaults": {
+      "autonomy": "suggest"
+    },
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "When it is finished",
+        "required": true
+      },
+      {
+        "path": "/on_rejected",
+        "exit": "on_rejected",
+        "label": "If a person rejects it",
+        "required": true
+      },
+      {
+        "path": "/on_timeout",
+        "exit": "on_timeout",
+        "label": "If nobody approves in time",
+        "required": true
+      },
+      {
+        "path": "/on_error",
+        "exit": "on_error",
+        "label": "If it fails",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "duration",
+        "path": "/approval_timeout",
+        "label": "Time to approve",
+        "help": "Between 1 second and 30 days",
+        "min_seconds": 1,
+        "max_seconds": 2592000
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "When it is finished, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_rejected",
+        "label": "If a person rejects it, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_timeout",
+        "label": "If nobody approves in time, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_error",
+        "label": "If it fails, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": [
+      "/agent",
+      "/autonomy",
+      "/threshold",
+      "/budget",
+      "/apply"
+    ]
+  },
+  {
+    "type": "ai_decide",
+    "label": "AI: decide",
+    "description": "Let AI choose between answers",
+    "defaults": {
+      "autonomy": "suggest"
+    },
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "When it is finished",
+        "required": true
+      },
+      {
+        "path": "/on_rejected",
+        "exit": "on_rejected",
+        "label": "If a person rejects it",
+        "required": true
+      },
+      {
+        "path": "/on_timeout",
+        "exit": "on_timeout",
+        "label": "If nobody approves in time",
+        "required": true
+      },
+      {
+        "path": "/on_error",
+        "exit": "on_error",
+        "label": "If it fails",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "duration",
+        "path": "/approval_timeout",
+        "label": "Time to approve",
+        "help": "Between 1 second and 30 days",
+        "min_seconds": 1,
+        "max_seconds": 2592000
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "When it is finished, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_rejected",
+        "label": "If a person rejects it, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_timeout",
+        "label": "If nobody approves in time, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_error",
+        "label": "If it fails, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": [
+      "/agent",
+      "/autonomy",
+      "/threshold",
+      "/budget",
+      "/apply"
+    ]
+  },
+  {
+    "type": "ai_draft",
+    "label": "AI: draft",
+    "description": "Let AI write a text",
+    "defaults": {
+      "autonomy": "suggest"
+    },
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "When it is finished",
+        "required": true
+      },
+      {
+        "path": "/on_rejected",
+        "exit": "on_rejected",
+        "label": "If a person rejects it",
+        "required": true
+      },
+      {
+        "path": "/on_timeout",
+        "exit": "on_timeout",
+        "label": "If nobody approves in time",
+        "required": true
+      },
+      {
+        "path": "/on_error",
+        "exit": "on_error",
+        "label": "If it fails",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "duration",
+        "path": "/approval_timeout",
+        "label": "Time to approve",
+        "help": "Between 1 second and 30 days",
+        "min_seconds": 1,
+        "max_seconds": 2592000
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "When it is finished, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_rejected",
+        "label": "If a person rejects it, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_timeout",
+        "label": "If nobody approves in time, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_error",
+        "label": "If it fails, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": [
+      "/agent",
+      "/autonomy",
+      "/threshold",
+      "/budget",
+      "/apply"
+    ]
+  },
+  {
+    "type": "agent",
+    "label": "AI agent",
+    "description": "Let an AI agent work on the record",
+    "defaults": {
+      "autonomy": "suggest"
+    },
+    "ways_out": [
+      {
+        "path": "/next",
+        "exit": "next",
+        "label": "When it is finished",
+        "required": true
+      },
+      {
+        "path": "/on_rejected",
+        "exit": "on_rejected",
+        "label": "If a person rejects it",
+        "required": true
+      },
+      {
+        "path": "/on_timeout",
+        "exit": "on_timeout",
+        "label": "If nobody approves in time",
+        "required": true
+      },
+      {
+        "path": "/on_error",
+        "exit": "on_error",
+        "label": "If it fails",
+        "required": true
+      }
+    ],
+    "form": [
+      {
+        "control": "duration",
+        "path": "/approval_timeout",
+        "label": "Time to approve",
+        "help": "Between 1 second and 30 days",
+        "min_seconds": 1,
+        "max_seconds": 2592000
+      },
+      {
+        "control": "step",
+        "path": "/next",
+        "label": "When it is finished, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_rejected",
+        "label": "If a person rejects it, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_timeout",
+        "label": "If nobody approves in time, go to",
+        "required": true
+      },
+      {
+        "control": "step",
+        "path": "/on_error",
+        "label": "If it fails, go to",
+        "required": true
+      }
+    ],
+    "read_only_if": [
+      "/agent",
+      "/autonomy",
+      "/threshold",
+      "/budget",
+      "/apply"
+    ]
   },
   {
     "type": "end",

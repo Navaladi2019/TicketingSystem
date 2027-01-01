@@ -10,6 +10,7 @@ The sidebar runs in reading order: **Start here** (what the product is and its g
 
 - [Product tour: ten steps from tenant onboarding to audit export](tour/index.md), readable by support and business teams as well as engineers
 - [What the product is](vision/index.md)
+- [How complete the product is](vision/completeness.md): each capability's share, and what is left before live customers
 - [System map and components](system/index.md)
 - [Database](database/index.md)
 - [Security and tenant isolation](security/index.md)
