@@ -129,10 +129,11 @@ roles):
   `PinnedTenantPolicies()` adds a state test to the tenant predicate for the
   onboarding and group-sync policies (for example the tenant is `provisioning`,
   or its group is tombstoned). For group sync on `principals` it adds
-  `kind <> 'external'`, which hides outside users
-  ([S68](../stories/s68.md)). The reverse holds for `nava_portal` and for
-  `nava_app`'s updates: `kind = 'external'`, so they never reach staff (S70,
-  `TestTICK1534PortalReach`).
+  `kind IN ('user', 'integration')`, which hides outside users
+  ([S68](../stories/s68.md)) and [installed apps](../database/identity.md#installed-apps-and-their-keys).
+  The reverse holds for `nava_portal`, which reaches only `kind = 'external'`
+  (S70, `TestTICK1534PortalReach`), and for `nava_app`'s updates, which reach
+  only `external` and, since TICK-1684, `app`. Neither ever reaches staff.
   `nava_onboard` may write and read audit entries of a live tenant only for
   limits and for company connections (`audit_log_connection_onboard_insert` and
   `_select`, S71, `TestTICK1639AuditAtCommit`).

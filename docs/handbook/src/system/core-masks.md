@@ -6,7 +6,7 @@ normative: docs/architecture/record-field-masks.md
 sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/category.go, internal/audit/read/mask.go, internal/workflow/visibility/visibility.go]
 packages: [internal/authz, internal/records/pipeline, internal/server, internal/workflow/visibility]
 adrs: [ADR-001, ADR-004, ADR-010, ADR-015, ADR-019, ADR-019-A3, ADR-024, ADR-024-E4, ADR-012-A3]
-stories: [S10, S31, S19, S59, S80, S89, S88]
+stories: [S10, S31, S19, S59, S80, S89, S88, S39]
 invariants: [I5]
 operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries, runRecordAction, listRecordDecisions, listRecordRuns, getWorkflowRun, getAIRun, listAIRuns]
 tables: [acl_versions, entity_definition_versions]
@@ -155,7 +155,7 @@ Which way a [workflow run](console-admin.md#one-workflow-run-s89) went can tell 
 
 ## AI runs (S39)
 
-If any field of the ticket's type is hidden from an administrator, they see of an [AI run](ai-run-view.md) only that its step was reached, by which AI and when (`TestAIRunWithItsOutcomeHidden`). It doesn't matter whether the AI read that field.
+If any field of the ticket's type is hidden from an administrator, they see of an [AI run](ai-run-view.md) at most that its step was reached, by which AI and when (`TestAIRunWithItsOutcomeHidden`). It doesn't matter whether the AI read that field. Behind a hidden choice, or for a retried run, they get a 404.
 
 ## Errors
 

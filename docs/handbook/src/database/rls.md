@@ -21,8 +21,8 @@ below. An exception that differs from its pinned text by one character also
 fails the gate.
 
 Three of the pinned policies are on `principals`: they add
-`kind <> 'external'` to the tenant predicate, so that group sync never reaches
-an outside user
+`kind IN ('user', 'integration')` to the tenant predicate, so that group sync
+never reaches an outside user or an installed app
 ([why](identity.md#outside-users-and-group-sync-s68), S68).
 
 On `tenants`, S63 adds two pinned policies,

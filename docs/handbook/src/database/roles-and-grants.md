@@ -3,8 +3,8 @@ title: "Roles and grants"
 section: database
 status: delivered
 sources: [db/grants.yaml, db/audited-tables.yaml, db/pg_hba.conf, docs/data/roles-and-grants.md, docs/adr/ADR-001-platform-blueprint.md, docs/adr/ADR-004-A1-diff-read-role.md, docs/adr/ADR-004-A3-platform-audit-sink.md, internal/db/audited/check.go, internal/db/catalog/rekey.go]
-adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023, ADR-019-A3, ADR-012-E6]
-stories: [S23, S33, S36, S63, S75, S70, S71, S85, S90, S80, S89, S37]
+adrs: [ADR-001, ADR-004, ADR-004-A1, ADR-004-A3, ADR-004-E10, ADR-010-A1, ADR-006-A3, ADR-016, ADR-018, ADR-017, ADR-017-E2, ADR-017-E3, ADR-012, ADR-021, ADR-024, ADR-023, ADR-019-A3, ADR-012-E6, ADR-012-A3]
+stories: [S23, S33, S36, S63, S75, S70, S71, S85, S90, S80, S89, S37, S39]
 tests: [TestTick1270PA9WritePrivilegeRules, TestTick1489CI1ListRoleReadsItsColumnsOnly, TestTick1489CI2OtherRolesSeeNoMore, TestTICK1534GrantsAreExactlyThese, TestTICK1534PinnedWritesOnExemptTables, TestTICK1639ConnectionReach, TestTICK1345SignalSeqGrants, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1664GrantsAreExactlyThese, TestCIRekeyFails, TestTICK1882Rights, TestTICK1644TenantIsolation, TestTICK1348Rights, TestTICK1348PurgeRoleLimits]
 ---
 
@@ -142,6 +142,8 @@ No other role holds anything there: `nava_inbound` gets its rights in S34, `nava
 No role may delete a run, turn, action or suggestion.
 
 Since [S39](../stories/s39.md) (PR #1689) `nava_app` also reads turns, and actions without `target` and `idempotency_key` ([why](ai.md#what-the-api-reads-s39)).
+
+**Installed apps (TICK-1684, PR #1655).** No new role. `nava_app` reads and writes `app_installation` and `scoped_token`, and creates and updates `principals` of kind `app`; `nava_worker` reads seven columns of `app_installation` ([the tables](identity.md#installed-apps-and-their-keys)).
 
 ## Roles
 

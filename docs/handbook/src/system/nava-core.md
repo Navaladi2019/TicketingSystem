@@ -69,7 +69,7 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 
 ## AI models and settings (S37)
 
-[S37](../stories/s37.md) (PR #1643). `nava-core` serves the routes under `/api/v1/ai/` for a tenant's administrators: seven for [AI models and settings](ai-models.md), and two that show [what an AI run did](ai-run-view.md) ([S39](../stories/s39.md)). It never calls a model.
+[S37](../stories/s37.md) (PR #1643). `nava-core` serves the routes under `/api/v1/ai/` for a tenant's administrators: seven for [AI models and settings](ai-models.md), and two that show [what an AI run did](ai-run-view.md) ([S39](../stories/s39.md), PR #1689). It never calls a model.
 
 `NAVA_AI_CONFIG_FILE` names the operator's file with the regions, installation models and currency. Unset: none of them. A missing or wrong file stops the start, and the error names every wrong entry without its value. `nava-worker` must read the same file ([operator page](../../../operator/ai-models.md)). It is read once, at the start.
 

@@ -47,13 +47,14 @@ the migration time. A NULL refuses the approval. See
 <a href="../database/acl.html#change-requests-accesschangerequest-s53">change requests</a>.</li>
 <li><strong>Integration principals (S24, closed by <a href="../adr/adr-007-a3.html">ADR-007-A3</a>).</strong>
 <code>principals.kind</code> is <code>user</code> (the default), <code>integration</code> (once the Keycloak
-service account of a customer's server) or <code>external</code>
-(<a href="#outside-users-s69">below</a>). No integration client can be active any more
+service account of a customer's server), <code>external</code>
+(<a href="#outside-users-s69">below</a>) or <code>app</code>
+(<a href="#installed-apps-and-their-keys">below</a>). No integration client can be active any more
 (<code>embedding_client_registry_integration_retired_check</code>,
 <a href="../database/embedding.html">host apps</a>), so group sync records no new <code>integration</code> row
 and closes the ones it finds: <code>enabled = false</code>, <code>deleted_at</code> set, no groups.
 The rows stay for the history. <code>nava_groupsync</code> writes <code>kind</code> on INSERT only
-(no UPDATE grant), its INSERT policy refuses <code>external</code>, and a row of the
+(no UPDATE grant), its INSERT policy admits only <code>user</code> and <code>integration</code>, and a row of the
 other kind is tombstoned, never rewritten. Rules:
 <a href="../../../docs/data/identity.md#integration-principals-tick-821"><code>docs/data/identity.md</code></a>,
 boundary: <a href="../security/12-integration-principals.html">integration principals</a>.</li>
@@ -123,17 +124,17 @@ their access.</p>
 <tr>
 <td><code>principals_groupsync_select</code></td>
 <td>SELECT, <code>nava_groupsync</code></td>
-<td><code>T AND kind &lt;&gt; &#x27;external&#x27;</code></td>
+<td><code>T AND kind IN (&#x27;user&#x27;, &#x27;integration&#x27;)</code></td>
 </tr>
 <tr>
 <td><code>principals_insert</code></td>
 <td>INSERT, <code>nava_groupsync</code></td>
-<td>check <code>T AND kind &lt;&gt; &#x27;external&#x27;</code></td>
+<td>check <code>T AND kind IN (&#x27;user&#x27;, &#x27;integration&#x27;)</code></td>
 </tr>
 <tr>
 <td><code>principals_update</code></td>
 <td>UPDATE, <code>nava_groupsync</code></td>
-<td>using and check <code>T AND kind &lt;&gt; &#x27;external&#x27;</code></td>
+<td>using and check <code>T AND kind IN (&#x27;user&#x27;, &#x27;integration&#x27;)</code></td>
 </tr>
 </tbody>
 </table>
@@ -162,11 +163,11 @@ create an outside user** (since S70, policy <code>principals_external_insert</co
 </thead>
 <tbody>
 <tr>
-<td>An outside user has no Keycloak id; everyone else has one</td>
-<td><code>principals_external_keycloak_check</code>: <code>(kind = &#x27;external&#x27;) = (keycloak_user_id IS NULL)</code></td>
+<td>An outside user and an <a href="#installed-apps-and-their-keys">app</a> have no Keycloak id; everyone else has one</td>
+<td><code>principals_external_keycloak_check</code>: <code>(kind IN (&#x27;external&#x27;, &#x27;app&#x27;)) = (keycloak_user_id IS NULL)</code></td>
 </tr>
 <tr>
-<td><code>kind</code> is <code>user</code>, <code>integration</code> or <code>external</code>, never unset</td>
+<td><code>kind</code> is <code>user</code>, <code>integration</code>, <code>external</code> or <code>app</code>, never unset</td>
 <td><code>principals_kind_check</code>, <code>NOT NULL DEFAULT &#x27;user&#x27;</code></td>
 </tr>
 <tr>
@@ -329,7 +330,7 @@ that way (<code>TestTICK1836PortalUpdatesCompanyAddressesOnly</code>).</li>
 audit entries are never rewritten (<code>TestTICK1639Down</code>).</li>
 </ul>
 <h2 id="installed-apps-and-their-keys">Installed apps and their keys</h2>
-<p>Two tables from TICK-1684 (PR #1655): <code>app_installation</code>, a program or AI agent that a tenant has installed, and <code>scoped_token</code>, an app's keys, stored only as hashes. Each installation acts as an account of its own, a row in <code>principals</code> of kind <code>app</code>. No route uses them yet. Reference: <a href="../../../docs/data/app-installations.md"><code>docs/data/app-installations.md</code></a>.</p>
+<p>Two tables from TICK-1684 (PR #1655): <code>app_installation</code>, a program or AI agent that a tenant has installed, and <code>scoped_token</code>, an app's keys, stored only as hashes. Each installation acts as an account of its own, a row in <code>principals</code> of kind <code>app</code>. <code>nava_app</code> creates and changes these accounts (<code>principals_app_insert</code>, <code>principals_app_update</code>), and they can't join a group or an org unit. Group sync doesn't see them. No route uses them yet. Reference: <a href="../../../docs/data/app-installations.md"><code>docs/data/app-installations.md</code></a>.</p>
 <h2 id="diagram">Diagram</h2>
 <figure class="diagram" data-kind="mermaid"><div class="dz-wrap"><pre class="mermaid-src">erDiagram
     app_installation {

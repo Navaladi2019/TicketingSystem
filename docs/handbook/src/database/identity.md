@@ -37,13 +37,14 @@ only from these rows.
   [change requests](acl.md#change-requests-accesschangerequest-s53).
 - **Integration principals (S24, closed by [ADR-007-A3](../adr/adr-007-a3.md)).**
   `principals.kind` is `user` (the default), `integration` (once the Keycloak
-  service account of a customer's server) or `external`
-  ([below](#outside-users-s69)). No integration client can be active any more
+  service account of a customer's server), `external`
+  ([below](#outside-users-s69)) or `app`
+  ([below](#installed-apps-and-their-keys)). No integration client can be active any more
   (`embedding_client_registry_integration_retired_check`,
   [host apps](embedding.md)), so group sync records no new `integration` row
   and closes the ones it finds: `enabled = false`, `deleted_at` set, no groups.
   The rows stay for the history. `nava_groupsync` writes `kind` on INSERT only
-  (no UPDATE grant), its INSERT policy refuses `external`, and a row of the
+  (no UPDATE grant), its INSERT policy admits only `user` and `integration`, and a row of the
   other kind is tombstoned, never rewritten. Rules:
   [`docs/data/identity.md`](../../../data/identity.md#integration-principals-tick-821),
   boundary: [integration principals](../security/12-integration-principals.md).
@@ -101,9 +102,9 @@ Migration `20261210205000` (TICK-1510) splits the policies on `principals`.
 | Policy | Command, role | Predicate |
 |---|---|---|
 | `principals_select` | SELECT, `nava_app`, `nava_worker` | `T` |
-| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
-| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
-| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
+| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind IN ('user', 'integration')` |
+| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind IN ('user', 'integration')` |
+| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind IN ('user', 'integration')` |
 
 - The last three are pinned in `internal/db/catalog`, so the migrator fails if
   one of them changes. `principals_select` is an ordinary tenant policy; a
@@ -124,8 +125,8 @@ create an outside user** (since S70, policy `principals_external_insert`).
 
 | Rule | Enforced by |
 |---|---|
-| An outside user has no Keycloak id; everyone else has one | `principals_external_keycloak_check`: `(kind = 'external') = (keycloak_user_id IS NULL)` |
-| `kind` is `user`, `integration` or `external`, never unset | `principals_kind_check`, `NOT NULL DEFAULT 'user'` |
+| An outside user and an [app](#installed-apps-and-their-keys) have no Keycloak id; everyone else has one | `principals_external_keycloak_check`: `(kind IN ('external', 'app')) = (keycloak_user_id IS NULL)` |
+| `kind` is `user`, `integration`, `external` or `app`, never unset | `principals_kind_check`, `NOT NULL DEFAULT 'user'` |
 | A tenant can hold any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
 | They are in no group and no org unit | Since S70 `group_members_insert` and `org_unit_members_insert` refuse the kind, for every role (`TestTICK1534OutsideUsersJoinNoGroup`); `pgstore.Principal` and `authz.PrincipalOf` give them no groups either |
 | They are never an assignee | The record pipeline answers as for an unknown user (`TestExternalAssigneeAnswersAsAnUnknownUser`) |
@@ -223,7 +224,7 @@ Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
 
 ## Installed apps and their keys
 
-Two tables from TICK-1684 (PR #1655): `app_installation`, a program or AI agent that a tenant has installed, and `scoped_token`, an app's keys, stored only as hashes. Each installation acts as an account of its own, a row in `principals` of kind `app`. No route uses them yet. Reference: [`docs/data/app-installations.md`](../../../data/app-installations.md).
+Two tables from TICK-1684 (PR #1655): `app_installation`, a program or AI agent that a tenant has installed, and `scoped_token`, an app's keys, stored only as hashes. Each installation acts as an account of its own, a row in `principals` of kind `app`. `nava_app` creates and changes these accounts (`principals_app_insert`, `principals_app_update`), and they can't join a group or an org unit. Group sync doesn't see them. No route uses them yet. Reference: [`docs/data/app-installations.md`](../../../data/app-installations.md).
 
 ## Diagram
 

@@ -49,8 +49,9 @@ flowchart TD
 | Part | Fields | Good to know |
 |---|---|---|
 | How it ended | `status`, `closed_at`, `exit`, `applied` | `exit` is the path the workflow took. `applied` says whether an action ran; `null` means "not recorded", as for a stopped run (`TestAIRunStoppedAfterAnAction`) |
+| How much it may do alone | `autonomy` | `suggest`, `apply` or `act`, as set when the run started |
 | Model and cost | `model_version`, `model` or `installation_model`, `usage`, `cost_micros`, `currency` | An unknown cost is `null`, never 0 (`TestAIRunCost`). For one of the installation's models, only our name for it is shown |
-| `turns[]` | `messages`, `reply`, tool calls with their arguments, tokens, time, cost | After the customer's retention the texts are gone: `text_expired` is true and they are `null` |
+| `turns[]` | `messages`, `reply`, tool calls with their arguments, tokens, time, cost; `finish` (why the model stopped), `failure` (why the run failed with this turn), `reported` (an outside agent reported the turn about itself) | After the customer's retention the texts are gone: `text_expired` is true, and `messages`, `reply`, `finish` and `failure` are `null` |
 | `actions[]` | name, title, state, which rule or gate decided | `title` is `null` if the type no longer has the action |
 | `suggestions[]` | state, when it expires, who decided and when | What was suggested is in the turn's tool call |
 | The record's own check | `chain_head`, `chain_verified` | [The hash chain](../security/10-audit-chain.md#the-turns-of-an-ai-run-s39) |
@@ -72,7 +73,7 @@ The query leaves them out before the page limit, so no short page shows that som
 
 ## For code that needs the same rule
 
-`runview.LevelOf` is the one place that decides the level, and its zero value hides. It asks `internal/workflow/visibility`, as the run's page and the board do. The suggestions API of S40 (TICK-1360) uses it too. Don't write a second rule.
+`runview.LevelOf` is the one place that decides the level, and its zero value hides. It asks `internal/workflow/visibility`, as the run's page and the board do. The suggestions API of S40 (TICK-1360) will use it too. Don't write a second rule.
 
 ## Operations
 
