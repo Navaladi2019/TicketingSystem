@@ -58,8 +58,11 @@ type Exit string
 const (
 	ExitNext      Exit = "next"
 	ExitOnTimeout Exit = "on_timeout"
-	// ExitOnRejected: the step's change was refused (ADR-024 D14).
+	// ExitOnRejected: the step's change was refused (ADR-024 D14), or a person
+	// rejected what an AI step proposed (ADR-012-A3).
 	ExitOnRejected Exit = "on_rejected"
+	// ExitOnError: an AI step failed (ADR-012-A3).
+	ExitOnError Exit = "on_error"
 )
 
 // exits is the one table of ways out, each with the UUID that stands for it in
@@ -74,6 +77,7 @@ var exits = []struct {
 	{ExitNext, newExitID(ExitNext)},
 	{ExitOnTimeout, newExitID(ExitOnTimeout)},
 	{ExitOnRejected, newExitID(ExitOnRejected)},
+	{ExitOnError, newExitID(ExitOnError)},
 }
 
 func newExitID(e Exit) uuid.UUID { return uuid.NewSHA1(closeCodeSpace, []byte("exit:"+string(e))) }

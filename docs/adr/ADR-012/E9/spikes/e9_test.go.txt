@@ -1,0 +1,101 @@
+package workflowruns
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+)
+
+// pause -> urgent(/a, visible) -then-> help (AI step) -> z
+//                              -else-> salary(/b, hidden) -> save -> z
+//                                                         -> z
+const e9Steps = `
+{"key":"pause","type":"timer","duration":"PT1H","next":"urgent"},
+{"key":"urgent","type":"condition","field":"/a","op":"eq","value":1,"then":"help","else":"salary"},
+{"key":"help","type":"agent","agent":{"key":"triage","version":1},"apply":{"actions":["triage"]},"next":"z","on_rejected":"late","on_timeout":"z","on_error":"z"},
+{"key":"late","type":"update_record","set":{"c":1},"next":"z"},
+{"key":"salary","type":"condition","field":"/b","op":"eq","value":1,"then":"save","else":"z"},
+{"key":"save","type":"update_record","set":{"c":1},"next":"z"},
+{"key":"z","type":"end"}`
+
+// level is the level of the AI run of the step help. asked says that the rule
+// of E9-1 is on.
+func level(v *Visible, asked bool) int {
+	switch {
+	case v.seen.StepHidden("help"), asked && v.hiddenRetry():
+		return 1
+	case v.seen.HiddenChoice("help"): // some mask hides something
+		return 2
+	}
+	return 3
+}
+
+func TestE9(t *testing.T) {
+	v := versionOf(t, "pause", e9Steps)
+	id := func(k string) *uuid.UUID { return ptr(v.StepIDs[k]) }
+	say := func(vis *Visible, walks ...Walk) string {
+		b, err := json.Marshal([]any{vis.State(true), page(vis, walks...)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	failedAt := func(failedStep, step string) Run {
+		return Run{closedAt: ptr(at(9)), outcome: ptr(failed), failureCode: ptr("internal"), failedStep: id(failedStep), step: id(step)}
+	}
+	first := walk(v, 1, "", "", "pause")
+
+	// 1. Two first runs, neither with an AI run. X failed in the walk that
+	// decides the salary (nothing saved), Y behind it.
+	x := say(visible(v, failedAt("urgent", "pause"), "b"), first)
+	y := say(visible(v, failedAt("save", "save"), "b"), first, walk(v, 2, "pause", workerguard.ExitNext, "urgent", "salary", "save"))
+	t.Logf("first run failed deciding the salary: %s", x)
+	t.Logf("first run failed after the salary:    %s", y)
+	if x != y {
+		t.Error("the pages of the two first runs differ")
+	}
+	// 2. Their retries. X's starts at urgent; /a was edited meanwhile, so it comes
+	// to the AI step. Y's starts at save, from where no AI step can be reached.
+	retryX := visible(v, Run{retryOf: ptr(uuid.New()), startStep: id("urgent"), step: id("help")}, "b")
+	for _, asked := range []bool{false, true} {
+		ofX, ofY := level(retryX, asked), 1 // Y's has no AI run: 404, as level 1
+		t.Logf("E9-1 on %v: AI run of X's retry is level %d, of Y's retry 404; told apart: %v", asked, ofX, ofX != ofY)
+		if (ofX != ofY) == asked {
+			t.Error("unexpected")
+		}
+	}
+	// 3. A reader from whom nothing is hidden keeps level 3 for a retry.
+	if got := level(visible(v, Run{retryOf: ptr(uuid.New()), startStep: id("urgent"), step: id("help")}), true); got != 3 {
+		t.Errorf("nothing hidden: level %d", got)
+	}
+	// 4. First runs that came to the AI step: one level in every state,
+	// whichever way they left it.
+	for name, run := range map[string]Run{
+		"open": {step: id("help")}, "failed leaving the AI step": failedAt("help", "help"), "failed after on_rejected": failedAt("late", "late"),
+		"stopped":  {closedAt: ptr(at(9)), outcome: ptr(stopped), step: id("help")},
+		"finished": {closedAt: ptr(at(9)), outcome: ptr(completed), step: id("z")},
+	} {
+		if got := level(visible(v, run, "b"), true); got != 2 {
+			t.Errorf("%s: level %d, want 2", name, got)
+		}
+	}
+	// 5. No way from the start to a shown step leads through a hidden choice.
+	vis := visible(v, Run{}, "b")
+	var walkAll func(key string, met bool)
+	paths := 0
+	walkAll = func(key string, met bool) {
+		if met && !vis.seen.StepHidden(key) {
+			t.Errorf("%s is shown though a way to it meets a hidden choice", key)
+		}
+		paths++
+		s, _ := v.Version.Definition.Step(key)
+		for _, e := range s.Edges() {
+			walkAll(e.To, met || vis.seen.HiddenChoice(key))
+		}
+	}
+	walkAll("pause", false)
+	t.Logf("steps visited over all ways: %d", paths)
+}

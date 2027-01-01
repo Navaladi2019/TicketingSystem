@@ -64,7 +64,7 @@ func TestPortalPoliciesPinned(t *testing.T) {
 		}
 	}
 	for _, key := range membersInserts {
-		if p := pinned[key]; p.Cmd != "INSERT" || p.Roles != "nava_groupsync" || p.Qual != "" || !strings.Contains(p.Check, "<> 'external'::text") {
+		if p := pinned[key]; p.Cmd != "INSERT" || p.Roles != "nava_groupsync" || p.Qual != "" || !strings.Contains(p.Check, "p."+staffOnly) {
 			t.Errorf("%s = %+v, want group sync's insert, refusing external principals", key, p)
 		}
 	}

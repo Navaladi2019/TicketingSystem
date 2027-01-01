@@ -66,12 +66,17 @@ type Principal struct {
 // (ADR-017 D1): it has no Keycloak id, so no token resolves to one, and the
 // access planner limits it to the records it requested (D8).
 //
+// An app principal is the account of an installed app or agent (ADR-025 D3,
+// ADR-007-E4). It has no Keycloak id and no groups, is never a tenant admin,
+// and no access rule can name it: the access planner gives it nothing.
+//
 // PrincipalKindSystem is in memory only: the platform's own writer, with a
 // tenant and no principal id. No principals row ever has it.
 const (
 	PrincipalKindUser        = "user"
 	PrincipalKindIntegration = "integration"
 	PrincipalKindExternal    = "external"
+	PrincipalKindApp         = "app"
 	PrincipalKindSystem      = "system"
 )
 

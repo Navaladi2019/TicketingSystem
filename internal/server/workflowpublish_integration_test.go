@@ -113,10 +113,11 @@ func TestWorkflowStepTypes(t *testing.T) {
 		e.addOutsideToken(t)
 		for _, token := range []string{"admin-a", "auditor-a"} {
 			got := list(t, e, token)
-			if len(got) != len(registry.All()) {
-				t.Fatalf("%s: %d types, want %d", token, len(got), len(registry.All()))
+			all := slices.DeleteFunc(registry.All(), func(typ steptype.Type) bool { return !typ.Publishable })
+			if len(got) != len(all) || len(all) != len(bodies) {
+				t.Fatalf("%s: %d types, want %d", token, len(got), len(all))
 			}
-			for i, typ := range registry.All() {
+			for i, typ := range all {
 				d, err := typ.Describe()
 				if err != nil {
 					t.Fatal(err)
@@ -178,6 +179,54 @@ func TestWorkflowStepTypes(t *testing.T) {
 		wantRule(e.publishDraft(t, "admin-a", "nap", "", etag, `{}`))
 		wantRule(e.do(t, http.MethodPost, wfPath+"/nap/versions", "admin-a", "n1", body))
 	})
+}
+
+// ADR-012 D7, ADR-012-A3 CI-1: in release N a workflow with an AI step can be
+// saved as a draft but not published, by either way, and nothing is written.
+// Without it the same workflow publishes.
+// covers: publishWorkflowDefinitionDraft 201 422
+func TestWorkflowWithAnAIStepIsNotPublished(t *testing.T) {
+	e := newWFEnv(t)
+	body := func(first string) string {
+		return stepsBody(first + `, {"key": "acted", "type": "condition", "applied": "a", "then": "z", "else": "z"}, ` + endStep)
+	}
+	for _, typ := range []def.StepType{def.TypeAIClassify, def.TypeAIDecide, def.TypeAIDraft, def.TypeAgent} {
+		const paths = `"next": "z", "on_rejected": "z", "on_timeout": "z", "on_error": "acted"`
+		ai := `{"key": "a", "type": "` + string(typ) + `", "agent": {"key": "triage", "version": 1}, "apply": {"actions": ["triage"]}, ` + paths + `}`
+		for name, tc := range map[string]struct {
+			body string
+			want []problem.FieldError
+		}{
+			"complete":       {body(ai), []problem.FieldError{{Pointer: "/steps/a/type", Rule: "not_available"}, {Pointer: "/steps/acted/applied", Rule: "not_available"}}},
+			"a path missing": {body(strings.Replace(ai, `"on_timeout": "z", `, "", 1)), []problem.FieldError{{Pointer: "/steps/a/on_timeout", Rule: "required"}, {Pointer: "/steps/acted/applied", Rule: "not_available"}}},
+			"on_suggested":   {body(strings.Replace(ai, paths, paths+`, "on_suggested": "z"`, 1)), []problem.FieldError{{Pointer: "/steps/a/on_suggested", Rule: "invalid"}, {Pointer: "/steps/acted/applied", Rule: "not_available"}}},
+			"on_needs_input": {body(strings.Replace(ai, paths, paths+`, "on_needs_input": "z"`, 1)), []problem.FieldError{{Pointer: "/steps/a/on_needs_input", Rule: "invalid"}, {Pointer: "/steps/acted/applied", Rule: "not_available"}}},
+			"apply.fields":   {body(strings.Replace(ai, `["triage"]`, `["triage"], "fields": ["state"]`, 1)), []problem.FieldError{{Pointer: "/steps/a/apply/fields", Rule: "invalid"}, {Pointer: "/steps/acted/applied", Rule: "not_available"}}},
+			"a huge number":  {body(strings.Replace(ai, paths, paths+`, "threshold": 1e9999999`, 1)), []problem.FieldError{{Pointer: "/steps/a/threshold", Rule: "invalid"}, {Pointer: "/steps/acted/applied", Rule: "not_available"}}},
+		} {
+			t.Run(string(typ)+" "+name, func(t *testing.T) {
+				key := strings.ReplaceAll(strings.ReplaceAll(string(typ)+"_"+name, " ", "_"), ".", "_")
+				etag := e.mustDraft(t, "admin-a", key, draftOf(tc.body, 0))
+				rows := e.wfWrites(t) + e.draftRows(t)
+				for way, rec := range map[string]*httptest.ResponseRecorder{
+					"draft:publish": e.publishDraft(t, "admin-a", key, "", etag, `{}`),
+					"versions":      e.do(t, http.MethodPost, wfPath+"/"+key+"/versions", "admin-a", uuid.NewString(), tc.body),
+				} {
+					p := wantProblem(t, rec, http.StatusUnprocessableEntity, problem.WorkflowDefinitionInvalid)
+					if !slices.Equal(p.Errors, tc.want) {
+						t.Errorf("%s: errors = %+v, want %+v", way, p.Errors, tc.want)
+					}
+				}
+				if rows != e.wfWrites(t)+e.draftRows(t) {
+					t.Error("a refused publish wrote")
+				}
+			})
+		}
+	}
+	etag := e.mustDraft(t, "admin-a", "plain", draftOf(stepsBody(`{"key": "a", "type": "timer", "duration": "PT5M", "next": "z"}, `+endStep), 0))
+	if rec := e.publishDraft(t, "admin-a", "plain", "", etag, `{}`); rec.Code != http.StatusCreated {
+		t.Errorf("publish without an AI step = %d: %s", rec.Code, rec.Body)
+	}
 }
 
 // CI-3: the check, the publish of the draft and the publish of a body name the
@@ -634,6 +683,9 @@ func TestWorkflowDraftPublishKeepsTheBytes(t *testing.T) {
 				t.Fatal(err)
 			}
 			body, key := strings.TrimSpace(string(b)), fmt.Sprintf("bytes_%d", i)
+			if strings.Contains(body, `"applied"`) {
+				t.Skip("AI steps can't be published before S40: TestWorkflowWithAnAIStepIsNotPublished")
+			}
 			etag := e.mustDraft(t, "admin-a", key, `{"layout": `+layout+`, "name": "Größe", "labels": {"done": "Fertig", "ghost": "x"}, "result_labels": {"approved": "Gut", "ghost": "x"}, "base_version": 0, "body": `+body+`}`)
 			rec := e.publishDraft(t, "admin-a", key, "", etag, `{}`)
 			if rec.Code != http.StatusCreated {
