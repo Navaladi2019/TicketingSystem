@@ -7,6 +7,7 @@ import { t } from "./i18n"
 import { companyPageOf, navigate, paths, routeOf, usePathname } from "./router"
 import { forgetSignIn, rememberSignIn, wasGuest, wasSignedIn } from "./session"
 import type { Solve } from "./solver"
+import { createStarts } from "./starts"
 import { Company } from "./screens/Company"
 import { GuestRaise } from "./screens/GuestRaise"
 import { SignedIn } from "./screens/SignedIn"
@@ -96,7 +97,8 @@ export function App({ api, portal, solve, leave = leaveBrowser }: AppProps) {
     },
   }
 
-  const services = React.useMemo(() => ({ api, portal, solve, leave }), [api, portal, solve, leave])
+  const [starts] = React.useState(createStarts)
+  const services = React.useMemo(() => ({ api, portal, solve, leave, starts }), [api, portal, solve, leave, starts])
   return (
     <ServicesContext.Provider value={services}>
       <QueryClientProvider client={queryClient}>

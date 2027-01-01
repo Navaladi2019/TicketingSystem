@@ -44,6 +44,16 @@ export function useShownAgain(restore: () => void) {
   })
 }
 
+/** True once the screen is gone: what it was still waiting to do, it no longer does. */
+export function useLeft() {
+  const left = React.useRef(false)
+  React.useEffect(() => {
+    left.current = false
+    return () => void (left.current = true)
+  }, [])
+  return left
+}
+
 /** A button that keeps focus while busy: `aria-disabled`, and the form ignores repeat presses. */
 export function BusyButton({ busy, busyText, children, className = "", ...props }: Omit<React.ComponentProps<typeof Button>, "children" | "className"> & { busy: boolean; busyText: string; className?: string; children: React.ReactNode }) {
   return (

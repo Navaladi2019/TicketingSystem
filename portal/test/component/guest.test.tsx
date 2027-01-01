@@ -530,7 +530,7 @@ describe("enter ticket code", () => {
     await openWith(CODE)
     await expect.element(button("Checking…")).toHaveAttribute("aria-disabled", "true")
     await expect.element(codeField()).toHaveAttribute("readonly")
-    await expect.element(page.getByRole("status")).toHaveTextContent("This takes a few seconds.")
+    await expect.element(page.getByRole("status")).toHaveTextContent("Checking… This takes a few seconds.")
   })
 
   it("replaces a signed-in customer's session and forgets what was read for them", async () => {
@@ -735,5 +735,223 @@ describe("at 320 px", () => {
     await open(world({ session: "customer" }).routes, "/portal/claim")
     await expect.element(h1("Add a ticket with its code")).toBeVisible()
     expectFits()
+  })
+})
+
+const PUZZLE = "GET /portal/puzzle"
+const settle = () => new Promise((done) => setTimeout(done, 500))
+
+/** Holds the next answer to `key`. The fake server acts, and sets its cookie, only when it answers. */
+function holdBack(w: ReturnType<typeof world>, key: string) {
+  let release = () => {}
+  w.once(key, (call) => new Promise((done) => (release = () => done(w.real(key, call)))))
+  return () => release()
+}
+
+/** A world in which another guest already saved a ticket, reachable with the first code. */
+function withSavedTicket(over: Parameters<typeof world>[0] = {}) {
+  const w = world(over)
+  const theirs = ticket({ data: { summary: "The saved ticket", description: "x" } })
+  w.guests.push({ id: "88888888-8888-4888-8888-888888888888", code: CODE, ticket: theirs })
+  w.routes[`GET /api/v1/records/delivery/${theirs.id}`] = { body: theirs }
+  return w
+}
+
+describe("leaving while a guest is starting", () => {
+  /** Presses "Continue without email", then "Back to sign in" while `key` has no answer. */
+  async function leaveDuring(key: string, w = world()) {
+    const release = holdBack(w, key)
+    const app = await open(w.routes)
+    await userEvent.click(link("Continue without email"))
+    await expect.poll(() => app.server.of(key).length).toBe(1)
+    await userEvent.click(link("Back to sign in"))
+    await expect.element(h1("Sign in to support")).toBeVisible()
+    return { ...app, w, release }
+  }
+
+  it("never sends the start when they leave before it is sent", async () => {
+    const { server, release } = await leaveDuring(PUZZLE)
+    release()
+    await settle()
+    expect(server.of(START)).toHaveLength(0)
+  })
+
+  it("ignores the answer of a start that was sent, and keeps what they typed meanwhile", async () => {
+    const { server, release } = await leaveDuring(START)
+    await userEvent.fill(page.getByLabelText("Email address"), "dana@example.com")
+    const reads = server.of("GET /api/v1/me").length
+    release()
+    await settle()
+    await expect.element(page.getByLabelText("Email address")).toHaveValue("dana@example.com")
+    expect(server.of("GET /api/v1/me")).toHaveLength(reads)
+  })
+
+  it("opens a ticket by its code only once the abandoned start is answered, and keeps it", async () => {
+    const { server, w, release } = await leaveDuring(START, withSavedTicket())
+    await userEvent.click(link("I have a ticket code"))
+    await openWith(CODE)
+    await expect.element(button("Checking…")).toBeVisible()
+    await settle()
+    expect(server.of(LOOKUP)).toHaveLength(0)
+    release()
+    await expect.element(h1("The saved ticket")).toBeVisible()
+    await settle()
+    await expect.element(h1("The saved ticket")).toBeVisible()
+    expect(w.state.session).toBe(w.guests[0])
+  })
+
+  it("verifies an emailed code only once the abandoned start is answered", async () => {
+    const w = world()
+    w.routes["POST /portal/code"] = { status: 202, body: {} }
+    w.routes["POST /portal/code/verify"] = () => ((w.state.session = "customer"), { body: { status: "signed_in" } })
+    const { server, release } = await leaveDuring(START, w)
+    await userEvent.fill(page.getByLabelText("Email address"), "dana@example.com")
+    await userEvent.click(button("Send code"))
+    await userEvent.fill(page.getByLabelText("Code", { exact: true }), "123456")
+    await userEvent.click(page.getByRole("button", { name: /^Sign in/ }))
+    await settle()
+    expect(server.of("POST /portal/code/verify")).toHaveLength(0)
+    release()
+    await expect.element(h1("My tickets")).toBeVisible()
+    expect(w.state.session).toBe("customer")
+  })
+
+  it("goes to the company's sign-in only once the abandoned start is answered", async () => {
+    const w = world({ config: { company_sign_in: true, sign_in_buttons: [{ id: "c1", label: "Globex" }] } })
+    const { leave, release } = await leaveDuring(START, w)
+    await userEvent.click(link("Sign in with Globex"))
+    await settle()
+    expect(leave).not.toHaveBeenCalled()
+    release()
+    await expect.poll(() => leave.mock.calls.length).toBe(1)
+  })
+
+  it("starts another guest only once the abandoned start is answered, and saves under the new one", async () => {
+    const { server, release } = await leaveDuring(START)
+    await userEvent.click(link("Continue without email"))
+    await settle()
+    expect(server.of(START)).toHaveLength(1)
+    release()
+    await expect.element(page.getByLabelText(/Summary/)).toBeVisible()
+    await fillAndSubmit()
+    await shownCode(CODES[1]!)
+  })
+})
+
+it("keeps the form while a submit starts a new guest, and then shows the code", async () => {
+  const { server, w } = await toForm()
+  w.expire()
+  await fillAndSubmit()
+  await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
+  const release = holdBack(w, START)
+  await userEvent.click(button("Submit ticket"))
+  await expect.poll(() => server.of(START).length).toBe(2)
+  await userEvent.click(link("Back to sign in"))
+  await settle()
+  release()
+  await shownCode(CODES[1]!)
+})
+
+describe("what a screen reader is told", () => {
+  const status = () => page.getByRole("status").element()
+
+  it("has the status line for Code copied on the page before it is filled", async () => {
+    const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue()
+    await toForm()
+    await fillAndSubmit()
+    await shownCode()
+    const line = status()
+    expect(line.textContent).toBe("")
+    await userEvent.click(button("Copy code"))
+    await expect.poll(() => line.textContent).toBe("Code copied. Paste it somewhere you'll find it later.")
+    const style = getComputedStyle(line)
+    const success = document.body.appendChild(document.createElement("i"))
+    success.style.color = "var(--nava-color-success)"
+    expect([style.color, style.fontWeight]).toEqual([getComputedStyle(success).color, "500"])
+    success.remove()
+    write.mockRestore()
+  })
+
+  it("says Checking and the wait on a status line that was already there", async () => {
+    const w = world()
+    w.once(LOOKUP, () => new Promise(() => {}))
+    await open(w.routes, "/portal/guest/open")
+    await expect.element(codeField()).toHaveFocus()
+    const line = status()
+    expect(line.textContent).toBe("")
+    await openWith(CODE)
+    await expect.poll(() => line.textContent).toBe("Checking… This takes a few seconds.")
+  })
+
+  it("says to keep the page open with Saving", async () => {
+    const { w } = await toForm()
+    w.once(CREATE, () => new Promise(() => {}))
+    await fillAndSubmit()
+    await expect.poll(() => page.getByRole("status").elements().map((e) => e.textContent)).toContain("Saving… Keep this page open. Your ticket code comes next.")
+  })
+
+  it("describes the code field with the session-ended notice", async () => {
+    const w = withSavedTicket()
+    await open(w.routes)
+    await userEvent.click(link("I have a ticket code"))
+    await openWith(CODE)
+    await expect.element(h1("The saved ticket")).toBeVisible()
+    w.expire()
+    await userEvent.fill(page.getByLabelText("Your reply"), "Any news?")
+    await userEvent.click(button("Send reply"))
+    await expect.element(h1("Enter your ticket code")).toBeVisible()
+    await expect.element(codeField()).toHaveAccessibleDescription(/Your session has ended\. Enter your ticket code/)
+  })
+})
+
+it("puts focus on Submit ticket after a changed consent text is accepted again", async () => {
+  const w = world({ config: { consent: { version: "1", text: "We keep your tickets." } } })
+  await open(w.routes)
+  await userEvent.click(link("Continue without email"))
+  await userEvent.click(page.getByRole("checkbox"))
+  await userEvent.click(button("Continue"))
+  await expect.element(page.getByLabelText(/Summary/)).toBeVisible()
+  w.expire()
+  await fillAndSubmit()
+  await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
+  w.once(START, () => ((w.config.consent = { version: "2", text: "We keep your tickets for a year." }), problem(422, "consent_required")))
+  await userEvent.click(button("Submit ticket"))
+  await expect.element(h1("Before you raise a ticket")).toBeVisible()
+  await userEvent.click(page.getByRole("checkbox"))
+  await userEvent.click(button("Continue"))
+  await expect.element(button("Submit ticket")).toHaveFocus()
+})
+
+describe("as designed", () => {
+  it("draws a line between the introduction and the consent text", async () => {
+    await open(world({ config: { consent: { version: "1", text: "We keep your tickets." } } }).routes)
+    await userEvent.click(link("Continue without email"))
+    await expect.element(h1("Before you raise a ticket")).toBeVisible()
+    expect(getComputedStyle(document.querySelector("form")!).borderTopWidth).toBe("1px")
+  })
+
+  it("draws Moved straight on the page, with a button as wide as its label", async () => {
+    const w = world({ session: "customer" })
+    await open(w.routes, "/portal/claim")
+    w.once("POST /api/v1/guest-tickets:claim", { body: { entity_type: "delivery", id: ticket().id, number: NUMBER } })
+    await userEvent.fill(codeField(), CODE)
+    await userEvent.click(button("Move to my account"))
+    await expect.element(h1("Ticket moved to your account")).toHaveFocus()
+    expect(h1("Ticket moved to your account").element().closest("section")).toBeNull()
+    expect(link("Open ticket").element().getBoundingClientRect().width).toBeLessThan(200)
+  })
+
+  it("fits the widest code in its box at 320 px", async () => {
+    await page.viewport(320, 700)
+    const wide = "HWMQ4GWN8DQW" // it stuck out at 24 px
+    const w = world()
+    w.once(START, (call) => (w.real(START, call), (w.guests[0]!.code = wide), { status: 201, body: { code: wide } }))
+    await toForm(w)
+    await fillAndSubmit()
+    await shownCode(wide)
+    const box = page.getByRole("img", { name: /^H W M Q/ }).element()
+    expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
+    await page.viewport(1280, 800)
   })
 })

@@ -378,13 +378,15 @@ export interface SchemaFormProps {
   lockWhileSubmitting?: boolean
   /** Draw only fields the person may write: none is drawn disabled. */
   writableOnly?: boolean
+  /** Said to a screen reader after the busy text, with `lockWhileSubmitting`. */
+  busyHint?: string
   /** Drawn before the busy button's text. */
   busyIcon?: React.ReactNode
   /** Said instead of "try again" when the server refuses over a field that is not on the form. */
   offForm?: React.ReactNode
 }
 
-export function SchemaForm({ schema, writable, categories, readable, groups, layout = null, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit, t, zone, renderNoFields, fieldError, summaryLinks = false, lockWhileSubmitting = false, writableOnly = false, busyIcon, offForm }: SchemaFormProps) {
+export function SchemaForm({ schema, writable, categories, readable, groups, layout = null, submitting, serverErrors = {}, refusal, rejections = 0, onSubmit, onCancel, onEdit, t, zone, renderNoFields, fieldError, summaryLinks = false, lockWhileSubmitting = false, writableOnly = false, busyIcon, busyHint, offForm }: SchemaFormProps) {
   const uid = React.useId()
   const locked = lockWhileSubmitting && submitting
   const catMode = categories !== undefined && readable !== undefined
@@ -623,7 +625,7 @@ export function SchemaForm({ schema, writable, categories, readable, groups, lay
       </div>
       {lockWhileSubmitting ? (
         <p role="status" className="sr-only">
-          {submitting ? t("portal.raise.submitting") : ""}
+          {submitting ? [t("portal.raise.submitting"), busyHint].filter(Boolean).join(" ") : ""}
         </p>
       ) : null}
     </form>

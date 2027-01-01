@@ -203,6 +203,7 @@ export function RaiseForm({ type, caps, guest }: { type: string; caps: Capabilit
         summaryLinks
         lockWhileSubmitting
         busyIcon={<Spinner />}
+        {...(guest ? { busyHint: t("guest.saving.wait") } : {})}
         fieldError={(kind, label) => (kind === "required" ? errorText(label) : t("form.invalid"))}
         renderNoFields={() => <Nothing onFound={foundNothing} />}
         offForm={

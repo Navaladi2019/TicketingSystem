@@ -11,8 +11,8 @@ import { useKey } from "../data"
 import { t, type MessageId } from "../i18n"
 import { withProof } from "../proof"
 import { Link, paths } from "../router"
-import { BackLink, BusyButton, CARD, ErrorBox, ErrorText, PRIMARY_LINK, Title } from "../ui"
-import { Card } from "./SignedOut"
+import { BackLink, BusyButton, CARD, ErrorBox, ErrorText, Title, useLeft } from "../ui"
+import { Card, NOTICE_ID } from "./SignedOut"
 
 const complete = (code: string) => code.replace(/[\s-]/g, "").length === 12
 const statusOf = (e: unknown) => (e instanceof NavaProblem ? e.status : 0)
@@ -29,7 +29,7 @@ const MESSAGE: Record<Refusal, MessageId> = {
 const ofField = (r: Refusal | undefined) => r === "incomplete" || r === "wrong" || r === "gone" || r === "notFound"
 
 /** The one field: one input, so pasting works, and what was typed isn't rewritten. */
-const CodeField = React.forwardRef<HTMLInputElement, { code: string; busy: boolean; refusal: Refusal | undefined; onChange: (code: string) => void }>(function CodeField({ code, busy, refusal, onChange }, ref) {
+const CodeField = React.forwardRef<HTMLInputElement, { code: string; busy: boolean; refusal: Refusal | undefined; onChange: (code: string) => void; notice?: string | undefined }>(function CodeField({ code, busy, refusal, onChange, notice }, ref) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="ticket-code">{t("ticketCode.label")}</Label>
@@ -46,7 +46,7 @@ const CodeField = React.forwardRef<HTMLInputElement, { code: string; busy: boole
         value={code}
         readOnly={busy}
         aria-invalid={ofField(refusal) || undefined}
-        aria-describedby={ofField(refusal) ? "ticket-code-error ticket-code-hint" : "ticket-code-hint"}
+        aria-describedby={[ofField(refusal) ? "ticket-code-error" : "", "ticket-code-hint", notice ?? ""].join(" ").trim()}
         onChange={(e) => onChange(e.target.value)}
       />
       {ofField(refusal) ? <ErrorText id="ticket-code-error">{t(MESSAGE[refusal!])}</ErrorText> : null}
@@ -94,13 +94,16 @@ function useCodeForm(first?: Refusal) {
 }
 
 export function EnterTicketCode({ config, ended, who, gone = false }: { config: PortalConfig; ended: boolean; who: Who; gone?: boolean }) {
-  const { api, portal, solve } = useServices()
+  const { api, portal, solve, starts } = useServices()
+  const left = useLeft()
   const queryClient = useQueryClient()
   // The notice is for the arrival: a new try replaces the session it speaks of.
   const [notice] = React.useState(ended)
   const form = useCodeForm(gone ? "gone" : undefined)
 
   async function open(code: string): Promise<Refusal | undefined> {
+    await starts.settled()
+    if (left.current) return undefined
     try {
       await withProof(portal, solve, (proof) => portal.lookUpGuest({ code, ...proof }))
     } catch (failure) {
@@ -126,17 +129,20 @@ export function EnterTicketCode({ config, ended, who, gone = false }: { config: 
       <p className="mt-2 text-pretty text-muted-foreground">{t("ticketCode.body")}</p>
       <form noValidate className="mt-6 flex flex-col gap-4" onSubmit={(e) => void form.submit(e, open)}>
         {form.refusal && !ofField(form.refusal) ? <ErrorBox>{t(MESSAGE[form.refusal])}</ErrorBox> : null}
-        <CodeField ref={form.field} code={form.code} busy={form.busy} refusal={form.refusal} onChange={form.edit} />
+        <CodeField ref={form.field} code={form.code} busy={form.busy} refusal={form.refusal} onChange={form.edit} notice={notice ? NOTICE_ID : undefined} />
         <div ref={form.button} className="contents">
           <BusyButton type="submit" className="w-full" busy={form.busy} busyText={t("ticketCode.checking")}>
             {t("ticketCode.open")}
           </BusyButton>
         </div>
-        {form.busy ? (
-          <p role="status" className="text-center text-sm text-muted-foreground">
-            {t("ticketCode.wait")}
-          </p>
-        ) : null}
+        <p role="status" className={form.busy ? "text-center text-sm text-muted-foreground" : "sr-only"}>
+          {form.busy ? (
+            <>
+              <span className="sr-only">{t("ticketCode.checking")} </span>
+              {t("ticketCode.wait")}
+            </>
+          ) : null}
+        </p>
       </form>
       <p className="mt-4 text-sm text-pretty text-muted-foreground">{t("ticketCode.lost")}</p>
       <Link to={paths.tickets()} className="mt-2 inline-flex min-h-11 items-center text-nava-accent-text underline">
@@ -171,21 +177,18 @@ export function ClaimPage({ onRefused }: { onRefused: (ended: boolean) => void }
 
   if (moved) {
     return (
-      <div className="flex max-w-xl flex-col gap-6">
-        <div>
-          <BackLink />
-        </div>
-        <section key="moved" className={`${CARD} p-6 md:p-8`}>
-          <Title describedBy="moved">{t("claim.moved.title")}</Title>
-          <p id="moved" className="mt-2 text-pretty text-muted-foreground">
-            {t("claim.moved.body", { number: moved.number })}
-          </p>
-          <div className="mt-6">
-            <Link to={paths.ticket(moved.entity_type, moved.id)} className={PRIMARY_LINK}>
-              {t("claim.moved.open")}
-            </Link>
-          </div>
-        </section>
+      // Keyed: a new heading, so focus moves to it.
+      <div key="moved" className="flex max-w-xl flex-col items-start">
+        <BackLink />
+        <Title className="mt-2" describedBy="moved">
+          {t("claim.moved.title")}
+        </Title>
+        <p id="moved" className="mt-2 text-pretty text-muted-foreground">
+          {t("claim.moved.body", { number: moved.number })}
+        </p>
+        <Link to={paths.ticket(moved.entity_type, moved.id)} className="mt-6 inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground outline-none hover:bg-nava-accent-hover focus-visible:ring-3 focus-visible:ring-ring/50">
+          {t("claim.moved.open")}
+        </Link>
       </div>
     )
   }

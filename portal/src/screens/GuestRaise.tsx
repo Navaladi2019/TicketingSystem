@@ -15,7 +15,7 @@ import { canRaise, useTypes } from "../data"
 import { t } from "../i18n"
 import { withProof } from "../proof"
 import { Link, paths } from "../router"
-import { BusyButton, CARD, ErrorText, OUTLINE_LINK, TabName, Title } from "../ui"
+import { BusyButton, CARD, ErrorText, OUTLINE_LINK, TabName, Title, useLeft } from "../ui"
 import { FormLoading, RaiseForm } from "./Raise"
 import { useTenantTheme } from "./SignedIn"
 import { Card } from "./SignedOut"
@@ -38,6 +38,9 @@ interface Held {
 /** The consent text is newer than the one accepted: the person reads it before a guest is started. */
 const CHANGED = Symbol("consent changed")
 
+/** The person left while a guest was starting. */
+const LEFT = Symbol("left")
+
 const statusOf = (e: unknown) => (e instanceof NavaProblem ? e.status : 0)
 
 interface Props {
@@ -52,7 +55,8 @@ interface Props {
 }
 
 export function GuestRaise({ config, refreshConfig, who, onSaving, onSaved, onDone }: Props) {
-  const { api, portal, solve } = useServices()
+  const { api, portal, solve, starts } = useServices()
+  const left = useLeft()
   const [queryClient] = React.useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } } }))
   const [view, setView] = React.useState<View>(() => (config.consent.text ? { name: "consent" } : { name: "starting" }))
   const held = React.useRef<Held | null>(null)
@@ -64,10 +68,30 @@ export function GuestRaise({ config, refreshConfig, who, onSaving, onSaved, onDo
   const unclear = React.useRef(false)
   const [late, setLate] = React.useState(false)
   const starting = React.useRef(false)
+  const formBox = React.useRef<HTMLDivElement>(null)
+  /** The consent text came back over a filled form. */
+  const overForm = React.useRef(false)
+  React.useEffect(() => {
+    if (view.name === "consent") overForm.current = reader !== undefined
+    else if (view.name === "form" && overForm.current) {
+      overForm.current = false
+      // Accepted again: sending is the next step.
+      formBox.current?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus()
+    }
+  }, [view.name])
 
   async function newGuest(): Promise<string> {
-    const start = (version: string | undefined) =>
-      withProof(portal, solve, (proof) => portal.startGuest({ ...proof, ...(version ? { consent_version: version } : {}) }))
+    const start = async (version: string | undefined) => {
+      // An abandoned start's cookie must not replace this one's.
+      await starts.settled()
+      const guest = await withProof(portal, solve, (proof) => {
+        // Left before it was sent: it never is.
+        if (left.current) throw LEFT
+        return starts.track(portal.startGuest({ ...proof, ...(version ? { consent_version: version } : {}) }))
+      })
+      if (left.current) throw LEFT
+      return guest
+    }
     try {
       return (await start(agreed.current)).code
     } catch (failure) {
@@ -262,7 +286,7 @@ export function GuestRaise({ config, refreshConfig, who, onSaving, onSaved, onDo
   return (
     <QueryClientProvider client={queryClient}>
       {consent}
-      <div hidden={consent !== null}>
+      <div ref={formBox} hidden={consent !== null}>
         <ThemedSession config={config} me={reader}>
           <Shell config={config}>
             <GuestForm late={late} create={save} onNoTypes={(isExpired) => setView({ name: "noStart", types: { expired: isExpired } })} />
@@ -422,7 +446,7 @@ function Consent({ config, changed, onAgree }: { config: PortalConfig; changed: 
       <p className="mt-2 text-muted-foreground">{t("guest.consent.body")}</p>
       <form
         noValidate
-        className="mt-6 flex flex-col gap-4"
+        className="mt-5 flex flex-col gap-4 border-t pt-5"
         onSubmit={(e) => {
           e.preventDefault()
           if (!agreed) {
@@ -489,14 +513,13 @@ function YourCode({ config, code, number, onKept }: { config: PortalConfig; code
           {number ? t("yourCode.saved", { number }) : t("yourCode.saved.noNumber")}
         </p>
         {/* One line at 320 px. Read one character at a time, with a pause between groups. */}
-        <p role="img" aria-label={groups.map((g) => g.split("").join(" ")).join(", ")} className="mt-6 rounded-lg border bg-muted px-0.5 py-4 text-center text-2xl font-semibold tracking-wide whitespace-nowrap sm:tracking-widest select-all">
+        <p role="img" aria-label={groups.map((g) => g.split("").join(" ")).join(", ")} className="mt-6 rounded-lg border bg-muted px-0.5 py-4 text-center text-xl font-semibold whitespace-nowrap min-[360px]:text-2xl min-[360px]:tracking-wide sm:tracking-widest select-all">
           {dashed}
         </p>
-        {copied === true ? (
-          <p role="status" className="mt-3 text-sm">
-            {t("yourCode.copied")}
-          </p>
-        ) : null}
+        {/* Always here: a screen reader announces text added to a line it already knows. */}
+        <p role="status" className={copied ? "mt-3 text-sm font-medium text-[var(--nava-color-success)]" : "sr-only"}>
+          {copied ? t("yourCode.copied") : ""}
+        </p>
         {copied === false ? (
           <div className="mt-3">
             <ErrorText>{t("yourCode.notCopied")}</ErrorText>

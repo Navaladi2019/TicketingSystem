@@ -11,7 +11,7 @@ import { withProof } from "../proof"
 import { contactHref, safeLink } from "../format"
 import { t } from "../i18n"
 import { Link, navigate, paths, startAddress } from "../router"
-import { BusyButton, CARD, ErrorBox, ErrorText, OUTLINE_LINK, PRIMARY_LINK, Title, useShownAgain } from "../ui"
+import { BusyButton, CARD, ErrorBox, ErrorText, OUTLINE_LINK, PRIMARY_LINK, Title, useLeft, useShownAgain } from "../ui"
 import { SendingYou } from "./SendingYou"
 
 const LINK = "inline-flex min-h-11 items-center text-nava-accent-text underline"
@@ -27,6 +27,8 @@ export function NotAvailable() {
   )
 }
 
+export const NOTICE_ID = "session-notice"
+
 export function Card({ config, notice, title, describedBy, children }: { config: PortalConfig; notice?: Notice; title: string; describedBy?: string; children: React.ReactNode }) {
   const contact = config.support_contact
   const href = contactHref(contact)
@@ -37,7 +39,7 @@ export function Card({ config, notice, title, describedBy, children }: { config:
       {config.banner ? <p className="mb-4 rounded-lg border border-nava-warning-border bg-nava-warning-subtle p-4 text-sm break-words">{config.banner}</p> : null}
       <section className={`${CARD} p-5 sm:p-8`}>
         {notice ? (
-          <p role="status" className="mb-6 rounded-lg border border-primary bg-accent p-4 text-sm">
+          <p id={NOTICE_ID} role="status" className="mb-6 rounded-lg border border-primary bg-accent p-4 text-sm">
             {t(notice === "guest-ended" ? "ticketCode.ended" : "signin.ended")}
           </p>
         ) : null}
@@ -132,7 +134,8 @@ function RaiseAsGuest({ className, label, onRaise }: { className: string; label:
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function SignIn({ config, notice, email, onEmail, onSent, onRaiseAsGuest }: { config: PortalConfig; notice: Notice; email: string; onEmail: (v: string) => void; onSent: () => void; onRaiseAsGuest: (() => void) | undefined }) {
-  const { portal, solve, leave } = useServices()
+  const { portal, solve, leave, starts } = useServices()
+  const left = useLeft()
   const queryClient = useQueryClient()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<"invalid" | "later" | "unusable">()
@@ -153,9 +156,10 @@ function SignIn({ config, notice, email, onEmail, onSent, onRaiseAsGuest }: { co
   }
 
   /** To the company's page. With a consent text the answer is our consent page, so nothing is said first. */
-  function goToCompany(url: string) {
+  async function goToCompany(url: string) {
     if (!consent) setSending(true)
-    leave(url, false)
+    await starts.settled()
+    if (!left.current) leave(url, false)
   }
 
   async function submit(e: React.FormEvent) {
@@ -173,7 +177,7 @@ function SignIn({ config, notice, email, onEmail, onSent, onRaiseAsGuest }: { co
     try {
       const company = await send(address)
       // The browser is leaving: the form stays busy.
-      if (company) return goToCompany(startAddress(company.connection))
+      if (company) return await goToCompany(startAddress(company.connection))
       if (emailed) onSent()
       else setError("unusable")
     } catch (failure) {
@@ -246,7 +250,7 @@ function SignIn({ config, notice, email, onEmail, onSent, onRaiseAsGuest }: { co
                   // A new tab or window is the browser's to open.
                   if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
                   e.preventDefault()
-                  goToCompany(startAddress(b.id))
+                  void goToCompany(startAddress(b.id))
                 }}
               >
                 {t("signin.with", { label: b.label })}
@@ -274,7 +278,8 @@ function SignIn({ config, notice, email, onEmail, onSent, onRaiseAsGuest }: { co
 type CodeError = "empty" | "wrong" | "later" | "tick" | "changed"
 
 function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config: PortalConfig; email: string; onChange: () => void; onPending: () => void; onSignedIn: () => void }) {
-  const { portal } = useServices()
+  const { portal, starts } = useServices()
+  const left = useLeft()
   const queryClient = useQueryClient()
   const [code, setCode] = React.useState("")
   // The tick is for one version of the text: it doesn't count for another.
@@ -307,6 +312,8 @@ function EnterCode({ config, email, onChange, onPending, onSignedIn }: { config:
     setBusy(true)
     setError(undefined)
     try {
+      await starts.settled()
+      if (left.current) return
       const out = await portal.verifyCode({ email, code: typed, ...(consent ? { consent_version: version } : {}) })
       if (out.status === "pending") onPending()
       else onSignedIn()
