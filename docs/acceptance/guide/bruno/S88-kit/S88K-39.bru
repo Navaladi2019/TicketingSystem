@@ -1,0 +1,31 @@
+meta {
+  name: S88K.39 Check 3: fill in the cost center
+  type: http
+  seq: 39
+}
+
+patch {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_order}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/merge-patch+json
+  If-Match: W/"1"
+}
+
+body:json {
+  {
+    "data": {
+      "cost_center": "CC-1"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+}

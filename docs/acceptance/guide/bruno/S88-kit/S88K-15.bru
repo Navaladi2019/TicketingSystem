@@ -1,0 +1,54 @@
+meta {
+  name: S88K.15 Setup: publish the workflow hop2
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_hop2_{{s88k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.updated",
+      "entity": "s88k_ticket_{{s88k_run}}",
+      "when": {
+        "field": {
+          "path": "/hop",
+          "op": "eq",
+          "value": "1"
+        }
+      }
+    },
+    "start": "pass_on",
+    "steps": [
+      {
+        "key": "pass_on",
+        "type": "update_record",
+        "set": {
+          "hop": "2"
+        },
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

@@ -110,6 +110,14 @@ paths:
     $ref: "paths/adapters.yaml#/paths/~1api~1v1~1adapters"
   /api/v1/adapters/{key}:
     $ref: "paths/adapters.yaml#/paths/~1api~1v1~1adapters~1{key}"
+  /api/v1/ai/models:
+    $ref: "paths/ai.yaml#/paths/~1api~1v1~1ai~1models"
+  /api/v1/ai/models/{id}:
+    $ref: "paths/ai.yaml#/paths/~1api~1v1~1ai~1models~1{id}"
+  /api/v1/ai/model-options:
+    $ref: "paths/ai.yaml#/paths/~1api~1v1~1ai~1model-options"
+  /api/v1/ai/settings:
+    $ref: "paths/ai.yaml#/paths/~1api~1v1~1ai~1settings"
   /api/v1/embedding-clients/{client_id}:
     $ref: "paths/embedding-clients.yaml#/paths/~1api~1v1~1embedding-clients~1{client_id}"
   /api/v1/tenant/settings/time-zone:
@@ -156,10 +164,14 @@ paths:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1draft:publish"
   /api/v1/workflow-definitions/{key}/state:
     $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1state"
+  /api/v1/workflow-definitions/{key}/board:
+    $ref: "paths/workflow-definitions.yaml#/paths/~1api~1v1~1workflow-definitions~1{key}~1board"
   /api/v1/workflow-runs/{id}:
     $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}"
   /api/v1/workflow-runs/{id}:stop:
     $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:stop"
+  /api/v1/workflow-runs/{id}:retry:
+    $ref: "paths/workflow-runs.yaml#/paths/~1api~1v1~1workflow-runs~1{id}:retry"
   /api/v1/workflow-step-types:
     $ref: "paths/workflow-step-types.yaml#/paths/~1api~1v1~1workflow-step-types"
   /api/v1/workflows/date-sweep:restart:

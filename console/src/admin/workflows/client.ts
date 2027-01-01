@@ -114,7 +114,7 @@ export interface WorkflowSummary {
   has_draft: boolean
   /** The live version, or null when it was never published. */
   published: { version: number; at: string } | null
-  /** Null for a workflow that never ran; "capped" when the server did not count them all. */
+  /** Null for a workflow with only a draft; "capped" when the server did not count them all. */
   failed_runs: number | "capped" | null
 }
 

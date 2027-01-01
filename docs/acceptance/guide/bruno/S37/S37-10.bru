@@ -1,0 +1,31 @@
+meta {
+  name: S37.10 createAIModel 422: an unknown job
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "other", "installation_model": "standard"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_ai_role', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/role'));
+}
+
+docs {
+  Check 6.
+}

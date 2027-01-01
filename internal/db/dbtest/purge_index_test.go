@@ -28,6 +28,28 @@ func TestT146PurgeStatementsUseTheirIndexes(t *testing.T) {
 		INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq, dispatched_at)
 		SELECT gen_random_uuid(), tenant_id, 'nava.interpreter.signal', outbox_id::text, 'nava.interpreter:' || outbox_id, 1, now() FROM r`, tenantA)
 	exec(t, super, "ANALYZE workflow_ref, outbox")
+	// Agent runs with every text, mostly emptied already, as in a table that only
+	// grows (TICK-1348).
+	seedAIConfig(t, super, tenantA)
+	exec(t, super, "SET session_replication_role = replica")
+	for _, q := range []string{
+		`INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version,
+				model_config_id, model_config_version, autonomy, status, closed_at)
+			SELECT '` + tenantA + `', gen_random_uuid(), n::text, 'w', '` + tenantA + `', '` + tenantA + `', 'triage', 1, '` + tenantA + `', 1, 'suggest', 'cancelled',
+				now() - interval '31 days' FROM generate_series(1, 2000) n`,
+		"INSERT INTO agent_run_key SELECT tenant_id, id, sha256(id::text::bytea) FROM agent_run WHERE run_key::int % 10 = 0",
+		"INSERT INTO agent_payload SELECT tenant_id, run_id, key, 'json/plain', 'x' FROM agent_run_key",
+		`INSERT INTO agent_turn (tenant_id, run_id, turn_no, role, content, content_hash, prev_hash, hash)
+			SELECT tenant_id, id, 1, 'user', CASE WHEN run_key::int % 10 = 0 THEN '"x"'::jsonb END, sha256('c'), sha256('p'), sha256('h') FROM agent_run`,
+		`INSERT INTO agent_action (tenant_id, run_id, call_no, kind, target, policy, idempotency_key)
+			SELECT tenant_id, id, 1, 'k', CASE WHEN run_key::int % 10 = 0 THEN '{}'::jsonb END, 'auto', run_key FROM agent_run`,
+		`INSERT INTO ai_suggestion (tenant_id, run_id, call_no, payload, expires_at)
+			SELECT tenant_id, id, 1, CASE WHEN run_key::int % 10 = 0 THEN '{}'::jsonb END, now() FROM agent_run`,
+	} {
+		exec(t, super, q)
+	}
+	exec(t, super, "RESET session_replication_role")
+	exec(t, super, "ANALYZE agent_run, agent_run_key, agent_payload, agent_turn, agent_action, ai_suggestion")
 
 	want := map[string][]string{
 		purge.TableIdempotencyKeys: {"idempotency_keys_purge_expires"},
@@ -42,6 +64,12 @@ func TestT146PurgeStatementsUseTheirIndexes(t *testing.T) {
 		purge.TableExternalBotProof:  {"external_bot_proof_purge_expires"},
 		purge.TableExternalSession:   {"external_session_purge_expires"},
 		purge.TableExternalLogin:     {"external_login_state_purge_expires"}, // TICK-1639
+		// TICK-1348: only what still has a text, and each row's run by its key.
+		purge.TableAgentPayload: {"agent_payload_pkey", "agent_run_pkey"},
+		purge.TableAgentTurn:    {"agent_turn_purge_content", "agent_run_pkey"},
+		purge.TableAISuggestion: {"ai_suggestion_purge_payload", "agent_run_pkey"},
+		purge.TableAgentAction:  {"agent_action_purge_target", "agent_run_pkey"},
+		purge.TableAgentRunKey:  {"agent_run_key_pkey", "agent_payload_pkey", "agent_run_pkey"},
 	}
 	ctx := context.Background()
 	conn := connect(t, roleConfig(t, "nava_purge", "nava"))

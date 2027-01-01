@@ -163,15 +163,17 @@ bru.setVar('{store}', items[0].id);""")
     save("Check 1: a save starts the workflow that fails", "s89k_three", 1, flow="refuse")
     save("Check 1: a save starts the one that goes on running", "s89k_three", 2, flow="hold")
     settled = f"items.some(i => {is_flow('fails')} && i.state === 'failed') && items.some(i => {is_flow('runs')} && i.state === 'waiting')"
+    # Every member of a listed run but its id; a start time that is one reads "a time", so that the rest compares exactly.
+    listed = "items.map(({ id, ...i }) => ({ ...i, started_at: Number.isNaN(Date.parse(i.started_at)) ? i.started_at : 'a time' }))"
     three = """const key = (f) => `s89k_${f}_${N.v('s89k_run')}`;
-test('three runs, newest first, with Finished: Approved last', () => expect(items.map(({ id, ...i }) => i)).to.eql([
-  { workflow: { key: key('runs'), name: null }, state: 'waiting', result: null, can_open: %(open)s },
-  { workflow: { key: key('fails'), name: null }, state: 'failed', result: null, can_open: %(open)s },
-  { workflow: { key: key('approves'), name: 'Approval' }, state: 'finished', result: { key: 'approved', label: 'Approved' }, can_open: %(open)s },
+test('three runs, newest first, with Finished: Approved last', () => expect(%(listed)s).to.eql([
+  { workflow: { key: key('runs'), name: null }, state: 'waiting', result: null, can_open: %(open)s, retry_of: null, started_at: %(started)s },
+  { workflow: { key: key('fails'), name: null }, state: 'failed', result: null, can_open: %(open)s, retry_of: null, started_at: %(started)s },
+  { workflow: { key: key('approves'), name: 'Approval' }, state: 'finished', result: { key: 'approved', label: 'Approved' }, can_open: %(open)s, retry_of: null, started_at: %(started)s },
 ]));"""
     runs("Check 1: the administrator's list of the three runs", "s89k_three", until=settled,
-         tests=three % {"open": "true"} + "\nbru.setVar('s89k_failed_run', items[1].id);")
-    runs("Check 1: Alice's list: the same, and nothing more", "s89k_three", auth=alice, tests=three % {"open": "false"},
+         tests=three % {"listed": listed, "open": "true", "started": "'a time'"} + "\nbru.setVar('s89k_failed_run', items[1].id);")
+    runs("Check 1: Alice's list: the same, and nothing more", "s89k_three", auth=alice, tests=three % {"listed": listed, "open": "false", "started": "null"},
          desc="The comparison is of every member, so a step, a time or a reason in the answer fails it.")
 
     # ------------------------------------------------------------- check 2
@@ -238,8 +240,8 @@ test('the way it took, and the result', () => {
   expect(b.further_steps_hidden).to.eql(false);
 });""")
     runs("Check 4: the second administrator, who may not: one run, without a result", "s89k_salary", auth=second,
-         tests="""test('the workflow that starts on a high salary is not there', () => expect(items.map(({ id, ...i }) => i)).to.eql([
-  { workflow: { key: 's89k_branches_' + N.v('s89k_run'), name: null }, state: 'finished', result: null, can_open: true },
+         tests="""test('the workflow that starts on a high salary is not there', () => expect(""" + listed + """).to.eql([
+  { workflow: { key: 's89k_branches_' + N.v('s89k_run'), name: null }, state: 'finished', result: null, can_open: true, retry_of: null, started_at: 'a time' },
 ]));
 test('no next page', () => expect(N.json()).to.not.have.property('next_cursor'));""")
     run("Check 4: that person sees no step after the branch", "s89k_branches_run",

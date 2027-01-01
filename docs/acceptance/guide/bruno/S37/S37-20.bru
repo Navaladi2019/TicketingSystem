@@ -1,0 +1,29 @@
+meta {
+  name: S37.20 getAIModel 200: version 1 is kept
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('both versions, the newest first', () => {
+    const m = N.json();
+    expect(m.model).to.eql('example-model');
+    expect(m.versions.map((v) => [v.version, v.state, v.installation_model, v.model])).to.eql([[2, 'active', null, 'example-model'], [1, 'superseded', 'standard', null]]);
+  });
+}
+
+docs {
+  Check 1.
+}

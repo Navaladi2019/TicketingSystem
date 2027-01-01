@@ -1,0 +1,31 @@
+meta {
+  name: S37.6 createAIModel 422: the metadata address
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://169.254.169.254/v1", "model": "example-model"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('ai_model_url_refused', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/base_url'));
+}
+
+docs {
+  Check 2.
+}

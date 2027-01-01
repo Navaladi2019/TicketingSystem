@@ -287,9 +287,10 @@ type Exemption struct {
 	Role, Table, Command, Policy string
 }
 
-// Exemptions are the allow-listed policies that reach seeded rows. The one
-// purge policy here is workflow_ref_purge_select, which shows nava_purge every
-// run. The others reach only expired rows and the seed has none, so a purge
+// Exemptions are the allow-listed policies that reach seeded rows. Two purge
+// policies are here: workflow_ref_purge_select shows nava_purge every run, and
+// tenant_ai_settings_purge_select every tenant's retention days. The others
+// reach only expired rows and the seed has none, so a purge
 // policy that stops testing expiry fails the suite.
 func Exemptions() []Exemption {
 	return []Exemption{
@@ -311,6 +312,9 @@ func Exemptions() []Exemption {
 		// closed, so it sees every run; the columns in db/grants.yaml only. It
 		// still deletes only runs closed 30 days ago (workflow_ref_purge).
 		{"nava_purge", "public.workflow_ref", "SELECT", "workflow_ref_purge_select"},
+		// TICK-1348 (ADR-012-E6 E6-5): how long each tenant keeps the AI's texts;
+		// tenant_id and turn_text_retention_days only.
+		{"nava_purge", "public.tenant_ai_settings", "SELECT", "tenant_ai_settings_purge_select"},
 		// TICK-1664 (ADR-023 D14): the one-shot key rotation adds and drops the
 		// wraps of every tenant; of a secret it reads four columns, never the
 		// value (catalog.RekeyRole).
@@ -928,6 +932,7 @@ func Paths() []Path {
 	paths = append(paths, recordCI8Paths()...)
 	paths = append(paths, cascadePaths()...)
 	paths = append(paths, workflowPaths()...)
+	paths = append(paths, aiPaths()...)
 	paths = append(paths, fieldIndexPaths()...)
 	paths = append(paths, schemaBackfillPaths()...)
 	paths = append(paths, tenantLimitsPaths()...)
