@@ -4,7 +4,7 @@ id: PLAN-033
 title: Implementing ADR-033 (files on tickets)
 adr: "[[ADR-033-ticket-attachments]] (ACCEPTED 2027-01-01, TICK-1998; PR #1677); RFC-067 final text is normative with it"
 issue: TICK-2015
-status: PROPOSED (waiting for the Solution Architect's PLAN VERDICT on TICK-2015)
+status: APPROVED (2027-01-01, PLAN VERDICT by the Solution Architect on TICK-2015, six corrections folded into the tasks)
 date: 2027-01-01
 owner: Technical Lead
 ---
@@ -70,7 +70,7 @@ flowchart LR
 | P33-04 | TICK-2023 | S122 | `core-dev` | `files.Store`, `s3store`, the suite ST-1 to ST-7, `nava-files check`, the gate | 03 |
 | P33-05 | TICK-2024 | S122 | `qa` | Kit, and the guide for an owner's own store | 04 |
 | P33-06 | TICK-2025 | S122 | Technical Lead | Handbook | all of S122 |
-| P33-07 | TICK-2026 | S123 | `postgres-dev` | Three tables, rights, purge policies, limits, `legal_hold` | story start |
+| P33-07 | TICK-2026 | S123 | `postgres-dev` | Three tables, rights, purge policies, limits, `legal_hold` | story start; TICK-2040 |
 | P33-08 | TICK-2027 | S123 | `core-dev` | ClamAV, opening archives | story start |
 | P33-09 | TICK-2028 | S123 | `core-dev` | `nava.file_scan` | 07, 08 |
 | P33-10 | TICK-2029 | S123 | `backend-dev` | Reserve, list, delete, settings, limits | 07 |
@@ -103,11 +103,11 @@ flowchart LR
 | **D-33-6** | **Never open beside certain stories:** S122 beside S104 or S106 (`compose.yaml`); S123 beside S40, S81 or S82 (`cmd/nava-worker`, `temporal-server/authz`); S124 beside S72, S74, S119 or S120 (ticket screens in the portal). |
 | **D-33-7** | **Checks by fresh readers instead of a grooming meeting** (as D-31-8): three reviewers went through the design twice, and the CTO ruled on it. Fresh readers checked the three stories and tasks 02 to 04, 07 to 12, 16 and 20; all but 16 were read again after the first fixes. They found four blockers and two gaps around the legal hold and tenant removal. All are answered in the task texts, which weren't read a third time; the ones that touch the design are below. 05, 13, 14, 17 and 18 get that check before their story leaves `backlog`. |
 
-## For the Solution Architect to confirm
+## Confirmed by the Solution Architect
 
-The ADR or RFC leaves these open, or the check of the plan found a gap. **Q1 to Q4 touch isolation or the legal hold.** The task texts already say what is proposed here.
+The ADR or RFC leaves these open, or the check of the plan found a gap. **Q1 to Q4 touch isolation or the legal hold.** All ten are confirmed, with the additions below the table.
 
-| # | Question | Proposed answer |
+| # | Question | Answer |
 |---|---|---|
 | **Q1** | RFC §3 says every purge policy requires a tenant without a hold. If that also covers reading `file_objects`, `reconcile` sees no rows for a held tenant and could take its files for files without a row, **and delete evidence**. | The hold limits what purge may change and delete, not what it may read. `reconcile` reads hold and state again before every batch (P33-07, 12) |
 | **Q2** | Cleanup deletes an unfinished upload after its day, but not under a hold. The next day `PUT` to the old id would be 404 without a hold and 409 with one, **which reveals the hold**. | Once it is expired and its UTC day is over, always 404 (P33-11) |
@@ -120,7 +120,17 @@ The ADR or RFC leaves these open, or the check of the plan found a gap. **Q1 to 
 | **Q9** | Which reason has an encrypted ZIP entry? RFC §4.3 says `archive_rejected`, and also that the person sees "Password-protected files can't be checked". | `encrypted` |
 | **Q10** | The admin's switch without a passed check: the ADR closes only uploads. | 501, as the plan's order asks (D-33-3) |
 
-If an answer changes the ADR's text, the erratum is the Solution Architect's; no task before P33-07 waits for it.
+**Added with the verdict:**
+
+- **Q1:** cleanup's own queries leave out held and closed tenants, or 1,000 held rows would stop it for everyone. `reconcile` confirms that its read policy exists before it deletes, because a missing policy looks like "no rows". Purge reads only `tenant_id`, `id`, `state` and `expires_at` of `file_objects` (P33-07, 12; TICK-1605).
+- **Q3:** around midnight someone can reserve up to twice the hourly number. Accepted: the daily limit still caps the bytes.
+- **Q6:** `PUT` answers in a fixed order, and an attached file is 200 also when uploads are off (P33-11).
+- **Q7:** access lost during the upload, and an expired reservation, end the upload without a new id (P33-11).
+- **Q8:** the label is the value of `NAVA_ENV`.
+- **Q10:** while the store is unreachable, switching on is 503, not 501 (P33-10).
+- **Changing the store:** wait 11 minutes after uploads are off before copying (P33-05).
+
+The erratum ADR-033-E1 (TICK-2040, Solution Architect) records these. P33-07 waits for it; P33-01, SP-F2 and S122 don't.
 
 ## Contracts between the tasks
 
