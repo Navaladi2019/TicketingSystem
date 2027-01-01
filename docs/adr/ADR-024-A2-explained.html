@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-024 amendment A2 explained: one page with everything that workflows did on a ticket</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-024-A2 · issue TICK-1994 · from RFC-065 · changes ADR-024 · if this page and the amendment disagree, the amendment wins</span>
+
+<h1>One page with everything that workflows did on a ticket</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket, such as "set the category, wait two days, then assign it to someone". An administrator should see on one page what all workflows did on a ticket, and whether one is stuck.</dd>
+<dt>Today</dt><dd>Each time a workflow runs, that run has a page of its own. If several workflows worked on a ticket, the administrator opens them one by one and puts the story together. The ticket's history only says "a workflow changed the priority", not which one.</dd>
+<dt>What's new</dt><dd>A new page per ticket lists every run, newest first: its steps with times, what each step changed, which workflow started which, and what is running, waiting or failed, with buttons to stop it or try again. The ticket's history also names the workflow behind a change.</dd>
+<dt>Who is affected</dt><dd>Administrators and auditors (people who may look but not change) get the page. All staff see the names in the history. The person who raised the ticket, and people outside the customer's company, see nothing new. All of this stays inside one customer: no customer sees another's data.</dd>
+<dt>Risks</dt><dd>Some fields, such as a salary, are hidden from some administrators. A list of changes could give away what a workflow decided about such a field. So whoever may not see everything that a workflow looks at isn't told what it changed. They see less, and a change without a name can tell them that something is hidden. It doesn't tell them what.</dd>
+<dt>How we'll know it worked</dt><dd>A test runs the same workflow on two tickets that differ only in a hidden field. An administrator who may not see that field must get no workflow names on either ticket. One who may see it must get them on both.</dd>
+</dl>
+
+<h2>2. The problem</h2>
+<p>The owner asked for five things on one page. We checked which of them we already store:</p>
+<table><tr><th>Wanted</th><th>Stored today?</th></tr>
+<tr><td>Every run on the ticket, with its times</td><td class="good">Yes</td></tr>
+<tr><td>The steps of each run</td><td class="good">Yes, until 30 days after the run ends</td></tr>
+<tr><td>What each run changed</td><td class="bad">Only in part. It is wrong for a run that was tried again, and of no use once the run is deleted</td></tr>
+<tr><td>Which run started which</td><td class="bad">Only in part. We know the workflow, not which of its runs</td></tr>
+<tr><td>What is running, waiting or failed, with Stop and Retry</td><td class="good">Yes. Retry is built and about to be released</td></tr></table>
+<p>So most of the page is a new view of what we have. Two facts must be stored from now on. They can't be added for changes made before.</p>
+
+<h2>3. What the page shows</h2>
+<figure><svg viewBox="0 0 760 486" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sketch of the page: three cards, newest first. Each shows a workflow, its state, its steps with times, and under a step what it changed." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="20" y="26" fill="#59636e">INC-1042 · VPN down</text><text x="20" y="50" font-weight="700" font-size="18">Workflow activity</text><rect x="20" y="66" width="720" height="106" rx="6" fill="#fff" stroke="#59636e"/><text x="36" y="91" font-weight="700">Escalate network incidents</text><rect x="600" y="75" width="124" height="24" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="662" y="92" text-anchor="middle">Running</text><text x="36" y="112" fill="#59636e">Retry of the run from 2 March, 09:00 · started 4 March, 10:15</text><text x="50" y="138" fill="#59636e">10:15</text><text x="150" y="138">Assign to on-call</text><text x="50" y="160" fill="#59636e"></text><text x="150" y="160" font-weight="700">Assigned to: nobody → Kim</text><rect x="20" y="184" width="720" height="150" rx="6" fill="#fff" stroke="#59636e"/><text x="36" y="209" font-weight="700">Escalate network incidents</text><rect x="600" y="193" width="124" height="24" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="662" y="210" text-anchor="middle">Failed</text><text x="36" y="230" fill="#59636e">Started by Triage new incidents, step Start escalation · 2 March, 09:00</text><text x="50" y="256" fill="#59636e">09:00</text><text x="150" y="256">Raise the priority</text><text x="50" y="278" fill="#59636e"></text><text x="150" y="278" font-weight="700">Priority: Low → High</text><text x="50" y="300" fill="#59636e">09:00</text><text x="150" y="300">Wait two days</text><text x="50" y="322" fill="#59636e">4 March</text><text x="150" y="322">Assign to on-call. Failed</text><rect x="20" y="346" width="720" height="128" rx="6" fill="#fff" stroke="#59636e"/><text x="36" y="371" font-weight="700">Triage new incidents</text><rect x="600" y="355" width="124" height="24" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="662" y="372" text-anchor="middle">Finished</text><text x="36" y="392" fill="#59636e">Started because the ticket was created · 2 March, 09:00</text><text x="50" y="418" fill="#59636e">09:00</text><text x="150" y="418">Set the category</text><text x="50" y="440" fill="#59636e"></text><text x="150" y="440" font-weight="700">Category: none → Network</text><text x="50" y="462" fill="#59636e">09:00</text><text x="150" y="462">Start escalation → started Escalate network incidents</text></svg><figcaption>The content of the page, not its design. Newest first. What a step changed stands under it in bold.</figcaption></figure>
+<p>It doesn't show everything in every case:</p>
+<ul>
+<li><strong>Older changes have no name.</strong> We only know which workflow made a change if it happens after the release.</li>
+<li><strong>Steps go after 30 days.</strong> What a workflow changed stays, with its name.</li>
+<li><strong>Very long tickets.</strong> With more than 500 entries in its history, a ticket shows runs and steps, but not the changes. The history has the same limit today.</li>
+<li><strong>Hidden fields.</strong> See section 5.</li>
+</ul>
+
+<h2>4. How we store it</h2>
+<p>Whenever a workflow changes a ticket, we already save a small receipt, so that the same change is never saved twice. The receipt now also says which run and which step it was. It is saved in the same moment as the change, so one can't exist without the other.</p>
+<figure><svg viewBox="0 0 760 188" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="A workflow step changes the ticket. The ticket, its history entry and a receipt are saved together. The receipt now also holds the workflow and the step." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><rect x="10" y="40" width="170" height="64" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="95" y="67" text-anchor="middle" font-weight="700">A workflow step</text><text x="95" y="87" text-anchor="middle">changes the ticket</text><line x1="180" y1="72" x2="232" y2="72" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="234" y="12" width="300" height="160" rx="6" fill="#fff" stroke="#59636e" stroke-dasharray="5 4"/><text x="384" y="32" text-anchor="middle" fill="#59636e">saved together, or not at all</text><rect x="246" y="42" width="276" height="36" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="258" y="65" font-weight="700">The ticket</text><text x="510" y="65" text-anchor="end">Priority: High</text><rect x="246" y="84" width="276" height="36" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="258" y="107" font-weight="700">The history entry</text><text x="510" y="107" text-anchor="end">Low → High</text><rect x="246" y="126" width="276" height="36" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="258" y="149" font-weight="700">The receipt</text><text x="510" y="149" text-anchor="end">new: workflow and step</text><line x1="534" y1="145" x2="582" y2="145" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="584" y="112" width="166" height="64" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="667" y="139" text-anchor="middle" font-weight="700">Names the workflow</text><text x="667" y="159" text-anchor="middle">as long as the ticket</text></svg><figcaption>The receipt exists today: it stops the same change from being saved twice. It gets the name of the workflow run and the step.</figcaption></figure>
+<p><strong>What it costs:</strong> about 1.1 to 1.5 GB a year for 26,605 runs a day. That number of runs comes from our own test data, not from a customer. Keeping every run with its steps for a year would take about 13.6 GB at any time instead of 1.1 GB. Nobody asked for that, and one setting can change it later.</p>
+<p><strong>The upgrade:</strong> the database needs the ticket's receipts for itself for a moment. If something else is using them, it gives up after a second and tries again, up to 10 times over about three minutes. Meanwhile saving a ticket can take about 1 to 2 seconds longer. In our trial it worked on the fourth try, and no save failed.</p>
+
+<h2>5. The rule for hidden information</h2>
+<p>Take a workflow that changes the priority, then looks at a salary, and changes the category only if the salary is over a limit. An administrator who may not see salaries shouldn't learn how that decision went.</p>
+<figure><svg viewBox="0 0 760 204" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The same two history entries, shown in two ways. Named step by step, the missing name gives the salary decision away. With our rule neither entry has a name." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs><text x="10" y="22" font-weight="700">Names given step by step</text><rect x="10" y="34" width="196" height="54" rx="6" fill="#ddf4ff" stroke="#0969da"/><text x="108" y="57" text-anchor="middle" font-weight="700">Workflow X</text><text x="108" y="76" text-anchor="middle">changed the priority</text><rect x="220" y="34" width="196" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="318" y="57" text-anchor="middle" font-weight="700">A workflow</text><text x="318" y="76" text-anchor="middle">changed the category</text><line x1="418" y1="61" x2="466" y2="61" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="468" y="34" width="282" height="54" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="609" y="57" text-anchor="middle">No name: so it came after the hidden</text><text x="609" y="76" text-anchor="middle">decision. The salary is over the limit</text><text x="10" y="128" font-weight="700">Our rule: the whole workflow counts</text><rect x="10" y="140" width="196" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="108" y="163" text-anchor="middle" font-weight="700">A workflow</text><text x="108" y="182" text-anchor="middle">changed the priority</text><rect x="220" y="140" width="196" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="318" y="163" text-anchor="middle" font-weight="700">A workflow</text><text x="318" y="182" text-anchor="middle">changed the category</text><line x1="418" y1="167" x2="466" y2="167" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><rect x="468" y="140" width="282" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="609" y="163" text-anchor="middle">No name on either. It can come</text><text x="609" y="182" text-anchor="middle">from any workflow on this ticket</text></svg><figcaption>What an administrator who may not see salaries reads in the history of one ticket, and what they can conclude.</figcaption></figure>
+<p>So we look at the <strong>whole workflow</strong>, not at the single step. If anything in it depends on a field that the reader may not see, they get no name for any of its changes. The same holds if they can't see any part of the change itself. The page never says that something was left out, and never gives a count.</p>
+<p><strong>One existing rule gets stricter.</strong> Some workflows decide by the customer's own access rules, for example "may this person edit the ticket?". Today we check which fields such a rule reads <em>now</em>. If an administrator changes the rule later, old pages can open up and show what was hidden. From now on, such a decision counts as hidden for everyone who has any hidden field. This also corrects the existing page of a single run.</p>
+
+<h2>6. Options we considered</h2>
+<table><tr><th>Option</th><th>Result</th></tr>
+<tr><td><strong>Save the workflow with the receipt</strong></td><td class="good">Chosen. Small, and saved together with the change</td></tr>
+<tr><td>Save it in the audit log (the sealed record of who did what)</td><td>It would be proof against tampering. But people who may not see a hidden workflow can read and export that log</td></tr>
+<tr><td>Work it out from what we store today</td><td>Wrong for runs that were tried again, and nothing to show after 30 days</td></tr>
+<tr><td>A separate list of links</td><td>Takes twice the space and needs its own protection</td></tr>
+<tr><td>Show names step by step</td><td>Gives hidden decisions away (section 5)</td></tr>
+<tr><td>Let all staff open the page</td><td>They may not see steps. They keep the small overview on the ticket, and get the names in the history</td></tr></table>
+
+<h2>7. What we accept</h2>
+<table><tr><th>What remains</th><th>When we look at it again</th></tr>
+<tr><td><strong>The existing page has the weakness from section 5 until this is built.</strong> It takes an administrator who edits such an access rule within 30 days after a run ended, and it stays inside one customer. The correction is in the first programming task. We know of no customer who is live, but nobody has checked that separately</td><td><strong>If a customer goes live first, the correction ships on its own before that</strong></td></tr>
+<tr><td>A change without a workflow's name can tell a reader that something is hidden from them, and sometimes which run it was</td><td>A customer treats even that as confidential</td></tr>
+<tr><td>A slow answer can hint at many hidden runs</td><td>Our speed test shows that one request is enough to tell</td></tr>
+<tr><td>An administrator with one hidden field gets no names for many workflows, for example all with an AI step</td><td>A customer reports it</td></tr>
+<tr><td>The stored link isn't sealed like the audit log. Our programs can add one but not change it</td><td>An auditor needs proof</td></tr>
+<tr><td>A workflow's old name stays on old tickets, even if it is renamed</td><td>A customer asks to withdraw a name</td></tr>
+<tr><td>The receipts must now be kept as long as the ticket</td><td>Someone wants to delete them to save space</td></tr></table>
+
+<h2>8. Evidence</h2>
+<table><tr><th>Checked</th><th>Result</th></tr>
+<tr><td>An access rule is edited after the run: do old names open up?</td><td>Before: <span class="bad">yes</span>. With the stricter rule: <span class="good">no</span>. Tested by the security reviewer</td></tr>
+<tr><td>The upgrade while something else blocks the database for 12 seconds</td><td class="good">Worked on the fourth try. None of 408 saves failed, and the slowest took 2.0 seconds</td></tr>
+<tr><td>A change is saved even if its run can't be found</td><td class="good">Yes, in all five cases tried on a small copy of the table</td></tr>
+<tr><td>A change that the reader can't see at all stays without a name</td><td class="bad">Not tested yet, because that part isn't built. A test must prove it before release</td></tr>
+<tr><td>Speed: at most 0.15 seconds for the runs and 0.2 for the history, on a ticket with 1,000 runs</td><td class="bad">Not measured yet. It needs a time slot on the owner's computer</td></tr></table>
+
+<h2>9. What happens next</h2>
+<p>If this is accepted, it becomes one normal story with six tasks: the screen design, two tasks for the database and the program behind the page, the page itself, the final check with the speed test, and the handbook. The screen design can start right away. The programming waits for two stories that are nearly done: Retry, and AI steps in workflows.</p>
+<p class="src">Full text with all rules and tests: <a href="ADR-024-A2-all-workflow-activity-on-a-ticket.md">ADR-024-A2</a>. The proposal, the reviews and the trials are under <code>docs/adr/ADR-024/A2/</code>.</p>
+
+</main></body></html>

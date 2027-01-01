@@ -1,0 +1,39 @@
+package visibility_test
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
+)
+
+// A2-3's link rule, as RFC-065 states it.
+func linkShown(r visibility.Result) bool { return !r.RunHidden && !r.AnyHiddenChoice }
+
+// The run tested policy by_state while it read the hidden field "status".
+// Later an admin edits the policy; the mask on "status" stays.
+func TestALinkStaysHiddenWhenItsPolicyIsEditedAfterTheRun(t *testing.T) {
+	v := version(t, policyTest("p", "by_state", "requester", "a", "z"), update("a", "z", ""), end("z"))
+	p := identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}
+	before := policy("status")
+	if linkShown(visibility.Of(registry.ByName, v, visibility.MaskOf(before, p, fixed), started)) {
+		t.Fatal("link shown before the edit")
+	}
+	after := policy("status")
+	after.Document.Policies[0].When = authz.Node{MemberOf: &authz.MemberOf{Users: []uuid.UUID{uuid.New()}}}
+	if linkShown(visibility.Of(registry.ByName, v, visibility.MaskOf(after, p, fixed), started)) {
+		t.Error("LEAK: the old run's link is shown after the policy edit, though status is still hidden")
+	}
+}
+
+// A plain update that writes a hidden field is no hidden choice.
+func TestALinkToAChangeOfAHiddenField(t *testing.T) {
+	v := version(t, update("u", "z", ""), end("z")) // sets field "a"
+	if linkShown(visibility.Of(registry.ByName, v, reader("a"), started)) {
+		t.Error("LEAK: the workflow is named on a change whose only field the reader can't see")
+	}
+}
