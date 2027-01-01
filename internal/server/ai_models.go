@@ -138,7 +138,7 @@ func (h *handlers) GetAIModel(ctx context.Context, req api.GetAIModelRequestObje
 // CreateAIModel serves POST /api/v1/ai/models.
 func (h *handlers) CreateAIModel(ctx context.Context, req api.CreateAIModelRequestObject) (api.CreateAIModelResponseObject, error) {
 	resp, err := h.writeAIModel(ctx, rawBody(req.Body), http.StatusCreated,
-		func(pgx.Tx, settings.ModelInput) error { return nil },
+		func(tx pgx.Tx, _ settings.ModelInput) error { return settings.CheckCreate(ctx, tx) },
 		func(tx pgx.Tx, in settings.ModelInput, by uuid.UUID) (settings.Model, error) {
 			return h.ai.CreateModel(ctx, tx, in, by)
 		}, settings.RefuseHostApp)
@@ -403,6 +403,8 @@ func aiError(err error) error {
 		return &problemError{problem.Forbidden, nil, err}
 	case errors.Is(err, settings.ErrRoleTaken):
 		return &problemError{problem.AIRoleTaken, nil, err}
+	case errors.Is(err, settings.ErrAgentInstalled):
+		return &problemError{problem.AgentInstalled, nil, err}
 	case errors.Is(err, telemetry.ErrEgressRefused):
 		// One answer whatever the reason, in the log too.
 		return &problemError{problem.AIModelURLRefused, []problem.FieldError{invalid("/base_url", "public_https")}, errors.New("AI model address refused")}

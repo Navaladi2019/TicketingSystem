@@ -767,6 +767,7 @@ func TestTICK1684Indexes(t *testing.T) {
 	super, _ := appFixture(t)
 	if got := queryString(t, super, `SELECT string_agg(pg_get_indexdef(indexrelid), E'\n' ORDER BY indexrelid::regclass::text COLLATE "C")
 		FROM pg_index WHERE indrelid = ANY ($1::text[]::regclass[])`, appTables()); got != strings.Join([]string{
+		"CREATE UNIQUE INDEX app_installation_id_agent_key_key ON public.app_installation USING btree (tenant_id, id, agent_key)", // TICK-1980
 		"CREATE UNIQUE INDEX app_installation_id_principal_kind_key ON public.app_installation USING btree (tenant_id, id, principal_id, kind)",
 		"CREATE UNIQUE INDEX app_installation_live_agent_key ON public.app_installation USING btree (tenant_id, agent_key) WHERE (state <> 'uninstalled'::text)",
 		"CREATE UNIQUE INDEX app_installation_live_app_key ON public.app_installation USING btree (tenant_id, app_key) WHERE (state <> 'uninstalled'::text)",
