@@ -28,6 +28,15 @@ import (
 // aiPriced is aiOwn with a region and a price.
 const aiPriced = `{"role":"triage","base_url":"https://203.0.113.10/v1","model":"gpt-x","region":"eu-central","price_input_micros":5,"price_output_micros":6}`
 
+// newAgentEnv is newETEnvWith with the two-person rule on, as the product has it
+// by default; the harness switches it off.
+func newAgentEnv(t *testing.T, config string) *etEnv {
+	t.Helper()
+	e := newETEnvWith(t, server.WithAI(aiInstallationOf(t, config)))
+	e.aiFixture(t, "UPDATE tenants SET access_two_person = true")
+	return e
+}
+
 // aiFixture runs sql without the product's audit entries and guards.
 func (e *etEnv) aiFixture(t *testing.T, sql string, args ...any) {
 	t.Helper()
@@ -61,7 +70,7 @@ func fakeModel(t *testing.T) (address string, hits *atomic.Int64) {
 // covers: createAIModel 409
 // covers: putAIModel 409
 func TestTick1980AnAgentLocksTheModel(t *testing.T) {
-	e := newAIEnv(t)
+	e := newAgentEnv(t, aiConfig)
 	m := e.aiCreate(t, aiPriced)
 	other := e.aiSeedJob(t, "drafts")
 	agent := e.install(t, e.a, "agent")
@@ -104,12 +113,12 @@ func TestTick1980AnAgentLocksTheModel(t *testing.T) {
 // would store the new region.
 // covers: putAIModel 409
 func TestTick1980AnAgentLocksAMovedInstallationModel(t *testing.T) {
-	e := newETEnvWith(t, server.WithAI(aiInstallationOf(t, `
+	e := newAgentEnv(t, `
 regions: [eu-central, us-east]
 installation_models:
   - {name: standard, region: us-east, address: "https://m.internal/v1", model: m}
   - {name: other, region: us-east, address: "https://m.internal/v1", model: m}
-`)))
+`)
 	e.install(t, e.a, "agent")
 	id := uuid.NewString()
 	e.aiFixture(t, `INSERT INTO ai_model_config (tenant_id, id, version, role, adapter, installation_model, region, created_by)
@@ -127,7 +136,7 @@ installation_models:
 func TestTick1980WhatAnAgentDoesNotLock(t *testing.T) {
 	const moved = `{"role":"triage","base_url":"https://203.0.113.66/v1","model":"gpt-y"}`
 	t.Run("the price, and switching AI off", func(t *testing.T) {
-		e := newAIEnv(t)
+		e := newAgentEnv(t, aiConfig)
 		aiDecode[map[string]any](t, e.doIf(t, http.MethodPut, aiSettings, "admin-a", uuid.NewString(), `W/"0"`, aiOn), http.StatusOK)
 		m := e.aiCreate(t, aiPriced)
 		e.install(t, e.a, "agent")
@@ -155,7 +164,7 @@ func TestTick1980WhatAnAgentDoesNotLock(t *testing.T) {
 		"an agent of tenant B only": func(t *testing.T, e *etEnv) { e.install(t, e.b, "agent") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			e := newAIEnv(t)
+			e := newAgentEnv(t, aiConfig)
 			prepare(t, e)
 			m := e.aiCreate(t, aiOwn)
 			aiDecode[aiModel](t, e.aiPut(t, m.ID, 1, moved), http.StatusOK)
@@ -168,7 +177,7 @@ func TestTick1980WhatAnAgentDoesNotLock(t *testing.T) {
 // covers: createAIModel 403 422
 // covers: putAIModel 403 404 412 422 428
 func TestTick1980OrderOfChecks(t *testing.T) {
-	e := newAIEnv(t)
+	e := newAgentEnv(t, aiConfig)
 	m := e.aiCreate(t, aiOwn)
 	b := aiDecode[aiModel](t, e.aiPost(t, "admin-b", "b", aiOwn), http.StatusCreated)
 	e.install(t, e.a, "agent")
@@ -196,7 +205,7 @@ func TestTick1980OrderOfChecks(t *testing.T) {
 func TestTick1980AModelWriteWaitsForAnInstall(t *testing.T) {
 	for _, verb := range []string{http.MethodPut, http.MethodPost} {
 		t.Run(verb, func(t *testing.T) {
-			e := newAIEnv(t)
+			e := newAgentEnv(t, aiConfig)
 			send, models := func() *httptest.ResponseRecorder { return e.aiPost(t, "admin-a", uuid.NewString(), aiOwn) }, 0
 			if verb == http.MethodPut {
 				m := e.aiCreate(t, aiOwn)
