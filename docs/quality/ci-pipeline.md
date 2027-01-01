@@ -32,6 +32,16 @@ story-branch rules as `temporal-server`; `full-suite` accepts a skipped `sdk`
 only when that step said `false`. Locally: `task sdk:gen`, `task sdk:test`,
 `task sdk:build`.
 
+In GitHub, the `agent-temporal` job (TICK-1354) runs `make agent-temporal-test`:
+the agent host's tests on a real Temporal server of the version in
+`docs/pins.md`, with containers of its own
+([agent-host.md](../architecture/agent-host.md#tests-on-a-real-temporal-server)).
+`make ci-agent-temporal-changed` (`scripts/ci/agent-temporal-changed.sh`) runs it
+only when `internal/ai/agent/`, `internal/workflow/interp/`,
+`internal/workerguard/`, `internal/outbox/`, `go.mod`, its scripts,
+`make/workflow.mk` or `ci.yml` changed, with the rules of the `sdk` job.
+`full-suite` accepts a skipped one only when that step said `false`.
+
 In GitHub, the `temporal-server` job runs the module's tests, its PostgreSQL
 tests (`make temporal-server-test-integration`: one throwaway container, the
 ADR-020 history shard checks, TICK-1587), then `make lint-temporal-server`. Since TICK-641 it runs only when the module, or
@@ -71,8 +81,9 @@ module. Remove the ratchet (`TSRV_LINT_NEW`) when the backlog below is fixed.
 | nolintlint | 1 | `authz/workload_a2_test.go` 60 (unused `//nolint:staticcheck`) |
 | staticcheck | 1 | `authz/policy_test.go` 229 (QF1002 tagged switch) |
 `lint`, `unit`, `temporal-server`, `integration`, `commit-check-budget`
-and `stack` run as six parallel jobs (the ones a pull request needs, see "In
-GitHub" below), each a separate check (decision log, 2026-10-20). Inside each job, steps follow the
+`stack` and `stack-stories` run as seven parallel jobs (the ones a pull request needs, see "In
+GitHub" below), each a separate check (decision log, 2026-10-20) but the last two, which
+share the check `stack` ("The stack cases in two jobs" below). Inside each job, steps follow the
 order above and the first failure stops the job, with one exception in
 `stack`. The `stack` job builds the images once (`make image-ci`) and then runs
 three phases in turn, each on a fresh compose stack that is torn down
@@ -82,6 +93,47 @@ cases (idempotent, dbroles, hba) and the `job=stack-internal` case (the
 internal overlay). The second and third phases run even when an earlier phase
 failed, so one red run reports all three. Until TICK-563 the last two were the
 jobs `stack-db` and `stack-internal`, which each rebuilt the same images.
+
+**The stack cases in two jobs (TICK-1979).** On a full run the slowest story
+cases (`job=stack-stories`) run in the job `stack-stories`, beside `stack`, on
+a runner and a fresh stack of their own. In one job, all cases took 35 to 51
+minutes by runner speed alone, and runs 52942553223 and 52987168200 were
+cancelled at 60 with no test failed. Case minutes in 11 full runs of
+2026-12-31, if they had been split this way:
+
+| | Fastest run | Median | Slowest run |
+|---|---|---|---|
+| `stack-stories`: `console_e2e`, `s78_date_triggers`, `s22_s29_acceptance`, `s90_workflow_drafts`, `s87_workflow_builder` | 17 | 19 | 26 |
+| `stack`: every other `job=stack` case | 18 | 19 | 25 |
+
+Each job adds 3 to 12 minutes before its first case, by how the images are
+built, and `stack` about 3 for its second and third phases. Three full
+runs of the split took 36.0, 38.5 and 39.5 minutes (`stack`) and 33.2, 29.4 and
+30.2 (`stack-stories`). So `s88_workflow_retry` (103 s), which came later, and
+`s89_workflow_runs` (210 s) moved to `stack-stories` too.
+
+- **Which job runs a case:** the `job=` of its header. A slow story kit that
+  seeds its own data goes to the shorter job. When one job passes 40 minutes,
+  move a case; don't raise the limit.
+- **A case brings its own data:** the cases of the other job never ran on its
+  stack. The first full run of the split failed for this in the cross-role
+  journey of `console_e2e`: it needed another open ticket in the fulfiller's
+  queue, which earlier cases used to leave there. It now creates one.
+- **No case is lost:** `TestEveryCaseRunsOnceInAFullRun` fails when a case would
+  run in no job or in two, and when a smoke case would leave the fast runs.
+- **What blocks a merge:** `main` requires the check `stack`. The job
+  `stack-verdict` reports it and is red unless both jobs did what the `changes`
+  job decided (`scripts/ci/stack-verdict.sh`). The `stack` job's own check is
+  named `stack-platform`.
+- **A lint-only run reports no `stack`:** a pull request into `main` needs
+  `ci:run` or `ci:full` before `stack` appears, unless its diff is docs-only.
+  Otherwise that run's green `stack` would open the merge while a full run on
+  the same commit is going. The name is computed, as for `isolation`
+  (TICK-1146), and `required.yaml` pins it.
+- **Failure output:** the traces are in the artifact `stack-playwright-report` or
+  `stack-stories-playwright-report`, the container logs in the job's step "Logs
+  on failure".
+
 `commit-check-budget` runs `TestCommitCheckBudget` alone on a runner of its
 own (`make test-commit-check-budget`, `scripts/ci/commit-check-budget.sh`),
 whenever `integration` runs. The test measures ADR-004-E3's absolute µs
@@ -171,6 +223,7 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 | `isolation-not-needed` (check name `isolation`) | a pull request with a docs-only diff and no suite run (TICK-1193): one `make isolation-not-needed`, seconds | | | | 5 |
 | `isolation` | full runs and every `ci:run`/`ci:full` pull request run (TICK-1003, TICK-1146): the suite 148 s and `test-integration-cleanup` 50 to 76 s in run 44604840061; measured job times in the TICK-1003 pull request | | | | 15 |
 | `temporal-server` | about 4 min (run 42169424211, PR #484: tests 143 s, golangci-lint 19 s cold) | | | | 10 |
+| `agent-temporal` | not measured in GitHub yet; the 6 tests took 36 s in a container on a laptop (TICK-1354) | | | | 10 |
 | `sdk` | about 1 min (npm ci, gen, type-check, tests, pack; TICK-827) | | | | 10 |
 | `commit-check-budget` | | 120 s, cold Go cache (run 41673342312; the test itself 13 s) | | | 10 |
 | `changes` | under 1 min | | | | 5 |
@@ -289,6 +342,16 @@ stayed at 20 for both until TICK-1472.
 - **When a half is over the alert line again:** move shards between
   `solo_half_1` and `solo_half_2` in `scripts/ci/test-integration.sh`, or add a
   third half.
+
+**Measured for TICK-1354.** Run 53165866834 (PR #1693) was cancelled at the 20
+minutes of `integration` with no test failing. The `shared` chain was still
+running after 16 min 54 s.
+
+- **Cause:** `internal/ai/agent/adkhost`, new with S38, adds 194 s to that chain.
+  The job had already taken 1,193 s on PR #1672, and 847 s on `main` without S38.
+- **Fix:** `adkhost` is a solo group in the first half, beside four shards of
+  `internal/server`: six clusters with the idle shared one. That half took 9 min
+  26 s in the same run and has 28 minutes.
 
 **lint without its cache (TICK-1890).** Run 52142652462 (PR #1509) hit the
 20-minute limit 1,207 s in, during the last step, with every check passed.
@@ -442,8 +505,8 @@ The measured run of this change is in its PR description. TICK-1472 raised it to
 Revisit when:
 
 - a green `stack` run exceeds 32 minutes: split the `stack` cases across two
-  jobs, or move `make image-ci` into its own job that hands the images to
-  them as an artifact;
+  jobs (done, TICK-1979), or move `make image-ci` into its own job that hands
+  the images to them as an artifact;
 - the image build on a `main` run stays under 4 minutes: lower `stack` back
   towards 25;
 - the `stack` cases alone pass 15 minutes. They grew from about 600 s to about
@@ -479,8 +542,8 @@ production files never do (TICK-153 O1).
 Four kinds of group run at once (TICK-153 O3, TICK-1021): dbtest's top-level
 tests, dealt round-robin over the shard clusters, one `go test -run` each; each
 `NAVA_IT_SOLO` entry `<package>[:<n>]` (default `./internal/server:3
-./internal/groupsync:2 ./internal/records/pipeline:1`, TICK-1199,
-TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo-1` and
+./internal/groupsync:2 ./internal/records/pipeline:1
+./internal/ai/agent/adkhost:1`, TICK-1199, TICK-1228, TICK-1354; in CI the job `integration-solo`, `NAVA_IT_PART=solo-1` and
 `solo-2` with more shards, TICK-1890, while
 `integration` runs the rest with `NAVA_IT_PART=rest`) as `<n>` (else
 `NAVA_IT_SOLO_SHARDS`, default 2) `go test -run` shards, its
@@ -814,6 +877,7 @@ cannot read `env`, so the daily cron string is repeated where a job needs it
 | `isolation` job: `test-ci-isolated-down`, `test-integration-cleanup` | as the suite | yes |
 | `stack` phase 1: `tier=smoke` cases | yes, by area | yes, every area |
 | `stack` phase 1: every other case (CI-5 `identity_attacks`, CI-6 and CI-7 `sdk`, `temporal_custody`, `temporal_handshake`, `temporal_isolation`, `temporal_operator_reach`, `onboard`, `demo_outbox`, `s8_entity_types`, `s9_records`, `s14_*`, `keycloak_restart`, `trace`, `logs`, `redact`, `interpreter`, `pgbouncer`) and the `ci5-report` and `ci6-report` uploads | no (`STACK_TIER=smoke`) | yes (`STACK_TIER=all`) |
+| `stack-stories`: `console_e2e`, `s22_s29_acceptance`, `s78_date_triggers`, `s87_workflow_builder`, `s88_workflow_retry`, `s89_workflow_runs`, `s90_workflow_drafts` | no (job skipped) | yes |
 | `stack` phase 2 (`stack-db`: `dbroles`, `hba`, `idempotent`) | no | yes |
 | `stack` phase 3 (`stack-internal`: the internal overlay) | no | yes |
 
@@ -898,7 +962,7 @@ stages `cichanged` picks and writes `unit`, `integration` and `stack` as
 | always | `changes`, `lint`, `story-branches` |
 | `ci-unit` | `unit`, `temporal-server` (and `coverage`, which adds `integration`) |
 | `ci-integration` | `integration` |
-| `ci-stack` | `stack` (phase 1; phases 2 and 3 on a full run) |
+| `ci-stack` | `stack` (phase 1; phases 2 and 3 on a full run), and `stack-stories` on a full run |
 
 A diff of only documentation (`.md` and `.html` outside a Go package and
 `testdata`) needs `ci-lint` alone; the `TestCIStages` subtest "docs-only diff runs no unit,
@@ -934,7 +998,7 @@ names turns areas on by kind: a Go package in no area, `temporal-server/` and a
 case of no area turn on none; anything else (`go.mod`, the Makefile, the pins,
 compose files, the case runner, a file no rule knows) turns on every area.
 `make ci-stages` writes the result as the `areas` output (`all`, `none` or a
-list); the three `make stack-tests` steps get it as `AREAS`, and
+list); the four `make stack-tests` steps get it as `AREAS`, and
 `deploy/compose/test/run-cases.sh` prints `SKIP <case> (area <x> not touched)`
 for each skipped case. Without `AREAS` (locally) every case runs. Every area
 runs on a full run (`CI_FULL=1`: `ci:full`, a manual run, the daily run) and
@@ -1473,12 +1537,12 @@ the input/variable precedence, the fork rule and the unknown values.
 | integration clusters | removed by their scripts | the same, now with `docker rm -v` (the postgres image's anonymous data volume went unremoved before), and labelled `nava.ci.owner=nava-ci-<run id>` for the cleanup |
 | after the run | the VM is discarded | the `self-hosted-cleanup` job (below) |
 
-**The cleanup job.** `self-hosted-cleanup` needs `integration` and `stack`
+**The cleanup job.** `self-hosted-cleanup` needs `integration`, `stack` and `stack-stories`
 (the self-hosted jobs that use Docker), runs on
 `[self-hosted, wsl]` with `if: always()` whenever the runner is self-hosted,
 so it runs after a green, a red and a cancelled run alike. `make
-ci-self-hosted-cleanup ID=ci-<run id>` (`scripts/ci/self-hosted-cleanup.sh`)
-removes:
+ci-self-hosted-cleanup ID=ci-<run id>` (`scripts/ci/self-hosted-cleanup.sh`),
+run a second time with `ID=ci-<run id>-stories` for `stack-stories`, removes:
 
 - the containers (with their anonymous volumes), named volumes and networks
   labelled `com.docker.compose.project=nava-ci-<run id>` or `...-int` (the

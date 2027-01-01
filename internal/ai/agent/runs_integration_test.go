@@ -120,6 +120,7 @@ func TestRuns(t *testing.T) {
 	w := newWorld(t)
 	for name, test := range map[string]func(*testing.T, *world){
 		"create twice":           createTwice,
+		"says if a retry":        saysIfRetry,
 		"create refuses":         createRefuses,
 		"create waits for stop":  createWaitsForStop,
 		"offer once":             offerOnce,
@@ -175,6 +176,24 @@ func createTwice(t *testing.T, w *world) {
 	}
 	if w.Count("SELECT count(*) FROM agent_run WHERE id = $1 AND status = 'running'", run.ID) != 1 {
 		t.Error("the run is not running")
+	}
+}
+
+// ADR-012-E9 E9-T3: the run says whether its parent is a retry. NULL would hide
+// it from everyone.
+func saysIfRetry(t *testing.T, w *world) {
+	for _, retry := range []bool{true, false} {
+		parent, ref := w.parent(aitest.TenantA)
+		if retry {
+			w.Exec("UPDATE workflow_ref SET retry_of = gen_random_uuid(), write_key_run_id = gen_random_uuid(), start_step_id = gen_random_uuid() WHERE outbox_id = $1", ref)
+		}
+		run, err := w.runs.Create(as(aitest.TenantA), newRun(aitest.TenantA, parent))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.Count("SELECT count(*) FROM agent_run WHERE id = $1 AND is_retry = $2", run.ID, retry) != 1 {
+			t.Errorf("is_retry isn't %v", retry)
+		}
 	}
 }
 

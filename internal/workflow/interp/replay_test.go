@@ -46,12 +46,17 @@ var historiesDir = filepath.Join("..", "testdata", "histories") //nolint:gocheck
 // run closed its workflow_ref row: they hold no close, and replay only while
 // the close stays behind workflow.GetVersion (TICK-1676); failed-closed.json is
 // such a run with the close. refused-goes-on.json
-// is a run whose refused change went on at on_rejected (kind apply, TICK-1881). A new
+// is a run whose refused change went on at on_rejected (kind apply, TICK-1881).
+// agent-child.json waited for the agent of an AI step; agent-polled is such a run
+// that continued as new meanwhile and then looked at the agent's row. A new
 // history is added here and recorded; none is ever removed, except by a
 // tombstone (ADR-003): docs/quality/ci-pipeline.md, "Deploy rules (c)".
 //
 //nolint:gochecknoglobals // the fixed set
 var wantHistories = []string{
+	"agent-child.json",
+	"agent-polled.run1.json",
+	"agent-polled.run2.json",
 	"continue-as-new.run1.json",
 	"continue-as-new.run2.json",
 	"continue-as-new.run3.json",

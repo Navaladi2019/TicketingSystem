@@ -73,6 +73,7 @@ func TestEveryMethodKeepsTenantsApart(t *testing.T) {
 		"ask":     func(ctx context.Context, r RunRef) (any, error) { return turns.Ask(ctx, r, Question{}) },
 		"ask 2nd": func(ctx context.Context, r RunRef) (any, error) { return turns.Ask(ctx, r, Question{No: 1}) },
 		"outcome": func(ctx context.Context, _ RunRef) (any, error) { return c.Outcome(ctx, n.ParentID, n.Step) },
+		"end":     func(ctx context.Context, _ RunRef) (any, error) { return c.End(ctx, n.ParentID, n.Step) },
 	} {
 		for who, named := range map[string]RunRef{"B's tenant": run, "its own tenant": {Tenant: aitest.TenantA, ID: run.ID}} {
 			out, err := do(as(aitest.TenantA), named)

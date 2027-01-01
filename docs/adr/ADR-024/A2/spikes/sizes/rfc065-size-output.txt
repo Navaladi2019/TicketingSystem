@@ -1,0 +1,49 @@
+      what       | bytes 
+-----------------+-------
+ run row         |   428
+ 4 log rows      |   969
+ write key today |   484
+(3 rows)
+
+               what               | bytes | idx 
+----------------------------------+-------+-----
+ write key with link, no starters |   609 |  50
+(1 row)
+
+              what               | bytes 
+---------------------------------+-------
+ write key with link, 7 starters |   883
+(1 row)
+
+                                            QUERY PLAN                                            
+--------------------------------------------------------------------------------------------------
+ Index Scan using wk_record_run on wk  (cost=0.31..8.33 rows=1 width=336) (actual rows=1 loops=1)
+   Index Cond: ((tenant_id = '11111111-1111-7111-8111-111111111111'::uuid) AND (record_id = $0))
+   Buffers: shared hit=1 read=2, local hit=1
+   InitPlan 1 (returns $0)
+     ->  Limit  (cost=0.00..0.02 rows=1 width=16) (actual rows=1 loops=1)
+           Buffers: local hit=1
+           ->  Seq Scan on r  (cost=0.00..473.60 rows=21760 width=16) (actual rows=1 loops=1)
+                 Buffers: local hit=1
+ Planning:
+   Buffers: shared hit=54 read=1
+(10 rows)
+
+                                                 QUERY PLAN                                                  
+-------------------------------------------------------------------------------------------------------------
+ Insert on wk  (cost=0.31..8.34 rows=0 width=0) (actual rows=0 loops=1)
+   Buffers: shared hit=6 read=4 dirtied=2, local hit=1
+   ->  Subquery Scan on "*SELECT*"  (cost=0.31..8.34 rows=1 width=332) (actual rows=1 loops=1)
+         Buffers: shared hit=1 read=2, local hit=1
+         ->  Index Scan using ref_pkey on ref o  (cost=0.31..8.33 rows=1 width=360) (actual rows=1 loops=1)
+               Index Cond: ((tenant_id = '11111111-1111-7111-8111-111111111111'::uuid) AND (outbox_id = $0))
+               Buffers: shared hit=1 read=2, local hit=1
+               InitPlan 1 (returns $0)
+                 ->  Limit  (cost=0.00..0.02 rows=1 width=16) (actual rows=1 loops=1)
+                       Buffers: local hit=1
+                       ->  Seq Scan on r  (cost=0.00..473.60 rows=21760 width=16) (actual rows=1 loops=1)
+                             Buffers: local hit=1
+ Planning:
+   Buffers: shared hit=2 read=3
+(14 rows)
+

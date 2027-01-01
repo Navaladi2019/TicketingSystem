@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,6 +60,10 @@ const recordTaskQueue = "nava-tq"
 // out of reach of a fixture run.
 const suggestCANAt = 15
 
+// suggestFilledAt is the same for the run with an agent: enough for the next
+// run to start the agent in vain and to look at its row twice.
+const suggestFilledAt = 60
+
 // recordScenario is one fixture run. Its histories are <name>.json, or
 // <name>.run<N>.json for each run of a continue-as-new chain.
 type recordScenario struct {
@@ -81,6 +86,10 @@ type recordScenario struct {
 	rejected bool
 	// noRecord: the tenant does not have the record. The run then fails.
 	noRecord bool
+	// agent: the run has an AI step, whose agent waits until the recorder ends
+	// it. With filled the run continues as new before that, and looks at the
+	// agent's row at least once.
+	agent, filled bool
 }
 
 // fails reports whether the scenario's run ends failed.
@@ -179,6 +188,19 @@ var (
 			name: "refused-goes-on", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e89"),
 			fixture: "rejected", record: map[string]any{}, rejected: true,
 		},
+		{
+			// TICK-1354: an AI step. The run waits for its agent, a child
+			// workflow, and then asks for the way out.
+			name: "agent-child", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8a"),
+			fixture: "agent", record: map[string]any{}, agent: true,
+		},
+		{
+			// The same while deliveries fill the history: the run continues as
+			// new, can't start the agent again and looks at its row until it
+			// has ended.
+			name: "agent-polled", workflow: uuid.MustParse("0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8b"),
+			fixture: "agent", record: map[string]any{}, agent: true, filled: true,
+		},
 	}
 )
 
@@ -192,11 +214,17 @@ func TestRecordHistories(t *testing.T) {
 	// records; with no cache the worker polls nava-tq only.
 	worker.SetStickyWorkflowCacheSize(0)
 	plain := startRecordServer(t, nil)
-	can := startRecordServer(t, []string{"--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=" + strconv.Itoa(suggestCANAt)})
+	suggest := func(at int) client.Client {
+		return startRecordServer(t, []string{"--dynamic-config-value", "limit.historyCount.suggestContinueAsNew=" + strconv.Itoa(at)})
+	}
+	can, filled := suggest(suggestCANAt), suggest(suggestFilledAt)
 	for _, s := range recordScenarios {
 		c := plain
-		if s.can {
+		switch {
+		case s.can:
 			c = can
+		case s.filled:
+			c = filled
 		}
 		t.Run(s.name, func(t *testing.T) {
 			f := loadFixture(t, filepath.Join("testdata", cmp.Or(s.fixture, "replay")))
@@ -210,7 +238,7 @@ func TestRecordHistories(t *testing.T) {
 			runs := recordScenarioRun(t, c, root, f, s)
 			for i, h := range runs {
 				name := s.name + ".json"
-				if len(runs) > 1 || s.can {
+				if len(runs) > 1 {
 					name = fmt.Sprintf("%s.run%d.json", s.name, i+1)
 				}
 				writeHistory(t, filepath.Join(historiesDir, name), h, overwrite)
@@ -264,7 +292,9 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 	if s.noRecord {
 		records.Root = t.TempDir()
 	}
+	agent := &recordedAgent{agentRows: agentRows{id: uuid.NewSHA1(s.workflow, []byte("agent"))}, started: make(chan struct{})}
 	(&interp.Activities{
+		Agents:      agent,
 		Definitions: interptest.FixtureStore{Root: root},
 		Records:     records,
 		Writer:      &interptest.FileWriter{Root: root, Fail: s.refuse, Refuse: s.rejected},
@@ -278,6 +308,9 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 		t.Fatal(err)
 	}
 	defer w.Stop()
+	if s.agent {
+		defer agent.work(t, c, g)()
+	}
 
 	ctx, cancel := context.WithTimeout(workerguard.ContextWithTenant(context.Background(), tenantA), 2*time.Minute)
 	defer cancel()
@@ -302,6 +335,9 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 		if err := c.SignalWorkflow(ctx, id, "", interp.SignalName, outbox.Delivery{OutboxID: sig.outbox, KindVersion: 1, Payload: b}); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if s.agent {
+		agent.finish(ctx, t, c, id, s.filled)
 	}
 	if err := run.Get(ctx, nil); (err != nil) != s.fails() {
 		t.Fatalf("run: %v, want a failed run: %v", err, s.fails())
@@ -328,13 +364,78 @@ func recordScenarioRun(t *testing.T, c client.Client, root string, f fixture, s 
 			t.Fatalf("run %d ended with %v, want completed, failed or continued-as-new", len(out), last.GetEventType())
 		}
 	}
-	if s.can && len(out) < 2 {
-		t.Fatalf("%s: %d run, want a continue-as-new; lower suggestCANAt", s.name, len(out))
+	if (s.can || s.filled) && len(out) < 2 {
+		t.Fatalf("%s: %d run, want a continue-as-new; lower its limit", s.name, len(out))
 	}
-	if !s.can && len(out) != 1 {
+	if !s.can && !s.filled && len(out) != 1 {
 		t.Fatalf("%s: %d runs, want 1", s.name, len(out))
 	}
 	return out
+}
+
+// recordedAgent is an agent's row, and a stand-in for its workflow that waits
+// for a wake signal.
+type recordedAgent struct {
+	agentRows
+	started chan struct{}
+}
+
+func (a *recordedAgent) work(t *testing.T, c client.Client, g *workerguard.Guard) (stop func()) {
+	t.Helper()
+	w := worker.New(c, workerguard.AgentTaskQueue, workerguard.WorkerOptions(worker.Options{}, g))
+	var once sync.Once
+	w.RegisterWorkflowWithOptions(func(ctx workflow.Context, in workerguard.AgentInput) (*workerguard.AgentResult, error) {
+		once.Do(func() { close(a.started) })
+		workflow.GetSignalChannel(ctx, workerguard.AgentWakeSignal).Receive(ctx, nil)
+		return &workerguard.AgentResult{RunID: in.RunID}, nil
+	}, workflow.RegisterOptions{Name: workerguard.AgentWorkflowType})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return w.Stop
+}
+
+// finish ends the agent of the run id. With filled it first sends deliveries
+// that no step waits for until the run has continued as new and has looked at
+// the agent's row.
+func (a *recordedAgent) finish(ctx context.Context, t *testing.T, c client.Client, id string, filled bool) {
+	t.Helper()
+	select {
+	case <-a.started:
+	case <-ctx.Done():
+		t.Fatal("the agent did not start")
+	}
+	looked := func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.looks > 0
+	}
+	runID := func() string {
+		d, err := c.DescribeWorkflowExecution(ctx, id, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.GetWorkflowExecutionInfo().GetExecution().GetRunId()
+	}
+	for first, n := runID(), 0; filled && runID() == first; n++ {
+		if err := c.SignalWorkflow(ctx, id, "", interp.SignalName, outbox.Delivery{
+			OutboxID: uuid.NewSHA1(a.id, []byte{byte(n)}), KindVersion: 1, Payload: []byte(`{"signal":"` + unknownSignal.String() + `"}`),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond) // a workflow task for each
+	}
+	for filled && !looked() {
+		if ctx.Err() != nil {
+			t.Fatal("the next run did not look at the agent's row")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	a.end(workerguard.ExitNext)
+	if err := c.SignalWorkflow(ctx, workerguard.WorkflowID(tenantA, workerguard.AgentWorkflowType, a.id), "", workerguard.AgentWakeSignal,
+		outbox.Delivery{OutboxID: uuid.NewSHA1(a.id, []byte("wake")), KindVersion: 1, Payload: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func startDelivery(t *testing.T, outboxID uuid.UUID) outbox.Delivery {

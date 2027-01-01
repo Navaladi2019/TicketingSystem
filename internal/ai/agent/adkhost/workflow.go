@@ -260,8 +260,15 @@ func (l *loop) wait() (status agent.SuggestionStatus, again bool) {
 		if all[i].Status != agent.SuggestionPending {
 			return all[i].Status, false
 		}
+		left := all[i].ExpiresAt.Sub(workflow.Now(l.ctx))
+		if left <= 0 && read == DecisionsActivity {
+			read = ExpireActivity
+			continue
+		}
+		// Expired here and not yet in the database, whose clock is behind: the
+		// shortest timer keeps this from being a tight loop.
 		tctx, cancel := workflow.WithCancel(l.ctx)
-		timer := workflow.NewTimer(tctx, min(max(all[i].ExpiresAt.Sub(workflow.Now(l.ctx)), minTimer), maxTimer))
+		timer := workflow.NewTimer(tctx, min(max(left, minTimer), maxTimer))
 		read = DecisionsActivity
 		workflow.NewSelector(l.ctx).
 			AddReceive(wake, func(c workflow.ReceiveChannel, _ bool) {

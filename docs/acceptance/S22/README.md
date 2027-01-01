@@ -15,7 +15,7 @@ Kit task TICK-754 (PLAN-007 P7-14), which also carries the S29 kit (`docs/accept
 
 From the repository root, on the story branch, Docker running, Git Bash or any POSIX shell, Node.js 22:
 
-**In GitHub Actions:** the stack case `deploy/compose/test/cases/s22_s29_acceptance.sh` (job `stack`, order 70, profile `operator`) runs both kits in the `ci` workflow's stack job on every pull request into the story branch. Until every S22 and S29 feature is on the branch it prints `SKIP` with what is missing. On a laptop:
+**In GitHub Actions:** the stack case `deploy/compose/test/cases/s22_s29_acceptance.sh` (job `stack-stories`, order 70, profile `operator`) runs both kits in the `ci` workflow on every full run. Until every S22 and S29 feature is on the branch it prints `SKIP` with what is missing. On a laptop:
 
 ```sh
 sh docs/acceptance/S22/tools/run-s22-s29.sh    # S22 and S29 on one fresh stack

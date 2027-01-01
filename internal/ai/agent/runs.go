@@ -65,8 +65,8 @@ const (
 	lockParentSQL = `SELECT closed_at IS NOT NULL FROM workflow_ref WHERE tenant_id = $1 AND outbox_id = $2 FOR SHARE`
 
 	insertRunSQL = `INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version,
-    model_config_id, model_config_version, autonomy, definition_version_id, starter_version_ids, starter_step_ids, loop_pin)
-SELECT p.tenant_id, $3, $4, $5, $6, p.record_id, $7, $8, $9, $10, $11, p.definition_version_id, p.starter_version_ids, p.starter_step_ids, $12
+    model_config_id, model_config_version, autonomy, definition_version_id, starter_version_ids, starter_step_ids, loop_pin, is_retry)
+SELECT p.tenant_id, $3, $4, $5, $6, p.record_id, $7, $8, $9, $10, $11, p.definition_version_id, p.starter_version_ids, p.starter_step_ids, $12, p.retry_of IS NOT NULL
 FROM workflow_ref p WHERE p.tenant_id = $1 AND p.outbox_id = $2
 ON CONFLICT (tenant_id, run_key) DO NOTHING`
 

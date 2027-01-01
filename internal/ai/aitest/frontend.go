@@ -59,6 +59,8 @@ type Frontend struct {
 	// Lose, if set, says whether the answer of an activity's attempt gets lost:
 	// the activity has run, and is run again.
 	Lose func(activity string, attempt int32) bool
+	// Ahead is how far this server's clock is before the database's.
+	Ahead time.Duration
 
 	Changed chan struct{} // closed and replaced at every change
 }
@@ -85,7 +87,7 @@ func (f *Frontend) Notify() {
 }
 
 func (f *Frontend) add(typ enumspb.EventType, set func(*historypb.HistoryEvent)) int64 {
-	e := &historypb.HistoryEvent{EventId: int64(len(f.Events) + 1), EventTime: timestamppb.Now(), EventType: typ}
+	e := &historypb.HistoryEvent{EventId: int64(len(f.Events) + 1), EventTime: timestamppb.New(time.Now().Add(f.Ahead)), EventType: typ}
 	set(e)
 	f.Events = append(f.Events, e)
 	return e.EventId

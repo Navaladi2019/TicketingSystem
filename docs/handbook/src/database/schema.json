@@ -840,6 +840,12 @@
           "type": "timestamp with time zone",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "is_retry",
+          "type": "boolean",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [

@@ -1,0 +1,31 @@
+{
+  "format": "nava.workflow/v1",
+  "trigger": {
+    "on": "record.created",
+    "entity": "ticket"
+  },
+  "start": "ai",
+  "steps": [
+    {
+      "key": "ai",
+      "type": "agent",
+      "agent": {
+        "key": "triage",
+        "version": 1
+      },
+      "apply": {
+        "actions": [
+          "triage"
+        ]
+      },
+      "next": "end",
+      "on_rejected": "end",
+      "on_timeout": "end",
+      "on_error": "end"
+    },
+    {
+      "key": "end",
+      "type": "end"
+    }
+  ]
+}

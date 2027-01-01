@@ -10,7 +10,7 @@
 -- IS NULL, so a repeated activity reads the first answer (db/grants.yaml).
 --
 -- Locks: ACCESS EXCLUSIVE on agent_run for a catalogue change: no rewrite, no
--- scan. 20261231030100 validates the CHECK.
+-- scan. 20270101120100 validates the CHECK.
 
 -- +goose Up
 

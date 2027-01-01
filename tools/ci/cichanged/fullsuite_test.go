@@ -26,7 +26,7 @@ func TestFullSuite(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	green := "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success stack-stories=success coverage=success sdk=success widget=success console=success"
 	tsrv := func(result string) string {
 		return strings.Replace(green, "temporal-server=success", "temporal-server="+result, 1)
 	}
@@ -76,7 +76,7 @@ func TestFullSuiteSDK(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	green := "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success stack-stories=success coverage=success sdk=success widget=success console=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"=success", job+"="+result, 1)
 	}
@@ -125,7 +125,7 @@ func TestFullSuiteIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	green := "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success stack-stories=success coverage=success sdk=success widget=success console=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"="+"success", job+"="+result, 1)
 	}
@@ -171,7 +171,7 @@ func TestFullSuiteWidget(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "full-suite.sh")
-	green := "changes=success lint=success unit=success temporal-server=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	green := "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success stack-stories=success coverage=success sdk=success widget=success console=success"
 	with := func(job, result string) string {
 		return strings.Replace(green, job+"=success", job+"="+result, 1)
 	}
@@ -207,4 +207,78 @@ func TestFullSuiteWidget(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TICK-1979: stack-stories may be skipped only when the changes job decided
+// that this run needs no story cases (STACK_STORIES=false, a fast run).
+func TestFullSuiteStackStories(t *testing.T) {
+	const others = "changes=success lint=success unit=success temporal-server=success agent-temporal=success integration=success integration-solo=success isolation=success commit-check-budget=success stack=success coverage=success sdk=success widget=success console=success"
+	for _, tc := range []struct {
+		result, need string
+		ok           bool
+	}{
+		{" stack-stories=success", "true", true},
+		{" stack-stories=skipped", "false", true},
+		{" stack-stories=skipped", "true", false},
+		{" stack-stories=skipped", "", false},
+		{" stack-stories=failure", "false", false},
+		{" stack-stories=cancelled", "true", false},
+		{"", "false", false},
+	} {
+		out, ok := runScript(t, "full-suite.sh", "RESULTS="+others+tc.result, "STACK_STORIES="+tc.need, "TEMPORAL_SERVER=true", "SDK=true", "WIDGET=true", "FULL=true")
+		if ok != tc.ok {
+			t.Errorf("%q, STACK_STORIES=%q: success %v, want %v\n%s", tc.result, tc.need, ok, tc.ok, out)
+		}
+	}
+}
+
+// TICK-1979: the required check named stack is the stack-verdict job. It
+// passes only when both stack jobs did what the changes job decided.
+func TestStackVerdict(t *testing.T) {
+	for _, tc := range []struct {
+		name                                     string
+		changes, need, needStories, main, second string
+		ok                                       bool
+	}{
+		{"full run, both green", "success", "true", "true", "success", "success", true},
+		{"fast run", "success", "true", "false", "success", "skipped", true},
+		{"nothing to run", "success", "false", "false", "skipped", "skipped", true},
+		{"stack failed", "success", "true", "true", "failure", "success", false},
+		{"stack cancelled", "success", "true", "false", "cancelled", "skipped", false},
+		{"stack wrongly skipped", "success", "true", "false", "skipped", "skipped", false},
+		{"stories failed", "success", "true", "true", "success", "failure", false},
+		{"stories cancelled", "success", "true", "true", "success", "cancelled", false},
+		{"stories wrongly skipped", "success", "true", "true", "success", "skipped", false},
+		{"stories failed in a run that needs none", "success", "true", "false", "success", "failure", false},
+		{"changes failed", "failure", "", "", "skipped", "skipped", false},
+		{"no decision", "success", "", "", "skipped", "skipped", false},
+		{"nothing passed", "", "", "", "", "", false},
+	} {
+		out, ok := runScript(t, "stack-verdict.sh", "CHANGES="+tc.changes, "NEED_STACK="+tc.need, "NEED_STORIES="+tc.needStories, "STACK="+tc.main, "STORIES="+tc.second)
+		if ok != tc.ok {
+			t.Errorf("%s: success %v, want %v\n%s", tc.name, ok, tc.ok, out)
+		}
+	}
+}
+
+// runScript runs scripts/ci/<name> with env; it returns the output and
+// whether the script succeeded.
+func runScript(t *testing.T, name string, env ...string) (string, bool) {
+	t.Helper()
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh on PATH")
+	}
+	root, err := git("rev-parse", "--show-toplevel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", name)
+	if _, err := os.Stat(script); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), sh, script)
+	cmd.Env = append(os.Environ(), env...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err == nil
 }

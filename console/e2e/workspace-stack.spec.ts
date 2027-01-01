@@ -14,7 +14,7 @@ import { call, token, USERS } from "./category/seed.ts"
 import { expect, test } from "./guards/fixture.ts"
 import { portalJourney, requestViewA11y } from "./portal/journey.ts"
 import { env, signInRequester, signOut } from "./portal/stack.ts"
-import { state } from "./portal/actions.ts"
+import { incident, state } from "./portal/actions.ts"
 import { fulfillerJourney } from "./workspace/journey.ts"
 
 const FULFILLER = { username: env("NAVA_FULFILLER_USER", "admin@tenant-a.test"), password: env("NAVA_FULFILLER_PASSWORD", "dev-only-admin-a") }
@@ -58,7 +58,9 @@ test("CI-C8 cross-role journey (stack): the requester raises in the portal, the 
   expect(await state(id)).toBe("new")
   await signOut(page)
 
-  // 2. The fulfiller works the same record from the queue to resolved.
+  // 2. The fulfiller works the same record from the queue to resolved. A second open ticket stays in the queue: a queue
+  // with nothing left shows an empty state, not the table in which the journey checks that the resolved ticket is gone.
+  await routeAndStart(await incident(`CI-C8 stays open ${run}`, []))
   await routeAndStart(id)
   await fulfillerJourney({ guard, number, note, reply, signIn: (p) => settle(p, FULFILLER) })
   expect(await state(id), "the API holds the fulfiller's resolve").toBe("resolved")

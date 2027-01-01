@@ -1,0 +1,3 @@
+# Temporal's dynamic settings for make agent-temporal-test.
+limit.historyCount.suggestContinueAsNew:
+  - value: 40

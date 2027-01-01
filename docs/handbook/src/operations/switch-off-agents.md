@@ -24,6 +24,8 @@ A name that the release doesn't know stops the start, so a typo can't leave the 
 
 To switch it on again, remove the pin from the setting and restart.
 
+**Before an upgrade to a release that no longer has the pin, remove it from `NAVA_AGENT_PINS_OFF`.** That release doesn't know the name, so `nava-worker` wouldn't start.
+
 ## What stops, and what does not
 
 | Thing | While the pin is off |

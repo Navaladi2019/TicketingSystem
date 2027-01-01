@@ -87,7 +87,7 @@ steps:
     why: the -tags integration tests under suiteran; ISOLATION=0, the isolation job runs the suite (TICK-1003)
   - job: integration-solo
     run: make test-integration
-    why: the NAVA_IT_SOLO groups of the -tags integration tests (internal/server, groupsync, records/pipeline) on two runners of their own (TICK-1228, TICK-1890)
+    why: the NAVA_IT_SOLO groups of the -tags integration tests (internal/server, groupsync, records/pipeline, ai/agent/adkhost) on two runners of their own (TICK-1228, TICK-1890)
   - job: isolation
     run: make isolation
     why: the isolation suite under suiteran, on full runs only (the daily run on main, ci:full, a manual run; TICK-652, AR-TICK-652-01); its own job since TICK-1003, so it no longer pushes integration past its timeout
@@ -105,6 +105,20 @@ steps:
 
   # Stack suites and their reports. The cases are the files in deploy/compose/test/cases/
   # (TICK-296); each job runs the ones whose header names it, so a new case needs no entry here.
+  # The slowest story kits run in a job of their own, stack-stories (TICK-1979), on full runs.
+  # main requires the check "stack", which the stack-verdict job reports for both.
+  - job: stack-verdict
+    run: make check-stack-verdict
+    why: a red, cancelled or wrongly skipped stack or stack-stories job no longer blocks a merge, because main requires only the check stack (TICK-1979)
+  - job: stack-stories
+    run: make buildkit-pull
+    why: as in the stack job (TICK-1472)
+  - job: stack-stories
+    run: make openobserve-pull
+    why: as in the stack job (TICK-1128)
+  - job: stack-stories
+    run: make stack-tests JOB=stack-stories
+    why: the console against the real stack in three browsers and the S22, S29, S78, S87 and S90 acceptance checks; full runs only (TICK-1979)
   - job: stack
     run: make buildkit-pull
     why: the buildx builder pulls a floating BuildKit tag from Docker Hub alone again, and the job is red whenever Docker Hub refuses (TICK-1472)
@@ -129,6 +143,11 @@ steps:
   - job: stack
     artifact: ci5-report
     why: the CI-5 report, uploaded on full runs (the daily run on main, ci:full, a manual run), where the identity_attacks case that writes it runs (TICK-652)
+
+  # The agent host on a real Temporal server (TICK-1354).
+  - job: agent-temporal
+    run: make agent-temporal-test
+    why: what only a real server decides stops being tested, such as a decision that arrives while an agent's run continues as new
 
   # The TypeScript SDK (TICK-827, ADR-007 D10, RFC-017 CI-E10).
   - job: sdk
@@ -205,6 +224,10 @@ outputs:
     value: ${{ steps.stages.outputs.docs_only }}
     why: isolation-not-needed reads it; any expression that reads the labels or the event lets a later run of a code change's head report isolation as passed without the suite (TICK-1193, TICK-1146)
   - job: changes
+    output: stack_stories
+    value: ${{ steps.stages.outputs.stack == 'true' && env.CI_FULL == 'true' }}
+    why: the stack-stories job runs only when it is 'true', and stack-verdict and full-suite accept its skip when it is 'false'; another expression can drop its cases from a full run with both green (TICK-1979)
+  - job: changes
     output: widget
     value: ${{ steps.widget.outputs.widget }}
     why: the widget job runs only when it is 'true' and full-suite accepts its skip when it is 'false'; any other expression can skip the browser and CSP checks (CI-E9) with full-suite still green, the risk widgetchanged_test.go guards in the script (TICK-836)
@@ -224,3 +247,6 @@ checks:
   - job: isolation-not-needed
     check: isolation
     why: with a fixed name, every run that skips this job (every code change) reports isolation as passed (TICK-1193)
+  - job: stack-verdict
+    check: stack
+    why: with a fixed name, a lint-only run (no ci:run or ci:full) reports stack as passed on the same commit, hides a red one and opens the merge while a full run is going (TICK-1979)
