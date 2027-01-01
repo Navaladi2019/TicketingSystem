@@ -6,6 +6,7 @@ A functional check, not a benchmark. Code: `ae2926c698` (PR #1673, `main` with S
 |---|---|
 | [e9_test.go.txt](e9_test.go.txt) | The test. It has its own small function for the level, because TICK-1357 hasn't built the real one |
 | [output.txt](output.txt) | Its output |
+| [security/e9_security_test.go.txt](security/e9_security_test.go.txt) | The Security & Multi-Tenancy Reviewer's tests: random workflows for E9-2, and a workflow started by a retried run |
 
 **To repeat:** copy the test to `internal/workflowruns/` without `.txt` and run `go test ./internal/workflowruns -run 'TestE9$' -v`.
 

@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-012-E9 · issue TICK-1357 · corrects ADR-012-A3 · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-012-E9 · issue TICK-1357 · corrects ADR-012-A3 · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>Starting a workflow again doesn't give away hidden information through the AI view</h1>
 
@@ -32,9 +32,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket. In an AI step, an AI reads the ticket and may suggest a change. The AI view shows administrators what the AI did. It must not give away information that is hidden from the person looking, such as a salary.</dd>
 <dt>Today</dt><dd>The AI view isn't built yet. While planning it we found a gap. When a workflow fails, an administrator can start it again, and it goes on from where it failed. Its page already hides where that was. The AI view would have shown that the second attempt came to the AI step, and that can tell where the first one failed.</dd>
-<dt>What's new</dt><dd>If a workflow was started again and it makes any decision on information hidden from the reader, the AI view answers "not found" for its AI work. For a workflow that simply failed, the reader still sees that the AI step was reached and when, but not how it went.</dd>
+<dt>What's new</dt><dd>If a workflow was started again, the AI view answers "not found" for its AI work to anybody from whom something on the ticket is hidden. For a workflow that simply failed, such a reader still sees that the AI step was reached and when, but not how it went, unless a hidden decision can come before the AI step.</dd>
 <dt>Who is affected</dt><dd>Administrators from whom some information on the ticket is hidden, and only for workflows that were started again. Everyone else sees what was planned before. All of this is inside one customer: no customer could see another's data.</dd>
-<dt>Risks</dt><dd>These administrators see nothing of the AI's work in a second attempt, and may need a colleague who can see every field.</dd>
+<dt>Risks</dt><dd>These administrators see nothing of the AI's work in a second attempt, and may need a colleague who can see every field. A small hint remains: if the second attempt starts another workflow, that one isn't hidden.</dd>
 <dt>How we'll know it worked</dt><dd>Tests start workflows again from different places. This reader must get the same "not found" each time. A colleague who can see everything must still get the full view.</dd>
 </dl>
 
@@ -45,12 +45,12 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>while deciding on the salary</td><td>checks "Urgent?" again, and now goes to the AI step</td><td><span class="bad">Shows that the AI step was reached</span></td></tr>
 <tr><td>after the salary decision</td><td>goes on with "Change the ticket"</td><td><span class="bad">Shows nothing</span></td></tr>
 </tbody></table>
-<p>The difference tells the reader whether the first attempt got past the salary decision. If only one of the two answers leads to a step that can fail later, that can tell whether the salary is high.</p>
+<p>The difference tells the reader whether the first attempt got past the salary decision. In this workflow, only a high salary leads to another step. So if the first attempt got past the decision and then failed, the salary must be high.</p>
 
 <h2>3. Options considered</h2>
 <table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
-<tr><td><strong>Hide the AI's work in workflows that were started again</strong></td><td><span class="good">Chosen.</span> The workflow's own page follows the same rule.</td></tr>
-<tr><td>Hide it for every failed workflow too</td><td><span class="bad">Rejected.</span> A first attempt always begins at the start. If this reader may see the AI step at all, no hidden decision comes before it, so reaching it tells nothing hidden. We would also have to change the AI's record after it is finished.</td></tr>
+<tr><td><strong>Hide the AI's work in workflows that were started again</strong></td><td><span class="good">Chosen.</span> The workflow's own page follows the same rule: for such a reader, it shows no steps of a second attempt.</td></tr>
+<tr><td>Hide it for every failed workflow too</td><td><span class="bad">Rejected.</span> A first attempt always begins at the start. If this reader may see the AI step at all, no hidden decision comes before it, so reaching it tells nothing hidden. We would also have to change the AI's record after it is finished, and today that is forbidden so that nobody can alter it.</td></tr>
 <tr><td>Change nothing</td><td><span class="bad">Rejected.</span> It leaves the gap.</td></tr>
 <tr><td>Look up the workflow's own record each time</td><td><span class="bad">Rejected.</span> We delete that record 30 days after the workflow ends, so the answer would change.</td></tr>
 </tbody></table>
@@ -60,19 +60,22 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Started again after a failure</td><td>"Not found"</td><td>Everything</td></tr>
 <tr><td>Failed, running, stopped or finished, first attempt</td><td>That the AI step was reached, when, and by which AI agent. Not how it went. "Not found" if a hidden decision can come before the AI step</td><td>Everything</td></tr>
 </tbody></table>
-<p>The AI's record gets one new yes-or-no entry: was this workflow started again? It is written once, when the AI begins. If it is missing, nobody sees the record.</p>
+<p>The AI's record gets one new yes-or-no entry: was this workflow started again? It is written once, when the AI begins. If it is missing because of a fault in our program, nobody sees the record, not even a reader who sees everything.</p>
 
 <h2>5. What changes, and what we accept</h2>
 <p>Nothing is live, so nothing has to be converted. Two tasks change: the one that writes the AI's record, and the one that builds the AI view.</p>
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
 <tr><td>Administrators with a hidden field see nothing of the AI's work in a second attempt</td><td>A customer reports it</td></tr>
-<tr><td>If a workflow failed after its AI step, they can tell that the AI had finished, but not how. We had already accepted the same for "Finished"</td><td>A customer treats a workflow's state as confidential</td></tr>
+<tr><td>If a workflow failed after its AI step, they can tell that the AI had finished, but not how. The state "Failed" on the ticket tells them. We had already accepted the same for the state "Finished", in ADR-012-A3. Security risk: low</td><td>A customer treats a workflow's state as confidential, or we add steps that run side by side. Today a workflow is at one step at a time, and our reasoning for first attempts depends on that</td></tr>
+<tr><td>If the second attempt changes the ticket at a step that isn't hidden, that change can start another workflow. That workflow and its AI work aren't hidden, and can hint at where the second attempt went. We had already accepted this for the workflow's page (in ADR-024-E4), which we delete after 30 days. The AI's record stays. Security risk: low</td><td>A customer treats a workflow's state as confidential, a new kind of step can fail because of a hidden value, or failing decisions are repeated for more than 10 minutes</td></tr>
 </tbody></table>
+<p><strong>Not covered yet:</strong> the list of AI suggestions that wait for a person. It doesn't check yet whether the AI step is hidden from the reader. We decide that separately, before that list is built.</p>
 
 <h2>6. The evidence</h2>
 <table><thead><tr><th>What we tried, with the program that decides who sees what</th><th>Before</th><th>With this correction</th></tr></thead><tbody>
 <tr><td>Can the two second attempts above be told apart?</td><td><span class="bad">Yes</span></td><td><span class="good">No</span></td></tr>
 <tr><td>A first attempt that was running, stopped, finished, or failed in two different places</td><td>The same level of detail each time</td><td>The same level of detail each time</td></tr>
 </tbody></table>
+<p>Our security reviewer also made up random workflows. In all 116 where this reader may see the AI step, the hidden information never changed whether a first attempt reached it.</p>
 <p>Not tried yet: the AI view itself and its database, because neither is built.</p>
 </main></body></html>

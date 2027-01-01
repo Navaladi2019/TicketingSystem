@@ -148,7 +148,7 @@ This amendment states the rule only. It names no table or column for the copy; T
 | **2** | Can see that the step was reached, but a mask hides something from them | 200 with `id`, `workflow_id`, `step_id`, agent and version, `created_at`, and `outcome_hidden: true`. **Nothing else** |
 | **3** | **No mask hides anything from them** | Everything in C4, plus `exit` and `applied` (`true`, `false`, or `null` for a stopped run) |
 
-- **Retried runs: [ADR-012-E9](ADR-012-E9-ai-run-of-a-retried-run.md) (PROPOSED 2027-01-01).** The AI run of a retried run is level 1 for everyone from whom any choice in the definition is hidden.
+- **Retried runs: [ADR-012-E9](ADR-012-E9-ai-run-of-a-retried-run.md) (ACCEPTED 2027-01-01).** The AI run of a retried run is level 1 for everyone from whom any choice in the definition is hidden.
 - **"No mask hides anything"** is the reader's policy with the masks computed for hidden categories (`internal/authz/category.go`), not a comparison with the type's current fields. That would open an old AI text once a hidden field is removed from the type.
 - **One function.** S39 calls ADR-024 D8's function (TICK-1677, P24-05). TICK-1357 therefore depends on TICK-1677.
 - **The list** `GET /api/v1/ai/runs?workflow_id=` applies the same per run. Level 1 rows are missing, without a count.
