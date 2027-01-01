@@ -1,0 +1,19 @@
+# Runs acceptance-s37.yml for a pull request into main that touches the S37 kit or a workflow file of it
+# (TICK-1351). Other changes on main are covered by the stack case s37_ai_models in the ci workflow.
+name: acceptance-s37-main
+
+on:
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'docs/acceptance/S37/**'
+      - 'docs/acceptance/guide/build/kits_s37.py'
+      - 'scripts/acceptance/s37*.sh'
+      - '.github/workflows/acceptance-s37*.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  s37:
+    uses: ./.github/workflows/acceptance-s37.yml

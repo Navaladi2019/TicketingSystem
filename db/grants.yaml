@@ -151,6 +151,18 @@ roles:
       tenant_secret_key: { SELECT: [tenant_id, secret_id, kek_id, secret_version], INSERT: [], DELETE: [] }
       # TICK-1664 (ADR-023 D16): a connector is switched off, its row never deleted.
       tenant_adapter: { SELECT: [], INSERT: [], UPDATE: [enabled, adapter_version, config, version, updated_at] }
+      # TICK-1348 (S37, ADR-012 D7): the AI settings, the models and the agents'
+      # versions. A model's version is fixed but for state. No DELETE.
+      tenant_ai_settings: { SELECT: [], INSERT: [], UPDATE: [opt_in, residency, turn_text_retention_days, monthly_cost_cap_micros, row_version] }
+      ai_model_config: { SELECT: [], INSERT: [], UPDATE: [state] }
+      agent_version: { SELECT: [], INSERT: [] }
+      # TICK-1348 (ADR-024-E1 E1-5, ADR-012-A3): the API stops an open run
+      # (agent_run_app_stop) and decides an open suggestion
+      # (ai_suggestion_app_decide). Never a run's exit, a text or a key.
+      agent_run: { SELECT: [], UPDATE: [status, closed_at] }
+      # Not payload, the AI's reason and inputs: TICK-1360 adds it with its check
+      # on who may read it.
+      ai_suggestion: { SELECT: [tenant_id, id, run_id, call_no, status, decided_by, decided_at, expires_at, row_version], UPDATE: [status, decided_by, decided_at] }
       # TICK-1419 (ADR-012-A1 A1-8): two-person change requests. UPDATE is the decision
       # columns only, never the keys or the stored content. No DELETE: a request is withdrawn.
       # TICK-1420: INSERT leaves out state, created_at and the decision columns, so a request
@@ -417,6 +429,20 @@ roles:
       # steps, never when it was saved or where the run came from. No DELETE:
       # the rows go with their run.
       workflow_walk_log: { SELECT: [], INSERT: [], UPDATE: [steps] }
+      # TICK-1348 (S37, ADR-012 D2, D10): the agent's run. The worker reads the
+      # configuration and writes the rest. What a run was started with, its
+      # copies of the parent's version and starters, a turn, a text, a key and a
+      # suggestion's expires_at are written by the insert alone. No DELETE.
+      tenant_ai_settings: { SELECT: [] }
+      ai_model_config: { SELECT: [] }
+      agent_version: { SELECT: [] }
+      agent_run: { SELECT: [], INSERT: [], UPDATE: [status, exit, applied_count, closed_at, usage, cost_micros, chain_head] }
+      agent_turn: { SELECT: [], INSERT: [] }
+      agent_action: { SELECT: [], INSERT: [], UPDATE: [status] }
+      ai_suggestion: { SELECT: [], INSERT: [], UPDATE: [status, decided_at] }
+      # ADR-012-E6 E6-6: the only role that reads a run's key.
+      agent_run_key: { SELECT: [], INSERT: [] }
+      agent_payload: { SELECT: [], INSERT: [] }
       tenant_admin_group: { SELECT: [] }
       tenant_auditor_group: { SELECT: [] }
       entity_definitions: { SELECT: [] }
@@ -521,6 +547,17 @@ roles:
       external_bot_proof: { SELECT: [tenant_id, proof_hash, expires_at], DELETE: [] }
       external_session: { SELECT: [tenant_id, token_hash, expires_at], DELETE: [] }
       external_login_state: { SELECT: [tenant_id, state_hash, expires_at], DELETE: [] }
+      # TICK-1348 (ADR-012-E6 E6-5, D-13-19): the AI's texts and the runs' keys,
+      # of runs whose retention is over (agent_run_purge_select). Keys only,
+      # never a text or a secret key. UPDATE sets a text to NULL, which the
+      # policies enforce. No DELETE on the four tables that keep their rows.
+      tenant_ai_settings: { SELECT: [tenant_id, turn_text_retention_days] }
+      agent_run: { SELECT: [tenant_id, id] }
+      agent_payload: { SELECT: [tenant_id, run_id, mac], DELETE: [] }
+      agent_turn: { SELECT: [tenant_id, run_id, turn_no], UPDATE: [content] }
+      ai_suggestion: { SELECT: [tenant_id, id], UPDATE: [payload] }
+      agent_action: { SELECT: [tenant_id, run_id, call_no], UPDATE: [target] }
+      agent_run_key: { SELECT: [tenant_id, run_id], DELETE: [] }
 
   # Creates its own tenant (provisioning), binds it, activates it.
   nava_onboard:

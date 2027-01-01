@@ -1,0 +1,26 @@
+meta {
+  name: S37.40 putAISettings 428: no If-Match
+  type: http
+  seq: 40
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/settings
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"opt_in": true, "residency": null, "turn_text_retention_days": 30}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('if_match_required', 428);
+}

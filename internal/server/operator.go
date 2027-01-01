@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
 	"github.com/Navaladi2019/TicketingSystem/internal/identity"
 	"github.com/Navaladi2019/TicketingSystem/internal/numberformats"
@@ -154,6 +155,8 @@ type options struct {
 	// devOrigins admits http://localhost origins in an embedding client's
 	// allowed origins (WithDevOrigins, NAVA_ENV=dev).
 	devOrigins bool
+	// ai is what the installation offers for AI (WithAI).
+	ai *settings.Installation
 	// pepper keys the request hashes of secret routes (WithFingerprintPepper).
 	pepper []byte
 	// categoriesEnabled is the ADR-015 D12 switch.
@@ -179,6 +182,10 @@ func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
 // embedding client's allowed origins. It is set when NAVA_ENV=dev and never
 // otherwise: production origins are https only (ADR-007 D13).
 func WithDevOrigins(dev bool) Option { return func(o *options) { o.devOrigins = dev } }
+
+// WithAI sets the regions, models and currency the installation offers for AI
+// (NAVA_AI_CONFIG_FILE). Without it there are none.
+func WithAI(in *settings.Installation) Option { return func(o *options) { o.ai = in } }
 
 // WithFingerprintPepper sets the pepper that the request hashes of secretRoutes
 // are keyed with, at least idempotency.MinPepperSize bytes. Without it those

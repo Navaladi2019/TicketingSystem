@@ -56,6 +56,14 @@ func cascadePaths() []Path {
 			"DELETE FROM cascade_start WHERE tenant_id = $1", TenantB),
 		{Name: "cascade_start: the same origin, record and definition in two tenants never collide", Case: "CI-10",
 			Role: "nava_worker", DB: cascadeNoCollision},
+		{Name: "cascade_start: claim the retry of tenant B's failed run from tenant A", Case: "CI-10",
+			Role: "nava_app", DB: func(ctx context.Context, cl Cluster) error {
+				rc, ok := cl.(retryClaimer)
+				if !ok {
+					return errors.New("the retry claim check is not linked: cascade_retry_isolation_test.go builds only under the integration tag")
+				}
+				return rc.RetryClaimOwnTenantOnly(ctx)
+			}},
 		{Name: "cascade: (g) two runs signalling each other on one record stop at depth 9 (ErrCascadeTooDeep, 8 writes)", Case: "CI-10",
 			Role: "nava_worker", DB: func(ctx context.Context, cl Cluster) error {
 				pp, ok := cl.(pingPonger)
@@ -73,6 +81,14 @@ func cascadePaths() []Path {
 // gives the suite's cluster the method.
 type pingPonger interface {
 	CascadePingPong(context.Context) error
+}
+
+// retryClaimer is the suite's Cluster when it can claim a retry: only the retry
+// route and test files may use cascade.ClaimRetryStart
+// (TestClaimRetryStartOnlyInItsRoute), so cascade_retry_isolation_test.go gives
+// the suite's cluster the method.
+type retryClaimer interface {
+	RetryClaimOwnTenantOnly(context.Context) error
 }
 
 // cascadeNoCollision claims tenant B's seeded key, by the same uuids, from

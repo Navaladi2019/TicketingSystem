@@ -844,6 +844,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tenant's AI models (tenant admin)
+         * @description The version in use of each model, sorted by `role`, not paged: a job has at most one model. Only a tenant admin who is a person; everyone else, an app or an AI included, gets 403.
+         */
+        get: operations["listAIModels"];
+        put?: never;
+        /**
+         * Set the model for a job (tenant admin)
+         * @description Stores version 1 of a model. Only a tenant admin who is a person; everyone else gets 403 `forbidden`, and so does a person whose token comes through a host app of any kind. Name exactly one of `base_url`, with `model`, and `installation_model`. Refusals, all 422 with `errors[].pointer`: `unknown_ai_role`; `unknown_region` for a region that `GET /api/v1/ai/model-options` does not list; `region_not_allowed` and `price_not_allowed` for a region or a price sent with `installation_model`; `price_not_allowed` also when the installation has no currency; `unknown_installation_model`; `ai_model_url_refused` when `base_url` is not a public https address on port 443 or 8443, with the same answer for a private address and for a name that can't be found; `ai_model_invalid` for anything else, such as both or neither target, only one price, or a price below 0 or above `max_price_micros`. A key can't be stored yet: a body with a `credential` other than null answers 422 `secret_store_not_available`. Any other member is 400 `unknown_field`. A job that has a model answers 409 `ai_role_taken`, also to one of two requests at the same time. A refused request writes nothing. An accepted one writes one audit entry.
+         */
+        post: operations["createAIModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one AI model and its versions (tenant admin)
+         * @description The newest version, and in `versions` the newest 100 with who made each. For the callers of `listAIModels`. An unknown id and another tenant's answer the same 404.
+         */
+        get: operations["getAIModel"];
+        /**
+         * Change an AI model (tenant admin)
+         * @description Stores the body as the model's next version. It keeps nothing: a region or a price that is left out is then unknown, also when the address did not change. A run that has started keeps the version it started with. The rules are those of `createAIModel`, with one difference for a host app: a person whose token comes through one gets 403 `forbidden` only when the `role`, the `base_url`, the `installation_model`, the region or a price would be stored differently from the current version. That includes a region or a price left out where one is stored, and an installation model that now runs in another region. Check order: the caller, the body, the model (404), the host app, `If-Match` (always required, 428 `if_match_required`; another version is 412 `version_conflict` with the current `ETag`), the address, and last whether the job has another model (409 `ai_role_taken`). A refused request writes nothing. An accepted one writes one audit entry and raises `version`, also when nothing changes.
+         */
+        put: operations["putAIModel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/model-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List what an AI model can be set to (tenant admin)
+         * @description The choices for `createAIModel` and `putAISettings`: the jobs, and the regions, models and currency of this installation. It never has the address, the provider's model name or the price of an installation model. For the callers of `listAIModels`.
+         */
+        get: operations["getAIModelOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read whether the tenant uses AI, and where (tenant admin)
+         * @description A tenant that never changed its settings has `version` 0, `opt_in` false, no `residency` and 30 days. For the callers of `listAIModels`.
+         */
+        get: operations["getAISettings"];
+        /**
+         * Switch AI on or off and choose its region (tenant admin)
+         * @description Sets `{opt_in, residency, turn_text_retention_days}`, all required. Only a tenant admin who is a person; everyone else gets 403 `forbidden`. A person whose token comes through a host app of any kind gets 403 too when the change switches `opt_in` on, or changes `residency` or `turn_text_retention_days`; switching off with the rest unchanged is allowed. With a `residency`, a run starts only with a model whose `region` is exactly that one; saving is allowed either way. A `residency` that `GET /api/v1/ai/model-options` does not list is 422 `unknown_region`, but the stored one may stay while `opt_in` is false. Other refused values are 422 `ai_settings_invalid`. `If-Match` is always required (428 `if_match_required`), `W/"0"` for the first change; another version is 412 `version_conflict` with the current `ETag`. A refused request writes nothing. An accepted one writes one audit entry. Any other member is 400 `unknown_field`.
+         */
+        put: operations["putAISettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/embedding-clients/{client_id}": {
         parameters: {
             query?: never;
@@ -1370,6 +1462,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflow-definitions/{key}/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a workflow's runs are, counted by step (tenant admin or auditor)
+         * @description Without `runs`, the answer is a WorkflowBoard: the failed runs, then the open runs of each step. With `runs`, it is a WorkflowBoardCardList: the runs behind one of those counts, oldest first.
+         *
+         *     Only runs that `getWorkflowRun` would show the caller are counted and listed. Steps the caller may not see are not named; their open runs are counted together under `hidden`. So are the open runs at a choice that depends on a field hidden from the caller, also after they left it, and open runs that retry a failed one if any choice in their version is hidden. A failed run counts under `failed` only.
+         *
+         *     Staff who are neither tenant admin nor auditor get 403. An unknown key, a key with only a draft, another tenant's key and a version the workflow doesn't have give the same 404.
+         */
+        get: operations["getWorkflowBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflow-runs/{id}": {
         parameters: {
             query?: never;
@@ -1406,6 +1522,26 @@ export interface paths {
          * @description From then on the run writes nothing. Changes it already made stay, and a stopped run can't be resumed or retried. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run that has already ended is 409 `run_closed`, and nothing changes. The stop writes one audit entry, `stop` on `workflow_run`, with the person, the run and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and writes nothing more.
          */
         post: operations["stopWorkflowRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflow-runs/{id}:retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry a failed workflow run (tenant admin, a person)
+         * @description Starts a new run at the step where this one failed, on the same version of the workflow, and answers with the new run. A change that the failed run had already saved isn't made again. An account that isn't a person, and anyone who isn't a tenant admin, gets 403 before the run is looked up; then the 404 is that of `getWorkflowRun`. A run can be retried once. The 409 codes, in the order they are checked: `not_retryable` (the run didn't fail, or can't be retried), `already_retried`, `workflow_off` (the workflow is switched off). A 409 doesn't say more than its code, and nothing changes. The retry writes one audit entry, `retry` on `workflow_run`, with the person, both runs and the record. There is no request body. `Idempotency-Key` is required: a retry with the same key returns the first answer and starts nothing more.
+         */
+        post: operations["retryWorkflowRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1924,6 +2060,146 @@ export interface components {
         };
         AdapterList: {
             items: components["schemas"]["Adapter"][];
+        };
+        /** @description A whole model: `role` is required, and what is left out or null is empty. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        AIModelRequest: {
+            /** @description The job, from `roles` of the options. */
+            role?: string;
+            /**
+             * @description The only one, and the default.
+             * @enum {string}
+             */
+            adapter?: "ai.openai_compatible";
+            /** @description The API root at your own provider, such as `https://models.example.com/v1`, without credentials, query or fragment. At most 2048 characters. */
+            base_url?: string | null;
+            /** @description The provider's name for the model, at most 256 characters. Required with `base_url`, refused without. */
+            model?: string | null;
+            /** @description The name of one of the installation's models. */
+            installation_model?: string | null;
+            /** @description Only with `base_url`: the region your administrator declares for that address. We don't verify it. */
+            region?: string | null;
+            /**
+             * Format: int64
+             * @description Only with `base_url`, and only together with `price_output_micros`: millionths of the installation's currency per million tokens read. Left out is unknown, 0 is free.
+             */
+            price_input_micros?: number | null;
+            /**
+             * Format: int64
+             * @description The same for tokens written.
+             */
+            price_output_micros?: number | null;
+        };
+        AIPerson: {
+            /** Format: uuid */
+            id: string;
+            /** @description Null when the directory has no name. */
+            display_name: string | null;
+        };
+        /** @description One version of a model. */
+        AIModel: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
+            role: string;
+            adapter: string;
+            base_url: string | null;
+            model: string | null;
+            installation_model: string | null;
+            /** @description Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's. */
+            region: string | null;
+            /**
+             * Format: int64
+             * @description Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+             */
+            price_input_micros: number | null;
+            /**
+             * Format: int64
+             * @description The same for tokens written.
+             */
+            price_output_micros: number | null;
+            /**
+             * @description `active` is the version new runs use.
+             * @enum {string}
+             */
+            state: "active" | "superseded";
+            created_by: components["schemas"]["AIPerson"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description The newest version of a model, and its history. */
+        AIModelDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            version: number;
+            role: string;
+            adapter: string;
+            base_url: string | null;
+            model: string | null;
+            installation_model: string | null;
+            /** @description Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's. */
+            region: string | null;
+            /**
+             * Format: int64
+             * @description Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+             */
+            price_input_micros: number | null;
+            /**
+             * Format: int64
+             * @description The same for tokens written.
+             */
+            price_output_micros: number | null;
+            /**
+             * @description `active` is the version new runs use.
+             * @enum {string}
+             */
+            state: "active" | "superseded";
+            created_by: components["schemas"]["AIPerson"];
+            /** Format: date-time */
+            created_at: string;
+            /** @description The newest first, at most 100. */
+            versions: components["schemas"]["AIModel"][];
+        };
+        AIModelList: {
+            items: components["schemas"]["AIModel"][];
+        };
+        AIModelOptions: {
+            roles: string[];
+            regions: string[];
+            installation_models: components["schemas"]["AIInstallationModel"][];
+            /** @description The ISO 4217 code of every price. Null when the installation has none: prices are then refused. */
+            currency: string | null;
+            /**
+             * Format: int64
+             * @description The highest price accepted.
+             */
+            max_price_micros: number;
+        };
+        AIInstallationModel: {
+            name: string;
+            /** @description Null when the installation states none. */
+            region: string | null;
+        };
+        /** @description All required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
+        PutAISettingsRequest: {
+            opt_in?: boolean;
+            /** @description The one region AI may run in; null is no restriction. */
+            residency?: string | null;
+            /** @description How long the text of AI runs is kept, 0 to 36500 days. */
+            turn_text_retention_days?: number;
+        };
+        AISettings: {
+            /** @description No AI runs while it is false. */
+            opt_in: boolean;
+            /** @description The one region AI may run in; null is no restriction. */
+            residency: string | null;
+            turn_text_retention_days: number;
+            /**
+             * Format: int64
+             * @description For `If-Match`; 0 when the tenant never changed its settings.
+             */
+            version: number;
         };
         ChainReseed: {
             /**
@@ -2787,6 +3063,16 @@ export interface components {
             result: components["schemas"]["WorkflowRunResult"];
             /** @description Whether the caller may open the run with `getWorkflowRun`. */
             can_open: boolean;
+            /**
+             * Format: uuid
+             * @description The id of the failed run that this one retries, or null.
+             */
+            retry_of: string | null;
+            /**
+             * Format: date-time
+             * @description When the run started, for a tenant admin or an auditor; null for other staff.
+             */
+            started_at: string | null;
         };
         /** @description Deliberately unconstrained here: the server resolves the entity type first (404), then reads `{data}` and answers 422 `record_invalid`. */
         CreateRecordRequest: {
@@ -3238,6 +3524,89 @@ export interface components {
                 /** Format: date-time */
                 updated_at: string;
             } | null;
+            failed_runs: components["schemas"]["WorkflowRunCountOrNull"];
+        };
+        WorkflowRunCount: {
+            /** @description Null when not every run was counted. */
+            count: number | null;
+            /** @description True when there are more runs than the server reads for a count. */
+            not_all_counted: boolean;
+        };
+        /** @description A count of runs. In `failed_runs`, the `failed` of the workflow's board, null for a key that has only a draft. In `hidden`, the runs at steps the caller may not see, null when there is nothing hidden. */
+        WorkflowRunCountOrNull: {
+            /** @description Null when not every run was counted. */
+            count: number | null;
+            not_all_counted: boolean;
+        } | null;
+        WorkflowBoard: {
+            workflow: {
+                key: string;
+                /** @description Null when the current version has no name; show the key. */
+                name: string | null;
+                current_version: number;
+            };
+            failed: components["schemas"]["WorkflowRunCount"];
+            /** @description The steps of the current version, or of the one in `version`, in the order of the definition, also those without a run. Then steps that only other versions have, if runs are at them, newest version first. */
+            steps: components["schemas"]["WorkflowBoardStep"][];
+            hidden: components["schemas"]["WorkflowRunCountOrNull"];
+        };
+        WorkflowBoardStep: {
+            /**
+             * Format: uuid
+             * @description The value for the parameter `runs`.
+             */
+            id: string;
+            key: string;
+            label: string | null;
+            /** @description Whether the current version has the step. */
+            in_current_version: boolean;
+            /** @description The version that `key` and `label` are from. */
+            version: number;
+            runs: components["schemas"]["WorkflowRunCount"];
+        };
+        WorkflowBoardCardList: {
+            items: components["schemas"]["WorkflowBoardCard"][];
+            /** @description Absent on the last page. */
+            next_cursor?: string;
+        };
+        WorkflowBoardCard: {
+            /**
+             * Format: uuid
+             * @description The run.
+             */
+            id: string;
+            record: {
+                /** @description The entity type key. */
+                entity: string;
+                /** Format: uuid */
+                id: string;
+                number: string;
+                /** @description Null when the caller may not read it. */
+                title: string | null;
+            };
+            /** @enum {string} */
+            state: "running" | "waiting" | "failed";
+            /** @description True when the workflow engine keeps failing to continue the run. */
+            needs_attention: boolean;
+            /**
+             * Format: date-time
+             * @description When an open run reached the step; null under `hidden`, for a failed run and when it isn't known.
+             */
+            since: string | null;
+            /**
+             * Format: date-time
+             * @description When a failed run ended; null for an open run, and when it is hidden from the caller.
+             */
+            ended_at: string | null;
+            /** @description The `failure` of `getWorkflowRun`, with the label of the step. */
+            failure: {
+                code: string;
+                /** @description The key of the step. */
+                step: string;
+                label: string | null;
+                /** @description False when the run failed at this step or after it. */
+                exact: boolean;
+            } | null;
         };
         WorkflowDefinitionPerson: {
             /** Format: uuid */
@@ -3383,10 +3752,10 @@ export interface components {
              */
             ended_at: string | null;
             /**
-             * @description What started the run; `workflow` for another workflow's step.
+             * @description What started the run; `workflow` for another workflow's step, `retry` for a run that retries a failed one.
              * @enum {string}
              */
-            started_by: "record.created" | "record.updated" | "date.due" | "workflow";
+            started_by: "record.created" | "record.updated" | "date.due" | "workflow" | "retry";
             /** @description True while the organization is suspended. */
             on_hold: boolean;
             /** @description True for a person who is a tenant admin, while the run is open. */
@@ -3406,7 +3775,29 @@ export interface components {
                 /** @description False when the run failed at this step or after it. */
                 exact: boolean;
             } | null;
+            /** @description Whether the run can be retried. Null for a run that didn't fail. */
+            retry: {
+                /** @description True when the caller could retry the run now with `retryWorkflowRun`. */
+                allowed: boolean;
+                /**
+                 * @description The first check that refuses a retry. `loop_limit`: the run was stopped because workflows kept starting each other. `ai_step`: the retry would start at an AI step that had already begun. `applied_unknown`: what an AI step did isn't known. `other`: the step, the workflow or its version isn't known. `ai_step` and `applied_unknown` are not sent yet. Null when no check refuses, also when only the caller's role is in the way; and, when `failure` is null, instead of the first four.
+                 * @enum {string|null}
+                 */
+                reason: "loop_limit" | "ai_step" | "applied_unknown" | "other" | "already_retried" | "workflow_off" | null;
+            } | null;
+            retry_of: components["schemas"]["WorkflowRunLink"];
+            retried_by: components["schemas"]["WorkflowRunLink"];
         };
+        /** @description In `retry_of`, the failed run that this one retries; in `retried_by`, the run that retries this one. Null when there is none. */
+        WorkflowRunLink: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date-time
+             * @description Null once the run was deleted, 30 days after it ended.
+             */
+            started_at: string | null;
+        } | null;
         WorkflowRunStep: {
             key: string;
             label: string | null;
@@ -5337,6 +5728,251 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    listAIModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The models. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    createAIModel: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelRequest"];
+            };
+        };
+        responses: {
+            /** @description The model, at version 1. */
+            201: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModel"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAIModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The model's id. Anything that is not an id answers 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The model. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putAIModel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The model's id. Anything that is not an id answers 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIModelRequest"];
+            };
+        };
+        responses: {
+            /** @description The new version. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModel"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAIModelOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIModelOptions"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAISettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISettings"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    putAISettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428. */
+                "If-Match"?: string;
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAISettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings after the write. */
+            200: {
+                headers: {
+                    /** @description Weak ETag of the version, `W/"<version>"`. */
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AISettings"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            /** @description The `If-Match` version is not the current one; the current `ETag` is in the header. */
+            412: {
+                headers: {
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getEmbeddingClient: {
         parameters: {
             query?: never;
@@ -6623,6 +7259,45 @@ export interface operations {
             501: components["responses"]["Problem"];
         };
     };
+    getWorkflowBoard: {
+        parameters: {
+            query?: {
+                /** @description Only the runs of this version. */
+                version?: number;
+                /** @description `failed`, `hidden` or the id of a step: list the runs of that entry. A step id that isn't an entry of the caller's board, for whatever reason, gives an empty list, and so does `hidden` when it is null there. Any other word is a 400. */
+                runs?: string;
+                /** @description Only with `runs`; ignored without it. */
+                limit?: number;
+                /** @description Only with `runs`; ignored without it. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The definition key, `^[a-z][a-z0-9_]{1,40}$`. A malformed key cannot exist: a read answers 404, a publish 422. */
+                key: components["parameters"]["WorkflowDefinitionKey"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts, or with `runs` one page of runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowBoard"] | components["schemas"]["WorkflowBoardCardList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
     getWorkflowRun: {
         parameters: {
             query?: never;
@@ -6667,6 +7342,39 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The run, now stopped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowRun"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    retryWorkflowRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The run id. Its shape is not checked here, an id that cannot exist is a 404. */
+                id: components["parameters"]["WorkflowRunID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new run. Its `state` is `unknown` until it has started. */
             200: {
                 headers: {
                     [name: string]: unknown;

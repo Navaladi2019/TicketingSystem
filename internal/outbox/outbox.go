@@ -102,7 +102,8 @@ var kindPattern = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,99}$`)
 func ValidKind(s string) bool { return kindPattern.MatchString(s) }
 
 // InterpreterKind is the workflow type of the workflow interpreter. Its
-// starts go through EnqueueStart only, under a cascade.Claim (A5-6).
+// starts go through EnqueueStart under a cascade.Claim (A5-6), or through
+// EnqueueRetryStart under a cascade.RetryClaim (ADR-024 D9).
 const InterpreterKind = "nava.interpreter"
 
 // InterpreterSignalKind is the one signal name the interpreter listens on
@@ -283,7 +284,7 @@ func lockAtVersion(ctx context.Context, tx pgx.Tx, record uuid.UUID, version int
 }
 
 // EnqueueStart is the only way to enqueue a start of InterpreterKind (ADR-001
-// A5-6). c must be claimed (cascade.ClaimStart returned claimed = true) in
+// A5-6) but the retry of a failed run (EnqueueRetryStart). c must be claimed (cascade.ClaimStart returned claimed = true) in
 // tx; the row takes c.OutboxID() as its id, so the cascade_start row names
 // it. e must be a start of InterpreterKind on c's record.
 //
@@ -648,6 +649,9 @@ type enqueueOpts struct {
 	by uuid.UUID
 	// cause writes the row's workflow_cause row in tx (D-3-29).
 	cause bool
+	// retry is the claim of a start that retries a failed run; nil for every
+	// other row. Only with it may the payload have StartStepKey.
+	retry *cascade.RetryClaim
 }
 
 // enqueue is EnqueueAtVersion, EnqueueStart and EnqueueSignal; lock locks
@@ -657,7 +661,7 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 	if e.Causation.Depth > config.CascadeDepthLimit {
 		return uuid.Nil, false, fmt.Errorf("%w: depth %d, limit %d", ErrCascadeTooDeep, e.Causation.Depth, config.CascadeDepthLimit)
 	}
-	payload, err := validate(e)
+	payload, err := validate(e, o.retry != nil)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
@@ -718,7 +722,12 @@ func enqueue(ctx context.Context, tx pgx.Tx, e Entry, o enqueueOpts, lock func()
 		if err != nil {
 			return uuid.Nil, false, err
 		}
-		if _, err := tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition, by, e.Causation.Depth == 0, runs); err != nil {
+		if o.retry != nil {
+			err = insertRetryRef(ctx, tx, *o.retry)
+		} else {
+			_, err = tx.Exec(ctx, insertRefSQL, tenant, id, e.RecordID, t.Kind, o.definition, by, e.Causation.Depth == 0, runs)
+		}
+		if err != nil {
 			return uuid.Nil, false, fmt.Errorf("outbox: insert workflow_ref: %w", err)
 		}
 	}
@@ -749,8 +758,9 @@ func startVersion(kind string, payload json.RawMessage) (*uuid.UUID, error) {
 }
 
 // validate checks everything that needs no database, and returns the payload
-// to store.
-func validate(e Entry) (json.RawMessage, error) {
+// to store. retry says that e starts a retried run, whose payload names its start
+// step; no other start's may.
+func validate(e Entry, retry bool) (json.RawMessage, error) {
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: "+format, append([]any{ErrInvalidEntry}, args...)...)
 	}
@@ -816,8 +826,8 @@ func validate(e Entry) (json.RawMessage, error) {
 		return nil, err
 	}
 	if e.Kind == InterpreterKind {
-		if _, step, err := SplitRetryStart(payload); err != nil || step != uuid.Nil {
-			return nil, invalid("no entry point enqueues the start of a retried run")
+		if _, step, err := SplitRetryStart(payload); err != nil || (step != uuid.Nil) != retry {
+			return nil, invalid("the start of a retried run goes through EnqueueRetryStart, and only that names a start step")
 		}
 	}
 	return payload, nil
@@ -875,8 +885,8 @@ func SplitRetryStart(p json.RawMessage) (json.RawMessage, uuid.UUID, error) {
 // ValidateKindPayload is ValidatePayload plus the per-kind allow-list
 // (AR-041): a row of a kind kindPayloadKeys lists carries exactly its keys,
 // no more and no fewer. Every Enqueue function and the relay apply it. An
-// InterpreterKind start may also carry StartStepKey, which no Enqueue function
-// accepts: a retried run gets an entry point of its own (S88).
+// InterpreterKind start may also carry StartStepKey, which only
+// EnqueueRetryStart writes.
 // Like ValidatePayload, the error names no key.
 func ValidateKindPayload(kind string, p json.RawMessage) error {
 	if err := ValidatePayload(p); err != nil {

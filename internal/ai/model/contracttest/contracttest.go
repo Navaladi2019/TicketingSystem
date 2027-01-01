@@ -22,12 +22,14 @@ type Factory func(t *testing.T, steps ...fake.Step) (model.Provider, model.Model
 func Run(t *testing.T, newProvider Factory) {
 	t.Helper()
 	request := func(ref model.ModelRef) model.ChatRequest {
-		ref.Price = model.Price{Input: 1_000_000, Output: 2_000_000}
+		ref.Price = &model.Price{Input: 1_000_000, Output: 2_000_000}
 		return model.ChatRequest{Model: ref, Messages: []model.Message{
 			{Role: model.RoleSystem, Text: "Triage the ticket."},
 			{Role: model.RoleUser, Text: "The printer <3rd floor> is on fire"},
 		}}
 	}
+	// free is the usage of a call that was never sent or got an error status.
+	free := model.Usage{CostMicros: new(int64)}
 	wantCode := func(t *testing.T, resp model.ChatResponse, err error, code model.ErrorCode) {
 		t.Helper()
 		pe, ok := errors.AsType[*model.ProviderError](err)
@@ -51,11 +53,30 @@ func Run(t *testing.T, newProvider Factory) {
 		}
 		want := model.ChatResponse{
 			Message: model.Message{Role: model.RoleAssistant, Text: "hardware"},
-			Usage:   model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: 114},
+			Usage:   model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: new(int64(114))},
 			Finish:  model.FinishStop,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("response = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("cost is unknown without a price and 0 when free", func(t *testing.T) {
+		t.Parallel()
+		for _, c := range []struct {
+			price *model.Price
+			cost  *int64
+		}{{nil, nil}, {&model.Price{}, new(int64(0))}} {
+			p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Text: "hardware", InputTokens: 100, OutputTokens: 7}})
+			req := request(ref)
+			req.Model.Price = c.price
+			got, err := p.Chat(t.Context(), req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := (model.Usage{InputTokens: 100, OutputTokens: 7, CostMicros: c.cost}); !reflect.DeepEqual(got.Usage, want) {
+				t.Errorf("price %v: usage = %+v, want %+v", c.price, got.Usage, want)
+			}
 		}
 	})
 
@@ -66,7 +87,7 @@ func Run(t *testing.T, newProvider Factory) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if u := got.Usage; !u.Estimated || u.InputTokens == 0 || u.OutputTokens == 0 || u.CostMicros == 0 {
+		if u := got.Usage; !u.Estimated || u.InputTokens == 0 || u.OutputTokens == 0 || u.CostMicros == nil || *u.CostMicros == 0 {
 			t.Errorf("usage = %+v, want non-zero estimates", u)
 		}
 	})
@@ -78,7 +99,7 @@ func Run(t *testing.T, newProvider Factory) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := (model.Usage{InputTokens: 100, OutputTokens: 2, CostMicros: 104, Estimated: true}); got.Usage != want {
+		if want := (model.Usage{InputTokens: 100, OutputTokens: 2, CostMicros: new(int64(104)), Estimated: true}); !reflect.DeepEqual(got.Usage, want) {
 			t.Errorf("usage = %+v, want %+v", got.Usage, want)
 		}
 	})
@@ -172,9 +193,24 @@ func Run(t *testing.T, newProvider Factory) {
 			if code == model.CodeSchema && got.Usage.InputTokens == 0 {
 				t.Error("a malformed answer reported no usage")
 			}
+			if code != model.CodeSchema && !reflect.DeepEqual(got.Usage, free) {
+				t.Errorf("usage = %+v, want none, at a cost of 0", got.Usage)
+			}
 			wantCode(t, got, err, code)
 		})
 	}
+
+	t.Run("error without a price", func(t *testing.T) {
+		t.Parallel()
+		p, ref := newProvider(t, fake.Step{Reply: fake.Reply{Error: model.CodeRateLimited}})
+		req := request(ref)
+		req.Model.Price = nil
+		got, err := p.Chat(t.Context(), req)
+		if got.Usage != (model.Usage{}) {
+			t.Errorf("usage = %+v, want none, at an unknown cost", got.Usage)
+		}
+		wantCode(t, got, err, model.CodeRateLimited)
+	})
 
 	// No step is scripted, so a request that is sent fails the test.
 	t.Run("refused before sending", func(t *testing.T) {
@@ -183,6 +219,9 @@ func Run(t *testing.T, newProvider Factory) {
 		req := request(ref)
 		req.MaxOutputTokens = model.MaxOutputTokens + 1
 		got, err := p.Chat(t.Context(), req)
+		if !reflect.DeepEqual(got.Usage, free) {
+			t.Errorf("usage = %+v, want none, at a cost of 0", got.Usage)
+		}
 		wantCode(t, got, err, model.CodeBadRequest)
 		req = request(ref)
 		req.Messages[1].Text = strings.Repeat("word ", model.MaxInputTokens)

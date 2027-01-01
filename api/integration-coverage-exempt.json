@@ -82,10 +82,16 @@
   "listRecordRuns": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   },
+  "getWorkflowBoard": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
   "getWorkflowRun": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
   },
   "stopWorkflowRun": {
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "retryWorkflowRun": {
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
   },
   "checkWorkflowDefinitionDraft": {
@@ -388,5 +394,40 @@
   "listExternalConnections": {
     "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
     "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database, which an integration test against a database never is."
+  },
+  "listAIModels": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "createAIModel": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getAIModel": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putAIModel": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getAIModelOptions": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "getAISettings": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
+  },
+  "putAISettings": {
+    "429": "Not asserted here: the limiter is route-agnostic; internal/server/ratelimit_test.go and write_chain_test.go drive it.",
+    "500": "Needs an internal failure (a dependency error mid-request); not caused through the handler against a healthy database.",
+    "501": "The operation is implemented; 501 is the generated default for an unimplemented operation, or nava-core started without a database or cursor keys, which an integration test against a database never is."
   }
 }

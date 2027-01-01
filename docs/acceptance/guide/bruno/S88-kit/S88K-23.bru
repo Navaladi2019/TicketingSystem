@@ -1,0 +1,47 @@
+meta {
+  name: S88K.23 Checks 1 and 2: the last of 33 tickets, which start one run each
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S88 {{s88k_run}} private 33",
+      "flow": "board",
+      "queue": "lab"
+    }
+  }
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  const all = [[null, true], [null, false], [null, false], ["desk", true], ["desk", true], ["desk", true], ["desk", true], ["desk", true], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["desk", false], ["lab", true], ["lab", true], ["lab", false], ["lab", false], ["lab", false], ["lab", false], ["lab", false], ["lab", false], ["lab", false]];
+  for (const [i, [q, mine]] of all.entries()) {
+    const r = await N.send({ url: N.url('{{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}'), method: 'POST', headers: { Authorization: 'Bearer ' + N.v('admin_a_token'), 'Content-Type': 'application/json', 'Idempotency-Key': `s88-${N.v('s88k_run')}-board-${i}` },
+      data: JSON.stringify({ data: { title: `S88 ${N.v('s88k_run')} ${mine ? 'board' : 'private'} ${String(i + 1).padStart(2, '0')}`, flow: 'board', ...(mine ? { team: N.v('s88k_auditors') } : {}), ...(q ? { queue: q } : {}) } }) });
+    if (r.status !== 201) throw new Error('ticket ' + (i + 1) + ': HTTP ' + r.status);
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}
+
+docs {
+  Creates the others first, in the script before the request: 3 whose run fails, 20 and 10 that wait. The auditor may read those named `board`, not those named `private`.
+}

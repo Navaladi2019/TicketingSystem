@@ -89,6 +89,18 @@ export function ForbiddenState({ admin = false, tenant = "", exit }: { admin?: b
   )
 }
 
+/** 403 for an auditor on an admin page other than the two they read (TICK-1970). */
+export function AuditorForbiddenState() {
+  const t = useT()
+  return (
+    <StatePanel testId="state-forbidden" icon={<ShieldAlertIcon className="size-10" />} title={t("state.forbidden.auditor.title")} body={t("state.forbidden.auditor.body")} alert>
+      <Button variant="outline" className="h-11" render={<Link to={"/admin/audit" as never} />}>
+        {t("state.forbidden.auditor.action")}
+      </Button>
+    </StatePanel>
+  )
+}
+
 /** Sign-in could not finish (a failed callback, or a token bound to several tenants): not "session ended". */
 export function SignInErrorState({ error, tenant, onSignIn }: { error: "callback" | "organization" | "config" | "refused"; tenant?: string | null; onSignIn: () => void }) {
   const t = useT()
