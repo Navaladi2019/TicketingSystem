@@ -4,7 +4,7 @@ id: PLAN-024-A2
 title: Implementing ADR-024-A2 (one page with all workflow activity on a ticket, and the workflow's name in the ticket's history)
 adr: "[[ADR-024-A2-all-workflow-activity-on-a-ticket]] (ACCEPTED 2027-01-01, TICK-1994; PR #1676, `main` at `7147b40ef9`)"
 issue: TICK-2006
-status: PROPOSED (waits for the Solution Architect's PLAN VERDICT on TICK-2006)
+status: APPROVED (2027-01-01, PLAN VERDICT by the Solution Architect on TICK-2006, two corrections folded into the tasks)
 date: 2027-01-01
 owner: Technical Lead
 ---
@@ -64,14 +64,14 @@ flowchart LR
 | **D-24A2-6** | **04 waits for 03, not only for its contract.** The page needs the SDK that 03 generates, and there is one Frontend Engineer. Working beside 03 would save about one run and risk a second one. |
 | **D-24A2-7** | **No grooming meeting** (as D-31-8): three reviewers checked the design twice, and the CTO ruled on it. Fresh readers checked the story and tasks 01 to 04 and found no blocker; the gaps that change what is built are closed in the texts. 03, 04 and 05 are compared with the code again before the story leaves `backlog`. |
 
-## For the Solution Architect to confirm
+## Confirmed by the Solution Architect
 
-The ADR leaves these open. The tasks are written with the answers below.
+PLAN VERDICT: APPROVED on 2027-01-01 (TICK-2006). The ADR leaves these open; all seven answers are confirmed. Two corrections are in the tasks: "Runs it started" leaves out retries (TICK-2008, TICK-2011), and a page of runs is read without a query per run (TICK-2010).
 
-| # | Question | Answer in the tasks |
+| # | Question | Answer |
 |---|---|---|
 | **Q1** | May 02 wait for S39 too, which delays the first saved links? | Yes, for the reason in D-24A2-2 |
-| **Q2** | What does `started_by_run` say for a retry? | The run that started the first try, because A2-2 copies it. `started_by` stays `retry`, and the page shows both |
+| **Q2** | What does `started_by_run` say for a retry? | The run that started the first try, because A2-2 copies it. `started_by` stays `retry`, and the page shows both. The starter's card lists only the first try |
 | **Q3** | Which shape has `workflow.step` in the history? | `{key, label}`, as in `started_by_run` |
 | **Q4** | Which answers do Stop and Retry give? They return the same run object. | They gain `started_by_run` too |
 | **Q5** | Which codes do wrong parameters get? | 400 `validation_failed` for `detail`, `limit` and `source`; 400 `invalid_cursor` for a cursor of another query |
@@ -99,6 +99,17 @@ The ADR leaves these open. The tasks are written with the answers below.
 | Migrations, permission and isolation lists, API definitions | 02, 03 | nearly every story; shared only as `branching-strategy.md` allows |
 
 In bold: open now. The others are in `backlog`. The Technical Lead compares the lists again before 02 starts and before the story branch is created.
+
+## Approvals and the main workflow (ADR-032, ADR-034)
+
+The owner asked on 2027-01-01 whether approvals on tickets (TICK-1997, ADR-032) matter here. Checked against ADR-032 at `f1ee8b10a91` (PROPOSED) and ADR-034 at `dc5cdc03b80` (ACCEPTED, not merged). **Nothing in S121 changes, and it doesn't wait for them.**
+
+| Point | What it means |
+|---|---|
+| The step `request_approval` | It appears on the page as one more step with its way out, because the page shows steps with the run page's code. Who decided, shown on the run page, comes with part 2 of ADR-034 |
+| The last approval moves the ticket (ADR-032 D3) | A person makes that change, not the workflow. The history names the person, and the page doesn't list the change under the run |
+| Who may see the step | The story that builds the step must declare what it reads (`steptype.Type.Reads`). Without that, `visibility` hides the steps after it, and the workflow's links, from everyone |
+| Same code | `internal/records/pipeline`, `internal/outbox` and the ticket page. Building the approval step starts after S82. Their plans list TICK-2009 as a neighbour, and no story that changes these files is open beside it |
 
 ## The cut
 
