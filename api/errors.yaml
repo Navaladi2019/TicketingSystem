@@ -532,6 +532,10 @@ codes:
     status: 409
     title: Job already has a model
     detail: Another model already does this job. Change that model, or choose another job. Nothing was written.
+  - code: agent_installed
+    status: 409
+    title: An AI agent is installed
+    detail: While an AI agent is installed, one administrator can't change which AI service gets the ticket text. Uninstall the agent, change the model, and install the agent again. Nothing was written.
   - code: run_closed
     status: 409
     title: Run already ended
