@@ -19,6 +19,14 @@ import (
 // its own.
 const AgentWorkflowType = "nava.agent"
 
+const (
+	// AgentPin names the versions of the agent host that a run starts on, and
+	// must finish on: the add-on's and ADK's (docs/pins.md).
+	AgentPin = "gadk1.0.0-adk2.8.0"
+	// AgentTaskQueue is this pin's queue. temporal-server/authz knows it.
+	AgentTaskQueue = "nava-agent-" + AgentPin
+)
+
 // AgentWakeSignal tells a waiting agent to read its rows again. Its body is an
 // outbox.Delivery with the payload {}.
 const AgentWakeSignal = "nava.agent.wake"

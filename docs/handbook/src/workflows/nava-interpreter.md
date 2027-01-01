@@ -4,7 +4,7 @@ section: workflows
 status: delivered
 build: production
 workflows: [nava.interpreter]
-activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, await_tenant_active, nava.workflow_ref.Close]
+activities: [nava.interpreter.NextStep, nava.interpreter.ApplyStep, nava.interpreter.StartAgent, nava.interpreter.AgentOutcome, nava.interpreter.EndAgent, await_tenant_active, nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A5, ADR-003, ADR-010, ADR-012, ADR-013-A2, ADR-016, ADR-019, ADR-021, ADR-021-E1, ADR-024, ADR-024-E2]
 invariants: [I2, I6, I7, I9]
 stories: [S11b, S36, S63, S77, S78, S67, S90, S89]
@@ -248,6 +248,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | `NextStep` | `nava.interpreter.NextStep` | 10 s | `ActivityRetryPolicy()`: initial 1 s, coefficient 2, max interval 1 min, 10 attempts | `workflow.go:20`, `workflow.go:27-42` |
 | `ApplyStep` | `nava.interpreter.ApplyStep` | 10 s | same | same |
+| `StartAgent`, `AgentOutcome`, `EndAgent`, for an AI step | `nava.interpreter.StartAgent` and so on | 10 s | same | `agentstep.go` |
 | `AwaitTenantActive` | `await_tenant_active` | 10 s | initial 1 s, coefficient 2, max interval 5 min, 2^30 attempts: no practical end | `hold.go` |
 | `CloseWorkflowRef`, at the end step | `nava.workflow_ref.Close` | 30 s | SDK default | `internal/workerguard/workflowref.go:179-184` |
 | `CloseWorkflowRef`, for a failed or cancelled run (S36) | same | 10 s | `ActivityRetryPolicy()`, on a disconnected context | `workflow.go:144-159` |

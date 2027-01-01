@@ -586,6 +586,27 @@ func (r Runs) Outcome(ctx context.Context, parentID string, step uuid.UUID) (exi
 	return exit, err
 }
 
+// End ends the agent that the step of the interpreter run parentID started as
+// failed, unless it has ended, and returns its path. The parent calls it once
+// the agent's workflow has ended or could not start (ADR-012-A3 P9).
+func (r Runs) End(ctx context.Context, parentID string, step uuid.UUID) (workerguard.Exit, error) {
+	tenant, _, ok := workerguard.InterpreterRunOf(parentID)
+	if !ok {
+		return "", workerguard.NoRow()
+	}
+	run := RunRef{Tenant: tenant}
+	if err := r.tx(ctx, tenant, func(tx pgx.Tx) error {
+		found, _, err := runByKey(ctx, tx, &run, workerguard.AgentRunKey(parentID, step))
+		if err == nil && !found {
+			err = workerguard.NoRow()
+		}
+		return err
+	}); err != nil {
+		return "", err
+	}
+	return r.Finish(ctx, run, true)
+}
+
 func storedExit(ctx context.Context, tx pgx.Tx, sql string, args ...any) (workerguard.Exit, error) {
 	var (
 		exit  *string

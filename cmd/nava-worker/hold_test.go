@@ -73,7 +73,7 @@ func TestEveryActivityIsHeldOrExempt(t *testing.T) {
 		}
 	}
 	slices.Sort(held)
-	if want := []string{interp.ApplyStepActivity, interp.NextStepActivity}; !slices.Equal(held, want) {
+	if want := []string{interp.ApplyStepActivity, interp.NextStepActivity, interp.StartAgentActivity}; !slices.Equal(held, want) {
 		t.Errorf("held %v, want %v", held, want)
 	}
 }

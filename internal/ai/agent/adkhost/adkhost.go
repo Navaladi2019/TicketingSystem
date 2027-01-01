@@ -21,11 +21,10 @@ import (
 )
 
 const (
-	// Pin names the versions a run started on, and must finish on: the add-on's
-	// and ADK's (docs/pins.md). temporal-server/authz knows the queue.
-	Pin = "gadk1.0.0-adk2.8.0"
+	// Pin is the pin this code runs.
+	Pin = workerguard.AgentPin
 	// TaskQueue is this pin's queue.
-	TaskQueue = "nava-agent-" + Pin
+	TaskQueue = workerguard.AgentTaskQueue
 )
 
 // The activities. The model's is googleadk.InvokeModelActivityName.

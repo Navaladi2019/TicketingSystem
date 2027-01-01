@@ -372,8 +372,8 @@ func TestHeldActivitiesCheckFirst(t *testing.T) {
 			}
 		})
 	}
-	if n != 2 {
-		t.Errorf("%d activities are declared held, want NextStep and ApplyStep", n)
+	if n != 3 {
+		t.Errorf("%d activities are declared held, want NextStep, ApplyStep and StartAgent", n)
 	}
 }
 

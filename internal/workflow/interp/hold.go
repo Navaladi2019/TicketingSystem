@@ -109,7 +109,7 @@ func (a *Activities) AwaitTenantActive(ctx context.Context) error {
 	return errNotActive
 }
 
-// executeStep runs the NextStep or ApplyStep activity on ref and decodes its
+// executeStep runs the NextStep, ApplyStep or StartAgent activity on ref and decodes its
 // result into out (nil for none). When the step was refused because the
 // tenant is suspended, it waits for the tenant and runs the same step again
 // with the same input, as often as it takes; a refused step wrote nothing,
@@ -162,8 +162,13 @@ const (
 func ActivityHolds() map[string]Hold {
 	return map[string]Hold{
 		// A customer's workflow steps.
-		NextStepActivity:  Held,
-		ApplyStepActivity: Held,
+		NextStepActivity:   Held,
+		ApplyStepActivity:  Held,
+		StartAgentActivity: Held,
+		// What became of an agent: they read or close its rows, and the run then
+		// waits at its next NextStep.
+		AgentOutcomeActivity: Exempt,
+		EndAgentActivity:     Exempt,
 		// The wait itself.
 		AwaitTenantActiveActivity: Exempt,
 		// A run that reaches its end while suspended still closes its ref.

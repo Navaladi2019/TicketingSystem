@@ -17,7 +17,8 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
 )
 
-// Activities are NextStep, ApplyStep and AwaitTenantActive (hold.go). Register
+// Activities are NextStep, ApplyStep, the three of an AI step (agentstep.go) and
+// AwaitTenantActive (hold.go). Register
 // them with Register: all are regular activities, never local, because the guard accepts a Directive
 // only as a regular activity's result (internal/workerguard/results.go).
 type Activities struct {
@@ -37,6 +38,9 @@ type Activities struct {
 	// Applied answers a condition step on applied (ADR-012-A3 P15). Nil refuses
 	// such a step: "no" would let a fallback repeat what the AI did.
 	Applied AppliedSource
+	// Agents starts and ends the agent of an AI step (agentstep.go). Nil refuses
+	// such a step.
+	Agents Agents
 	// Tenants reads the tenant's state, which every step checks first
 	// (ADR-016 D6). Nil fails every step: it never runs unchecked.
 	Tenants TenantStates
@@ -58,6 +62,9 @@ const (
 func (a *Activities) Register(r worker.ActivityRegistry) {
 	r.RegisterActivityWithOptions(a.NextStep, activity.RegisterOptions{Name: NextStepActivity})
 	r.RegisterActivityWithOptions(a.ApplyStep, activity.RegisterOptions{Name: ApplyStepActivity})
+	r.RegisterActivityWithOptions(a.StartAgent, activity.RegisterOptions{Name: StartAgentActivity})
+	r.RegisterActivityWithOptions(a.AgentOutcome, activity.RegisterOptions{Name: AgentOutcomeActivity})
+	r.RegisterActivityWithOptions(a.EndAgent, activity.RegisterOptions{Name: EndAgentActivity})
 	r.RegisterActivityWithOptions(a.AwaitTenantActive, activity.RegisterOptions{Name: AwaitTenantActiveActivity})
 }
 
