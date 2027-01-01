@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/Navaladi2019/TicketingSystem/api"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/export"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/read"
@@ -103,7 +104,15 @@ func strictBodyRefusals(reg *problem.Registry) map[string]apihttp.BodyRefusal {
 	adapterConfigInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
 		reg.Write(w, r, problem.AdapterConfigInvalid, fe)
 	}
+	aiModelInvalid := func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+		reg.Write(w, r, problem.AIModelInvalid, fe)
+	}
 	return map[string]apihttp.BodyRefusal{
+		"POST " + baseURL + "/api/v1/ai/models":     aiModelInvalid,
+		"PUT " + baseURL + "/api/v1/ai/models/{id}": aiModelInvalid,
+		"PUT " + baseURL + "/api/v1/ai/settings": func(w http.ResponseWriter, r *http.Request, fe problem.FieldError) {
+			reg.Write(w, r, problem.AISettingsInvalid, fe)
+		},
 		"PUT " + baseURL + "/api/v1/adapters/{key}":                           adapterConfigInvalid,
 		"PUT " + baseURL + "/api/v1/tenant/settings/external-access":          invalidExternalAccess,
 		"POST " + baseURL + "/api/v1/external-customers":                      invalidExternalAccess,
@@ -224,7 +233,10 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
 	}
 
 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit, StepTypes: opts.stepTypes}}
+	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, ai: opts.ai, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit, StepTypes: opts.stepTypes}}
+	if h.ai == nil {
+		h.ai = &settings.Installation{}
+	}
 	h.outsideCreates = ratelimit.NewWindow[outsideCaller](outsideCreatesPerHour, time.Hour, opts.clock)
 	if h.nfGate == nil {
 		h.nfGate = numberformats.NewGate(nil, nil)
@@ -522,6 +534,8 @@ type handlers struct {
 	// admits http://localhost origins (NAVA_ENV=dev, WithDevOrigins).
 	ecStore    embeddingclients.Store
 	devOrigins bool
+	// ai is what the installation offers for AI (WithAI).
+	ai *settings.Installation
 	// categoriesEnabled is the ADR-015 D12 switch (WithCategoriesEnabled).
 	categoriesEnabled bool
 	tsStore           tenantsettings.Store
@@ -690,6 +704,30 @@ func (h *handlers) responseError(a *apihttp.API) func(http.ResponseWriter, *http
 					return
 				case problem.AdapterConfigInvalid:
 					h.reg.Write(w, r, problem.AdapterConfigInvalid, pe.fields...)
+					return
+				case problem.UnknownAIRole:
+					h.reg.Write(w, r, problem.UnknownAIRole, pe.fields...)
+					return
+				case problem.UnknownRegion:
+					h.reg.Write(w, r, problem.UnknownRegion, pe.fields...)
+					return
+				case problem.RegionNotAllowed:
+					h.reg.Write(w, r, problem.RegionNotAllowed, pe.fields...)
+					return
+				case problem.UnknownInstallationModel:
+					h.reg.Write(w, r, problem.UnknownInstallationModel, pe.fields...)
+					return
+				case problem.PriceNotAllowed:
+					h.reg.Write(w, r, problem.PriceNotAllowed, pe.fields...)
+					return
+				case problem.AIModelURLRefused:
+					h.reg.Write(w, r, problem.AIModelURLRefused, pe.fields...)
+					return
+				case problem.AIModelInvalid:
+					h.reg.Write(w, r, problem.AIModelInvalid, pe.fields...)
+					return
+				case problem.AISettingsInvalid:
+					h.reg.Write(w, r, problem.AISettingsInvalid, pe.fields...)
 					return
 				case problem.EmbeddingClientInvalid:
 					h.reg.Write(w, r, problem.EmbeddingClientInvalid, pe.fields...)

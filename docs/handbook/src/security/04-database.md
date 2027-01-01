@@ -4,12 +4,12 @@ section: security
 status: delivered
 sources: [docs/security/isolation-suite.md, docs/adr/ADR-001-platform-blueprint.md, db/grants.yaml, db/global-tables.yaml, internal/tenancy/isolation/registry.go, docs/security/accepted-risks.md]
 evidence: [docs/acceptance/s9-evidence/isolation-report-ci2-ci8.md]
-adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024]
+adrs: [ADR-001, ADR-001-E3, ADR-012, ADR-017, ADR-019, ADR-021, ADR-017-E2, ADR-017-E3, ADR-023, ADR-024, ADR-012-E6, ADR-024-E1]
 invariants: [I1, I3]
-stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80, S89]
-tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys, entity_action_versions, workflow_walk_log]
+stories: [S2, S36, S68, S77, S70, S71, S85, S90, S80, S89, S37]
+tables: [records, outbox, workflow_ref, tenants, tenant_identity_binding, workflow_drafts, record_write_keys, entity_action_versions, workflow_walk_log, agent_run, agent_run_key, ai_suggestion]
 packages: [internal/tenancy/isolation, internal/db/catalog, internal/db/dbtest]
-tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned]
+tests: [TestCI2EveryRoleEveryTenantTable, TestFixturesMakeTheSuiteFail, TestRegisteredPaths, TestCI9FixturesMakePathsFail, TestExemptionsAreAllowListed, TestT11TenantTablesFailClosed, TestT09EveryTableForcesRLS, TestT09PolicyAllowListCatchesLeaks, TestTICK759PolicyGateCatchesPermissiveFlip, TestT09ForeignKeyIncludesTenant, TestT09TenantRowsInvisible, TestD28NoSuperuserOrBypassRLS, TestMigratorOwnsDatabaseAndIsGrantedToNoOne, TestAppCannotRunDDL, TestT10GateEmptySecurityDefinerExceptions, TestT10GatePassesSecurityInvokerView, TestP302ForeignKeysRejectCrossTenant, TestPortalPoliciesAllowListed, TestTICK1534AddressLookup, TestTICK1534PortalReach, TestTICK1534Purge, TestTICK1639AuditAtCommit, TestT09RelayAndPurgeScope, TestTICK1589PurgeSeesRunsButDeletesOnlyClosedOnes, TestTICK1589StopBetweenTheMigrationsFailsTheCheck, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestRekeyPoliciesAllowListed, TestCIRekeyFails, TestTICK1664GatePinsRekey, TestTICK1882DraftsTenantIsolation, TestTICK1882Rights, TestNoWriteRowsAreTheirTenantsOwn, TestTICK1644TenantIsolation, TestTICK1644CrossTenantForeignKeys, TestTICK1957AppStopsOnlyOpenRuns, TestTICK1957OneAppUpdatePolicy, TestTICK1957PolicyIsPinned, TestTICK1348TenantIsolation, TestTICK1348Rights, TestTICK1348PoliciesArePinned, TestTICK1348AppOnlyStopsOpenRuns, TestTICK1348OneAppUpdatePolicy, TestTICK1348KeyOnlyForAnOpenRun, TestTICK1348SuggestionStartsOpen, TestTICK1348PurgeOnlyEndedRunsPastRetention, TestTICK1348PurgeRoleLimits]
 ---
 
 ## Boundary
@@ -37,7 +37,7 @@ roles):
   grants; `migrate` grants exactly those and revokes anything else.
 - A policy that does not test `app.tenant_id` must be on the ADR-001 Annex A.3
   allow-list (`catalog.AllowList()`, `internal/db/catalog/policy.go`), and has
-  a fixed `FOR`, `TO` and predicate. It has 29 policies; these are the
+  a fixed `FOR`, `TO` and predicate. It has 41 policies; these are the
   only places a role can reach rows across tenants:
   - `outbox_relay_select`: `SELECT` by `nava_relay`, `USING (true)`.
   - `outbox_relay_update`: `UPDATE` by `nava_relay`, `USING` pending rows
@@ -113,6 +113,14 @@ roles):
     `TestTICK1664GatePinsRekey`. Who can write, read and rotate a secret is on
     [Stored secrets](15-stored-secrets.md#who-holds-which-key).
 
+  - Twelve for `nava_purge` on the [AI tables](#ai-tables-s37)
+    ([S37](../stories/s37.md), ADR-012-E6 E6-5). `agent_run_purge_select` shows
+    it the ended runs whose tenant's retention is over; ten more, on
+    `agent_payload`, `agent_run_key`, `agent_turn`, `agent_action` and
+    `ai_suggestion`, ask for such a run; `tenant_ai_settings_purge_select`
+    (`USING (true)`) shows each tenant's retention days. Proof:
+    `TestTICK1348PurgeOnlyEndedRunsPastRetention`, `TestTICK1348PurgeRoleLimits`.
+
   So `nava_purge` reaches every tenant, but deletes only expired rows.
   The policy gate expects the S36 policies as soon as the column
   `signal_taken_seq` exists, so a database that stopped between the two S36
@@ -132,8 +140,8 @@ roles):
   tenant's binding and domains, and only once that tenant is `abandoned`
   ([Tenancy](../database/tenancy.md#a-cancelled-setup-s75)).
   The policy gate also checks each policy's mode. Every platform policy must
-  be PERMISSIVE unless it is listed in `catalog.RestrictivePolicies()` (empty
-  today; CTO sign-off to change). A RESTRICTIVE policy that turns PERMISSIVE
+  be PERMISSIVE unless it is listed in `catalog.RestrictivePolicies()` (one
+  since S37, `agent_run_key_open_run`; CTO sign-off to change). A RESTRICTIVE policy that turns PERMISSIVE
   would widen access, because PERMISSIVE policies combine with OR; a listed
   RESTRICTIVE policy that is dropped is reported missing.
 - **Workflow drafts ([S90](../stories/s90.md)).** `workflow_drafts` has the plain tenant
@@ -185,6 +193,18 @@ paths](../stories/s21.md#attack-paths).
 
 `entity_action_versions` follows the same rules: forced RLS and the plain tenant predicate for both its policies, with nothing added to the allow-list (`TestTICK1644TenantIsolation`). Its foreign keys include the tenant, and so does a workflow's pin to a document (`TestTICK1644CrossTenantForeignKeys`). No role can change or delete a published version.
 
+### AI tables (S37)
+
+The nine [AI tables](../database/ai.md) (PR #1634) follow the same rules: forced RLS, and the tenant in every key and foreign key (`TestTICK1348TenantIsolation`). On top of that, inside one tenant:
+
+| Role | Can't | Proof |
+|---|---|---|
+| `nava_app` | read an agent's turns, actions, texts or keys, or a suggestion's content; start a run; end one except by stopping it now | `TestTICK1348Rights`, `TestTICK1348AppOnlyStopsOpenRuns` |
+| `nava_worker` | write a person's decision; store a key for a run that has ended | `TestTICK1348SuggestionStartsOpen`, `TestTICK1348KeyOnlyForAnOpenRun` |
+| `nava_purge` | read a text or a key; touch an open run | `TestTICK1348PurgeRoleLimits` |
+
+Only `nava_worker` reads a run's key. The policy that refuses a key for an ended run is our only RESTRICTIVE one: it narrows the insert policy instead of adding to it. All these policies are pinned (`TestTICK1348PoliciesArePinned`), and a second update policy for `nava_app` fails `TestTICK1348OneAppUpdatePolicy`.
+
 ## Proving tests
 
 | Claim | Test |
@@ -215,7 +235,7 @@ RLS cannot stop it, and Temporal histories in the shared cluster are not
 encrypted. AR-S31-02 and AR-S31-03 are about the S31 upgrade
 ([Migration history](../database/migrations.md#upgrading-to-s31)).
 
-<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03,AR-TICK-1479-01,AR-TICK-1589-01,AR-TICK-1589-02,AR-TICK-1957-01 -->
+<!-- gen:accepted-risks ids=AR-001,AR-002,AR-003,AR-029,AR-031,AR-032,AR-041,AR-S31-02,AR-S31-03,AR-TICK-1479-01,AR-TICK-1589-01,AR-TICK-1589-02,AR-TICK-1957-01,AR-TICK-1348-01,AR-TICK-1348-02,AR-TICK-1348-03 -->
 
 ## Related
 

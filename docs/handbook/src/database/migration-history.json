@@ -2426,6 +2426,102 @@
       ]
     },
     {
+      "file": "20261231010000_ai_audit_checks.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010100_ai_settings_agent_version.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010200_ai_model_config.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010300_agent_run.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010400_ai_suggestion.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010500_workflow_ref_ai_applied.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010600_ai_audit_checks_validate.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
+      "file": "20261231010700_workflow_ref_ai_applied_validate.sql",
+      "on_main": true,
+      "commit": "fe750b6393",
+      "date": "2027-01-01",
+      "pr": "1668",
+      "story": "",
+      "tickets": [
+        "TICK-1330",
+        "TICK-1348"
+      ]
+    },
+    {
       "file": "20261231020000_workflow_run_retry_audit_check.sql",
       "on_main": false
     },

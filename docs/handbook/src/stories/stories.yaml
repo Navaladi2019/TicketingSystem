@@ -444,6 +444,17 @@ stories:
     evidence:
       - docs/acceptance/S36/README.md
       - docs/acceptance/S36/fresh-stack-run.txt
+  - id: S37
+    issue: TICK-1330
+    title: Choose the AI model for a job, and switch AI on or off
+    status: delivered
+    verdict: ACCEPTED
+    date: 2027-01-01
+    verdict_comment: "TICK-1330 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s37-main on the story PR into main"
+    bruno: [S37]
+    evidence:
+      - docs/acceptance/S37/README.md
+      - docs/acceptance/S37/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"

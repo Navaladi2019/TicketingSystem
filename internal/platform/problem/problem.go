@@ -195,6 +195,16 @@ const (
 	AdapterVersionUnsupported Code = "adapter_version_unsupported"
 	AdapterConfigInvalid      Code = "adapter_config_invalid"
 	AdapterDisabled           Code = "adapter_disabled"
+	// D-13-21, D-13-22 (TICK-1350): AI models and settings.
+	UnknownAIRole            Code = "unknown_ai_role"
+	UnknownRegion            Code = "unknown_region"
+	RegionNotAllowed         Code = "region_not_allowed"
+	UnknownInstallationModel Code = "unknown_installation_model"
+	PriceNotAllowed          Code = "price_not_allowed"
+	AIModelURLRefused        Code = "ai_model_url_refused"
+	AIModelInvalid           Code = "ai_model_invalid"
+	AISettingsInvalid        Code = "ai_settings_invalid"
+	AIRoleTaken              Code = "ai_role_taken"
 	// ADR-024 D11 (TICK-1958): stopping a workflow run that has ended.
 	RunClosed Code = "run_closed"
 	// ADR-024 D9 (TICK-1968): retrying a failed workflow run.
@@ -228,6 +238,7 @@ func Codes() []Code {
 		SecretStoreNotAvailable, ChangeTooLarge,
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
+		UnknownAIRole, UnknownRegion, RegionNotAllowed, UnknownInstallationModel, PriceNotAllowed, AIModelURLRefused, AIModelInvalid, AISettingsInvalid, AIRoleTaken,
 		RunClosed, NotRetryable, AlreadyRetried, WorkflowOff,
 	}
 }

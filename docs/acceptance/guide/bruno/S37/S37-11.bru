@@ -1,0 +1,31 @@
+meta {
+  name: S37.11 createAIModel 422: an unknown region
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model", "region": "not-a-region"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_region', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/region'));
+}
+
+docs {
+  Check 6.
+}

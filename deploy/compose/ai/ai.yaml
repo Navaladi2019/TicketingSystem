@@ -1,0 +1,16 @@
+# The local stack's AI configuration (NAVA_AI_CONFIG_FILE; docs/operator/ai-models.md),
+# mounted into nava-core and nava-worker. Both models are the scripted fake model
+# (service fake-model). The first has a price, the second has none, which means unknown.
+currency: EUR
+regions: [eu-central, us-east]
+installation_models:
+  - name: standard
+    region: eu-central
+    address: http://fake-model:8089/v1
+    model: fake-standard
+    price_input_micros: 400000
+    price_output_micros: 1200000
+  - name: large
+    region: us-east
+    address: http://fake-model:8089/v1
+    model: fake-large

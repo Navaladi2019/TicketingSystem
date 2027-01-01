@@ -14,9 +14,9 @@ const (
 	bytesPerToken = 4
 	// messageOverhead is the bytes counted for a message's role and framing.
 	messageOverhead = 16
-	// maxPrice keeps Cost far from overflow: 1000 currency units per million
+	// MaxPrice is the highest Price.Input and Price.Output. It keeps Cost far from overflow: 1000 currency units per million
 	// tokens.
-	maxPrice = 1_000_000_000
+	MaxPrice = 1_000_000_000
 	// maxReportedTokens is the largest token count a provider is believed on.
 	maxReportedTokens = 1 << 31
 )
@@ -64,8 +64,10 @@ func (r ChatRequest) wellFormed() bool {
 	default:
 		return false
 	}
-	p := r.Model.Price
-	if r.Model.Name == "" || p.Input < 0 || p.Input > maxPrice || p.Output < 0 || p.Output > maxPrice ||
+	if p := r.Model.Price; p != nil && (p.Input < 0 || p.Input > MaxPrice || p.Output < 0 || p.Output > MaxPrice) {
+		return false
+	}
+	if r.Model.Name == "" ||
 		r.MaxOutputTokens < 0 || r.MaxOutputTokens > MaxOutputTokens || len(r.Messages) == 0 {
 		return false
 	}
@@ -183,8 +185,19 @@ func (r ChatRequest) Usage(input, output int64, outputBytes int) Usage {
 	}
 	u.InputTokens = count(input, r.EstimateInputTokens())
 	u.OutputTokens = count(output, EstimateTokens(outputBytes))
-	u.CostMicros = r.Model.Price.Cost(u.InputTokens, u.OutputTokens)
+	if r.Model.Price != nil {
+		u.CostMicros = new(r.Model.Price.Cost(u.InputTokens, u.OutputTokens))
+	}
 	return u
+}
+
+// Unbilled is the usage of an attempt that was never sent or got an error
+// status. It cost 0, or an unknown amount when the model has no price.
+func (r ChatRequest) Unbilled() Usage {
+	if r.Model.Price == nil {
+		return Usage{}
+	}
+	return Usage{CostMicros: new(int64)}
 }
 
 // PlausibleTokens reports whether a provider's token count can be believed.

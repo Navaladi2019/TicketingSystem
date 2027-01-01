@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"net/url"
 )
 
 // WithEgressHooksForTest returns opts whose EgressPublicOnly guard resolves
@@ -25,4 +26,9 @@ func EgressControlForTest(opts OutboundOptions) (func(network, address string) e
 		return nil, err
 	}
 	return func(network, address string) error { return g.control(network, address, nil) }, nil
+}
+
+// CheckPublicURLForTest is CheckPublicURL with the guard built from opts.
+func CheckPublicURLForTest(ctx context.Context, opts OutboundOptions, u *url.URL) error {
+	return checkPublicURL(ctx, opts, u)
 }
