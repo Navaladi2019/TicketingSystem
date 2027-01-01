@@ -83,3 +83,12 @@ fieldindex-record-histories:
 .PHONY: agent-record-histories
 agent-record-histories:
 	go test -tags "integration recordhistories" -run '^TestRecordHistories$$' -count=1 -v ./internal/ai/agent/adkhost
+
+# The agent host on a real Temporal server (TICK-1354). A developer target, never
+# a CI step: run it at each upgrade of the server, the SDK, ADK or its add-on.
+# Start these first; docs/architecture/agent-host.md has the details:
+#   NAVA_TEST_PG_URL         a throwaway PostgreSQL, as for an integration test
+#   NAVA_TEST_TEMPORAL_ADDR  a throwaway temporalio/auto-setup of the pinned version
+.PHONY: agent-temporal-test
+agent-temporal-test:
+	go test -tags "integration temporalserver" -run '^TestServer' -count=1 -timeout 8m -v ./internal/ai/agent/adkhost

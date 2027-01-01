@@ -110,3 +110,25 @@ Recorded runs in `internal/ai/agent/adkhost/testdata/histories` guard this.
 Each new path gets a new recording (`make agent-record-histories`). Recordings
 that are on `main` are never changed or removed. The histories hold only
 references, so each file also has the texts and the run's key, all made up.
+
+## Tests on a real Temporal server
+
+Most tests use a fake server, which hands out the whole history with each task.
+Five need the real one (`make agent-temporal-test`, `server_test.go`):
+
+- A decision and its wake signal arrive while the run is continuing as new.
+- `on_timeout` comes within 1.5 s of `expires_at` after a run continued as new.
+- The interpreter continues as new while its agent is open.
+- The pin is off while a decision is made.
+- The pollers of both queues show the worker's release.
+
+The server is a `temporalio/auto-setup` of the version in `docs/pins.md`, with:
+
+- a PostgreSQL of its own, because the tests recreate every database of theirs
+- the namespace `nava` (`DEFAULT_NAMESPACE=nava`)
+- the search attribute `NavaTenantId` of type `Keyword`
+- the dynamic setting `limit.historyCount.suggestContinueAsNew: 40`, so that a
+  run of the interpreter soon continues as new
+
+CI doesn't run them. Run them at every upgrade of the server, the SDK, ADK or its
+add-on.

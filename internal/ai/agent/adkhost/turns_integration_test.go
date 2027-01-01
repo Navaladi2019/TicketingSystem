@@ -412,9 +412,9 @@ func TestActsAlone(t *testing.T) {
 func TestApprovalTimeout(t *testing.T) {
 	db := aitest.Migrated(t)
 	seed(db)
-	// 16 leaves a new run room for a timer and Expire. With less it would only
-	// ever continue as new.
-	for name, history := range map[string]int{"one run": 0, "continued as new": 16} {
+	// With 12 a run has reached the limit when its timer fires. It must expire
+	// the suggestion then: if it continued as new first, every run would.
+	for name, history := range map[string]int{"one run": 0, "continued as new": 12} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, db, step{proposals: 3, timeout: "P1D", history: history}, propose("a")).start()
 			r.f.AwaitTimer()
