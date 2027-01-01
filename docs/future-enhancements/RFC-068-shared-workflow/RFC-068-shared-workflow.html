@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RFC-068: One workflow for several record types: is it worth it?</title>
+<style>
+@page{size:A4;margin:9mm 12mm}
+:root{--ink:#1d2733;--mute:#566373;--line:#d5dce4;--soft:#f4f6f9;--ok:#1a7f4b;--bad:#b3261e;--acc:#2f5fb3}
+*{box-sizing:border-box}
+body{font:15px/1.5 system-ui,"Segoe UI",sans-serif;color:var(--ink);background:#fff;max-width:860px;margin:0 auto;padding:24px 20px}
+h1{font-size:1.6em;line-height:1.2;margin:0 0 .2em}h2{font-size:1.13em;margin:1.1em 0 .3em}
+p{margin:.35em 0}ul{margin:.3em 0;padding-left:1.2em}li{margin:.18em 0}
+.sub{color:var(--mute);font-size:.9em}
+.rec{border-left:4px solid var(--acc);background:var(--soft);padding:.6em .9em;margin:.7em 0}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.9em;margin:.4em 0}
+th,td{border:1px solid var(--line);padding:.35em .5em;text-align:left;vertical-align:top}th{background:var(--soft)}
+tr.pick td{background:#eaf1fc}svg{width:100%;height:auto;display:block;margin:.3em 0}
+@media print{body{font-size:8.6pt;line-height:1.27;max-width:none;padding:0}h2{margin:.65em 0 .15em}.rec{margin:.4em 0;padding:.4em .7em}svg{max-height:34mm}tr,svg,.rec{break-inside:avoid}h2{break-after:avoid}}
+</style></head><body>
+<h1>One workflow for several record types: is it worth it?</h1>
+<p class="sub">RFC-068 · TICK-1992 · 1 January 2027 · revised after four reviews · evidence is in the <a href="RFC-068-appendix.md">separate appendix</a></p>
+<div class="rec"><b>Status: future enhancement, decision not taken (1 January 2027).</b> The owner has not chosen. Below is our recommendation.</div>
+
+<div class="rec"><b>Recommendation: don't build it now.</b> If a customer asks, start with a <b>Copy to another record type</b> button, not with a mapper (one shared workflow, translated for each type) or parent types (types that inherit from a common one). Nobody has asked for any of this. Record types often need different <i>steps</i>, which a mapper can't fix. Types that do share their steps can already be one type with <b>categories</b>. My first draft recommended the button now; section 6 says why I changed that.</div>
+
+<h2>The idea</h2>
+<p>A <b>workflow</b> is a series of automatic steps on a record, such as "wait two days, then move it to In progress". Today each workflow belongs to one <b>record type</b>, such as incident or contract. The idea is to write it once with general names ("owner team", "status"), and have a <b>mapper</b> say which field and value each name means for each type. The translation can happen when the administrator <b>publishes</b> the workflow (puts it into use), which then produces one ordinary workflow per type. Or it can happen each time the workflow runs.</p>
+
+<svg viewBox="0 0 860 236" role="img" aria-label="A shared workflow with the step Start work goes through the mapper. Incident and request fit with one move. Change needs three moves and does not fit.">
+<style>text{font:13px system-ui,"Segoe UI",sans-serif;fill:#1d2733}.b{font-weight:600}.m{fill:#566373;font-size:12px}</style>
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#566373"/></marker></defs>
+<g fill="#f4f6f9" stroke="#9aa7b5"><rect x="8" y="80" width="170" height="76" rx="8"/><rect x="226" y="80" width="150" height="76" rx="8"/></g>
+<text class="b" x="22" y="106">Shared workflow</text><text x="22" y="126">A record is created:</text><text x="22" y="144">"Start work"</text>
+<text class="b" x="240" y="106">Mapper</text><text x="240" y="126">"Start work" means</text><text x="240" y="144">this status, per type</text>
+<g fill="none" stroke="#566373" stroke-width="1.5" marker-end="url(#a)"><path d="M178 118H222"/><path d="M376 106L424 38"/><path d="M376 118H424"/><path d="M376 130L424 198"/></g>
+<g fill="#fff" stroke="#1a7f4b" stroke-width="1.5"><rect x="428" y="8" width="424" height="62" rx="8"/><rect x="428" y="87" width="424" height="62" rx="8"/></g>
+<rect x="428" y="166" width="424" height="62" rx="8" fill="#fff" stroke="#b3261e" stroke-width="1.5"/>
+<text class="b" x="442" y="33">Incident</text><text x="520" y="33">New → In progress</text><text class="m" x="442" y="55">One move. It fits.</text>
+<text class="b" x="442" y="112">Request</text><text x="520" y="112">New → In progress</text><text class="m" x="442" y="134">One move. It fits.</text>
+<text class="b" x="442" y="191">Change</text><text x="520" y="191">Draft → Assess → Approved → Implement</text><text class="m" x="442" y="213">Three moves, one of them an approval. One step can't do it.</text>
+</svg>
+<p class="sub">These are the three record types every customer starts with, and the status moves they allow today.</p>
+
+<h2>1. Can it work?</h2>
+<ul>
+<li><b>Applied at publish: yes, technically.</b> A <b>run</b> is one workflow at work on one record. How runs work, their history and the ones in progress all stay as they are. New: storage, a publish over several types, a mapping screen and grouped lists.</li>
+<li><b>Applied while running: possible, but much more expensive.</b> How workflows start, date starts, each step that reads or writes, and the rules on who sees a run all assume one record type per workflow.</li>
+</ul>
+
+<h2>2. What would the mapper have to cover?</h2>
+<ul>
+<li><b>Fields: mostly solved.</b> Status, requester, assigned person and team are already marked on each type that has them, whatever the field is called. Other fields need matching by hand, and must be of the same kind (a date for a date).</li>
+<li><b>Values: one general value isn't always one real value.</b> "Finished" is Closed for a request, but Closed or Cancelled for an incident. A test can accept both; a step that <i>sets</i> the status must pick one.</li>
+<li><b>Allowed moves: this is where it breaks.</b> "Start work" is one move for an incident and three for a change. No translation turns one step into three. The mapper would need separate steps per type, and then it is a set of copies.</li>
+<li><b>Also:</b> start conditions, start dates and steps that ask "may this person change the record?". A field hidden from some staff stays hidden per type. Fields marked as secret can't be used in any workflow, as today. If a type lacks a field, the step must be removed or changed.</li>
+<li><b>A gap today:</b> the check before publishing accepts a status the type doesn't have, and a condition on a missing field. Such a workflow then fails, or decides wrongly, when it runs. <b>The fix is already planned, whatever you decide,</b> and the part on missing fields must be done before the first customer goes live.</li>
+</ul>
+
+<h2>3. What happens when something changes later?</h2>
+<ul>
+<li><b>A change fits two types but not the third:</b> publish all or nothing, or the "shared" workflow quietly becomes two. So while one type doesn't fit, the workflow can't change for <i>any</i> of them. The way out is to give that type its own copy, as the Copy button does.</li>
+<li><b>A mapped type changes:</b> low risk. We already refuse to remove a field, a status or an allowed move. But a field can be marked "can't be changed", and a step that changes it then fails. Sharing would multiply that.</li>
+<li><b>Someone edits a produced workflow directly:</b> refused, unless they take it out of the group first. <b>Runs in progress</b> finish on the version they started with, as today.</li>
+</ul>
+
+<h2>4. Where would people see it?</h2>
+<p>A mapper needs a group in the workflow list, and a total with a split by type on the board (the screen that counts runs per step) and for failed runs. With copies, today's screens work unchanged.</p>
+
+<h2>5. What are the risks?</h2>
+<ul>
+<li><b>Customers kept apart:</b> a copy adds no new storage. Every larger option adds tables that need the same database protection as the rest.</li>
+<li><b>Access:</b> only administrators publish, as now. But a total over several types could reveal records someone may not see, so each type's own access rules must apply to its numbers.</li>
+<li><b>Copied texts:</b> a copy keeps the fixed texts its steps write. The copy screen must warn if such a text would land in a field that more people can see, and must leave out anything from a secret field.</li>
+<li><b>Doing things twice:</b> if an old workflow stays on beside the shared one for the same type, both act on each record. And if the mapping is applied while running, an edit must not change runs in progress.</li>
+</ul>
+
+<h2>Your suggestion: a parent type that others inherit from</h2>
+<p>I read it as: a parent, say "Approvable", holds the shared fields, statuses and workflow, and other types inherit them (option E). Option F adds the mapper for existing types whose fields have other names.</p>
+<ul>
+<li><b>What it does better than a mapper:</b> children share statuses and allowed moves, so the same steps fit. <b>The price:</b> a child can't be stricter or start differently. Change starts at Draft, so it could never join Incident. So it serves two of our three built-in types, like the mapper.</li>
+<li><b>We already have a simple form of it.</b> One record type can have <b>categories</b>. Each adds its own fields, and all share the statuses, access rules and workflow. It is built, and our operators can switch it on. It doesn't fit types that need their own statuses, access rules or numbers.</li>
+<li><b>Existing types with live records:</b> can get a parent only if nothing has to be renamed or removed and the first status is the same. Missing optional fields and statuses can be added, and no record is rewritten. A field that both have must be defined identically. Otherwise it needs F, or moving the records.</li>
+<li><b>When the parent changes:</b> additions reach every child at once. A change that one child can't take is refused for all. A child may add, but not remove or opt out; it can only leave the parent. Runs in progress keep their workflow version. I would allow one parent and one level.</li>
+<li><b>Access, the main risk:</b> Security found seven ways a child could show or allow more than it does today. For example, a field hidden on the parent would be visible on a child that has no rule for it. Each has a fix. The main rule: hiding is inherited, permission never is.</li>
+</ul>
+
+<h2>6. Is it worth it?</h2>
+<ul>
+<li><b>Demand:</b> I searched our issues and documents and found no customer request. There is no live customer installation yet.</li>
+<li><b>A shared approval process can't be built yet,</b> with or without a mapper: a workflow can't receive a person's "approve".</li>
+<li><b>Named actions will cover part of this.</b> These are buttons such as "Start work" that each type defines with its own fields and status. Once workflows can use them (planned), a copied workflow could keep that step.</li>
+<li><b>We cut a similar idea in December</b> ("interfaces": types keep their own field names and map them), because all types already share the common fields. That still holds, also for a parent type's fields, but not for its statuses. The agreed moment to look again, three types needing one action on differently named fields, hasn't come.</li>
+</ul>
+<div class="wrap"><table><tr><th>Who</th><th>Position</th><th>Proposed signal to look again (not in force)</th></tr>
+<tr><td>Solution Architect (me)</td><td><b>Don't build now.</b> The button saves re-entering a workflow for a second type, which happens rarely. With the planned check, mistakes in a hand-made copy show up anyway, and copies still drift apart. That isn't worth 4–6 tasks before anyone asks</td><td><b>Button:</b> the first customer who asks, or who rebuilds a workflow for a second type. <b>Mapper or parent type:</b> even one customer with the same steps on three types, where categories don't fit and a change had to be repeated in each</td></tr>
+<tr><td>Product Manager</td><td><b>Don't build now.</b> No need on record, and nothing planned should wait for it. The button is the best small step if you want a convenience later</td><td><b>Mapper or parent type:</b> at least three live customers, each with such workflows on three to five types, who have trouble keeping them the same</td></tr></table></div>
+<p>So we now agree on "not now". We differ on the signal: I would look again at one customer, the Product Manager at three.</p>
+<p><b>Other products.</b> <b>ServiceNow</b> has parent types: Incident and Change extend "Task", and one workflow can run on all of them. That makes sharing easy, but a parent can only be chosen when a type is created. <b>Jira</b> can give several types the same workflow; there the workflow <i>is</i> the set of statuses. <b>Palantir Foundry</b> is closest to the mapper: types map their fields to shared ones. The pages I read don't mention mapping values such as a status.</p>
+
+<h2>7. The options and what they cost</h2>
+<p class="sub">The Technical Lead set these ranges, from five comparable stories with 4 to 7 tasks each. They include design and handbook work. C to F also need a design decision first. A story is one deliverable feature; a task is one piece of work with its own review.</p>
+<div class="wrap"><table>
+<tr><th>Option</th><th>What the administrator gets</th><th>Effort</th><th>Main risk</th><th>Can it grow?</th></tr>
+<tr class="pick"><td><b>A · Nothing</b><br>recommended</td><td>Rebuild it by hand, or use one type with categories</td><td>None</td><td>Repeated work</td><td>Yes, to any option</td></tr>
+<tr><td><b>B · Copy button</b><br>first step, if asked</td><td>A draft for the other type, with known fields matched and misfits marked</td><td>1 story, 4–6 tasks</td><td>Copies drift apart: a later change is made in each</td><td>To C: reuses matching and marks. Copies already made are joined by hand</td></tr>
+<tr><td><b>C · Mapper at publish</b></td><td>One edit updates every type that fits</td><td>3 stories, 12–16 tasks</td><td>Types that need different steps; one type holds up the rest</td><td>To D or F: reuses the mapping screen</td></tr>
+<tr><td><b>D · Mapper while running</b></td><td>As C, with one workflow in the list</td><td>4–6 stories, 18–28 tasks</td><td>Changes the engine, the start of runs and who sees what</td><td>Nothing further</td></tr>
+<tr><td><b>E · Parent type</b></td><td>New types start with shared fields, statuses and workflow</td><td>4–5 stories, 20–28 tasks</td><td>Hidden fields showing on a child; one parent change touches every child</td><td>To F. Hard to undo once types depend on it</td></tr>
+<tr><td><b>F · Parent type + mapper</b></td><td>As E, and existing types can join</td><td>5–7 stories, 26–36 tasks</td><td>Those of C and E together</td><td>Nothing further</td></tr>
+</table></div>
+<ul>
+<li><b>Least certain:</b> for B, the screen work and the two warnings on copied texts. For C, the grouped board. For D, E and F, nearly everything.</li>
+<li><b>What B would delay:</b> it should wait for the ticket-sharing rules, which you still have to release. It also gives way to the first AI step if both are ready. If B goes first, it could hold up that AI step by about 3 days, the time similar stories took. C would hold the same files for three stories, and E and F also the record types.</li>
+</ul>
+
+<div class="rec"><b>The question for you:</b> don't build it now (A, recommended), build something smaller (B), or build it (C or E)? D costs more than C and adds little. F only makes sense after E. If you choose A, nothing needs to be done. The signals in section 6 are only proposed: the rule from December (ADR-019) stays in force.</div>
+</body></html>
