@@ -1,0 +1,29 @@
+meta {
+  name: S88K.31 Check 2: its run waits
+  type: http
+  seq: 31
+}
+
+get {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}/{{s88k_crowd}}/runs
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+script:pre-request {
+  const N = require('./lib/nava')({ bru });
+  const K = require('./lib/s90')(N, bru);
+  await K.until('GET', '/records/s88k_ticket_{{s88k_run}}/{{s88k_crowd}}/runs', ({ items }) => items.some(i => i.state === 'waiting'));
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const items = N.json().items;
+  test('one run, waiting', () => expect(items.map(i => i.state)).to.eql(['waiting']));
+  bru.setVar('s88k_crowd_run', items[0].id);
+}

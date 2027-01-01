@@ -4,8 +4,8 @@ section: database
 status: delivered
 tables: [outbox]
 adrs: [ADR-001, ADR-012, ADR-021, ADR-024, ADR-027]
-stories: [S36, S103, S90]
-tests: [TestTICK1345IndexStopsOnRepeatsAndReplacesInvalid, TestTICK1345RepeatedNumberIsRefused, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestT146PurgeStatementsUseTheirIndexes, TestMonitorPlans, TestValidateKindPayload, TestNoEntryPointTakesARetryStart, TestRetryStartWithABadStepIsDead]
+stories: [S36, S103, S90, S88]
+tests: [TestTICK1345IndexStopsOnRepeatsAndReplacesInvalid, TestTICK1345RepeatedNumberIsRefused, TestCI13_PurgeKeepsASignalUntilItIsTaken, TestT146PurgeStatementsUseTheirIndexes, TestMonitorPlans, TestValidateKindPayload, TestOnlyARetryNamesAStartStep, TestRetryStartWithABadStepIsDead]
 sources: [docs/data/outbox-payload-check.md, docs/data/purge-indexes.md, docs/data/platform-tables.md, db/migrations/20261227110100_outbox_interpreter_target_seq.sql, db/migrations/20261227190100_outbox_purge_taken_signals.sql, db/migrations/20261226203312_outbox_retrying_index.sql, internal/relay/monitor.go, internal/outbox/outbox.go]
 ---
 
@@ -67,10 +67,11 @@ may have a third key, `start_step`: the id of the step to begin at.
   non-nil UUID makes the row dead, with no Temporal call
   (`TestRetryStartWithABadStepIsDead`). A UUID that isn't a step of the version
   fails the run with `not_found`.
-- **No code can write such a row yet:** every `Enqueue` function refuses the
-  key (`TestNoEntryPointTakesARetryStart`). Story S88 adds the one that may.
-- An older relay marks such a row dead, so none may exist until every relay
-  and worker runs this release.
+- Only `EnqueueRetryStart`, which the [retry route](../system/core-cascades.md#a-start-by-retry-s88) calls ([S88](../stories/s88.md)), writes such a
+  row; every other `Enqueue` function refuses the key
+  (`TestOnlyARetryNamesAStartStep`).
+- An older relay marks such a row dead, so every relay and worker must run S90
+  before S88's API does.
 
 ## Diagram
 

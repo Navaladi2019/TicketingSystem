@@ -187,3 +187,6 @@ The `runs:` screen is the run page (`/admin/workflow-runs/$id`). It shows the re
 screen and no `NO_RECORD_ROUTES` entry. The stub serves one run whose record title is CANARY-V. Under "mask removed" the
 title also holds CANARY-M, and under "record not loaded" the run is a 404. It is stub only, like `categories:` and
 `approvals:`: the real canary stack starts no workflow run.
+
+`runs: workflow board (S88)` is the board (`/admin/workflows/$key/board`). Its lists show record numbers and titles, so
+it has a screen too: the stub serves one failed run on that same record, with the same two red fixtures.
