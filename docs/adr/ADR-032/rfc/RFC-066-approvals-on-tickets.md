@@ -2,10 +2,10 @@
 type: rfc
 id: RFC-066
 title: "Approvals on tickets: a guarded state, a request decided by people, and the last approval moves the ticket"
-status: PROPOSED (rev 3; rev 2, accepted and not merged, plus section 18); becomes ADR-032
+status: PROPOSED (rev 4); becomes ADR-032
 date: 2027-01-01
 issue: TICK-1997
-amends: "ADR-019-A3 (new part `approvals` in the record type's document); ADR-024 D4, D5 and D8 (the step edits the rule, the draft carries it, the run page shows the approval), D9 (a retry carries the people behind the run), D14 (one more refusal) and D15 (a new port); ADR-010-A6 A6-5 (the transition formula); ADR-012 D11 (one exception, stated in D3); ADR-004 (new audit subject)"
+amends: "ADR-019-A3 (new part `approvals` in the record type's document); ADR-024 D9 (a retry carries the people behind the run), D14 (one more refusal) and D15 (a new port); ADR-019-A1 A1-1 (the "available" switch); ADR-010-A6 A6-5 (the transition formula); ADR-012 D11 (one exception, stated in D3); ADR-004 (new audit subject)"
 author: Solution Architect
 ---
 
@@ -13,7 +13,7 @@ author: Solution Architect
 
 > **Invariants are missing.** The project description is empty, so the eight invariants I should check against aren't there, and that check is **incomplete**. I checked against [ADR-001](https://github.com/Navaladi2019/TicketingSystem/blob/main/docs/adr/ADR-001-platform-blueprint.md) I1 to I9 instead (section 9).
 >
-> **Final text.** It became [ADR-032](../../ADR-032-approvals-on-tickets.md). The ADR wins where the two differ; this text is binding for the details the ADR leaves out. Earlier versions: [`rev-0`](rev-0/RFC-066-approvals-on-tickets.md), [`rev-1`](rev-1/RFC-066-approvals-on-tickets.md), [`rev-2`](rev-2/RFC-066-approvals-on-tickets.md). Section 17 lists what changed after rev 1, section 18 what changed after rev 2.
+> **Final text.** It became [ADR-032](../../ADR-032-approvals-on-tickets.md). The ADR wins where the two differ; this text is binding for the details the ADR leaves out. Earlier versions: [`rev-0`](rev-0/RFC-066-approvals-on-tickets.md), [`rev-1`](rev-1/RFC-066-approvals-on-tickets.md), [`rev-2`](rev-2/RFC-066-approvals-on-tickets.md) (accepted, not merged), [`rev-3`](rev-3/RFC-066-approvals-on-tickets.md) (the workflow builder; withdrawn for [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684)). Section 17 lists what changed after rev 1, section 19 what changed since rev 2.
 
 **What changes:** an administrator can say that a kind of ticket needs approval before it enters a certain state, and which teams must approve. Nobody and nothing can move the ticket there without it. When the last approver says yes, the ticket moves by itself.
 **Why:** companies need approvals for requests, purchases and loans. Today a workflow can only wait for an event called "approve" that nothing ever sends.
@@ -32,12 +32,13 @@ author: Solution Architect
 - **The gate is in the pipeline,** where it checks the edge. Every path saves through it, so every path is held.
 - **A database trigger backs it up.** If an old or rolled-back service skips the gate, PostgreSQL refuses the move.
 - **The last approval makes the move,** in the same transaction, and changes the state and nothing else.
-- **One rule, one place.** Who approves is set once per guarded state, in the actions document. A workflow step shows and edits that rule but stores no copy, so it can't have easier approvers (section 18).
+- **One rule, one place.** Who approves is set once per guarded state, in the actions document. A workflow step asks for the approval but can't choose easier approvers.
 - **One rule for who can't approve.** The people behind the ticket, the request and the run are stored with the request. The decision, the check for enough approvers, the list and its count all use that one rule.
 - **An edit voids an open request,** except for fields the administrator lists and new default values. This is worked out when someone decides, so it adds nothing to saving.
 - **Save cost:** creates and saves that keep the state get no extra statement. A save that changes the state gets one read, plus one lookup inside its own update.
 - **Main trade-off:** other fields must be saved before asking, never together with the guarded move.
-- **The gate doesn't wait for a measurement.** One does come before the list is built: SP-1.
+- **A request can go to one person first:** in turn, or to whoever has the fewest waiting (section 18). Who may approve doesn't change.
+- **The gate doesn't wait for a measurement.** SP-1 measured the list, which now examines at most 500 requests at a time (section 10).
 
 ## 2. Question 1: where is the gate?
 
@@ -58,25 +59,27 @@ All callers that write tickets go through `Pipeline.Write`: create, edit, transi
 
 **B, with C behind it.** B gives the right error at the right moment: a caller who may not move the ticket learns nothing about approvals. C alone holds the sixth row. Both read the same small table, `approval_guard`, so there is no second reader of the rule itself.
 
-**What the one read costs.** We have no latency figure for updates. The nearest: one small statement on a create took 1.4 to 1.7 ms (p50, 100 creates a second, `docs/quality/acl-perf-800k.md:105`). I send it **only when the state changes**, not in the batch that precedes every save, because that would add a statement to every update. CI-8 asserts this choice. Moving it later changes no table and no API.
+**What the one read costs.** We have no latency figure for updates. The nearest: one small statement on a create took 1.4 to 1.7 ms (p50, 100 creates a second, `docs/quality/acl-perf-800k.md:105`). (One more small read follows if the type has any approval rule: section 6, "The ticket leaves the state".) I send it **only when the state changes**, not in the batch that precedes every save, because that would add a statement to every update. CI-8 asserts this choice. Moving it later changes no table and no API.
 
 ## 3. Decisions
 
 | # | Decision | What it prevents |
 |---|---|---|
 | **D1 · the gate** | In `Pipeline.update`, after the checks on the caller's rights and the edge: if the state changes and `approval_guard` lists the new state, the save is refused with `approval_required` (409), unless it carries proof (D3). This holds for **every** source, `system` and `workflow` included. | A bypass by edit, action, workflow, AI or app |
-| **D2 · the rule** | New part `approvals` of the actions document: per guarded state, 1 to 5 stages in order, each with a team and a number from 1 to 10; `expires_after` (1 hour to 30 days, 7 days if not set); and `ignore_changes`. It guards the **state**, whatever state the ticket comes from. Publish refuses the initial state, and unknown states, teams or fields. A publish that changes `approvals` **in any way** through a host application is refused: 403, nothing written, also for `dry_run`. Section 18 extends this to workflow drafts. | A side door through another state. Two places that disagree. A stolen host-page token that removes the rule |
+| **D2 · the rule** | New part `approvals` of the actions document: per guarded state, 1 to 5 stages in order, each with a team and a number from 1 to 10; `expires_after` (1 hour to 30 days, 7 days if not set); and `ignore_changes`. It guards the **state**, whatever state the ticket comes from. Publish refuses the initial state, and unknown states, teams or fields. A publish that changes `approvals` **in any way** through a host application is refused: 403, nothing written, also for `dry_run`. | A side door through another state. Two places that disagree. A stolen host-page token that removes the rule |
 | **D3 · the last approval moves the ticket** | One transaction stores the decision, closes the request as `approved` with `applied_version` = the ticket's next version, and calls the pipeline with the request's id. Details below. | Using an approval twice. An approval that waits while the ticket changes |
 | **D4 · a decision is a row** | One row per person and request, never changed. A request closes once. One refusal ends it. "Two of three" is a stage with a team of three and the number 2. Stages run in order, and **a person counts once per request**, also if they are in two of its teams. | Counting a signal as a decision. One person passing two stages |
-| **D5 · what voids it** | The request stores a hash of the ticket's fields and their names. Each decision compares it under the ticket's lock. Different: 409 `request_outdated`, and someone must ask again, from the first stage. So does a changed rule **for that state**. Details below. | Approving 100 and getting 10,000. Passing an old, easier rule |
+| **D5 · what voids it** | The request stores a hash of the ticket's fields and their names. Each decision compares it under the ticket's lock. Different: 409 `request_outdated`, and someone must ask again, from the first stage. So does a changed rule **for that state**, except `ask` and `share_after`, which don't decide who may approve. Details below. | Approving 100 and getting 10,000. Passing an old, easier rule |
 | **D6 · who may approve** | All of: a staff account (`kind = 'user'`), signed in through our own application (as [ADR-012-E7](https://github.com/Navaladi2019/TicketingSystem/blob/main/docs/adr/ADR-012-E7-approve-from-our-own-application.md)), in the current stage's team now, able to read the ticket, and not one of the **excluded people** or the same person as one of them (section 5). No tenant setting relaxes this. | Approving your own ticket. An app, an AI or a stolen host-page token approving |
 | **D7 · one open request per ticket** | A unique index enforces it. A request counts as dead when it is expired, outdated, belongs to an ended run, or its opener can no longer make the move. Asking again replaces a dead one (D12). | Two requests racing for one ticket |
-| **D8 · the workflow step** | New step `request_approval` with a target state. It uses D2's rule. Ways out: `next` (moved), `on_rejected`, `on_timeout`, and `on_error` (can't be asked, or withdrawn). Publish requires all four. Section 6. | A run that hangs. Approvers that differ per workflow |
-| **D13 to D15 · builder and run view** | The step shows and edits D2's rule; draft and rule are published together; the run page shows the approval. Section 18. | A rule that nobody sees in the workflow. Half a publish |
+| **D8 · the workflow step** | New step `request_approval` with a target state. It uses D2's rule. Ways out: `next` (moved), `on_rejected`, `on_timeout`, and `on_error` (can't be asked, or withdrawn). Publish requires all four. Section 6. | A run that hangs. Approvers chosen in a workflow |
 | **D9 · "Wait for an event"** | Publish accepts only `record_changed`. Versions already published keep running and can be read. This can ship alone, before the rest. | A step that waits for an event nobody sends |
 | **D10 · how approvers find out** | A list in the console, "Waiting for my approval", with a count in the menu, and a card on the ticket. No message is sent. | Waiting for the notification product |
 | **D11 · the database refuses too** | A trigger on `records` refuses a change into a state listed in `approval_guard`, unless the approved request is there. Ships in release 1. Details below. | An old or rolled-back service letting the move through |
 | **D12 · asking again is one sequence** | Replace the old request, keep its people, its run and its signal, and wake the run. Section 6. | A run that waits for a request that no longer exists. Losing an excluded person |
+| **D13 to D15** | Withdrawn: [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684) and rev 3, section 18. | |
+| **D16 · who gets asked** | Section 18. | One person with all the approvals |
+| **D17 · missing isn't empty** | Section 8. | An unrelated publish that removes every rule |
 
 ### D3: what the proof is, and what it replaces
 
@@ -105,9 +108,11 @@ All callers that write tickets go through `Pipeline.Write`: create, edit, transi
 ```sql
 CREATE TRIGGER records_approval_guard BEFORE UPDATE OF state ON records
   FOR EACH ROW WHEN (OLD.state IS DISTINCT FROM NEW.state)
-  EXECUTE FUNCTION approval_guard_check();
+  EXECUTE FUNCTION records_state_guard();
 ```
 
+- **One function for two checks.** ADR-034 D5 later replaces this function with one that also checks the arrow. Each refusal has its own SQLSTATE, so the pipeline answers 409 `approval_required` here and ADR-034's codes there. An old process answers 500.
+- **The version must go up by exactly 1** (`NEW.version = OLD.version + 1`), as ADR-034 D4 asks for its proof too.
 - **It first checks the tenant.** It raises an error if `current_setting('app.tenant_id', true)` is missing or isn't `NEW.tenant_id`. Row security returns no rows instead of an error, so without this check a wrong setting would make the guard look empty and let the move through.
 - **It then refuses** if `approval_guard` has (tenant, record type, new state) and there is no `approval_request` for this ticket with `state = 'approved'`, this `from_state` and `to_state`, `applied_version = NEW.version` and `closed_at = now()`.
 - **The proof is the row, not a session setting.** A setting can be set by any code; the row is written by the decision's code only. This protects against old code, **not against wrong new code**: code that runs as `nava_app` could still write `approved`. CI-4 and the test on who may set the command field cover that. An earlier approval can't be used again, because the ticket's version never repeats.
@@ -123,14 +128,17 @@ CREATE TRIGGER records_approval_guard BEFORE UPDATE OF state ON records
 "approvals": {
   "approved": {
     "expires_after": "P7D",
+    "share_after": "PT8H",
     "ignore_changes": ["internal_reference"],
     "stages": [
-      { "name": "Manager", "group": "<team id>", "need": 1 },
+      { "name": "Manager", "group": "<team id>", "need": 1, "ask": { "by": "least_busy" } },
       { "name": "Finance", "group": "<team id>", "need": 2 }
     ]
   }
 }
 ```
+
+`ask` and `share_after` are optional: section 18.
 
 **Why here and not in the type's state model:** each change there would make a new schema version, and ADR-019-A2 turned down its state lists for that reason. The actions document already checks teams and states and has the publish lock.
 
@@ -229,7 +237,7 @@ They are stored with the request when it is opened, in `approval_excluded`, each
 
 **If an integration account created the ticket or is behind the run, the request shows that to approvers.**
 
-This is **one SQL condition**, used in all four places: the decision, `not_enough_approvers`, the list and its count. A test runs the same cases through it and through today's Go check for staff. Deleted accounts keep their email and logins (`internal/groupsync/apply.go:505`), so the comparison still works for them.
+This is **one SQL condition**, used in all five places: the decision, `not_enough_approvers`, the list, its count and the candidates for a pick (section 18). A test runs the same cases through it and through today's Go check for staff. Deleted accounts keep their email and logins (`internal/groupsync/apply.go:505`), so the comparison still works for them.
 
 ### Special cases
 
@@ -252,6 +260,8 @@ This is **one SQL condition**, used in all four places: the decision, `not_enoug
 
 **Asked once.** `NextStep` stores the request in the transaction that saves the run's position. ADR-024-E3 makes a repeat return the same one, so **E3 must ship first or with it.** If the ticket is already in the target state, the run leaves by `next`. If another live request exists, it leaves by `on_error`. (Rev 0 let it join a person's request. I removed that, because someone behind the run might already have approved there.)
 
+**Too late to ask.** A run can start, or reach the step, after the ticket has moved on. So the step has a second required field, `from_state`: the state the ticket must be in when it asks. Publish checks that the type has that move. Under the ticket's lock, `NextStep` compares: another state means no request, and the run leaves by `on_error`. It checks "already in the target state" first.
+
 **New port `Approvals`** (amends D15): open, read, close as expired. The run can't decide.
 
 **Waiting.** `request_approval` returns the directive `approval_wait` {`step`, `signal`, `due_at`}, with `wait_seconds = 0`.
@@ -259,6 +269,7 @@ This is **one SQL condition**, used in all four places: the decision, `not_enoug
 - **`due_at` is the request's `expires_at`.** The timer is `due_at − workflow.Now()`, kept between 1 second and 30 days. After a continue-as-new it is worked out again from `due_at`.
 - **The timer only wakes the run; the database decides** (as ADR-012-E5-1). On the signal or the timer, the run calls the read-only activity `ApprovalWaitState`. It looks at the **newest** request of this run and step and answers `closed` with the outcome, `due`, or `wait` with that request's `expires_at`.
 - **On `wait`,** the run sets the timer again. **On `closed` or `due`,** it calls `NextStep`, which leaves by the way out that matches the row.
+- **Which way out:** approved: `next`. Refused: `on_rejected`. `due` or expired: `on_timeout`. Withdrawn or `moved_away`: `on_error`. **Replaced, and this run has no newer request for the step: `on_error`, even if its time is up as well.** That happens when another run or a person replaced a dead request and the run was no longer waiting, or wasn't told. The row's state is read before the clock.
 - **Expiry is one conditional update:** `state = 'pending' AND expires_at <= now()`. If it changes no row, `NextStep` reads the newest request again. So an approval just before the deadline leaves by `next`, and a request just asked again keeps the run waiting.
 - **Each approval signal has its own `dedupe_key`:** the request's id and what happened (opened again, approved, refused, withdrawn). Today's key is the run and the ticket's version (`eventsink.SignalDedupeKey`), and asking again, refusing or withdrawing doesn't change the version. With that key a second signal would be dropped without an error.
 - **The worker's guard** (`internal/workerguard/results.go`) needs a rule for the result of `ApprovalWaitState`: the outcome and `due_at`. Without it the answer is withheld.
@@ -275,21 +286,34 @@ Anyone who may make the move can ask again once the request is dead. One transac
 1. **Lock** the ticket `FOR UPDATE`, then the old request's run, then the old request.
 2. **Check** the caller: a person, can read the ticket, `If-Match` holds, may make the move. Check that the old request is dead; if it is alive: 409 `approval_pending`.
 3. **Close** the old request as `replaced`.
-4. **Insert** the new one: first stage, new hash, new `expires_at`. Excluded people = the old ones, plus the new opener, plus the ticket's creator and its requester now. Too few approvers left: 409, and everything is rolled back.
+4. **Insert** the new one: first stage, new hash, new `expires_at`, and the same asked people if they can still be asked (section 18). Excluded people = the old ones, plus the new opener, plus the ticket's creator and its requester now. Too few approvers left: 409, and everything is rolled back.
 5. **If the run is open and still at this step,** the new request keeps the run, the step and the signal id, and a signal is booked. The run wakes, reads `wait` and moves its timer. If not, the new request has no run, but keeps the people.
 
+**If the old request belongs to another run,** the new one doesn't take over that run or its signal. The other run gets a signal and leaves by `on_error`.
+
 If the timer fires at the same moment, the ticket's lock decides: either the run expires the old request first and leaves, or it finds the new one and keeps waiting.
+
+### The ticket leaves the state
+
+Otherwise a ticket that comes back, as in a loop "Not approved → Being checked → Waiting", would find its old request still open and couldn't ask for a new one. Or an old approval would count for the new visit.
+
+- **The save that changes the state ends the request** as `moved_away`, in its own transaction, and books the signal. After the ticket's row is updated and so locked, it reads the pending request, locks its run, then the request. That is the usual order.
+- **It must be a second read.** The gate's read comes before the lock, so a request opened in between would be missed. The gate's read says whether the type has any approval rule. If not, the second read isn't sent.
+- **The last approval** closes its own request as `approved` first, so nothing is left to end.
+- **A save by an old process** doesn't end it. While the ticket is elsewhere, the request counts as dead because `from_state` doesn't match. If the ticket comes back before anyone asks again, the request is open again. Its content check still holds. This can only happen during an upgrade or after a rollback.
+- **Excluded people are kept:** the next request for the same target state copies them from a request that ended this way, as from a replaced one. Otherwise moving a ticket away and back would clear them.
 
 ### What ends a request
 
 | What happens | Effect on the request |
 |---|---|
 | Time is up | No decision is accepted after `expires_at`, by the database's clock. A run closes it and leaves by `on_timeout`. Without a run the row stays `pending` until someone asks again; the list skips it |
+| The ticket leaves the state it was asked in | Ended as `moved_away`, for good; a run leaves by `on_error` |
 | The opener or a tenant admin withdraws it | Closed; a run leaves by `on_error` |
 | The run is stopped or fails | A decision locks the run first and finds it closed: 409 `run_ended`. Stop itself doesn't change. If Temporal ended the run without our code closing its row, the hourly check does it, so the request can look alive for **up to about an hour** |
 | The run is retried | It is a new run. It asks again if it starts at this step. An approval that already moved the ticket stands |
 | The tenant is suspended | Nobody can decide, and the run is held. The time limit keeps running |
-| The tenant is removed | All four tables are exported and deleted (section 7) |
+| The tenant is removed | All six tables are exported and deleted (section 7) |
 
 **A workflow that writes the guarded state itself** with `update_record` is refused like anyone else. It takes `on_rejected` if the step has one (amends D14). Otherwise the run fails, with the existing code for a refused transition.
 
@@ -297,10 +321,10 @@ If the timer fires at the same moment, the ticket's lock decides: either the run
 
 | | `approval_request` | `approval_decision` |
 |---|---|---|
-| Columns | `tenant_id`, `id` (UUIDv7), `record_id`, `from_state`, `to_state`, `rule` (copy), `content_format`, `content_sha256`, `content_fields` (names), `opened_by` (empty for a workflow), `workflow_ref_id`, `step_id`, `signal_id`, `state`, `current_stage`, `current_group_id`, `created_at`, `expires_at`, `closed_by`, `closed_at`, `applied_version` | `tenant_id`, `request_id`, `principal_id`, `stage`, `decision`, `fields_hidden`, `decided_at` |
+| Columns | `tenant_id`, `id` (UUIDv7), `record_id`, `from_state`, `to_state`, `rule` (copy), `content_format`, `content_sha256`, `content_fields` (names), `opened_by` (empty for a workflow), `workflow_ref_id`, `step_id`, `signal_id`, `state`, `current_stage`, `current_group_id`, `created_at`, `expires_at`, `share_at` (from when the whole team sees it in the first list; section 18), `closed_by`, `closed_at`, `applied_version` | `tenant_id`, `request_id`, `principal_id`, `stage`, `decision`, `fields_hidden`, `decided_at` |
 | Keys | Primary `(tenant_id, id)`; foreign keys to `records`, `groups` and `principals`, each with `tenant_id`. None to `workflow_ref`, whose rows are deleted after 30 days; a missing run counts as ended | Primary `(tenant_id, request_id, principal_id)`; foreign keys to the request and `principals` |
-| Indexes | Unique `(tenant_id, record_id) WHERE state = 'pending'`; `(tenant_id, record_id, id DESC)` for a ticket's requests and for deletes; `(tenant_id, current_group_id, expires_at, id) WHERE state = 'pending'` for the list (SP-1 may change it) | The primary key |
-| States | `pending`, `approved`, `refused`, `withdrawn`, `expired`, `replaced` | `approve`, `refuse` |
+| Indexes | Unique `(tenant_id, record_id) WHERE state = 'pending'`; `(tenant_id, record_id, id DESC)` for a ticket's requests and for deletes; `(tenant_id, current_group_id, expires_at, id) WHERE state = 'pending'` for the list. SP-1 kept it | The primary key |
+| States | `pending`, `approved`, `refused`, `withdrawn`, `expired`, `replaced`, `moved_away` | `approve`, `refuse` |
 | Protection | Forced row security, one policy per command. **Both roles may insert only `pending`. `nava_worker` may never write `approved` or `refused`.** A trigger refuses any change to a closed request. `applied_version` is set exactly when `approved` | Forced row security. No update or delete right |
 | Rights | `nava_app`, `nava_worker`: read, insert, update | `nava_app`: read, insert. `nava_worker`: read |
 | Audit | New subject `approval_request`; each insert, decision and close needs its entry in the same transaction. The check on `audit_log` is added `NOT VALID` and validated in a second migration | Covered by the request's entry |
@@ -314,13 +338,23 @@ If the timer fires at the same moment, the ticket's lock decides: either the run
 | Rights | `nava_app`, `nava_worker`: read, insert | `nava_app`: read, insert, delete. `nava_worker`: read |
 | Kept | As long as the request | As long as the rule |
 
-Plus two nullable columns: `workflow_cause.people uuid[]`, and `workflow_drafts.approvals jsonb` (section 18).
+| | `approval_asked` | `approval_turn` |
+|---|---|---|
+| Columns | `tenant_id`, `request_id`, `stage`, `principal_id`, `asked_at`, `expires_at` (the request's), `ended_at` (they decided, the stage ended or the request closed) | `tenant_id`, `entity_definition_id`, `state`, `stage`, `group_id`, `last_principal_id` |
+| Keys | Primary `(tenant_id, request_id, stage, principal_id)`; foreign keys to the request and `principals`, each with `tenant_id` | Primary: the first five; foreign keys to `entity_definitions`, `groups` and `principals`, each with `tenant_id` |
+| Index | `(tenant_id, principal_id, expires_at, request_id) WHERE ended_at IS NULL`, for the list and for `least_busy` | The primary key |
+| Protection | Forced row security | Forced row security |
+| Rights | `nava_app`, `nava_worker`: read, insert, update of `ended_at` only | `nava_app`, `nava_worker`: read, insert, update of `last_principal_id` only |
+| Audit | The request's entry names who was asked | Exempt: it says nothing that the requests don't |
+| Kept | As long as the request | As long as the rule |
+
+Plus one nullable column: `workflow_cause.people uuid[]`.
 
 **Security's text, word for word:**
 
 > `nava_worker` may also read `principals.enabled`, `email` and `federated_links`, for the "same person" condition only. Never `keycloak_user_id`. These values don't go into Temporal, logs or errors.
 
-**Tenant removal (ADR-022, S64):** all four go into `db/tenant-tables.yaml`, with export, delete and `nava_offboard` policies. Order: decisions and excluded people, requests, then `records`, `groups` and `principals`. `approval_guard` goes before `entity_definitions`.
+**Tenant removal (ADR-022, S64):** all six go into `db/tenant-tables.yaml`, with export, delete and `nava_offboard` policies. Order: decisions, excluded and asked people, requests, then `records`, `groups` and `principals`. `approval_guard` and `approval_turn` go before `entity_definitions`, and `approval_turn` also before `groups` and `principals`.
 
 They hold ids, states, field names and a hash, no field values. The pattern comes from `access_change_request`; the table isn't shared, because that one is about admins, whole documents and one approver.
 
@@ -328,22 +362,28 @@ They hold ids, states, field names and a hash, no field values. The pattern come
 
 | Component | Change |
 |---|---|
-| `internal/records/pipeline` | The gate; a command field for the request's id; a save with proof stores no defaults, and its audit entry reads the ticket under the schema version it keeps |
+| `internal/records/pipeline` | The gate; ending the open request when the ticket leaves its state (section 6); a command field for the request's id; a save with proof stores no defaults, and its audit entry reads the ticket under the schema version it keeps |
 | `records` | The trigger (D11). Adding it takes a short lock that blocks writes, with a lock timeout |
-| `internal/entityactions`, `PUT …/actions` | Part `approvals`, written to `approval_guard`; refused through a host application if it changes; the report lists workflows that write a guarded state, removed teams, and fields a team can't see |
+| `internal/entityactions`, `PUT …/actions` | Part `approvals`, written to `approval_guard`; refused through a host application if it changes; the report lists workflows that write a guarded state, removed teams, and fields a team can't see. **New:** D17, and the warning `editable_after_approval`, both below |
 | `internal/outbox`, `eventsink`, `actionrun`, `datesweep`, retry | Write `workflow_cause.people` |
 | `internal/authz` | The one condition for "same person" |
-| `db/grants.yaml` | The four tables, and the three columns of `principals` for `nava_worker` (section 7) |
+| `db/grants.yaml` | The six tables, and the three columns of `principals` for `nava_worker` (section 7) |
 | `GET` and `POST …/transitions` | The list marks moves that need approval (new optional member); the command can answer 409 `approval_required` |
 | `PATCH` of a record, `…/actions/{key}` | Can answer 409 `approval_required` |
 | New routes | Section 10 |
 | `internal/workflow`, `internal/workerguard` | Step package, directive, guard row, `ApprovalWaitState` and its result rule, port; `NextStep` locks the ticket first for this step; `refusedChange` gains one error |
 | `waitsignal`, publish check | Only `record_changed` |
-| `internal/workflowdefs`, draft routes, run page, `GET /workflow-step-types` | Section 18 |
-| Console | List, ticket card, "Ask for approval" instead of a guarded move, rule editor (one component, on the step and on the record type's page), step card and form, publish dialog, approval on the run page. Designed in Stitch first |
+| Console | List, ticket card, "Ask for approval" instead of a guarded move. The builder's step shows the rule and doesn't edit it. **No rule editor:** rules are set through the API until ADR-034's drawing exists. Designed in Stitch first |
 | Audit subjects, tenant table list, handbook | New entries |
 
 **Existing tickets:** nothing changes until an administrator publishes a rule. Then it applies to every later move. Tickets already in the guarded state stay there. A later schema version can't rename or remove a guarded state or make it the initial one, because publish refuses such changes already (`internal/metadata/classify.go:105`).
+
+**Missing isn't empty (D17).** A process older than release 2 refuses `approvals` as an unknown part. So after a rollback, a client can only publish the document without it, and the rows in `approval_guard` stay. The next publish by a new process, for an unrelated change, would have found no `approvals` in either document and deleted the rows. An outdated client has the same effect. Therefore:
+- **`approval_guard` has rows for the type, and the document has no `approvals`:** 422 `approvals_missing`. Removing all rules takes `"approvals": {}`.
+- **Through a host application:** 403 if `approvals` differs from the newest document, or if its states differ from the rows in `approval_guard`. This is checked first.
+- **Until an administrator publishes again,** the rows still refuse the move. Asking answers 409 `rule_missing`, a step leaves by `on_error`, and open requests count as outdated.
+
+**Edits after the approval (R10).** For each guarded state, publish warns `editable_after_approval` if some write rule may match a ticket in that state and covers a field that counts for D5. It names the rule and up to 10 fields. If it can't tell whether the rule matches, it warns. Publishing access rules later doesn't repeat the check.
 
 **Running workflows:** unaffected until then. Afterwards, a run that writes the guarded state is refused, which is why publish lists those workflows.
 
@@ -375,17 +415,19 @@ For every route: another tenant's id is 404 and writes nothing, invalid input wr
 
 | Operation | Scenarios |
 |---|---|
-| `POST /records/{entity}/{id}/approval-requests` `{to}` (also asks again) | 201; 403 may not make the move, or `opener_not_a_person`; 404 unreadable; 409 `approval_pending`, `not_guarded`, `not_enough_approvers`; 412 and 428 for `If-Match` |
-| `GET` of the same | 200 with stages, decisions, and whether it is expired, outdated or dead for another reason; 403 customer; 404 |
-| `GET /approval-requests?view=to_decide` or `opened_by_me` | 200, only tickets the caller can read; `to_decide` only those the caller may decide |
-| `GET /approval-requests/count` | 200, same rules as the list, at most "99+" |
+| `POST /records/{entity}/{id}/approval-requests` `{to}` (also asks again) | 201; 403 may not make the move, or `opener_not_a_person`; 404 unreadable; 409 `approval_pending`, `not_guarded`, `rule_missing`, `not_enough_approvers`; 412 and 428 for `If-Match` |
+| `GET` of the same | 200 with stages, decisions, who was asked, and whether it is expired, outdated or dead for another reason; 403 customer; 404 |
+| `GET /approval-requests?view=to_decide`, `my_teams` or `opened_by_me` | 200, only tickets the caller can read. `to_decide`: what they may decide, and were asked or the whole team was. `my_teams`: everything they may decide. A page examines at most 500 requests; it can be short or empty and still have a next page |
+| `GET /approval-requests/count` | 200 `{count, more}`, the rules of `to_decide`, from at most 500 requests. `more`: there may be others |
 | `POST /approval-requests/{id}:approve` | 200 `recorded` or `moved`; 412 and 428 for `If-Match`; 403 `same_person`, `not_an_approver`, or a host application; 404; 409 `request_closed`, `request_expired`, `request_outdated`, `already_decided`, `run_ended`, `opener_cannot_move`, `move_refused` |
 | `POST /approval-requests/{id}:refuse` | 200 `refused`; the same refusals, except 412, 428, `opener_cannot_move` and `move_refused` |
 | `POST /approval-requests/{id}:withdraw` | 200; 403 neither opener nor admin; 404; 409 `request_closed` |
-| `PUT /entity-types/{key}/actions` | Changing `approvals`: 403 through a host application, 200 by the same administrator through our own |
+| `PUT /entity-types/{key}/actions` | Changing `approvals`: 403 through a host application, 200 by the same administrator through our own. 422 `approvals_missing`; 200 for `{}`. 422 for an unknown `ask.by`, or a `share_after` outside its limits |
 | `PATCH` record, `POST …/transitions`, `POST …/actions/{key}` | 409 `approval_required`, nothing written |
 
 **What the list shows.** Nearest deadline first. Expired requests and ones the reader has decided are left out. Whether a request is outdated or its run has ended is checked **only for the page shown**, and those rows say "Needs asking again". The count doesn't check that, so it can be slightly too high.
+
+**How it is read (SP-1).** In this order: at most 500 candidates, nearest deadline first; may the reader read the ticket; have they decided; are they the same person as someone excluded. `OFFSET 0` keeps PostgreSQL from changing the order. The next page starts after the last **examined** request. The console shows "18+" if `more` is set.
 
 | # | Test | It catches |
 |---|---|---|
@@ -396,14 +438,18 @@ For every route: another tenant's id is 404 and writes nothing, invalid input wr
 | **CI-5** | Every row of section 5. Includes: requester set to someone else, an edit that starts the run, asking through an integration, a retry by someone else, asking again after an edit. **Mallory sets the amount, which wakes the run, and Carol's later change wakes it again: Mallory is refused.** An app step right before the approval: the request opens. Two approval steps in one run: the last approver of the first may decide in the second. One NULL row: `on_error`, also for a run started by that run. A customer's ticket approved by staff, and refused for staff with the customer's address | Self-approval, outsiders, tickets nobody can approve |
 | **CI-6** | Stop, failure, retry, time-up and suspension during a wait; a lost answer, with E3. Asking again wakes the run and moves its deadline. An approval 1 ms before the end, with the timer firing, leaves by `next`. Continue-as-new keeps `due_at`. Another signal doesn't end the wait. Someone asks again, then an approver refuses at the same ticket version: the run wakes both times | A run that hangs, asks twice or times out although approved |
 | **CI-7** | Recorded histories replay unchanged, including one recorded at `347af55b` with `wait_signal` and `apply` | Broken replay |
-| **CI-8** | Statement counts: a create and a save that keeps the state send exactly what they send today; a state change sends one more | Save cost creeping up |
+| **CI-8** | Statement counts: a create and a save that keeps the state send exactly what they send today; a state change sends one more, and two if the type has an approval rule | Save cost creeping up |
 | **CI-9** | Tenant A can't read, decide, withdraw, list, count or open anything of tenant B, as `nava_app` and `nava_worker`. Neither role can insert an approved request; the worker can't approve | Leaks, forged approvals |
 | **CI-10** | **A service without the gate code is refused by the trigger.** The test sends the update that today's code sends. A tenant setting that doesn't match the ticket is refused too | An unsafe rollout or rollback |
 | **CI-11** | Opener disabled, removed from the team, deleted, or **no longer able to read the ticket** before the last approval: 409, nothing written, and someone else can ask | A move nobody may make |
 | **CI-12** | Ask, ask again, approve, refuse, withdraw and expire, each against a save and against a late step attempt: no deadlock | PG-B1 |
 | **CI-13** | A new default is published while a request is open, and the ticket is reassigned: the request stays valid. The last approval stores only the state, and the fill job still adds the default later | Voided requests, values nobody saw |
 | **CI-14** | Opened at 10,000, changed to 100, the approver loads the page, changed back, approve: 412, no decision | Approving something else than what was on the screen |
-| **CI-15** | The list, its count, `not_enough_approvers` and the decision agree for every pair in section 5's table, run as `nava_app` and as `nava_worker` | Four rules that drift apart |
+| **CI-15** | The list, its count, `not_enough_approvers`, the decision and the candidates for a pick agree for every pair in section 5's table, run as `nava_app` and as `nava_worker` | Four rules that drift apart |
+| **CI-16** | Picking. 50 requests at once for 10 equally busy people: 5 each, for `round_robin` and `least_busy`. Never picked: someone excluded, the same person under another account, disabled, away, already decided, or unable to read the ticket. Too few left: the whole team sees it at once. The same key twice: one pick. Asked again, after an edit, a refusal or a withdrawal: the same people, and the turn hasn't moved. A colleague approves before `share_after`: accepted. The asked person leaves the team: not in their list, refused. A second stage picks when it starts. As `nava_app` and as `nava_worker` | An unfair share, choosing your approver, a pick that becomes a right |
+| **CI-17** | An old process publishes without `approvals`. Then a new one: 422, and the rows are still there; through a host application 403; with `{}` the rows are gone. In between, the move is refused and asking answers `rule_missing` | Rules that vanish |
+| **CI-18** | The ticket leaves and comes back: the request is `moved_away`, a new one can be asked, people excluded before still are. A request opened while the move is being saved is ended too | A ticket that can't ask again |
+| **CI-19** | A run reaches the step after the ticket has moved on: no request, `on_error`. Its request was replaced by another run's and its time is up: `on_error`, not `on_timeout` | One visit's run moving the next visit's ticket |
 
 **Speed limits**
 
@@ -412,19 +458,20 @@ For every route: another tenant's id is 404 and writes nothing, invalid input wr
 | Create, 8 clients | 50 ms p95 (unchanged) | 47.2 ms at worst. No statement is added |
 | Save that changes the state | One more statement (CI-8). Its p95 is measured before and after in the task that builds the gate, trigger included | **No baseline exists** |
 | `:approve`, `:refuse` | 250 ms p95 (my proposal, **unverified**), measured in the task that builds them | Not built |
-| "Waiting for my approval" | 150 ms p95, as for other lists | Unknown: SP-1 |
-| Its count | 50 ms p95 (my proposal), capped at "99+" | Unknown: SP-1 |
+| "Waiting for my approval", and "My teams" | 150 ms p95, as for other lists | SP-1: 41 to 167 ms with at most 500 examined, on a busy machine. Before the change 804 to 3,845 ms |
+| Its count | 50 ms p95 (my proposal) | SP-1: 23 to 213 ms with at most 500; 5 of 24 runs pass. **Open until the repeat run** |
+| `least_busy`, team of 50 | 50 ms p95 (my proposal) | Not measured. In the repeat run |
 
-**SP-1 (`Design spike`, before the list is built).**
-- **Data:** a tenant with 800,000 tickets; 10,000 live requests, 10,000 expired but still `pending`, 1 million closed; 3 excluded people per request; some already decided by the reader; one team that holds most of them.
-- **Readers:** in 1, 5 and 20 teams, with narrow access rules; 8 clients; as `nava_app` with row security on. Plans are saved.
-- **Measured:** a page of 50, and the count, each against its own limit.
-- **A fail can change the API and the tables:** a lower cap or no count; another order, or a limit on rows examined; or the excluded people as an array on the request instead of a table. A copy of only `requester_id` isn't enough, because of section 5.
-- It needs one CPU slot from the owner, so I haven't run it. The gate doesn't wait for it.
+**SP-1 (`Design spike`, TICK-2005): the first design failed.** Scripts, plans and every run: [`spikes/sp-1`](../spikes/sp-1/).
+- **Data:** 800,000 tickets; 10,000 live requests, 10,000 expired but still `pending`, 1 million closed; 3 excluded people each. Readers in 1, 5 and 20 teams, and one who can read almost nothing. 8 clients, as `nava_app`, row security on.
+- **Cause:** the same-person check ran for every live request of the reader's teams before the access check.
+- **Changed:** the order, and the cap of 500. No table and no index. `approval_excluded` stays a table.
+- **Price (R11):** someone whose first 500 requests are mostly unreadable sees a low number with "+", possibly "0+".
+- **Open:** the machine was 60 to 100% busy. In the calmest repeat everything passed. A repeat run of about 10 minutes needs a quiet machine from the owner. It also times section 18's queries. If the count misses, the cap goes down or the count goes.
 
 ## 11. Not in this version
 
-Named people as approvers · stand-ins and delegation · reminders, email or chat · approving from email or the customer page · customers as approvers · asking for changes instead of refusing · a reason stored with the decision (use a comment) · stages chosen by a field such as the amount (use two target states) · parallel stages · guarding leaving a state · approving a move together with field edits · changing approvers on an open request · two requests for two target states at once · a workflow joining a person's request · a second administrator for changing the rule.
+The tenant's own logic for who gets asked ([future enhancements](../../../future-enhancements/README.md)) · rules per arrow and conditions (ADR-034, part 3) · Named people as approvers · stand-ins and delegation · reminders, email or chat · approving from email or the customer page · customers as approvers · asking for changes instead of refusing · a reason stored with the decision (use a comment) · stages chosen by a field such as the amount (use two target states) · parallel stages · guarding leaving a state · approving a move together with field edits · changing approvers on an open request · two requests for two target states at once · a workflow joining a person's request · a second administrator for changing the rule.
 
 ## 12. Options that lost
 
@@ -439,7 +486,7 @@ Named people as approvers · stand-ins and delegation · reminders, email or cha
 | Approve first, the requester moves later | The ticket can change in between, the approval must be marked as used, and the stored refusal of question 6 becomes a real problem |
 | Void the request during each edit | Adds work and a lock to every save |
 | Void on any new ticket version | Reassigning a ticket would cancel its approvals |
-| Approvers stored in the workflow step | A second workflow, or a person, could use easier ones |
+| Approvers defined in the workflow step | A second workflow, or a person, could use easier ones |
 | Send an "approve" event to today's waiting step | The signal would be the decision: no record of who, and no rule about who may |
 | Extend `access_change_request` | One approver, admins only, and bound to access documents |
 
@@ -448,14 +495,15 @@ Named people as approvers · stand-ins and delegation · reminders, email or cha
 | # | Risk | Owner | Look again when |
 |---|---|---|---|
 | R1 | A tenant admin can remove the rule and then move the ticket. It is audited, but needs no second admin. The handbook says so | Security & Multi-Tenancy Reviewer | A tenant needs separation of duties from its admins |
-| R2 | Enough team members exist, but too few can read the ticket. The request then waits until time runs out | Solution Architect | It happens in a pilot |
+| R2 | Enough team members exist, but too few can read the ticket. A pick skips them; the check when asking doesn't. The request then waits until time runs out | Solution Architect | It happens in a pilot |
 | R3 | Someone who holds an integration account's credentials can create or change a ticket with it, let a workflow ask, and approve as themselves. We know the account, not the person. **Medium.** The request shows approvers that an integration account is involved | Security & Multi-Tenancy Reviewer | Integration accounts get a named owner |
 | R4 | A busy ticket can void its request again and again if `ignore_changes` is too short | UX Design Lead | More than one in five requests is asked again |
 | R5 | A waiting run isn't told that its request is outdated; the ticket card and the list show it | Solution Architect | Notifications are connected |
 | R6 | `request_outdated` tells an approver that something changed, perhaps a field hidden from them. Security accepts it as Low | Security & Multi-Tenancy Reviewer | A tenant treats that as confidential |
 | R7 | Someone who edited the ticket, but isn't its creator, its requester or behind the request or the run, may approve it | Security & Multi-Tenancy Reviewer | A tenant asks for "nobody who touched it" |
 | R8 | Staff accounts without an email or synced logins count as the same person as other staff, so they can't approve and can block others | Solution Architect | A tenant's `not_enough_approvers` comes from missing directory data |
-| R9 | Someone who edits one workflow changes the rule for every workflow on that state. The step, the check and the publish dialog name them | UX Design Lead | A tenant is surprised by it |
+| R10 | After the approval someone may still change the ticket: 400 is approved, then the amount becomes 10,000. Access rules for the approved state can prevent it (ADR-010-A7), and publish warns. A general lock would also stop ordinary edits. CTO's decision; Security may overrule it. **Medium †** | Security & Multi-Tenancy Reviewer | Before conditions ship (ADR-034, part 3) |
+| R11 | The count and the pages look at 500 requests at most, so some readers see "0+" | Solution Architect | A tenant reports it |
 
 ## 14. What I checked, and what I didn't
 
@@ -479,9 +527,19 @@ Named people as approvers · stand-ins and delegation · reminders, email or cha
 
 **Ran for the final text** on PostgreSQL 16.10, the same simplified tables ([`spikes/final`](../spikes/final/)): a wrong or missing tenant setting is refused; a temporary table named `approval_guard` doesn't hide the real one; `clock_timestamp()` is refused and `now()` accepted; the people of a run include every wake-up, and one unknown row or a missing start row makes them unknown, also for the next run.
 
-**Ran for section 18** on PostgreSQL 16.10, simplified tables ([`spikes/builder`](../spikes/builder/)): 1,200 transactions per order, mixing the publish of both, a publish of actions, switching the workflow and a plain workflow publish. Rule first: 115 deadlocks. Workflow first: none. Two drafts with the same rule, 20 rounds: one published and one refused each time. A late error left both unpublished. A change to another part of the document was kept.
+**Ran for rev 4** on PostgreSQL 16.10, simplified tables ([`spikes/picker`](../spikes/picker/)):
 
-**Not verified:** anything in Temporal, the real pipeline with the gate and trigger, the "same person" condition in SQL, the cost of a state change, and SP-1.
+| Case | Result |
+|---|---|
+| `least_busy`, 50 requests from 10 sessions, 10 people, no lock | 2 to 11 each |
+| The same with the lock; also 2 people per request | 5 each; 10 each |
+| `round_robin`, no lock; with the lock | 10 each for five people and none for the others; 5 each |
+| Both ways of picking mixed with decisions, 500 transactions | No deadlock, no error |
+| The list's candidates, six hand-made requests | Right: shared or asked, in time, still open, still in the team |
+
+**Correction to rev 3.** Its lock test assumed that an audit entry locks the tenant's audit chain. At `a645bd9cd8`, `audit.Append` takes no such lock; only the job that seals the chain does. So the 115 deadlocks came from my test tables, not from a danger in our code. That design is withdrawn, and nothing here relies on it.
+
+**Not verified:** anything in Temporal, the real pipeline with the gate and trigger, the "same person" condition in SQL, the cost of a state change, the speed of picking, and the count's limit.
 
 ## 15. Questions
 
@@ -508,7 +566,7 @@ None is open. Q1 to Q6 are answered in section 16. Q7 (an integration account wi
 | Topic | One answer |
 |---|---|
 | Default values | The hash ignores a new field that holds the current default, **and** the last approval stores no defaults. So nothing unseen is saved, and the proof changes only the state (PG-B3, Security N1, third Q3 condition) |
-| Who is excluded | One stored list and one SQL condition for all four uses (SEC-B1, SEC-B5, SP-1) |
+| Who is excluded | One stored list and one SQL condition for all uses (SEC-B1, SEC-B5, SP-1) |
 | Asking again | One sequence of five steps (F2, SEC-B1, PG-B1) |
 
 ### The rest
@@ -539,95 +597,125 @@ The Technical Architect and Postgres approved rev 1. Security left three items o
 | Technical Architect | The trigger checks the tenant; `closed_at = now()`; a result rule for `ApprovalWaitState` | D11, sections 6, 8, CI-10 |
 | Postgres | Own `dedupe_key` per approval signal; unknown people stay unknown; `search_path` | Sections 5, 6, D11, CI-6 |
 
-## 18. In the workflow builder and the run view
+## 18. Who gets asked
 
-**Why:** the owner asked to "make this approval part of the workflow" so that people "can see whole picture". Rev 2 had the approvers in an editor of their own, and the step named only a target state.
+**Why:** the owner asked for approvals to be assigned "based on load", and for "ports and adapters" so that a tenant can bring its own logic.
 
-**What stays:** one rule per guarded state, and the gate and the trigger for every path.
+**The pick decides whose list shows a request first. It is never a right.** D6 alone decides who may approve, for the asked person too. So a wrong pick costs time and nothing else.
 
-### What is stored where
+### The rule
 
-| Place | Holds | Used for |
+| Part | Values | If left out |
 |---|---|---|
-| Actions document, `approvals.<state>` | The rule in force | The gate, asking, the step, the record type's page |
-| `workflow_drafts.approvals` | Per state: `{"rule": …, "base": …}`. `base` is the rule the edit started from, `null` for none | Only until the draft is published or discarded |
-| The published workflow | `"to_state": "approved"` and the four ways out. **No rule** | The run |
-| `approval_request.rule` | The rule when asked | Deciding, and the run page |
+| `ask.by`, per stage | `anyone`, `round_robin`, `least_busy` | `anyone` |
+| `share_after`, per state | 15 minutes up to less than `expires_after` | 1 day, or half of `expires_after` if that is shorter |
 
-The column is `jsonb`, an object, at most 64 KB. It changes the draft's `version`, so the draft's `ETag` covers it. `PUT …/draft` replaces the whole draft, so leaving `approvals` out removes the proposed rule. Drafts aren't audited; the publish writes both audit entries.
+It is called `least_busy` and not `least_open`, because ADR-019's `least_open` counts tickets. `ask` is an object, so that an app can be named in it later.
 
-### The form
+### The port
 
-`GET /workflow-step-types` describes the new step with one new kind of form part, `approval_rule`, tied to the field `to_state`. It edits the draft's `approvals`, not the step. It works in the outline too, by keyboard (ADR-024 D3).
+```go
+// Picker answers "who should be asked?" for one stage. It never decides who may approve.
+type Picker interface {
+	Pick(ctx context.Context, tx pgx.Tx, a Ask) (Answer, error)
+}
 
-`GET /entity-types/{key}/approval-rules` (tenant administrators) returns what the step and the record type's page need: per state the rule in force with the team names, the published workflows that ask for it, and the drafts that propose another rule, with who saved them last. It finds the workflows by reading the current versions of that record type, as the report of `PUT …/actions` does.
+type Ask struct {
+	RequestID, RecordID, GroupID uuid.UUID
+	EntityKey, ToState           string
+	Stage, Need                  int
+	Candidates                   []uuid.UUID // may approve this stage now, and available
+}
 
-### Checking a draft
+// Answer is exactly one of: people in order of preference, the whole team, or later.
+type Answer struct {
+	People []uuid.UUID
+	Team   bool
+	Later  bool
+}
+```
 
-| Code | Kind | When |
+- **The core makes the candidates and checks the answer.** It drops anyone not in `Candidates`, then takes the first `Need` people who can read the ticket (`authz.PrincipalOf`, then `CanRead`). It looks at no more than 10.
+- **Fewer than `Need`:** those found are asked, and `share_at` is now, so the whole team sees it too.
+- **`anyone`** returns `Team`. `round_robin` and `least_busy` return up to 10 people.
+- **An error in an adapter** rolls the request back, as any other error does. The three adapters only read and write our own tables.
+
+**The fourth adapter, later: the tenant's own logic.** It returns `Later`. The request is saved with no one asked and a short `share_at`, for example 5 minutes. After the commit an installed app (ADR-026) gets the ids of the request and the candidates, and answers through a call that goes through the same check. No answer, a late one or one without a valid person: the team sees the request. Nothing in the tables has to change. Open for that design: whether the app may learn from the list who is excluded, and what it may know about the ticket.
+
+### Candidates
+
+Exactly the people that `not_enough_approvers` counts for the stage (D6, SEC-B1, SEC-B5), minus those who have already decided on this request, minus those switched to not available.
+
+**The switch** is `assignment_availability` from ADR-019-A1, A1-1. No row means available. Whichever of S81 and this is built first creates the table as A1 defines it. Switching off doesn't take back what someone was already asked, as with tickets; the team sees it after `share_after`. `not_enough_approvers` ignores the switch, because someone who is away may still approve.
+
+### Picking
+
+One transaction, after the ticket, the run and the request are locked and the request is written:
+
+1. **Reuse.** Take the newest earlier request for this ticket and target state whose stage has the same team. People asked there who are still candidates are asked again. This holds after an edit, a refusal, a withdrawal and a move away. If that is enough people, stop: the turn doesn't move.
+2. **Lock:** `pg_advisory_xact_lock` on "approval_pick" and the tenant, in a statement of its own. The next statement then sees what the previous holder committed.
+3. **Choose.** `least_busy` counts each candidate's rows in `approval_asked` with `ended_at IS NULL` and `expires_at > now()`, up to 1,000, and orders equal counts by `md5(principal_id || request_id)`. `round_robin` takes the next ids after `last_principal_id` and starts again from the lowest.
+4. **Check, store, commit.** Write `approval_asked`, `share_at` and, for `round_robin`, the last person taken. Someone skipped because they can't read the ticket doesn't get the turn back.
+
+**Why one lock per tenant:** people are in several teams, and `least_busy` counts across them. The lock is held for the rest of a short transaction. Only asking and the start of a next stage take it, never an ordinary save. It is always the last lock, so it can't close a circle with the others.
+
+**What the count doesn't know:** a request that is outdated, or whose run has ended, still counts until someone asks again or its time is up.
+
+**Repeats:** the same `Idempotency-Key` writes once. A repeated `NextStep` gets the same request (ADR-024-E3), so there is no second pick.
+
+### What people see
+
+| | "Waiting for my approval" and the count | "My teams" |
 |---|---|---|
-| `no_approval_rule` | Problem | An approval step's state has neither a rule in force nor a proposed one |
-| `approval_rule_without_step` | Problem | A proposed rule for a state that no approval step of this draft names |
-| Codes of the actions document | Problem | At `/approvals/<state>/…`; the builder shows them on the step. A problem in another part of the document, for example a deleted team in a routing rule, names that part |
-| `approval_rule_shared` | Warning | Other workflows ask for this state. Names them |
-| `approval_rule_refuses` | Warning | A workflow writes this state with `update_record` and would be refused from now on. Names it |
-| `approval_requests_outdated` | Warning | Open requests this change voids (D5), as a number, at most "100+" |
-| `approval_rule_stays` | Warning | The published version had an approval step for a state and this draft doesn't. The rule stays in force |
+| You were asked | Yes | Yes |
+| A colleague was asked | From `share_at` on | Yes, with their name |
+| Nobody was asked | Yes | Yes |
 
-The answer also has the old and the new rule per state. Nothing is written. The number counts requests on tickets the administrator may be unable to read. It names none of them.
+- **The ticket card** names who was asked, for staff who can read the ticket. It doesn't say why, and never shows how many requests someone has.
+- **After `share_at`** the asked person still has the request in their list.
 
-### Publishing
+**Candidates of the query,** before the steps in section 10:
 
-`POST …/draft:publish` gets the optional `approval_states`: the states whose rule changes. If that isn't exactly the list in the draft: 422 `approval_rule_unconfirmed`. One tenant transaction:
+```sql
+(SELECT q.* FROM unnest($3::uuid[]) g(id), LATERAL (
+   SELECT q.id, q.record_id, q.expires_at FROM approval_request q
+    WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = g.id
+      AND q.expires_at > now() AND q.share_at <= now()
+    ORDER BY q.expires_at, q.id LIMIT 500) q)
+UNION
+(SELECT q.id, q.record_id, q.expires_at FROM (
+   SELECT a.request_id, a.stage FROM approval_asked a
+    WHERE a.tenant_id = $1 AND a.principal_id = $2 AND a.ended_at IS NULL AND a.expires_at > now()
+    ORDER BY a.expires_at, a.request_id LIMIT 500) a
+   JOIN approval_request q ON q.tenant_id = $1 AND q.id = a.request_id AND q.state = 'pending'
+    AND q.current_stage = a.stage AND q.current_group_id = ANY ($3::uuid[]))
+```
 
-1. Claim the key and check that the caller is a tenant administrator, as today. Refuse a proposed rule through a host application.
-2. Lock the draft and compare its `ETag`, as today.
-3. If the draft has an approval step: lock the record type (`actionstore.Lock`), **before** the workflow's own check, which may take a weaker lock on the same row.
-4. In a statement of its own, read the newest actions document. For each proposed rule compare `base` with the rule in force, as `jsonb`. Different: 409 `approval_rule_changed`, with the rule in force.
-5. Put each proposed rule at `approvals.<state>`. Every other part keeps its values, and its numbers as written. If the type has no actions document yet, create one with only `approvals`. If the result equals the document in force, skip step 7.
-6. Check and write the workflow version, as today.
-7. `actionstore.Publish`: checks the whole document, writes the version, `approval_guard` and the audit entry.
-8. Delete the draft and complete the key.
+Both parts together are cut to 500 again. Requests still held back for a colleague are passed over and don't count towards the 500, so a big team with many of them costs more. The repeat run measures that.
 
-Any error rolls everything back, and the draft is still there. If two drafts change the same rule, the second publish gets the 409. The builder then shows both rules, and the administrator chooses.
+### Options that lost
 
-**Why the workflow comes before the rule:** both writes end with an audit entry, which locks the tenant's audit chain. Switching a workflow on or off locks the workflow and then the chain. With the rule first, the publish would hold the chain and wait for the workflow: a deadlock (section 14).
-
-**`PUT /workflow-definitions/{key}`,** the publish without a draft, can't carry a rule. It checks `no_approval_rule` only.
-
-**Removing a rule** is possible only with `PUT …/actions`. Its report names the workflows whose approval step would then have no rule. A run that reaches such a step leaves by `on_error`.
-
-### Who may do it
-
-The same right as today on both sides: tenant administrator. SEC-B4 on this route:
-
-| Through a host application | Answer |
+| Option | Why |
 |---|---|
-| Save a draft that has a proposed rule, or that gets, changes or loses one | 403, nothing written |
-| Check or publish a draft that has one | 403, nothing written |
-| Discard such a draft | Allowed. No rule changes |
-| Save or publish a draft without one | As today. An approval step then uses the rule in force |
+| Only the asked person may approve | One absence stops the ticket, and the pick becomes a right |
+| A job that hands the request over | `share_at` is compared when the list is read. Nothing can fail to run |
+| Counting tickets, or a kept count as in ADR-019-A1 | Tickets say nothing about waiting approvals. The index reads only what one person has open |
+| No lock | See section 14 |
+| The app answers before the request is saved | A slow app would hold the ticket's lock |
+| A new person each time someone asks again | You could ask until you get the approver you like |
 
-The check uses `embedding.FromContext`, as the other refusals of this kind do. Today the workflow routes don't look at it at all.
+## 19. What changed since rev 2
 
-### The run page
-
-An approval step in `GET /workflow-runs/{id}` gets the member `approval`: `state`, `to_state`, `stages` (team name, how many are needed, decisions with name and time), `waiting_for` (stage, team name, how many are missing), `expires_at`, `needs_asking_again`, and `asked` (how often). It comes from the newest request of this run and step. The request is found through the ticket's index, so no index is added.
-
-- **Hidden steps:** the member is left out with the step. For ADR-024 D8 the step declares the field `state`. Its way out depends on people's decisions and on "has anything changed?", which R6 already accepts.
-- **The ticket card** says "asked by a workflow". It names the workflow and links to the run only for those who may see that run.
-- **No names of people who could still decide.** Membership changes, we don't check who can read the ticket (R2), and the gaps would show who is excluded. Team and number are always right.
-
-### Tests
-
-| # | Test | It catches |
+| From | Change | Where |
 |---|---|---|
-| **CI-16** | An error after either write publishes neither and keeps the draft. Two drafts with the same rule at once: one 201, one 409. Another part changed since: kept. The same key twice: one version of each. Run against a publish of actions and a switch: no deadlock | Half a publish |
-| **CI-17** | Each row of the table above, and 200 for the same administrator in our own application | SEC-B4 on a new route |
-| **CI-18** | Each code of the check; `approval_states` missing, too short, too long | A rule changed unseen |
-| **CI-19** | The published workflow's body holds no rule. After the rule changes, an old version's step shows the new rule, and a run that asked before shows the old one | A second copy |
-| **CI-20** | The run page for a tenant administrator, an auditor, staff, a customer and another tenant; with a hidden step; after asking again. No answer names a member who hasn't decided | Leaks through the run page |
+| Owner, CTO | Who gets asked | Section 18, D16, sections 7 and 10 |
+| Owner, ADR-034 | Rules are set on the arrow, later. Rev 3's builder part is withdrawn; `workflow_drafts.approvals` isn't needed | D13 to D15, section 8 |
+| ADR-034 | One trigger function; the version goes up by 1 | D11 |
+| RFC-070 review, CTO | Risk and warning for edits after the approval | R10, section 8 |
+| RFC-070 review, CTO | A request ends when the ticket leaves the state; a replaced one never leaves by `on_timeout`; a late run doesn't ask | Section 6, CI-18, CI-19 |
+| Security, on RFC-070 | A document without `approvals` removes nothing | D17, section 8, CI-17 |
+| SP-1, CTO | Order of the query, at most 500 examined | Section 10, R11 |
 
-### Order
+**Lock per state or per arrow?** Other approvers for one of two arrows could be added later without changing release 1's tables, because a request stores both states and a copy of its rule. "No approval on this arrow" needs one column on ADR-034's `move_guard`.
 
-The column ships in release 1. An older process ignores it and can't publish a draft with an approval step, because it doesn't know that step. Everything else ships in release 2, together with the step.
+**When ADR-034's limits exist,** the last approval also checks that the opener, or the workflow that asked, may still take the arrow (ADR-034, RFC-070 section 5).
