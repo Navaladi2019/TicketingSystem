@@ -141,16 +141,33 @@ type plan struct {
 	autonomy def.Autonomy
 	config   uuid.UUID // the row of ai_model_config, with its version
 	version  int
+	// What the customer allows now, and where the run's own model is.
+	optIn             bool
+	residency, region string
+}
+
+// notAllowed is why the customer's settings forbid a call at this moment
+// (ADR-012-E8), or "".
+func (p *plan) notAllowed() Failure {
+	switch {
+	case !p.optIn:
+		return FailNotOptedIn
+	case p.residency != "" && p.residency != p.region:
+		return FailNoModel
+	}
+	return ""
 }
 
 const (
 	planSQL = `SELECT r.step_id, r.autonomy, r.usage, r.cost_micros, r.chain_head, coalesce(r.offered_actions, '{}'), coalesce(r.actions_left_out, false),
     v.spec, d.body::text, d.step_ids,
-    m.id, m.version, m.adapter, m.base_url, m.model, m.installation_model, m.region, m.price_input_micros, m.price_output_micros
+    m.id, m.version, m.adapter, m.base_url, m.model, m.installation_model, m.region, m.price_input_micros, m.price_output_micros,
+    coalesce(s.opt_in, false), coalesce(s.residency, '')
 FROM agent_run r
 JOIN agent_version v ON v.tenant_id = r.tenant_id AND v.agent_key = r.agent_key AND v.version = r.agent_version
 JOIN ai_model_config m ON m.tenant_id = r.tenant_id AND m.id = r.model_config_id AND m.version = r.model_config_version
 LEFT JOIN workflow_definition_versions d ON d.tenant_id = r.tenant_id AND d.id = r.definition_version_id
+LEFT JOIN tenant_ai_settings s ON s.tenant_id = r.tenant_id
 WHERE r.tenant_id = $1 AND r.id = $2`
 
 	turnsSQL = `SELECT content FROM agent_turn WHERE tenant_id = $1 AND run_id = $2 ORDER BY turn_no`
@@ -169,7 +186,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, $13)`
 var errPlan = errors.New("agent: the run's definition can't be used")
 
 // readPlan reads the plan of run. The caller holds the run's row if it changes
-// the usage.
+// the usage. Whether a call is allowed now is for the caller to check: a reply
+// that was on its way is still stored and used.
 func (r Runs) readPlan(ctx context.Context, tx pgx.Tx, run RunRef) (plan, error) {
 	var (
 		p                                 plan
@@ -180,13 +198,13 @@ func (r Runs) readPlan(ctx context.Context, tx pgx.Tx, run RunRef) (plan, error)
 		priceIn, priceOut                 *int64
 	)
 	switch err := tx.QueryRow(ctx, planSQL, run.Tenant, run.ID).Scan(&p.stepID, &autonomy, &use, &p.cost, &p.head, &p.offer.Actions, &p.offer.LeftOut,
-		&spec, &body, &ids, &p.config, &p.version, &p.adapter, &baseURL, &name, &inst, &region, &priceIn, &priceOut); {
+		&spec, &body, &ids, &p.config, &p.version, &p.adapter, &baseURL, &name, &inst, &region, &priceIn, &priceOut, &p.optIn, &p.residency); {
 	case errors.Is(err, pgx.ErrNoRows):
 		return plan{}, workerguard.NoRow()
 	case err != nil:
 		return plan{}, fmt.Errorf("agent: read the run's plan: %w", withoutDetail(err))
 	}
-	p.autonomy = def.Autonomy(autonomy)
+	p.autonomy, p.region = def.Autonomy(autonomy), deref(region)
 	if err := json.Unmarshal(use, &p.usage); err != nil {
 		return plan{}, errors.New("agent: the run's usage can't be read")
 	}
@@ -207,7 +225,7 @@ func (r Runs) readPlan(ctx context.Context, tx pgx.Tx, run RunRef) (plan, error)
 		return plan{}, errPlan
 	}
 	if inst != nil {
-		if p.model, err = r.Models.Model(*inst, deref(region)); errors.Is(err, settings.ErrInstallationModel) {
+		if p.model, err = r.Models.Model(*inst, p.region); errors.Is(err, settings.ErrInstallationModel) {
 			p.gone = true
 		} else if err != nil {
 			return plan{}, err
@@ -290,6 +308,9 @@ func (a *asking) saveUsage(ctx context.Context, tx pgx.Tx) error {
 // is sent.
 func (a *asking) build(tools []model.ToolSpec) Failure {
 	p, limits := &a.plan, a.plan.step.Limits()
+	if f := p.notAllowed(); f != "" {
+		return f
+	}
 	switch {
 	case a.q.No >= limits.Turns:
 		return FailMaxTurns

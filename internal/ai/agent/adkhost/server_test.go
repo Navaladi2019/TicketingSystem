@@ -244,9 +244,7 @@ func TestServerTimeoutAfterContinuingAsNew(t *testing.T) {
 	r.startAgent()
 	r.waitsForAPerson(true)
 	r.Unchecked("UPDATE ai_suggestion SET expires_at = now() + interval '5 seconds' WHERE run_id = $1", r.run.ID)
-	if err := r.c.SignalWorkflow(r.as(), r.id(), "", workerguard.AgentWakeSignal, outbox.Delivery{OutboxID: uuid.New(), KindVersion: 1, Payload: []byte(`{}`)}); err != nil {
-		t.Fatal(err)
-	}
+	r.wakeAgent()
 	hs := r.endedOnServer(workerguard.ExitOnTimeout, 0, 0)
 	if len(hs) < 2 {
 		t.Errorf("%d runs of the workflow, want at least 2", len(hs))
@@ -256,9 +254,37 @@ func TestServerTimeoutAfterContinuingAsNew(t *testing.T) {
 			t.Errorf("run %d has a workflow task timeout of %s, want a minute", i+1, d)
 		}
 	}
-	if late := r.Count("SELECT (extract(epoch FROM decided_at - expires_at) * 1000)::int FROM ai_suggestion WHERE run_id = $1", r.run.ID); late < 0 || late > 1500 {
-		t.Errorf("timed out %d ms after expires_at, want at most 1500", late)
+	r.timedOutInTime()
+}
+
+func (r *onServer) wakeAgent() {
+	r.T.Helper()
+	if err := r.c.SignalWorkflow(r.as(), r.id(), "", workerguard.AgentWakeSignal, outbox.Delivery{OutboxID: uuid.New(), KindVersion: 1, Payload: []byte(`{}`)}); err != nil {
+		r.T.Fatal(err)
 	}
+}
+
+func (r *onServer) timedOutInTime() {
+	r.T.Helper()
+	if late := r.Count("SELECT (extract(epoch FROM decided_at - expires_at) * 1000)::int FROM ai_suggestion WHERE run_id = $1", r.run.ID); late < 0 || late > 1500 {
+		r.T.Errorf("timed out %d ms after expires_at, want at most 1500", late)
+	}
+}
+
+// A wake just before the time is over makes the run continue as new, and the
+// next run may begin after it: on_timeout still comes in time.
+func TestServerWakeJustBeforeTheTimeout(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	r := newOnServer(t, db, step{history: 12}, propose("a"))
+	r.create()
+	r.work()
+	r.startAgent()
+	r.waitsForAPerson(true)
+	r.Unchecked("UPDATE ai_suggestion SET expires_at = now() + interval '500 milliseconds' WHERE run_id = $1", r.run.ID)
+	r.wakeAgent()
+	r.endedOnServer(workerguard.ExitOnTimeout, 0, 0)
+	r.timedOutInTime()
 }
 
 // --- with a real parent ------------------------------------------------------
@@ -373,6 +399,11 @@ func TestServerParentContinuesAsNew(t *testing.T) {
 			t.Fatal(err)
 		}
 		return d.GetWorkflowExecutionInfo().GetExecution().GetRunId() != firstRun
+	})
+	// Decided earlier, the agent could end before the new run asks for it. That
+	// run then gets the way out at once and never looks.
+	r.await("look at the agent's row", func() bool {
+		return scheduledIn([]*historypb.History{r.history(id, "")}, interp.AgentOutcomeActivity) > 0
 	})
 	r.waitsForAPerson(false) // the agent is still there
 	if err := r.decideNow(true); err != nil {

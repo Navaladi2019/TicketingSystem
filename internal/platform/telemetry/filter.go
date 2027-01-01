@@ -132,8 +132,10 @@ func boundAttribute(kv attribute.KeyValue) attribute.KeyValue {
 		}
 		return kv.Key.String(otherValue)
 	case ModelConfigIDKey:
-		if _, err := uuid.Parse(kv.Value.String()); err == nil {
-			return kv
+		if kv.Value.Type() == attribute.STRING {
+			if _, err := uuid.Parse(kv.Value.AsString()); err == nil {
+				return kv
+			}
 		}
 		return kv.Key.String(otherValue)
 	case semconv.DBOperationNameKey:

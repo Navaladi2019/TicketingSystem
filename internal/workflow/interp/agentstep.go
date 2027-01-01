@@ -254,7 +254,8 @@ func (r *run) pollAgent(ctx workflow.Context, ref StepRef) (ApplyResult, error) 
 		if workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
 			return ApplyResult{}, r.continueAsNew(ctx, ref.Step, ref.Cause)
 		}
-		if err := workflow.Sleep(ctx, pause); err != nil {
+		// Not workflow.Sleep, which writes a text into the history.
+		if err := workflow.NewTimer(ctx, pause).Get(ctx, nil); err != nil {
 			return ApplyResult{}, err
 		}
 	}

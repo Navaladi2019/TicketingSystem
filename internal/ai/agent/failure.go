@@ -13,8 +13,8 @@ type Failure string
 // The failures. None of them is retried.
 const (
 	FailBadDefinition    Failure = "bad_definition" // the step, the agent's spec or its model row can't be used
-	FailNotOptedIn       Failure = "not_opted_in"
-	FailNoModel          Failure = "no_model" // the job has none, or it isn't in the tenant's region
+	FailNotOptedIn       Failure = "not_opted_in"   // at the start, or before any later call
+	FailNoModel          Failure = "no_model"       // the job has none, or it isn't in the tenant's region
 	FailNoActions        Failure = "no_actions"
 	FailMaxTurns         Failure = "max_turns"
 	FailMaxToolCalls     Failure = "max_tool_calls"

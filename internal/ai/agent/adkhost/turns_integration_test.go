@@ -456,6 +456,51 @@ func TestApprovalTimeout(t *testing.T) {
 	}
 }
 
+// A wake that finds the time already over expires the suggestion at once: the
+// shortest timer would make it a second late.
+func TestWakeAfterTheTimeout(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	for name, history := range map[string]int{"one run": 0, "continued as new": 12} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t, db, step{history: history}, propose("a")).start()
+			r.f.AwaitTimer()
+			r.Unchecked("UPDATE ai_suggestion SET expires_at = now() WHERE run_id = $1", r.run.ID)
+			r.wake()
+			r.ended(workerguard.ExitOnTimeout, 0) // and no timer fired
+		})
+	}
+}
+
+// The database decides when the time is over. While its clock is behind, each
+// attempt to expire waits for a timer, so there is no tight loop.
+func TestTimeoutWhileTheDatabasesClockIsBehind(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	r := newRig(t, db, step{}, propose("a")).start()
+	r.f.AwaitTimer()
+	r.Unchecked("UPDATE ai_suggestion SET expires_at = now() + interval '1 hour' WHERE run_id = $1", r.run.ID)
+	r.f.LockIdle()
+	r.f.Ahead = 2 * time.Hour
+	r.f.Mu.Unlock()
+	r.wake()
+	for n := 1; n <= 3; n++ {
+		r.f.AwaitTimer()
+		h := r.f.History()
+		if d := h[len(h)-1].GetTimerStartedEventAttributes().GetStartToFireTimeout().AsDuration(); d != minTimer {
+			t.Fatalf("waits %s after attempt %d, want %s", d, n, minTimer)
+		}
+		if got := r.scheduled(ExpireActivity); got != n {
+			t.Fatalf("%d attempts to expire before timer %d, want %d", got, n, n)
+		}
+		if n == 3 {
+			r.Unchecked("UPDATE ai_suggestion SET expires_at = now() WHERE run_id = $1", r.run.ID)
+		}
+		r.f.FireTimers()
+	}
+	r.ended(workerguard.ExitOnTimeout, 0)
+}
+
 // N wakes that wait together cost one read of the rows.
 func TestManyWakesOneRead(t *testing.T) {
 	db := aitest.Migrated(t)
