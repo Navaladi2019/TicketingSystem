@@ -5,9 +5,9 @@ status: delivered
 tables: [tenant_ai_settings, ai_model_config, agent_version, agent_run, agent_turn, agent_action, ai_suggestion, agent_run_key, agent_payload]
 adrs: [ADR-012, ADR-012-E2, ADR-012-E6, ADR-012-A3, ADR-024-E1]
 stories: [S37]
-sources: [docs/data/ai-tables.md, db/migrations/20261231010000_ai_audit_checks.sql, db/migrations/20261231010100_ai_settings_agent_version.sql, db/migrations/20261231010200_ai_model_config.sql, db/migrations/20261231010300_agent_run.sql, db/migrations/20261231010400_ai_suggestion.sql, db/migrations/20261231010500_workflow_ref_ai_applied.sql, db/grants.yaml, internal/db/catalog/policy.go, internal/purge/agent.go]
+sources: [docs/data/ai-tables.md, db/migrations/20261231010000_ai_audit_checks.sql, db/migrations/20261231010100_ai_settings_agent_version.sql, db/migrations/20261231010200_ai_model_config.sql, db/migrations/20261231010300_agent_run.sql, db/migrations/20261231010400_ai_suggestion.sql, db/migrations/20261231010500_workflow_ref_ai_applied.sql, db/migrations/20270101064529_agent_run_is_retry.sql, db/grants.yaml, internal/db/catalog/policy.go, internal/purge/agent.go]
 invariants: [I1, I3, I7]
-tests: [TestTICK1348TenantIsolation, TestTICK1348Rights, TestTICK1348RunIsInsertedOnce, TestTICK1348EndIsFinal, TestTICK1348RunEndsNow, TestTICK1348AppOnlyStopsOpenRuns, TestTICK1348Suggestions, TestTICK1348SuggestionStartsOpen, TestTICK1348KeyOnlyForAnOpenRun, TestTICK1348PurgeLateWrites, TestTICK1348AgentVersionIsImmutable, TestTICK1348AuditAtCommit, TestTICK1348OneAppUpdatePolicy, TestTICK1348Indexes, TestTICK1348UpDownUp]
+tests: [TestTICK1348TenantIsolation, TestTICK1348Rights, TestTICK1348RunIsInsertedOnce, TestTICK1348EndIsFinal, TestTICK1348RunEndsNow, TestTICK1348AppOnlyStopsOpenRuns, TestTICK1348Suggestions, TestTICK1348SuggestionStartsOpen, TestTICK1348KeyOnlyForAnOpenRun, TestTICK1348PurgeLateWrites, TestTICK1348AgentVersionIsImmutable, TestTICK1348AuditAtCommit, TestTICK1348OneAppUpdatePolicy, TestTICK1348Indexes, TestTICK1348UpDownUp, TestTICK1357IsRetryIsWrittenOnce, TestTICK1357IsRetryUpDownUp]
 ---
 
 Nine tables from [S37](../stories/s37.md) (TICK-1348, PR #1634). The full reference, with every right, index and lock, is [`docs/data/ai-tables.md`](../../../data/ai-tables.md).
@@ -30,6 +30,7 @@ Nine tables from [S37](../stories/s37.md) (TICK-1348, PR #1634). The full refere
 
 - **An agent runs once per step:** `run_key` is unique in its tenant (`TestTICK1348RunIsInsertedOnce`).
 - **A run starts open and ends once, now.** Nobody can choose another end time or change the end afterwards (`TestTICK1348RunEndsNow`, `TestTICK1348EndIsFinal`). The API can only stop an open run (`TestTICK1348AppOnlyStopsOpenRuns`).
+- **Whether a run is a retry is written once,** when its row is created (`is_retry`, `TestTICK1357IsRetryIsWrittenOnce`). Empty means "not recorded", and the AI run view (TICK-1357) will then hide the run from everyone. Nothing writes it yet: TICK-1354.
 - **A person decides a suggestion once, before it expires.** The worker can only add open ones, so it can't write a decision in someone's name. A run has at most one open suggestion.
 - **No key for an ended run, and no row in `agent_payload` without a key** (`TestTICK1348KeyOnlyForAnOpenRun`). Once the purge has deleted the key, a late text is refused there. A late turn is still stored, and the next pass empties its text (`TestTICK1348PurgeLateWrites`).
 - **A published version never changes,** of a model or of an agent. Of a model, only `state` can.

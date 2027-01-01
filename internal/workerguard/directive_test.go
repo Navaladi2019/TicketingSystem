@@ -24,6 +24,8 @@ func validDirectives() map[Kind]Directive {
 		KindWaitSignal:   {Step: uuid.New(), Kind: KindWaitSignal, WaitSeconds: MaxWaitSeconds, Signal: ref(), Next: ref(), OnTimeout: ref()},
 		KindUpdateRecord: {Step: uuid.New(), Kind: KindUpdateRecord, Next: ref()},
 		KindApply:        {Step: uuid.New(), Kind: KindApply},
+		KindAgent:        {Step: uuid.New(), Kind: KindAgent},
+		KindAgentWait:    {Step: uuid.New(), Kind: KindAgentWait, DueAt: 1_800_000_000_000},
 		KindEnd:          {Step: uuid.New(), Kind: KindEnd},
 	}
 }
@@ -38,8 +40,8 @@ func TestDirectiveEachKindPasses(t *testing.T) {
 		}
 	}
 	// The table has a row for every Kind constant and no other.
-	if len(directiveRules) != 5 {
-		t.Errorf("directiveRules has %d rows, want the 5 Kind constants", len(directiveRules))
+	if len(directiveRules) != 7 {
+		t.Errorf("directiveRules has %d rows, want the 7 Kind constants", len(directiveRules))
 	}
 	if !resultOK(&Directive{Step: uuid.New(), Kind: KindTimer, WaitSeconds: 1, Next: ref()}, true) {
 		t.Error("timer with the minimum wait was refused")
@@ -69,6 +71,7 @@ type directiveLookalike struct {
 	Signal      *uuid.UUID `json:"signal,omitempty"`
 	Next        *uuid.UUID `json:"next,omitempty"`
 	OnTimeout   *uuid.UUID `json:"on_timeout,omitempty"`
+	DueAt       int64      `json:"due_at,omitempty"`
 }
 
 // smuggler encodes as a valid Directive plus a field of record data.
@@ -130,6 +133,47 @@ func TestDirectiveGoValueNegatives(t *testing.T) {
 	} {
 		if resultOK(d, true) {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+// ADR-012-E5 E5-1: agent_wait must say when it ends, and no other kind may.
+// due_at has to be in release N: a guard that doesn't know it would refuse it.
+func TestADR012E5DueAtBelongsToAgentWait(t *testing.T) {
+	for kind, d := range validDirectives() {
+		if kind == KindAgentWait {
+			d.DueAt = 0
+		} else {
+			d.DueAt = 1_800_000_000_000
+		}
+		if resultOK(d, true) {
+			t.Errorf("%s: accepted with due_at %d", kind, d.DueAt)
+		}
+	}
+	step, id := uuid.New(), ref()
+	for name, d := range map[string]Directive{
+		"agent_wait with a wait":         {Step: step, Kind: KindAgentWait, DueAt: 1, WaitSeconds: 60},
+		"agent_wait with a next":         {Step: step, Kind: KindAgentWait, DueAt: 1, Next: id},
+		"agent_wait with a signal":       {Step: step, Kind: KindAgentWait, DueAt: 1, Signal: id},
+		"agent_wait with a timeout step": {Step: step, Kind: KindAgentWait, DueAt: 1, OnTimeout: id},
+		"agent_wait due before 1970":     {Step: step, Kind: KindAgentWait, DueAt: -1},
+		"agent_wait due after 9999":      {Step: step, Kind: KindAgentWait, DueAt: maxDueAt + 1},
+		"agent with a next":              {Step: step, Kind: KindAgent, Next: id},
+		"agent with a wait":              {Step: step, Kind: KindAgent, WaitSeconds: 60},
+		"agent with a signal":            {Step: step, Kind: KindAgent, Signal: id},
+		"agent with a timeout step":      {Step: step, Kind: KindAgent, OnTimeout: id},
+	} {
+		if resultOK(d, true) {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	for due, want := range map[string]bool{
+		`1800000000000`: true, `0`: false, `null`: false, `"1800000000000"`: false, `1.8e12`: false, `1800000000000.5`: false,
+		`99999999999999999999`: false, `"` + recordData + `"`: false, `{"a":1}`: false, `1,"due_at":2`: false,
+	} {
+		enc := `{"step":"` + step.String() + `","kind":"agent_wait","wait_seconds":0,"due_at":` + due + `}`
+		if got := directiveOK([]byte(enc)); got != want {
+			t.Errorf("%s: accepted = %v, want %v", enc, got, want)
 		}
 	}
 }

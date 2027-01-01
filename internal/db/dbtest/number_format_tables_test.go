@@ -470,11 +470,15 @@ func TestP606Migration(t *testing.T) {
 	filenodes := `SELECT pg_relation_filenode('entity_definition_versions')::text || ',' || pg_relation_filenode('tenants')::text`
 	before := queryString(t, super, filenodes)
 
-	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+	// 20261231200000 rewrites tenants on purpose (TICK-1684).
+	if _, err := migrateFS(t, m, migrationsBefore(t, addressLabelMigration)); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	if got := queryString(t, super, filenodes); got != before {
 		t.Errorf("entity_definition_versions,tenants filenodes %s -> %s: the migration rewrote a table", before, got)
+	}
+	if _, err := migrateFS(t, m, db.Migrations()); err != nil {
+		t.Fatalf("migrate the rest: %v", err)
 	}
 	if got := queryString(t, super, `SELECT count(*)::text FROM entity_definition_versions
 		WHERE number_format_id IS NULL AND number_format_version IS NULL AND number_compiled IS NULL`); got != "2" {

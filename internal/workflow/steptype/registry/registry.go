@@ -5,6 +5,7 @@ package registry
 import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/ai"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/branch"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/condition"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/end"
@@ -16,7 +17,8 @@ import (
 // All returns every step type, in the order the builder shows them. It is a
 // list and not a map, because map order is random and would break replay.
 func All() []steptype.Type {
-	return []steptype.Type{condition.Type(), branch.Type(), timer.Type(), waitsignal.Type(), updaterecord.Type(), end.Type()}
+	return []steptype.Type{condition.Type(), branch.Type(), timer.Type(), waitsignal.Type(), updaterecord.Type(),
+		ai.Classify(), ai.Decide(), ai.Draft(), ai.Agent(), end.Type()}
 }
 
 // ByName returns the step type called name.

@@ -34,6 +34,9 @@ type Activities struct {
 	// entity type's current access version (ADR-010 D9, TICK-957). Nil makes
 	// every such test false.
 	Policies PolicyTester
+	// Applied answers a condition step on applied (ADR-012-A3 P15). Nil refuses
+	// such a step: "no" would let a fallback repeat what the AI did.
+	Applied AppliedSource
 	// Tenants reads the tenant's state, which every step checks first
 	// (ADR-016 D6). Nil fails every step: it never runs unchecked.
 	Tenants TenantStates
@@ -204,6 +207,22 @@ func (a *Activities) policyHolds(ctx context.Context, tenant, recordID uuid.UUID
 	return ok, nil
 }
 
+// applied asks Applied whether an action of the AI step that s names ran.
+func (a *Activities) applied(ctx context.Context, tenant uuid.UUID, l *loaded, s *def.Step) (bool, error) {
+	if a.Applied == nil {
+		return false, workerguard.Rejected(workerguard.RejectStep)
+	}
+	step, err := l.id(s.Applied)
+	if err != nil {
+		return false, err
+	}
+	ran, err := a.Applied.Applied(ctx, tenant, *step)
+	if err != nil {
+		return false, rejection(err)
+	}
+	return ran, nil
+}
+
 // position is what this NextStep call saves when it returns d. passed is the
 // keys of the steps it walked, from the one it began at to d's.
 func (l *loaded) position(ctx context.Context, ref StepRef, d workerguard.Directive, version int64, passed []string) (workerguard.Position, error) {
@@ -275,13 +294,17 @@ func (a *Activities) nextStep(ctx context.Context, tenant uuid.UUID, l *loaded, 
 			d, err := t.Directive(s, l.id)
 			return d, version, passed, err
 		}
-		holds := false
-		if t.Reads(s).Policy != nil {
-			if holds, err = a.policyHolds(ctx, tenant, ref.RecordID, s); err != nil {
-				return workerguard.Directive{}, 0, nil, err
-			}
+		answer := false
+		switch {
+		case s.Applied != "":
+			answer, err = a.applied(ctx, tenant, l, s)
+		case t.Reads(s).Policy != nil:
+			answer, err = a.policyHolds(ctx, tenant, ref.RecordID, s)
 		}
-		key = t.Decide(s, record, holds)
+		if err != nil {
+			return workerguard.Directive{}, 0, nil, err
+		}
+		key = t.Decide(s, record, answer)
 	}
 	// Unreachable for a definition Parse accepted.
 	return workerguard.Directive{}, 0, nil, workerguard.Rejected(workerguard.RejectStep)
