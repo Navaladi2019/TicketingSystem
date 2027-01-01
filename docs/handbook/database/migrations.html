@@ -1668,29 +1668,64 @@ comment.</p>
 <td><code>20261231020000</code></td>
 <td><code>20261231020000_workflow_run_retry_audit_check.sql</code></td>
 <td>TICK-1968 (S88 P24-21; ADR-024 D9), 1 of 2: the audit action retry, of a failed workflow run (subject type workflow_run, subject_id the failed run's id).</td>
-<td>in progress (not on main)</td>
+<td>TICK-1680, TICK-1968, PR #1669 (2027-01-01)</td>
 <td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code></td>
 </tr>
 <tr>
 <td><code>20261231020100</code></td>
 <td><code>20261231020100_workflow_run_retry_audit_check_validate.sql</code></td>
 <td>TICK-1968 (S88 P24-21), 2 of 2: validates the CHECK on audit_log that 20261231020000 added, in a transaction of its own.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1680, TICK-1968, PR #1669 (2027-01-01)</td>
 <td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>)</td>
 </tr>
 <tr>
 <td><code>20261231020200</code></td>
 <td><code>20261231020200_workflow_ref_failed_index.sql</code></td>
 <td>TICK-1969 (ADR-024 "Storage"; SP-3, TICK-1654): the failed runs of one definition, for the board's "Failed" and for failed_runs in the list of workflows: SELECT ...</td>
-<td>in progress (not on main)</td>
+<td>TICK-1680, TICK-1969, PR #1669 (2027-01-01)</td>
 <td>CREATE INDEX CONCURRENTLY</td>
 </tr>
 <tr>
 <td><code>20261231020300</code></td>
 <td><code>20261231020300_workflow_ref_open_retry_index.sql</code></td>
 <td>TICK-1969 (ADR-024-E4 E4-7): the open retried runs of one definition.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1680, TICK-1969, PR #1669 (2027-01-01)</td>
 <td>CREATE INDEX CONCURRENTLY</td>
+</tr>
+<tr>
+<td><code>20261231200000</code></td>
+<td><code>20261231200000_tenants_address_label.sql</code></td>
+<td>TICK-1684 (S20 P25-01; ADR-025, ADR-011-A1 A1-1), 1 of 5: tenants.address_label, the fixed, meaningless name a tenant has in the public API's host names.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261231200100</code></td>
+<td><code>20261231200100_app_audit_check.sql</code></td>
+<td>TICK-1684 (S20 P25-01; ADR-025 D15), 2 of 5: the audit subject type app_installation (subject_id is the installation's id).</td>
+<td>in progress (not on main)</td>
+<td><code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
+</tr>
+<tr>
+<td><code>20261231200200</code></td>
+<td><code>20261231200200_app_principals.sql</code></td>
+<td>TICK-1684 (S20 P25-01; ADR-025 D1, ADR-001-A8, ADR-007-E4 E4-2), 3 of 5: the principal kind 'app', the account of an installed app or agent.</td>
+<td>in progress (not on main)</td>
+<td><code>principals_external_keycloak_check</code> NOT VALID, validated in <code>20261221170100</code>; <code>principals_kind_check</code> NOT VALID, validated in <code>20261205172634</code></td>
+</tr>
+<tr>
+<td><code>20261231200300</code></td>
+<td><code>20261231200300_app_tables.sql</code></td>
+<td>TICK-1684 (S20 P25-01; ADR-025 D1 to D3, D5, D15; ADR-001-A8; ADR-026 D4a), 4 of 5: the installations of apps and agents, and the apps' API keys.</td>
+<td>in progress (not on main)</td>
+<td>-</td>
+</tr>
+<tr>
+<td><code>20261231200400</code></td>
+<td><code>20261231200400_app_checks_validate.sql</code></td>
+<td>TICK-1684 (S20 P25-01; ADR-025), 5 of 5: validates the CHECKs that 20261231200100 and 20261231200200 added.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>); VALIDATE <code>principals_external_keycloak_check</code> (added in <code>20261221170000</code>); VALIDATE <code>principals_kind_check</code> (added in <code>20261205172632</code>)</td>
 </tr>
 </tbody>
 </table>
