@@ -82,6 +82,7 @@ export type CreateEntityTypeBody = components["schemas"]["CreateEntityTypeReques
 
 export type Me = components["schemas"]["Me"];
 export type ClaimedTicket = components["schemas"]["ClaimedTicket"];
+export type GuestCode = components["schemas"]["GuestCode"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
@@ -151,6 +152,11 @@ export interface NavaClient {
   guestTickets: {
     /** A signed-in customer moves a guest's ticket into their account. One `Idempotency-Key` per code: pass the same one on a retry. */
     claim(code: string, opts?: { idempotencyKey?: string }): Promise<ClaimedTicket>;
+    /**
+     * Staff give a guest's ticket a new code; the old one stops at once. The code is in this answer only, so a retry
+     * with the same key is 409 `code_already_issued`. Pass the same `Idempotency-Key` when retrying one attempt.
+     */
+    reissueCode(type: string, id: string, opts?: { idempotencyKey?: string }): Promise<GuestCode>;
   };
   principals: {
     /** Display names for up to 100 ids; ids that do not resolve in the caller's tenant are absent. */
@@ -349,6 +355,12 @@ export function createClient(opts: ClientOptions): NavaClient {
         const r = await api.POST("/api/v1/guest-tickets:claim", {
           params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
           body: { code },
+        });
+        return check(r).data;
+      },
+      async reissueCode(type, id, o = {}) {
+        const r = await api.POST("/api/v1/records/{entity}/{id}/guest-code", {
+          params: { path: { entity: type, id }, header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
         });
         return check(r).data;
       },

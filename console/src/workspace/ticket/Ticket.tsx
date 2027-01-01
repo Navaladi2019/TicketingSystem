@@ -27,6 +27,7 @@ import { RunsCard } from "~/runs/RunsCard"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nava/ui"
 import { Conversation, commentsKey, historyKey, History } from "./Activity"
 import { formatValue, PERSON_KEYS, useTenantGroups, type Formatter } from "./data"
+import { GuestCodeDialog } from "./GuestCode"
 import {
   blankDrawable,
   changeKeys,
@@ -381,6 +382,17 @@ export function Ticket({ type, id }: { type: string; id: string }) {
     return () => window.clearTimeout(h)
   }, [toast])
 
+  // Which ticket the code dialog was opened on: going to another ticket closes it, code and all.
+  const [codeFor, setCodeFor] = React.useState<string | null>(null)
+  const codeButton = React.useRef<HTMLButtonElement>(null)
+  const closeCode = (reread: boolean) => {
+    setCodeFor(null)
+    // After the dialog has let go of focus.
+    window.setTimeout(() => codeButton.current?.focus(), 0)
+    if (!reread) return
+    void qc.invalidateQueries({ queryKey: recordKey })
+    void qc.invalidateQueries({ queryKey: ["capabilities", tenantId, type] })
+  }
   const [resolveOpen, setResolveOpen] = React.useState(false)
   const [resolveText, setResolveText] = React.useState("")
   const [replySent, setReplySent] = React.useState(false)
@@ -1004,6 +1016,11 @@ export function Ticket({ type, id }: { type: string; id: string }) {
                     <span>{names.nameOf(requester)}</span>
                   </p>
                 ) : null}
+                {requester && canWrite && names.isGuest(requester) ? (
+                  <Button ref={codeButton} variant="outline" className="my-1" onClick={() => setCodeFor(`${type}/${id}`)}>
+                    {t("workspace.ticket.guestCode.action")}
+                  </Button>
+                ) : null}
                 {readable.has("assignment_group") ? (
                   <div className="flex flex-col gap-1 py-1">
                     <label htmlFor="ticket-group" className="text-sm text-muted-foreground">
@@ -1099,6 +1116,7 @@ export function Ticket({ type, id }: { type: string; id: string }) {
           }}
         />
       ) : null}
+      <GuestCodeDialog key={`${type}/${id}`} open={codeFor === `${type}/${id}`} type={type} id={id} number={r.number} onClose={closeCode} />
       <Dialog open={resolveOpen} onOpenChange={(o) => (o ? undefined : closeResolve())}>
         <DialogContent data-testid="resolve-dialog" className="sm:max-w-md">
           <DialogHeader>
