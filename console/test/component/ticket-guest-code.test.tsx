@@ -157,18 +157,58 @@ describe("Replace ticket code: each answer", () => {
   })
 
   for (const [status, code] of [[403, "forbidden"], [404, "not_found"]] as const) {
-    it(`${status}: could not replace, with Close only, and closing reads the ticket again`, async () => {
+    it(`${status}: can't replace, with Close only, and closing reads the ticket again`, async () => {
       const { calls } = await open([problem(status, code)])
       await replace()
-      await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
+      await expect.element(dialog()).toHaveAccessibleName("You can't replace this ticket's code")
+      await says("You may no longer have access to this ticket, or it may have been removed.")
       await expect.element(button("Close")).toHaveFocus()
+      await expect.element(page.getByRole("alert")).not.toBeInTheDocument()
       await expect.element(button("Replace code")).not.toBeInTheDocument()
       await expect.element(button("Cancel")).not.toBeInTheDocument()
+      await settle()
+      expect(await axeViolations()).toEqual([])
       const before = calls.get
       await button("Close").click()
+      await expect.element(trigger()).toHaveFocus()
       await expect.poll(() => calls.get).toBeGreaterThan(before)
     })
   }
+
+  // Focus moves to "Close" inside a dialog that is already open, so the button itself carries what happened.
+  for (const [what, answers, title, body] of [
+    ["ticket finished", [problem(409, "guest_ticket_closed")], "This ticket's code can't be replaced", "Its ticket code has stopped."],
+    ["not a guest", [problem(409, "not_a_guest_ticket")], "INC0001 has no ticket code", "A ticket code opens only the ticket the guest raised."],
+    ["new code not shown", [problem(409, "code_already_issued")], "The code was replaced, but we can't show it", "The old code has stopped working."],
+    ["can't replace", [problem(403, "forbidden")], "You can't replace this ticket's code", "or it may have been removed."],
+  ] as const) {
+    it(`${what}: Close is described by the title and the text`, async () => {
+      await open([...answers])
+      await replace()
+      await expect.element(button("Close")).toHaveFocus()
+      const description = () =>
+        (button("Close").element().getAttribute("aria-describedby") ?? "")
+          .split(" ")
+          .map((id) => document.getElementById(id)?.textContent ?? "")
+          .join(" ")
+      await expect.poll(description).toContain(title)
+      expect(description()).toContain(body)
+    })
+  }
+
+  it("a second failure is announced again: the error goes while the call runs and comes back", async () => {
+    let fail!: (e: Error) => void
+    const second = new Promise<{ code: string }>((_, reject) => (fail = reject))
+    second.catch(() => {})
+    await open([problem(503, "unavailable"), second])
+    await replace()
+    await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
+    await button("Replace code").click()
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument()
+    fail(problem(503, "unavailable"))
+    await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
+    await expect.element(button("Replace code")).toHaveFocus()
+  })
 
   for (const [what, answer] of [
     ["429", problem(429, "rate_limited")],
@@ -253,6 +293,20 @@ describe("Replace ticket code: the dialog", () => {
     await expect.element(button("Done")).toHaveFocus()
     await userEvent.keyboard("{Enter}")
     await expect.element(trigger()).toHaveFocus()
+  })
+
+  it("fits a 320 px window: nothing in the new code dialog is wider than it", async () => {
+    await page.viewport(320, 700)
+    try {
+      await open()
+      await replace()
+      await says(SHOWN)
+      await settle()
+      const box = document.querySelector<HTMLElement>('[data-testid="guest-code-dialog"]')!
+      expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth)
+    } finally {
+      await page.viewport(1280, 900)
+    }
   })
 
   it("Copy code copies it with its dashes and says so", async () => {

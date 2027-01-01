@@ -100,6 +100,8 @@ test("S72: the four points of the story, on the support page and in the console"
   const guest = await newPage()
   const summary = `S72 kit ${run}: parcel damaged`
   let code = ""
+  /** Every code this run saw: none may reach an address. */
+  const codes: string[] = []
 
   await test.step("point 2: a ticket that failed to save never shows a code", async () => {
     // The create fails in transit twice: once before it reaches the server, once after the server has saved it.
@@ -132,6 +134,7 @@ test("S72: the four points of the story, on the support page and in the console"
     await guest.unroute("**/api/v1/records/incident")
     code = (await guest.getByRole("img").textContent())!.trim()
     expect(code).toMatch(SHOWN)
+    codes.push(code)
     expect(await storages(guest)).not.toContain(code)
     await guest.getByRole("button", { name: "I've kept it, open my ticket" }).click()
     await h1(guest, summary)
@@ -192,7 +195,8 @@ test("S72: the four points of the story, on the support page and in the console"
     await expect(dialog).toContainText(`New ticket code for ${first.number}`)
     const fresh = (await dialog.getByRole("img").textContent())!.trim()
     expect(fresh).toMatch(SHOWN)
-    expect([code, byApi]).not.toContain(plain(fresh))
+    expect([plain(code), byApi]).not.toContain(plain(fresh))
+    codes.push(byApi, fresh)
     await shot(staff, "new-code")
     await staff.keyboard.press("Escape")
     await expect(dialog).toContainText(fresh)
@@ -204,8 +208,11 @@ test("S72: the four points of the story, on the support page and in the console"
       expect(await storages(staff)).not.toContain(form)
     }
 
-    await openWithCode(guest, A, byApi)
-    await refused(guest)
+    // The guest's first code and the one the API gave are both dead.
+    for (const old of [code, byApi]) {
+      await openWithCode(guest, A, old)
+      await refused(guest)
+    }
     await openWithCode(guest, A, fresh)
     await h1(guest, summary)
     code = fresh
@@ -242,8 +249,9 @@ test("S72: the four points of the story, on the support page and in the console"
     await refused(guest)
   })
 
-  const used = [code, plain(code)]
-  expect(addresses.filter((a) => used.some((c) => a.includes(c)))).toEqual([])
+  expect(codes).toHaveLength(3)
+  const forms = codes.flatMap((c) => [c, plain(c)])
+  expect(addresses.filter((a) => forms.some((c) => a.includes(c)))).toEqual([])
   expect(violations).toEqual([])
   for (const context of contexts) await context.close()
 })

@@ -7,6 +7,8 @@ a portal address only. So this folder asserts what staff meet. Codes that work
 are asserted in CI (internal/server/external_guest_codes_integration_test.go).
 """
 
+from kits_s12 import NO404  # a record 404 leaves `instance` out on purpose
+
 UNKNOWN = "00000000-0000-4000-8000-000000000000"
 
 
@@ -30,7 +32,8 @@ def s72(req, token, problem_req):
                 ("no Idempotency-Key", ticket + suffix, "validation_failed", 400, {"auth": staff}),
                 ("an unknown ticket", f"{records}/{UNKNOWN}/guest-code{suffix}", "not_found", 404, {"auth": staff, "headers": key}),
                 ("the ticket is not a guest's", ticket + suffix, "not_a_guest_ticket", 409, {"auth": staff, "headers": key})):
-            items.append(problem_req(f"S72.{n} {op} {status}: {what}", "POST", url, code, status, **kw))
+            label = f"S72.{n} {op} {status}: {what}"
+            items.append(req(label, "POST", url, tests=NO404, **kw) if status == 404 else problem_req(label, "POST", url, code, status, **kw))
             n += 1
     for what, code, status, kw in (
             ("no token", "invalid_token", 401, {"headers": key, "body": body}),

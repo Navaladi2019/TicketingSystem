@@ -29,10 +29,10 @@ The script restarts `nava-portal` before each browser run: one network may look 
 |---|---|
 | 1. A guest raises a ticket and gets a code. The code opens that ticket and no other; a wrong code is refused | Opens with the code; a wrong code and the same code at tenant B are refused; a second ticket that names the guest answers 404 to them |
 | 2. A guest whose ticket failed to save is never shown a code that opens nothing | The create is cut before it reaches the server, then after the server has saved it. No code shows either time, and one ticket exists |
-| 3. Staff replace a lost code: the old one stops working | In the console. The guest's open session ends, old codes are refused, the new one opens the ticket, and it is gone from the console after "Done". On the second ticket the console says there is no code |
+| 3. Staff replace a lost code: the old one stops working | In the console. The guest's open session ends, the guest's first code and the one the API gave are refused, the new one opens the ticket, and it is gone from the console after "Done". On the second ticket the console says there is no code |
 | 4. A signed-in person claims the guest ticket. It moves once; the code then stops working | A customer claims it; a second claim finds nothing; the code is refused |
 
-The script also runs the API's refusals (Bruno folder `S72` of the [acceptance guide](../guide/README.md), where cancelling a code is shown) and the guest path (`portal/e2e/guest.spec.ts`).
+The script also runs the API's refusals (Bruno folder `S72` of the [acceptance guide](../guide/README.md)). The folder holds only refusals, cancelling a code included; a successful cancel is tested in `internal/server/external_guest_codes_integration_test.go`. Last, it runs  the guest path (`portal/e2e/guest.spec.ts`).
 
 ## One step by hand: a screen reader
 

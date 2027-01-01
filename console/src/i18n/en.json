@@ -373,6 +373,8 @@
   "workspace.ticket.guestCode.notGuest.title": "{number} has no ticket code",
   "workspace.ticket.guestCode.notGuest.body": "A ticket code opens only the ticket the guest raised. This ticket's requester didn't raise it as a guest, or it has moved to someone's own account.",
   "workspace.ticket.guestCode.close": "Close",
+  "workspace.ticket.guestCode.cantReplace.title": "You can't replace this ticket's code",
+  "workspace.ticket.guestCode.cantReplace.body": "You may no longer have access to this ticket, or it may have been removed.",
   "workspace.ticket.guestCode.notShown.title": "The code was replaced, but we can't show it",
   "workspace.ticket.guestCode.notShown.dropped": "The connection dropped before the new code reached this page. The old code has stopped working.",
   "workspace.ticket.guestCode.notShown.again": "Replace it again to get a code you can give to the guest.",
