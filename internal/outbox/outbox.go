@@ -111,6 +111,10 @@ const InterpreterKind = "nava.interpreter"
 // (ADR-012-E4 E4-3).
 const AgentKind = "nava.agent"
 
+// AgentWakeKind is the signal that tells a waiting agent to read its rows
+// again. It carries nothing, and goes through EnqueueAgentWake only.
+const AgentWakeKind = "nava.agent.wake"
+
 // InterpreterSignalKind is the one signal name the interpreter listens on
 // (interp.SignalName, D-3-12). A signal to an interpreter run goes through
 // EnqueueSignal only, so it always has its workflow_cause row (D-3-29).
@@ -269,6 +273,9 @@ func EnqueueAtVersion(ctx context.Context, tx pgx.Tx, e Entry, version int64) (u
 	if e.Kind == InterpreterSignalKind {
 		return uuid.Nil, fmt.Errorf("%w: a %s signal goes through EnqueueSignal", ErrInvalidEntry, InterpreterSignalKind)
 	}
+	if e.Kind == AgentWakeKind {
+		return uuid.Nil, fmt.Errorf("%w: a %s signal goes through EnqueueAgentWake", ErrInvalidEntry, AgentWakeKind)
+	}
 	id, _, err := enqueue(ctx, tx, e, enqueueOpts{}, lockAtVersion(ctx, tx, e.RecordID, version))
 	return id, err
 }
@@ -375,6 +382,42 @@ func EnqueueSignal(ctx context.Context, tx pgx.Tx, ref uuid.UUID, e Entry, versi
 		return uuid.Nil, fmt.Errorf("%w: no workflow_ref", ErrInvalidEntry)
 	}
 	id, _, err := enqueue(ctx, tx, e, enqueueOpts{ref: ref, cause: true}, lockAtVersion(ctx, tx, e.RecordID, version))
+	return id, err
+}
+
+const agentRecordSQL = `SELECT record_id FROM workflow_ref
+WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '` + AgentKind + `' AND closed_at IS NULL`
+
+// EnqueueAgentWake writes the signal that wakes the agent run after the
+// decision on suggestion (ADR-012-E4). run must come from the suggestion's row,
+// never from a request: agent.Decide is the caller. If the run isn't open it
+// returns ErrNoOpenWorkflow and writes nothing.
+//
+// Unlike the other signals it doesn't lock the records row: the caller already
+// holds the run's workflow_ref row, and a save locks the two the other way
+// round. It starts no cascade, so it is its own cause at depth 0.
+//
+// tx must come from tenancy.InTenantTx. On any error the caller rolls tx back.
+func EnqueueAgentWake(ctx context.Context, tx pgx.Tx, run, suggestion uuid.UUID) (uuid.UUID, error) {
+	tenant, err := tenancy.TenantOf(ctx, tx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("outbox: wake the agent: %w", err)
+	}
+	var record uuid.UUID
+	switch err := tx.QueryRow(ctx, agentRecordSQL, tenant, run).Scan(&record); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return uuid.Nil, ErrNoOpenWorkflow
+	case err != nil:
+		return uuid.Nil, fmt.Errorf("outbox: find the agent's run: %w", err)
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("outbox: new id: %w", err)
+	}
+	id, _, err = enqueue(ctx, tx, Entry{
+		Kind: AgentWakeKind, KindVersion: 1, DedupeKey: AgentWakeKind + ":" + suggestion.String(), RecordID: record,
+		Target: TargetSignal{Kind: AgentKind, SignalName: AgentWakeKind}, Causation: Causation{OriginID: id},
+	}, enqueueOpts{id: id, ref: run}, func() (uuid.UUID, int64, error) { return tenant, 0, nil })
 	return id, err
 }
 
@@ -848,6 +891,7 @@ func validate(e Entry, retry bool) (json.RawMessage, error) {
 var kindPayloadKeys = map[string][]string{
 	InterpreterKind:        {"definition_version_id", "record_id"},
 	InterpreterSignalKind:  {"signal"},
+	AgentWakeKind:          {}, // the rows hold the decision
 	SealKind:               {},
 	DateSweepKind:          {},
 	RunCheckKind:           {},

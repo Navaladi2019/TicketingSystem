@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	commonpb "go.temporal.io/api/common/v1"
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
@@ -45,6 +46,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/config"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/telemetry"
+	"github.com/Navaladi2019/TicketingSystem/internal/relay"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
@@ -166,6 +168,7 @@ type rig struct {
 	logs  *lockedBuffer
 	opts  worker.WorkflowReplayerOptions
 	host  *Host
+	relay *relay.Dispatcher
 }
 
 type lockedBuffer struct {
@@ -319,6 +322,7 @@ func (r *rig) work(s step) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.carry(tracing, log)
 	o := client.Options{HostPort: r.f.Address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
 	workerguard.ConfigureClient(&o, tracing)
 	conv.ConfigureClient(&o)
@@ -371,7 +375,8 @@ func (r *rig) start() *rig {
 	return r
 }
 
-// decide decides on the open suggestion and wakes the run.
+// decide decides on the open suggestion. The real relay carries the wake signal
+// from the outbox to the run.
 func (r *rig) decide(accept bool) {
 	r.T.Helper()
 	r.f.AwaitTimer()
@@ -380,11 +385,33 @@ func (r *rig) decide(accept bool) {
 		r.T.Fatalf("no open suggestion: %v", err)
 	}
 	if err := tenancy.InTenantTx(context.Background(), r.app, r.run.Tenant, func(tx pgx.Tx) error {
-		return agent.Decide(context.Background(), tx, r.run, id, accept, r.run.Tenant)
+		return agent.Decide(context.Background(), tx, id, accept, r.run.Tenant)
 	}); err != nil {
 		r.T.Fatal(err)
 	}
-	r.wake()
+	if n, err := r.relay.Poll(context.Background()); err != nil || n != 1 {
+		r.T.Fatalf("the relay took %d rows, %v, want the wake signal", n, err)
+	}
+}
+
+// carry is a relay as cmd/nava-relay runs it.
+func (r *rig) carry(tracing *telemetry.Temporal, log *slog.Logger) {
+	r.T.Helper()
+	o := client.Options{HostPort: r.f.Address, Namespace: "nava", Logger: tlog.NewStructuredLogger(log)}
+	workerguard.ConfigureClient(&o, tracing)
+	c, err := client.Dial(o)
+	if err != nil {
+		r.T.Fatal(err)
+	}
+	r.T.Cleanup(c.Close)
+	mp := sdkmetric.NewMeterProvider()
+	rl, err := relay.New(r.Pool("nava_relay"), mp, log, relay.Options{})
+	if err != nil {
+		r.T.Fatal(err)
+	}
+	if r.relay, err = relay.NewDispatcher(rl, c, tracenoop.NewTracerProvider(), mp, log, relay.DispatcherOptions{}); err != nil {
+		r.T.Fatal(err)
+	}
 }
 
 func (r *rig) wake() { r.wakes(1) }

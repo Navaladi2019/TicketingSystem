@@ -11,6 +11,8 @@ import (
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 )
 
 // AgentWorkflowType is the workflow type, and the kind in the workflow id, of
@@ -29,7 +31,7 @@ const (
 
 // AgentWakeSignal tells a waiting agent to read its rows again. Its body is an
 // outbox.Delivery with the payload {}.
-const AgentWakeSignal = "nava.agent.wake"
+const AgentWakeSignal = outbox.AgentWakeKind
 
 // The encodings of the two payloads only the claim-check converter writes.
 const (

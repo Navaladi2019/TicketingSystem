@@ -150,7 +150,7 @@ func TestEveryStatementBreaks(t *testing.T) {
 	// repeat would be too late, which is what RunClosed says.
 	f.each(t, "Decide", func() error {
 		return tenancy.InTenantTx(ctx, app, run.Tenant, func(tx pgx.Tx) error {
-			return agent.Decide(ctx, tx, run, open[0].ID, true, run.Tenant)
+			return agent.Decide(ctx, tx, open[0].ID, true, run.Tenant)
 		})
 	})
 	var left agent.Left
