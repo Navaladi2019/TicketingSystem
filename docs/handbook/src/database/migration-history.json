@@ -2523,18 +2523,54 @@
     },
     {
       "file": "20261231020000_workflow_run_retry_audit_check.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "11e763dfc1",
+      "date": "2027-01-01",
+      "pr": "1669",
+      "story": "",
+      "tickets": [
+        "TICK-1680",
+        "TICK-1968"
+      ]
     },
     {
       "file": "20261231020100_workflow_run_retry_audit_check_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "11e763dfc1",
+      "date": "2027-01-01",
+      "pr": "1669",
+      "story": "",
+      "tickets": [
+        "TICK-1680",
+        "TICK-1968"
+      ]
     },
     {
       "file": "20261231020200_workflow_ref_failed_index.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "11e763dfc1",
+      "date": "2027-01-01",
+      "pr": "1669",
+      "story": "",
+      "tickets": [
+        "TICK-1680",
+        "TICK-1969"
+      ]
     },
     {
       "file": "20261231020300_workflow_ref_open_retry_index.sql",
+      "on_main": true,
+      "commit": "11e763dfc1",
+      "date": "2027-01-01",
+      "pr": "1669",
+      "story": "",
+      "tickets": [
+        "TICK-1680",
+        "TICK-1969"
+      ]
+    },
+    {
+      "file": "20270101064529_agent_run_is_retry.sql",
       "on_main": false
     }
   ]
