@@ -2355,26 +2355,106 @@
     },
     {
       "file": "20261230020000_workflow_ref_stop_starters.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1957"
+      ]
     },
     {
       "file": "20261230020100_workflow_walk_log.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1957"
+      ]
     },
     {
       "file": "20261230020200_workflow_ref_starters_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1957"
+      ]
     },
     {
       "file": "20261230020300_run_check_rollout.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1946"
+      ]
     },
     {
       "file": "20261230030000_workflow_run_stop_audit_checks.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1958"
+      ]
     },
     {
       "file": "20261230030100_workflow_run_stop_audit_checks_validate.sql",
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1958"
+      ]
+    },
+    {
+      "file": "20261231010000_ai_audit_checks.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010100_ai_settings_agent_version.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010200_ai_model_config.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010300_agent_run.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010400_ai_suggestion.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010500_workflow_ref_ai_applied.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010600_ai_audit_checks_validate.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231010700_workflow_ref_ai_applied_validate.sql",
       "on_main": false
     }
   ]

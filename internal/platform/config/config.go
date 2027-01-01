@@ -30,6 +30,10 @@ type Config struct {
 	ACL       ACL
 	Portal    Portal
 	Secrets   Secrets
+	// AIConfigFile is NAVA_AI_CONFIG_FILE: the regions, models and currency
+	// this installation offers for AI (D-13-21). nava-core and nava-worker read
+	// the same file. Empty: none.
+	AIConfigFile string
 	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
@@ -216,6 +220,7 @@ func Load(lookup LookupFunc) (Config, error) {
 	cfg.BuildID = r.str("NAVA_BUILD_ID")
 	cfg.CategoriesEnabled = r.strictBool("NAVA_CATEGORIES_ENABLED")
 	cfg.PortalNewCodesPerDay = r.posInt("NAVA_PORTAL_NEW_CODES_PER_DAY", DefaultPortalNewCodesPerDay)
+	cfg.AIConfigFile = r.str("NAVA_AI_CONFIG_FILE")
 	cfg.Secrets = Secrets{
 		InboundPublicFile:     r.str("NAVA_SECRETS_INBOUND_PUBLIC_FILE"),
 		OutboundPublicFile:    r.str("NAVA_SECRETS_OUTBOUND_PUBLIC_FILE"),

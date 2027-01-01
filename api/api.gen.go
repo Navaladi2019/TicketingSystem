@@ -19,6 +19,42 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AIModelState.
+const (
+	AIModelStateActive     AIModelState = "active"
+	AIModelStateSuperseded AIModelState = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the AIModelState enum.
+func (e AIModelState) Valid() bool {
+	switch e {
+	case AIModelStateActive:
+		return true
+	case AIModelStateSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AIModelDetailState.
+const (
+	AIModelDetailStateActive     AIModelDetailState = "active"
+	AIModelDetailStateSuperseded AIModelDetailState = "superseded"
+)
+
+// Valid indicates whether the value is a known member of the AIModelDetailState enum.
+func (e AIModelDetailState) Valid() bool {
+	switch e {
+	case AIModelDetailStateActive:
+		return true
+	case AIModelDetailStateSuperseded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AbandonedTenantState.
 const (
 	AbandonedTenantStateAbandoned AbandonedTenantState = "abandoned"
@@ -989,6 +1025,113 @@ func (e ListTenantsParamsState) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AIInstallationModel defines model for AIInstallationModel.
+type AIInstallationModel struct {
+	Name string `json:"name"`
+
+	// Region Null when the installation states none.
+	Region *string `json:"region"`
+}
+
+// AIModel One version of a model.
+type AIModel struct {
+	Adapter           string             `json:"adapter"`
+	BaseUrl           *string            `json:"base_url"`
+	CreatedAt         time.Time          `json:"created_at"`
+	CreatedBy         AIPerson           `json:"created_by"`
+	Id                openapi_types.UUID `json:"id"`
+	InstallationModel *string            `json:"installation_model"`
+	Model             *string            `json:"model"`
+
+	// PriceInputMicros Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+	PriceInputMicros *int64 `json:"price_input_micros"`
+
+	// PriceOutputMicros The same for tokens written.
+	PriceOutputMicros *int64 `json:"price_output_micros"`
+
+	// Region Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's.
+	Region *string `json:"region"`
+	Role   string  `json:"role"`
+
+	// State `active` is the version new runs use.
+	State   AIModelState `json:"state"`
+	Version int64        `json:"version"`
+}
+
+// AIModelState `active` is the version new runs use.
+type AIModelState string
+
+// AIModelDetail The newest version of a model, and its history.
+type AIModelDetail struct {
+	Adapter           string             `json:"adapter"`
+	BaseUrl           *string            `json:"base_url"`
+	CreatedAt         time.Time          `json:"created_at"`
+	CreatedBy         AIPerson           `json:"created_by"`
+	Id                openapi_types.UUID `json:"id"`
+	InstallationModel *string            `json:"installation_model"`
+	Model             *string            `json:"model"`
+
+	// PriceInputMicros Millionths of the installation's currency per million tokens read. Null is unknown, 0 is free. Always null for an `installation_model`.
+	PriceInputMicros *int64 `json:"price_input_micros"`
+
+	// PriceOutputMicros The same for tokens written.
+	PriceOutputMicros *int64 `json:"price_output_micros"`
+
+	// Region Where the model runs, from the `regions` of the options; null is not known. For a `base_url` it is what your administrator declared: we don't verify it. For an `installation_model` it is the installation's.
+	Region *string `json:"region"`
+	Role   string  `json:"role"`
+
+	// State `active` is the version new runs use.
+	State   AIModelDetailState `json:"state"`
+	Version int64              `json:"version"`
+
+	// Versions The newest first, at most 100.
+	Versions []AIModel `json:"versions"`
+}
+
+// AIModelDetailState `active` is the version new runs use.
+type AIModelDetailState string
+
+// AIModelList defines model for AIModelList.
+type AIModelList struct {
+	Items []AIModel `json:"items"`
+}
+
+// AIModelOptions defines model for AIModelOptions.
+type AIModelOptions struct {
+	// Currency The ISO 4217 code of every price. Null when the installation has none: prices are then refused.
+	Currency           *string               `json:"currency"`
+	InstallationModels []AIInstallationModel `json:"installation_models"`
+
+	// MaxPriceMicros The highest price accepted.
+	MaxPriceMicros int64    `json:"max_price_micros"`
+	Regions        []string `json:"regions"`
+	Roles          []string `json:"roles"`
+}
+
+// AIModelRequest A whole model: `role` is required, and what is left out or null is empty. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
+type AIModelRequest = json.RawMessage
+
+// AIPerson defines model for AIPerson.
+type AIPerson struct {
+	// DisplayName Null when the directory has no name.
+	DisplayName *string            `json:"display_name"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
+// AISettings defines model for AISettings.
+type AISettings struct {
+	// OptIn No AI runs while it is false.
+	OptIn bool `json:"opt_in"`
+
+	// Residency The one region AI may run in; null is no restriction.
+	Residency             *string `json:"residency"`
+	TurnTextRetentionDays int     `json:"turn_text_retention_days"`
+
+	// Version For `If-Match`; 0 when the tenant never changed its settings.
+	Version int64 `json:"version"`
 }
 
 // AbandonTenantRequest An object `{confirm_domain, reason_code, reference?}`, all strings. Kept as the request bytes (`json.RawMessage`) and declared here with no types, so a value of the wrong type, a bad value, an unknown member, a duplicate member name or invalid UTF-8 is 422 `invalid_abandon_request`, not a schema 400. `confirm_domain` is a non-empty string of at most 253 characters. `reason_code` is wrong_details, customer_withdrew, duplicate or other. `reference` is a ticket id of 1 to 64 of `[A-Za-z0-9._/-]`.
@@ -2079,6 +2222,9 @@ type PublishedWorkflowDefinitionVersion struct {
 	VersionId openapi_types.UUID `json:"version_id"`
 }
 
+// PutAISettingsRequest All required. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check.
+type PutAISettingsRequest = json.RawMessage
+
 // PutAccessPolicyRequest Deliberately unconstrained here: the server checks the body after the admin check, the entity type and `If-Match` (428, 412), and answers 422 `invalid_access_policy` with `errors[].pointer`. Kept as the request bytes (`json.RawMessage`).
 type PutAccessPolicyRequest = json.RawMessage
 
@@ -2943,6 +3089,25 @@ type PutAdapterParams struct {
 	IdempotencyKey string  `json:"Idempotency-Key"`
 }
 
+// CreateAIModelParams defines parameters for CreateAIModel.
+type CreateAIModelParams struct {
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// PutAIModelParams defines parameters for PutAIModel.
+type PutAIModelParams struct {
+	// IfMatch The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
+// PutAISettingsParams defines parameters for PutAISettings.
+type PutAISettingsParams struct {
+	// IfMatch The version the change is based on, `W/"<version>"`. Optional in the contract only so that its absence is the registered 428.
+	IfMatch        *string `json:"If-Match,omitempty"`
+	IdempotencyKey string  `json:"Idempotency-Key"`
+}
+
 // ReseedAuditChainParams defines parameters for ReseedAuditChain.
 type ReseedAuditChainParams struct {
 	IdempotencyKey string `json:"Idempotency-Key"`
@@ -3422,6 +3587,15 @@ type CreateAccessSettingChangeRequestJSONRequestBody = CreateAccessSettingChange
 // PutAdapterJSONRequestBody defines body for PutAdapter for application/json ContentType.
 type PutAdapterJSONRequestBody = PutAdapterRequest
 
+// CreateAIModelJSONRequestBody defines body for CreateAIModel for application/json ContentType.
+type CreateAIModelJSONRequestBody = AIModelRequest
+
+// PutAIModelJSONRequestBody defines body for PutAIModel for application/json ContentType.
+type PutAIModelJSONRequestBody = AIModelRequest
+
+// PutAISettingsJSONRequestBody defines body for PutAISettings for application/json ContentType.
+type PutAISettingsJSONRequestBody = PutAISettingsRequest
+
 // PutEmbeddingClientJSONRequestBody defines body for PutEmbeddingClient for application/json ContentType.
 type PutEmbeddingClientJSONRequestBody = PutEmbeddingClientRequest
 
@@ -3571,6 +3745,27 @@ type ServerInterface interface {
 	// PutAdapter Switch a connector on, off or to a version for the tenant (tenant admin)
 	// (PUT /api/v1/adapters/{key})
 	PutAdapter(w http.ResponseWriter, r *http.Request, key string, params PutAdapterParams)
+	// GetAIModelOptions List what an AI model can be set to (tenant admin)
+	// (GET /api/v1/ai/model-options)
+	GetAIModelOptions(w http.ResponseWriter, r *http.Request)
+	// ListAIModels List the tenant's AI models (tenant admin)
+	// (GET /api/v1/ai/models)
+	ListAIModels(w http.ResponseWriter, r *http.Request)
+	// CreateAIModel Set the model for a job (tenant admin)
+	// (POST /api/v1/ai/models)
+	CreateAIModel(w http.ResponseWriter, r *http.Request, params CreateAIModelParams)
+	// GetAIModel Read one AI model and its versions (tenant admin)
+	// (GET /api/v1/ai/models/{id})
+	GetAIModel(w http.ResponseWriter, r *http.Request, id string)
+	// PutAIModel Change an AI model (tenant admin)
+	// (PUT /api/v1/ai/models/{id})
+	PutAIModel(w http.ResponseWriter, r *http.Request, id string, params PutAIModelParams)
+	// GetAISettings Read whether the tenant uses AI, and where (tenant admin)
+	// (GET /api/v1/ai/settings)
+	GetAISettings(w http.ResponseWriter, r *http.Request)
+	// PutAISettings Switch AI on or off and choose its region (tenant admin)
+	// (PUT /api/v1/ai/settings)
+	PutAISettings(w http.ResponseWriter, r *http.Request, params PutAISettingsParams)
 	// ReseedAuditChain Restart a dead audit seal lineage
 	// (POST /api/v1/audit/chain:reseed)
 	ReseedAuditChain(w http.ResponseWriter, r *http.Request, params ReseedAuditChainParams)
@@ -4302,6 +4497,256 @@ func (siw *ServerInterfaceWrapper) PutAdapter(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutAdapter(w, r, key, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAIModelOptions operation middleware
+func (siw *ServerInterfaceWrapper) GetAIModelOptions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAIModelOptions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAIModels operation middleware
+func (siw *ServerInterfaceWrapper) ListAIModels(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAIModels(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAIModel operation middleware
+func (siw *ServerInterfaceWrapper) CreateAIModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAIModelParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAIModel(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAIModel operation middleware
+func (siw *ServerInterfaceWrapper) GetAIModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAIModel(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAIModel operation middleware
+func (siw *ServerInterfaceWrapper) PutAIModel(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutAIModelParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAIModel(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAISettings operation middleware
+func (siw *ServerInterfaceWrapper) GetAISettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAISettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAISettings operation middleware
+func (siw *ServerInterfaceWrapper) PutAISettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutAISettingsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAISettings(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9263,6 +9708,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/number-formats/{id}/republish-linked", wrapper.RepublishLinkedTypes)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/adapters", wrapper.ListAdapters)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/adapters/{key}", wrapper.PutAdapter)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/models", wrapper.ListAIModels)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/v1/ai/models", wrapper.CreateAIModel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/models/{id}", wrapper.GetAIModel)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/ai/models/{id}", wrapper.PutAIModel)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/model-options", wrapper.GetAIModelOptions)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/ai/settings", wrapper.GetAISettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/ai/settings", wrapper.PutAISettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.GetEmbeddingClient)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/v1/embedding-clients/{client_id}", wrapper.PutEmbeddingClient)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/v1/tenant/settings/time-zone", wrapper.GetTenantTimeZone)
@@ -10526,6 +10978,921 @@ func (response PutAdapter500ApplicationProblemPlusJSONResponse) VisitPutAdapterR
 type PutAdapter501ApplicationProblemPlusJSONResponse Problem
 
 func (response PutAdapter501ApplicationProblemPlusJSONResponse) VisitPutAdapterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelOptionsRequestObject struct {
+}
+
+type GetAIModelOptionsResponseObject interface {
+	VisitGetAIModelOptionsResponse(w http.ResponseWriter) error
+}
+
+type GetAIModelOptions200JSONResponse AIModelOptions
+
+func (response GetAIModelOptions200JSONResponse) VisitGetAIModelOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelOptions401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAIModelOptions401ApplicationProblemPlusJSONResponse) VisitGetAIModelOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelOptions403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModelOptions403ApplicationProblemPlusJSONResponse) VisitGetAIModelOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelOptions429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModelOptions429ApplicationProblemPlusJSONResponse) VisitGetAIModelOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelOptions500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModelOptions500ApplicationProblemPlusJSONResponse) VisitGetAIModelOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelOptions501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModelOptions501ApplicationProblemPlusJSONResponse) VisitGetAIModelOptionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIModelsRequestObject struct {
+}
+
+type ListAIModelsResponseObject interface {
+	VisitListAIModelsResponse(w http.ResponseWriter) error
+}
+
+type ListAIModels200JSONResponse AIModelList
+
+func (response ListAIModels200JSONResponse) VisitListAIModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIModels401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListAIModels401ApplicationProblemPlusJSONResponse) VisitListAIModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIModels403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIModels403ApplicationProblemPlusJSONResponse) VisitListAIModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIModels429ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIModels429ApplicationProblemPlusJSONResponse) VisitListAIModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIModels500ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIModels500ApplicationProblemPlusJSONResponse) VisitListAIModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAIModels501ApplicationProblemPlusJSONResponse Problem
+
+func (response ListAIModels501ApplicationProblemPlusJSONResponse) VisitListAIModelsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModelRequestObject struct {
+	Params CreateAIModelParams
+	Body   *CreateAIModelJSONRequestBody
+}
+
+type CreateAIModelResponseObject interface {
+	VisitCreateAIModelResponse(w http.ResponseWriter) error
+}
+
+type CreateAIModel201ResponseHeaders struct {
+	ETag string
+}
+
+type CreateAIModel201JSONResponse struct {
+	Body    AIModel
+	Headers CreateAIModel201ResponseHeaders
+}
+
+func (response CreateAIModel201JSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAIModel400ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel401ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel403ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel409ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel422ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel429ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel500ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel500ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAIModel501ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateAIModel501ApplicationProblemPlusJSONResponse) VisitCreateAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModelRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetAIModelResponseObject interface {
+	VisitGetAIModelResponse(w http.ResponseWriter) error
+}
+
+type GetAIModel200ResponseHeaders struct {
+	ETag string
+}
+
+type GetAIModel200JSONResponse struct {
+	Body    AIModelDetail
+	Headers GetAIModel200ResponseHeaders
+}
+
+func (response GetAIModel200JSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModel401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAIModel401ApplicationProblemPlusJSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModel403ApplicationProblemPlusJSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModel404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response GetAIModel404ApplicationProblemPlusJSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModel429ApplicationProblemPlusJSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModel500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModel500ApplicationProblemPlusJSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIModel501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAIModel501ApplicationProblemPlusJSONResponse) VisitGetAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModelRequestObject struct {
+	Id     string `json:"id"`
+	Params PutAIModelParams
+	Body   *PutAIModelJSONRequestBody
+}
+
+type PutAIModelResponseObject interface {
+	VisitPutAIModelResponse(w http.ResponseWriter) error
+}
+
+type PutAIModel200ResponseHeaders struct {
+	ETag string
+}
+
+type PutAIModel200JSONResponse struct {
+	Body    AIModel
+	Headers PutAIModel200ResponseHeaders
+}
+
+func (response PutAIModel200JSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutAIModel400ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel401ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel403ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel404ApplicationProblemPlusJSONResponse struct {
+	ProblemNoInstanceApplicationProblemPlusJSONResponse
+}
+
+func (response PutAIModel404ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel409ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel409ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel412ResponseHeaders struct {
+	ETag string
+}
+
+type PutAIModel412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutAIModel412ResponseHeaders
+}
+
+func (response PutAIModel412ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel422ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel428ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel429ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel500ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAIModel501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAIModel501ApplicationProblemPlusJSONResponse) VisitPutAIModelResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAISettingsRequestObject struct {
+}
+
+type GetAISettingsResponseObject interface {
+	VisitGetAISettingsResponse(w http.ResponseWriter) error
+}
+
+type GetAISettings200ResponseHeaders struct {
+	ETag string
+}
+
+type GetAISettings200JSONResponse struct {
+	Body    AISettings
+	Headers GetAISettings200ResponseHeaders
+}
+
+func (response GetAISettings200JSONResponse) VisitGetAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAISettings401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetAISettings401ApplicationProblemPlusJSONResponse) VisitGetAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAISettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAISettings403ApplicationProblemPlusJSONResponse) VisitGetAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAISettings429ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAISettings429ApplicationProblemPlusJSONResponse) VisitGetAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAISettings500ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAISettings500ApplicationProblemPlusJSONResponse) VisitGetAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAISettings501ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAISettings501ApplicationProblemPlusJSONResponse) VisitGetAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(501)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettingsRequestObject struct {
+	Params PutAISettingsParams
+	Body   *PutAISettingsJSONRequestBody
+}
+
+type PutAISettingsResponseObject interface {
+	VisitPutAISettingsResponse(w http.ResponseWriter) error
+}
+
+type PutAISettings200ResponseHeaders struct {
+	ETag string
+}
+
+type PutAISettings200JSONResponse struct {
+	Body    AISettings
+	Headers PutAISettings200ResponseHeaders
+}
+
+func (response PutAISettings200JSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PutAISettings400ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings401ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings401ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings403ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings403ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings412ResponseHeaders struct {
+	ETag string
+}
+
+type PutAISettings412ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PutAISettings412ResponseHeaders
+}
+
+func (response PutAISettings412ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings422ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings422ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings428ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings428ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings429ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings429ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings500ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings500ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAISettings501ApplicationProblemPlusJSONResponse Problem
+
+func (response PutAISettings501ApplicationProblemPlusJSONResponse) VisitPutAISettingsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -24333,6 +25700,27 @@ type StrictServerInterface interface {
 	// PutAdapter Switch a connector on, off or to a version for the tenant (tenant admin)
 	// (PUT /api/v1/adapters/{key})
 	PutAdapter(ctx context.Context, request PutAdapterRequestObject) (PutAdapterResponseObject, error)
+	// GetAIModelOptions List what an AI model can be set to (tenant admin)
+	// (GET /api/v1/ai/model-options)
+	GetAIModelOptions(ctx context.Context, request GetAIModelOptionsRequestObject) (GetAIModelOptionsResponseObject, error)
+	// ListAIModels List the tenant's AI models (tenant admin)
+	// (GET /api/v1/ai/models)
+	ListAIModels(ctx context.Context, request ListAIModelsRequestObject) (ListAIModelsResponseObject, error)
+	// CreateAIModel Set the model for a job (tenant admin)
+	// (POST /api/v1/ai/models)
+	CreateAIModel(ctx context.Context, request CreateAIModelRequestObject) (CreateAIModelResponseObject, error)
+	// GetAIModel Read one AI model and its versions (tenant admin)
+	// (GET /api/v1/ai/models/{id})
+	GetAIModel(ctx context.Context, request GetAIModelRequestObject) (GetAIModelResponseObject, error)
+	// PutAIModel Change an AI model (tenant admin)
+	// (PUT /api/v1/ai/models/{id})
+	PutAIModel(ctx context.Context, request PutAIModelRequestObject) (PutAIModelResponseObject, error)
+	// GetAISettings Read whether the tenant uses AI, and where (tenant admin)
+	// (GET /api/v1/ai/settings)
+	GetAISettings(ctx context.Context, request GetAISettingsRequestObject) (GetAISettingsResponseObject, error)
+	// PutAISettings Switch AI on or off and choose its region (tenant admin)
+	// (PUT /api/v1/ai/settings)
+	PutAISettings(ctx context.Context, request PutAISettingsRequestObject) (PutAISettingsResponseObject, error)
 	// ReseedAuditChain Restart a dead audit seal lineage
 	// (POST /api/v1/audit/chain:reseed)
 	ReseedAuditChain(ctx context.Context, request ReseedAuditChainRequestObject) (ReseedAuditChainResponseObject, error)
@@ -24908,6 +26296,204 @@ func (sh *strictHandler) PutAdapter(w http.ResponseWriter, r *http.Request, key 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutAdapterResponseObject); ok {
 		if err := validResponse.VisitPutAdapterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAIModelOptions operation middleware
+func (sh *strictHandler) GetAIModelOptions(w http.ResponseWriter, r *http.Request) {
+	var request GetAIModelOptionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAIModelOptions(ctx, request.(GetAIModelOptionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAIModelOptions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAIModelOptionsResponseObject); ok {
+		if err := validResponse.VisitGetAIModelOptionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAIModels operation middleware
+func (sh *strictHandler) ListAIModels(w http.ResponseWriter, r *http.Request) {
+	var request ListAIModelsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListAIModels(ctx, request.(ListAIModelsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAIModels")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAIModelsResponseObject); ok {
+		if err := validResponse.VisitListAIModelsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAIModel operation middleware
+func (sh *strictHandler) CreateAIModel(w http.ResponseWriter, r *http.Request, params CreateAIModelParams) {
+	var request CreateAIModelRequestObject
+
+	request.Params = params
+
+	var body CreateAIModelJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateAIModel(ctx, request.(CreateAIModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAIModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAIModelResponseObject); ok {
+		if err := validResponse.VisitCreateAIModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAIModel operation middleware
+func (sh *strictHandler) GetAIModel(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetAIModelRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAIModel(ctx, request.(GetAIModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAIModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAIModelResponseObject); ok {
+		if err := validResponse.VisitGetAIModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAIModel operation middleware
+func (sh *strictHandler) PutAIModel(w http.ResponseWriter, r *http.Request, id string, params PutAIModelParams) {
+	var request PutAIModelRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body PutAIModelJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAIModel(ctx, request.(PutAIModelRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAIModel")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAIModelResponseObject); ok {
+		if err := validResponse.VisitPutAIModelResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAISettings operation middleware
+func (sh *strictHandler) GetAISettings(w http.ResponseWriter, r *http.Request) {
+	var request GetAISettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAISettings(ctx, request.(GetAISettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAISettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAISettingsResponseObject); ok {
+		if err := validResponse.VisitGetAISettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAISettings operation middleware
+func (sh *strictHandler) PutAISettings(w http.ResponseWriter, r *http.Request, params PutAISettingsParams) {
+	var request PutAISettingsRequestObject
+
+	request.Params = params
+
+	var body PutAISettingsJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAISettings(ctx, request.(PutAISettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAISettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAISettingsResponseObject); ok {
+		if err := validResponse.VisitPutAISettingsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
