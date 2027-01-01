@@ -31,7 +31,7 @@ Nine tables from [S37](../stories/s37.md) (TICK-1348, PR #1634). The full refere
 - **An agent runs once per step:** `run_key` is unique in its tenant (`TestTICK1348RunIsInsertedOnce`).
 - **A run starts open and ends once, now.** Nobody can choose another end time or change the end afterwards (`TestTICK1348RunEndsNow`, `TestTICK1348EndIsFinal`). The API can only stop an open run (`TestTICK1348AppOnlyStopsOpenRuns`).
 - **A person decides a suggestion once, before it expires.** The worker can only add open ones, so it can't write a decision in someone's name. A run has at most one open suggestion.
-- **No key for an ended run, and no text without a key** (`TestTICK1348KeyOnlyForAnOpenRun`). A text that arrives after the purge is therefore refused (`TestTICK1348PurgeLateWrites`).
+- **No key for an ended run, and no row in `agent_payload` without a key** (`TestTICK1348KeyOnlyForAnOpenRun`). Once the purge has deleted the key, a late text is refused there. A late turn is still stored, and the next pass empties its text (`TestTICK1348PurgeLateWrites`).
 - **A published version never changes,** of a model or of an agent. Of a model, only `state` can.
 - **Unknown is empty, never 0,** for prices and costs.
 - **Settings, models and agent versions commit only with their audit entry** (`TestTICK1348AuditAtCommit`). The other six are exempt; `db/audited-tables.yaml` gives each reason.

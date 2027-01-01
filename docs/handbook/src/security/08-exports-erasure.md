@@ -137,8 +137,8 @@ What an AI agent reads, says and proposes can hold personal data. [S37](../stori
 
 - **It goes by itself.** After the customer's retention, 30 days by default, [the purge](../system/nava-purge.md#the-ais-texts-and-keys-s37) removes the texts, then the run's key (`TestTICK1348PurgeOnlyEndedRunsPastRetention`). The time counts from the end of the run, so a run that stays open keeps its texts.
 - **What stays gives no text away.** The hashes are made with the run's key. Without it, nobody can test a guessed text against them ([ADR-012-E6](../adr/adr-012-e6.md)).
-- **A late text is refused** once the key is gone (`TestTICK1348PurgeLateWrites`).
-- **The audit export has none of it.** The AI tables that hold texts are exempt from the audit log.
+- **A late text is refused in `agent_payload`** once the key is gone. A late turn, tool call or suggestion is still stored, and the next pass empties its text (`TestTICK1348PurgeLateWrites` checks this for a turn).
+- **The audit export has none of these tables.** Once an agent changes a record (from S38), the values it wrote are in the record and its audit entry, like anyone's change. This purge doesn't remove them.
 - **Erasure** of a person's data (Epic 30) must also cover texts whose retention isn't over: `agent_payload`, `agent_turn.content`, `agent_action.target` and `ai_suggestion.payload`.
 - **A backup made before the purge** still holds the text and its key (AR-TICK-1348-03).
 

@@ -476,7 +476,7 @@ When a tenant admin stops a run, [S89](../stories/s89.md) (PR #1606) writes one 
 | Subject type | Actions | It holds |
 |---|---|---|
 | `tenant_ai_settings` | `enable` or `disable` when AI is switched, otherwise `update` | On or off, the allowed region and the retention days, before and after. The subject is the tenant |
-| `ai_model_config` | `create`, `update` | The job, the address or the installation model's name, the region and the prices, before and after |
+| `ai_model_config` | `create`, `update` | The job, the address and the provider's model name, or the installation model's name; the region and the prices, before and after |
 | `agent_version` | none yet: no route writes one | |
 
 - **Every accepted change writes one,** also when nothing differs. A repeat with the same `Idempotency-Key` writes none (`TestAIReplayWritesOnce`).

@@ -49,11 +49,11 @@ The codes are on [API errors](api-errors.md#ai-model-and-settings-codes-s37), th
 
 ### Through a host app
 
-A script on a host app's page can copy the administrator's token. So through a host app, nothing that decides where data goes, what it costs or how long it stays can change:
+A script on a host app's page can copy the administrator's token. So through a host app, nobody can change where data goes, the stored price or how long texts stay.
 
 - **Refused with 403:** a new model; another job, address, installation model, region or price; switching AI on; another allowed region or retention.
 - **Also refused:** saving the same installation model again after the operator moved it to another region, because that would store the new region (`TestAIHostAppCannotAcceptAMovedInstallationModel`).
-- **Allowed:** switching AI off, and any other change to a model.
+- **Allowed:** switching AI off, and another model name at the same address. That model can cost more than the stored price says; TICK-1354 closes this before the first model call.
 
 ### The address
 
@@ -76,13 +76,13 @@ One YAML file lists the regions, the installation's models and the currency. `na
 | `settings.Installation.Model` | before every call to an installation model (TICK-1354) | Checks that the model is still offered in that region |
 | `model.Provider.Chat` | each call | Sends one turn. `openaicompat` is the one adapter; `fake` is scripted, for tests and the local stack |
 
-Rules of the port, checked for every implementation by one suite (`TestContract`):
+Rules for the caller and the port. One suite, `TestContract`, runs against every implementation and checks the token limits, the error codes, the cost and `ProviderData`:
 
 - **Limits per call:** about 32,000 input tokens (estimated), 4,096 output tokens, an answer of 1 MiB, 120 seconds.
 - **Errors never hold the provider's text,** only a code (`TestErrorKeepsNoCauseText`).
 - **Cost:** nil when the model has no price. With a price, a call that was never sent or got an error status cost 0 (`TestUsageOfEveryAttempt`, `TestNoUsageWhenNothingWasSent`).
 - **`ToolCall.ProviderData` must go back unchanged** with its tool call on every later turn. Gemini refuses the turn without it (`TestProviderDataOnTheWire`). It is the provider's text: never log or show it.
-- **Never send tools and an output schema together.** Gemini repeated its tool call and never answered. Send the schema in a last request without tools.
+- **Never send tools and an output schema together.** The port doesn't refuse it, so the caller must take care. Gemini repeated its tool call and never answered. Send the schema in a last request without tools.
 
 ## Which models are tested
 

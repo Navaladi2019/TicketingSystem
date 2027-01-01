@@ -84,8 +84,9 @@ tenant predicate.
   `ai_suggestion_app_decide` (`nava_app` stops an open run now, or decides an
   open suggestion before it expires), and `agent_run_key_open_run`, the only
   `RESTRICTIVE` policy: no key for an ended run.
-- **Across tenants:** twelve for `nava_purge`, on ended runs whose retention is
-  over ([list](../security/04-database.md#enforcement-point)).
+- **Across tenants:** twelve for `nava_purge`. Eleven cover only ended runs
+  whose retention is over; `tenant_ai_settings_purge_select` shows it every
+  tenant's retention days ([list](../security/04-database.md#enforcement-point)).
 
 S90 (PR #1556) adds `workflow_drafts` with four policies, one each for
 `SELECT`, `INSERT`, `UPDATE` and `DELETE`. All are the plain tenant predicate,

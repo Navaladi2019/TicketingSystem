@@ -349,9 +349,11 @@ Added by [S37](../stories/s37.md) (PR #1643, [AI models and settings](ai-models.
 | `unknown_installation_model` | 422 | The installation has no model with that name |
 | `price_not_allowed` | 422 | A price for an installation model, or on an installation without a currency |
 | `ai_model_url_refused` | 422 | The address isn't public `https` on port 443 or 8443, or its name can't be found. The answer never says which |
-| `ai_model_invalid` | 422 | Anything else wrong with the model, for example both an address and an installation model |
-| `ai_settings_invalid` | 422 | The settings: for example, retention days outside 0 to 36,500 |
+| `ai_model_invalid` | 422 | Another value that isn't allowed, for example both an address and an installation model; or the body isn't strict JSON |
+| `ai_settings_invalid` | 422 | Retention days outside 0 to 36,500, or the body isn't strict JSON |
 | `ai_role_taken` | 409 | Another model of the customer already does the job |
+
+A missing required field or a wrong type is `400 validation_failed`, any other field `400 unknown_field`.
 
 A model with a `credential` is 422 `secret_store_not_available` until S86. Both `PUT` routes also answer `428 if_match_required` and `412 version_conflict` with the current `ETag` (`TestAIModelIfMatch`). Settings never saved have version 0. `403 forbidden` answers anyone but an administrator who is a person, and [some changes through a host app](ai-models.md#through-a-host-app).
 
