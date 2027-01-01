@@ -3,9 +3,9 @@
 What the database keeps about AI in workflows: a customer's settings and
 models, and for each agent run what the agent said, what it proposed and what
 a person decided. Decisions: ADR-012 (D2, D7, D10), ADR-012-A3, E2, E4, E5, E6,
-ADR-024-E1, and D-13-18 to D-13-22 in `docs/delivery/plan-adr-012.md`.
+ADR-012-E9 (E9-3), ADR-024-E1, and D-13-18 to D-13-22 in `docs/delivery/plan-adr-012.md`.
 
-Migrations: `20261231010000` to `20261231010700`. **Not measured:** nothing here
+Migrations: `20261231010000` to `20261231010700`, and `20270101064529`. **Not measured:** nothing here
 has been timed at volume. A test on 2,000 runs, one in ten of which still has its
 texts, checks that each purge statement *can* use its index. It switches full
 reads off, so it doesn't show which plan PostgreSQL picks.
@@ -55,6 +55,7 @@ erDiagram
         smallint applied_count
         bigint cost_micros "NULL = unknown"
         timestamptz closed_at "set = ended, for good"
+        boolean is_retry "NULL = not recorded"
     }
     agent_turn {
         uuid tenant_id PK
@@ -124,6 +125,7 @@ with TICK-1360, together with the check on who may read it.
 | One open suggestion per run | Unique index `ai_suggestion_one_open` (`23505`) |
 | No key for an ended run | Policy `agent_run_key_open_run`, our only `RESTRICTIVE` one, so it narrows the insert policy (`42501`) |
 | No text without a key | The foreign key from `agent_payload` to `agent_run_key` (`23503`) |
+| Whether a run is a retry (`is_retry`) is said once, by the insert | Column grants: no role can update it. NULL is "not recorded", and the AI run view then hides the run from everyone (ADR-012-E9) |
 | A model's version is fixed | Column grants: only `state` can be updated. A change makes a new version |
 | A published agent version is fixed | Trigger, for every role |
 | No change of configuration without an audit entry | `audit_commit_check` on the three configuration tables |
@@ -197,3 +199,8 @@ a runtime role, and no query looks up runs by record yet.
 
 Each file locks one older table, with `lock_timeout` 5 s. Each down refuses
 (`55006`) while there is data to lose.
+
+`20270101064529_agent_run_is_retry` (TICK-1357) adds `is_retry` to `agent_run`:
+a catalogue change under `ACCESS EXCLUSIVE`, no rewrite and no scan, so the
+size of the table doesn't matter. It has no index, because nothing looks runs up
+by it. TICK-1354 writes the value.

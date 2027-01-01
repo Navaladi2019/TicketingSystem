@@ -1436,6 +1436,243 @@ class TestBenchmarks(Base):
         self.assertNotIn("not-a-heading", ids)
 
 
+def delivered(sid, issue, date="2026-11-04"):
+    return ("  - id: %s\n    issue: %s\n    title: T\n    status: delivered\n    verdict: READY\n"
+            "    date: %s\n    evidence: [docs/evidence/e.md]\n" % (sid, issue, date))
+
+
+def not_delivered(sid, issue, status="in-progress"):
+    return "  - id: %s\n    issue: %s\n    title: T\n    status: %s\n" % (sid, issue, status)
+
+
+def capability(cid, weight, *stories):
+    return ("  - id: %s\n    name: Name of %s\n    epic: none\n    weight: %s\n    pieces:\n" % (cid, cid, weight) +
+            "".join("      - name: Piece %d\n        story: %s\n" % (i, s) for i, s in enumerate(stories)))
+
+
+GO_LIVE = "  - name: Restore practised\n    story: S1\n"
+
+
+class TestCompleteness(Base):
+    STORIES = "docs/handbook/src/stories/stories.yaml"
+    LIST = "docs/handbook/src/vision/completeness.yaml"
+
+    def setUp(self):
+        super().setUp()
+        self.stories(delivered("S1", "TICK-1"), not_delivered("S2", "TICK-2"))
+
+    def stories(self, *entries):
+        write(self.root, self.STORIES, "stories:\n" + "".join(entries))
+
+    def manifest(self, capabilities, go_live=GO_LIVE, not_counted=""):
+        write(self.root, self.LIST, "capabilities:\n%sgo_live:\n%snot_counted:\n%s" % (capabilities, go_live, not_counted))
+
+    def page(self):
+        page(self.root, "vision/completeness.md", "C", "vision", body="<!-- gen:completeness -->")
+
+    def block(self):
+        """The generated Markdown, after a build that must pass."""
+        self.page()
+        self.build()
+        return build.gen_completeness(build.Facts(self.root, FakeRegistry([], [])))
+
+    def cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = build.main(["--root", self.root, "--completeness"] + list(args))
+        return code, out.getvalue(), err.getvalue()
+
+    def product(self):
+        code, out, err = self.cli()
+        self.assertEqual(code, 0, err)
+        return out.split("\n")[0]
+
+    def test_unequal_weights(self):
+        # (5 x 1/2 + 1 x 1/1) / 6 = 58.33%
+        self.manifest(capability("a", 5, "S1", "S2") + capability("b", 1, "S1"))
+        self.assertEqual(self.product(), "Product completeness: 58.3%")
+        self.assertIn("58.3%", self.block())
+
+    def test_story_none_and_unknown_story_are_not_done(self):
+        self.manifest(capability("a", 1, "S1", "none", "S999", "S2"))
+        self.assertEqual(self.product(), "Product completeness: 25.0%")
+        self.assertIn("S999, S2, 1 with no story yet", self.block())
+
+    def test_rounds_down_and_only_everything_is_100(self):
+        self.manifest(capability("a", 1, *["S1"] * 2499 + ["S2"]))  # 99.96%
+        self.assertEqual(self.product(), "Product completeness: 99.9%")
+        self.manifest(capability("a", 1, "S1", "S1"))
+        self.assertEqual(self.product(), "Product completeness: 100.0%")
+
+    def test_a_story_matches_by_its_issue_number(self):
+        self.manifest(capability("a", 1, "TICK-1", "TICK-2"), go_live="  - name: R\n    story: TICK-1\n")
+        self.assertEqual(self.cli()[1], "Product completeness: 50.0%\nGo-live: 100.0%\n")
+
+    def test_marking_a_story_delivered_moves_the_number(self):
+        self.manifest(capability("a", 1, "S1", "S2"))
+        self.assertEqual(self.product(), "Product completeness: 50.0%")
+        self.stories(delivered("S1", "TICK-1"), delivered("S2", "TICK-2"))
+        self.assertEqual(self.product(), "Product completeness: 100.0%")
+
+    def test_go_live_issue_items(self):
+        done = "  - name: Shards\n    issue: TICK-7\n    done: 2026-12-16\n    evidence: docs/evidence/e.md\n"
+        self.manifest(capability("a", 1, "S1"), go_live=done + "  - name: Alerts\n    issue: TICK-8\n"
+                      "  - name: Tunnel\n    story: S2\n")
+        self.assertEqual(self.cli()[1], "Product completeness: 100.0%\nGo-live: 33.3%\n")
+        text = self.block()
+        self.assertRegex(text, r"\| Shards \| TICK-7 \| Done")
+        self.assertRegex(text, r"\| Alerts \| TICK-8 \| Not done")
+        self.assertRegex(text, r"\| Tunnel \| S2 \| Not done")
+
+    def test_history_rows(self):
+        self.stories(delivered("S1", "TICK-1", "2026-11-01"), delivered("S2", "TICK-2", "2026-11-03"),
+                     delivered("S3", "TICK-3", "2026-11-03"), delivered("S4", "TICK-4", "2026-11-02"),
+                     not_delivered("S5", "TICK-5"))
+        self.manifest(capability("a", 1, "S1", "S2", "S3", "S5"), not_counted="  - story: TICK-4\n    reason: Internal\n")
+        text = self.block()
+        self.assertIn("Recalculated with today's list", text)
+        rows = [l for l in text.split("\n") if l.startswith("| 2026-")]
+        self.assertEqual(rows, ["| 2026-11-03 | S2, S3 | 75.0% |", "| 2026-11-01 | S1 | 25.0% |"])
+
+    def test_table_order_and_open_stories_once(self):
+        self.manifest(capability("finished", 5, "S1") + capability("low", 2, "S2", "S2") +
+                      capability("half", 4, "S1", "S2") + capability("zero", 4, "S2") + capability("zero2", 4, "none"))
+        rows = [l for l in self.block().split("\n") if l.startswith("| Name of")]
+        self.assertEqual(rows, [
+            "| Name of zero | 4 | 0 of 1 | 0.0% | S2 |",
+            "| Name of zero2 | 4 | 0 of 1 | 0.0% | 1 with no story yet |",
+            "| Name of half | 4 | 1 of 2 | 50.0% | S2 |",
+            "| Name of low | 2 | 0 of 2 | 0.0% | S2 |",
+            "| Name of finished | 5 | 1 of 1 | 100.0% | - |",
+        ])
+
+    def test_one_story_named_two_ways_is_listed_once(self):
+        self.manifest(capability("a", 1, "S1", "S2", "TICK-2"))
+        self.assertIn("| 1 of 3 | 33.3% | S2 |", self.block())
+
+    def test_an_undelivered_story_may_be_in_no_piece(self):
+        self.manifest(capability("a", 1, "S1"))
+        self.build()
+
+    def test_bad_lists_fail_naming_the_entry(self):
+        cap = capability("a", 1, "S1")
+        item = "  - name: Shards\n    issue: TICK-7\n"
+        ok = "capabilities:\n%sgo_live:\n%snot_counted:\n" % (cap, GO_LIVE)
+
+        def doc(capabilities=cap, go_live=GO_LIVE, not_counted=""):
+            return "capabilities:\n%sgo_live:\n%snot_counted:\n%s" % (capabilities, go_live, not_counted)
+
+        cases = [
+            (doc(capability("a", 1, "S2")), ["S1", "is delivered but in no piece and not in not_counted"]),
+            (doc(not_counted="  - story: TICK-1\n    reason: r\n"), ["S1", "both"]),
+            (ok.replace("capabilities:", "capability:"), ["capabilities is missing", "unknown key", "capability"]),
+            (ok.replace("go_live:\n" + GO_LIVE, ""), ["go_live is missing"]),
+            (ok.replace("not_counted:\n", ""), ["not_counted is missing"]),
+            (doc(capabilities=""), ["capabilities is empty"]),
+            (doc(go_live=""), ["go_live is empty"]),
+            (ok.replace("capabilities:\n" + cap, "capabilities: nope\n"), ["capabilities must be a list"]),
+            (ok + "extra: 1\n", ["unknown key", "extra"]),
+            (doc(cap.replace("    epic: none\n", "")), ["capability a", "needs epic"]),
+            (doc(cap.replace("    name: Name of a\n", "")), ["capability a", "needs name"]),
+            (doc(cap.replace("    weight: 1\n", "")), ["capability a", "needs weight"]),
+            (doc(cap.replace("id: a\n", 'id: ""\n')), ["capability 1", "needs id"]),
+            (doc(cap.replace("        story: S1\n", "")), ["capability a", "Piece 0", "needs story"]),
+            (doc(cap.replace("      - name: Piece 0\n        story: S1\n", "      - story: S1\n")),
+             ["capability a", "piece 1", "needs name"]),
+            (doc(cap.replace("    epic: none\n", "    epic: none\n    colour: red\n")), ["capability a", "unknown key", "colour"]),
+            (doc(cap + "        done: 2026-12-16\n"), ["capability a", "Piece 0", "unknown key", "done"]),
+            (doc(cap + cap), ["capability a", "repeated"]),
+            (doc("  - id: a\n    name: N\n    epic: none\n    weight: 1\n    pieces:\n"), ["capability a", "has no pieces"]),
+            (doc("  - id: a\n    name: N\n    epic: none\n    weight: 1\n"), ["capability a", "needs pieces"]),
+            (doc(go_live="  - story: S1\n"), ["go_live item 1", "needs name"]),
+            (doc(go_live="  - name: Shards\n"), ["go_live item Shards", "exactly one of story and issue"]),
+            (doc(go_live=item + "    story: S1\n"), ["go_live item Shards", "exactly one of story and issue"]),
+            (doc(go_live=item + "    colour: red\n"), ["go_live item Shards", "unknown key", "colour"]),
+            (doc(go_live=item + "    done: 2026-12-16\n"), ["go_live item Shards", "both done and evidence"]),
+            (doc(go_live=item + "    evidence: docs/evidence/e.md\n"), ["go_live item Shards", "both done and evidence"]),
+            (doc(go_live=GO_LIVE + "    done: 2026-12-16\n"), ["go_live item Restore practised", "story", "done"]),
+            (doc(go_live=GO_LIVE + "    evidence: docs/evidence/e.md\n"), ["go_live item Restore practised", "evidence"]),
+            (doc(go_live=item + "    done: 2026-02-30\n    evidence: docs/evidence/e.md\n"),
+             ["go_live item Shards", "'2026-02-30' is not a date"]),
+            (doc(go_live=item + "    done: 2026-12-16\n    evidence: docs/evidence/gone.md\n"),
+             ["go_live item Shards", "'docs/evidence/gone.md' does not exist"]),
+            (doc(go_live=item + "    done: 2026-12-16\n    evidence: ../x\n"),
+             ["go_live item Shards", "not a path inside the repository"]),
+            (doc(go_live=item + "    done: 2026-12-16\n    evidence: [docs/evidence/e.md]\n"),
+             ["go_live item Shards", "evidence"]),
+            (doc(not_counted="  - story: S2\n"), ["not_counted entry S2", "needs reason"]),
+            (doc(not_counted="  - reason: r\n"), ["not_counted entry 1", "needs story"]),
+            (doc(not_counted="  - story: S2\n    reason: r\n    why: x\n"), ["not_counted entry S2", "unknown key", "why"]),
+            ("capabilities\n", ["completeness.yaml"]),
+            ("- a: 1\n", ["must be a mapping"]),
+            (doc("  - nope\n"), ["capability 1", "is not a mapping"]),
+        ] + [(doc(capability("a", w, "S1")), ["capability a", "weight", "whole number from 1 to 5"])
+             for w in ("0", "6", "2.5", "-1", "high", "05")]
+        for text, wants in cases:
+            with self.subTest(wants):
+                write(self.root, self.LIST, text)
+                self.fails("completeness.yaml", *wants)  # no page uses the block: the checks run on every build
+                code, out, err = self.cli()
+                self.assertEqual((code, out), (1, ""))
+                for w in wants:
+                    self.assertIn(w, err)
+
+    def test_check_runs_the_rules_too(self):
+        self.manifest(capability("a", 1, "S2"))
+        with self.assertRaises(build.BuildError) as cm:
+            build.check(self.root, FakeGit())
+        self.assertIn("S1", str(cm.exception))
+
+    def test_go_live_alone_does_not_cover_a_delivered_story(self):
+        self.manifest(capability("a", 1, "S2"), go_live=GO_LIVE)
+        self.fails("S1", "in no piece")
+
+    def test_missing_file(self):
+        self.build()  # no file and no page that uses the block: nothing to check
+        self.page()
+        self.fails("vision/completeness.md", "completeness.yaml does not exist")
+        code, out, err = self.cli()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("completeness.yaml does not exist", err)
+
+    def test_block_takes_no_arguments(self):
+        self.manifest(capability("a", 1, "S1"))
+        page(self.root, "vision/completeness.md", "C", "vision", body="<!-- gen:completeness area=x -->")
+        self.fails("unknown argument 'area'")
+
+    def test_command_prints_two_lines_and_writes_nothing(self):
+        def files():
+            return {os.path.join(d, n): os.stat(os.path.join(d, n)).st_mtime_ns
+                    for d, _s, names in os.walk(self.root) for n in names}
+        self.manifest(capability("a", 1, "S1", "S2"))
+        before = files()
+        with mock.patch.object(build.subprocess, "run", side_effect=AssertionError("git was called")), \
+                mock.patch.object(build.subprocess, "check_output", side_effect=AssertionError("git was called")):
+            code, out, err = self.cli()
+        self.assertEqual((code, out, err), (0, "Product completeness: 50.0%\nGo-live: 100.0%\n", ""))
+        self.assertEqual(files(), before)
+
+    def test_command_reports_a_broken_story_manifest(self):
+        self.manifest(capability("a", 1, "S1"))
+        write(self.root, self.STORIES, "stories:\n  - id: S1\n    status: gone\n")
+        code, out, err = self.cli()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("stories.yaml: story S1 has status 'gone'", err)
+
+    def test_a_delivered_story_without_a_date_is_reported_not_a_crash(self):
+        self.manifest(capability("a", 1, "S1"))
+        self.stories(delivered("S1", "TICK-1").replace("    date: 2026-11-04\n", ""))
+        self.page()
+        self.fails("delivered story S1 needs an ISO date")
+
+    def test_command_cannot_be_combined(self):
+        self.manifest(capability("a", 1, "S1"))
+        for flag in ("--check", "--capture-migrations"):
+            with self.subTest(flag), self.assertRaises(SystemExit) as cm:
+                self.cli(flag)
+            self.assertEqual(cm.exception.code, 2)
+
+
 class TestCLI(Base):
     def run_cli(self, *args):
         out, err = io.StringIO(), io.StringIO()

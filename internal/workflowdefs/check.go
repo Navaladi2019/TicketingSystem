@@ -285,16 +285,21 @@ func checkTrigger(d *def.Definition, compiled *metadata.Compiled) []FieldError {
 	return bad
 }
 
-// checkAvailable refuses a step whose type is not one of types and, unless
+// checkAvailable refuses a step whose type is not one of types, a condition on
+// applied while no AI step can be published (ADR-012-A3 P15) and, unless
 // results is set, an end step's result and an update_record step's
 // on_rejected. Only publish refuses them: a stored version that has them loads
 // and runs.
 func checkAvailable(d *def.Definition, names stepNames, types []steptype.Type, results bool) []FieldError {
 	var bad []FieldError
+	ai := slices.ContainsFunc(types, func(t steptype.Type) bool { return t.Name.AI() })
 	for i := range d.Steps {
 		s := &d.Steps[i]
 		fail := func(field string) {
 			bad = append(bad, FieldError{Pointer: names.pointer(s.Position()) + field, Rule: RuleNotAvailable})
+		}
+		if !ai && s.Applied != "" {
+			fail("/applied")
 		}
 		if !slices.ContainsFunc(types, func(t steptype.Type) bool { return t.Name == s.Type }) {
 			fail("/type")

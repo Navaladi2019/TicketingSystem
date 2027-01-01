@@ -6,6 +6,7 @@ from file:// with no network request. Standard library only.
 
     python -I docs/handbook/build/build.py            # write the handbook
     python -I docs/handbook/build/build.py --check    # fail when it is stale
+    python -I docs/handbook/build/build.py --completeness  # print the two percentages, write nothing
 
 The footer stamp is an input: --sha / --date, else $HANDBOOK_SHA /
 $HANDBOOK_DATE, else `git merge-base HEAD origin/main` and that commit's date.
@@ -26,6 +27,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from fractions import Fraction
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -585,8 +587,16 @@ class GoRegistry:
         self._activities = sorted(registered["activity"])
 
 
+def valid_date(d):
+    try:
+        return isinstance(d, str) and bool(DATE_RE.match(d)) and bool(datetime.date.fromisoformat(d))
+    except ValueError:
+        return False
+
+
 class Facts:
-    def __init__(self, root, registry):
+    def __init__(self, root, registry, only=None):
+        """only: names of the loaders to run, in order; every loader when None."""
         self.root = root
         self.registry = registry
         self.adrs, self.adr_list = {}, []
@@ -599,12 +609,13 @@ class Facts:
         self.data_notes = {}
         self.invariants = {}
         self.tests = set()
+        self.completeness = None
         self.problems = []
-        for load in (self.load_adrs, self.load_stories, self.load_operations,
-                     self.load_schema, self.load_db_manifests, self.load_data_notes,
-                     self.load_invariants, self.load_tests, self.load_registry):
+        for load in only or ("load_adrs", "load_stories", "load_completeness", "load_operations",
+                             "load_schema", "load_db_manifests", "load_data_notes",
+                             "load_invariants", "load_tests", "load_registry"):
             try:
-                load()
+                getattr(self, load)()
             except (OSError, ValueError) as e:
                 self.problems.append(str(e))
 
@@ -652,13 +663,19 @@ class Facts:
         if errs:
             raise ValueError("\n".join(errs))
 
-    def load_stories(self):
-        def valid_date(d):
-            try:
-                return isinstance(d, str) and bool(re.match(r"^\d{4}-\d{2}-\d{2}$", d)) and bool(datetime.date.fromisoformat(d))
-            except ValueError:
-                return False
+    def load_completeness(self):
+        if os.path.exists(self.path(*COMPLETENESS.split("/"))):
+            self.completeness = load_completeness(self)
 
+    def find_story(self, ref):
+        """The stories.yaml entry a reference names, by its id (S37) or its issue (TICK-1330), else None."""
+        return self.stories.get(ref) or next((s for s in self.story_list if s.get("issue") == ref), None)
+
+    def is_delivered(self, ref):
+        s = self.find_story(ref)
+        return s is not None and s["status"] == "delivered"
+
+    def load_stories(self):
         p = self.path(HANDBOOK, "src", "stories", "stories.yaml")
         if not os.path.exists(p):
             return
@@ -1085,7 +1102,7 @@ def gen_block(f, kind, args):
     allow = {"operations": ("tag", "ids"), "tables": ("area",), "er": ("area",),
              "migrations": (), "adr-index": (), "budgets": (),
              "areas": (), "rls": (), "grants": (), "audited": (), "stories": (), "benchmarks": (),
-             "accepted-risks": ("ids",)}
+             "completeness": (), "accepted-risks": ("ids",)}
     if kind not in allow:
         raise ValueError("unknown block kind")
     for k in args:
@@ -1111,6 +1128,8 @@ def gen_block(f, kind, args):
         return gen_adr_index(f)
     if kind == "stories":
         return gen_stories(f)
+    if kind == "completeness":
+        return gen_completeness(f)
     if kind == "benchmarks":
         return gen_benchmarks(f)
     if kind == "accepted-risks":
@@ -1652,6 +1671,217 @@ def gen_stories(f):
         for u in f.unassigned:
             out += "| `%s` | %s |\n" % (cell(u["path"]).replace("`", "'"), cell(u.get("reason", "")))
     return out
+
+
+# Product completeness (TICK-1996): completeness.yaml lists the capabilities,
+# their weights and pieces; stories.yaml says which stories are delivered.
+
+COMPLETENESS = HANDBOOK + "/src/vision/completeness.yaml"
+
+
+def load_completeness(f):
+    """completeness.yaml, checked. Every problem is raised together, each naming its entry."""
+    try:
+        doc = parse_yaml(read_text(f.path(*COMPLETENESS.split("/"))))
+    except ValueError as e:
+        raise ValueError("completeness.yaml: %s" % e)
+    if not isinstance(doc, dict):
+        raise ValueError("completeness.yaml: the file must be a mapping of capabilities, go_live and not_counted")
+    errs = []
+
+    def bad(name, why):
+        errs.append("completeness.yaml: %s %s" % (name, why))
+
+    def keys(name, entry, required, optional=()):
+        """Check an entry's keys; every value but pieces is a non-empty string."""
+        unknown = sorted(set(entry) - set(required) - set(optional))
+        if unknown:
+            bad(name, "has unknown keys %s" % unknown)
+        for k in required:
+            if k not in entry or (k != "pieces" and not entry[k]):
+                bad(name, "needs %s" % k)
+        for k, v in entry.items():
+            if k != "pieces" and not isinstance(v, str):
+                bad(name, "%s must be a single value" % k)
+
+    def entries(items, label, key):
+        """(display name, entry) for each mapping of a list; anything else is an error."""
+        for i, e in enumerate(items, 1):
+            if isinstance(e, dict):
+                yield "%s %s" % (label, e.get(key) or i), e
+            else:
+                bad("%s %d" % (label, i), "is not a mapping")
+
+    lists = ("capabilities", "go_live", "not_counted")
+    unknown = sorted(set(doc) - set(lists))
+    if unknown:
+        bad("the file", "has unknown keys %s" % unknown)
+    for k in lists:
+        if k not in doc:
+            bad(k, "is missing")
+        elif doc[k] in ("", []):
+            doc[k] = []
+            if k != "not_counted":
+                bad(k, "is empty")
+        elif not isinstance(doc[k], list):
+            bad(k, "must be a list")
+            doc[k] = []
+
+    ids = set()
+    for name, c in entries(doc.get("capabilities", []), "capability", "id"):
+        keys(name, c, ("id", "name", "epic", "weight", "pieces"))
+        cid, weight, pieces = c.get("id"), c.get("weight"), c.get("pieces")
+        if isinstance(cid, str) and cid:
+            if cid in ids:
+                bad(name, "is repeated")
+            ids.add(cid)
+        if weight and isinstance(weight, str):
+            if re.match(r"^[1-5]$", weight):
+                c["weight"] = int(weight)
+            else:
+                bad(name, "has weight %r, want a whole number from 1 to 5" % weight)
+        if pieces in ("", []):
+            bad(name, "has no pieces")
+        elif pieces is not None and not isinstance(pieces, list):
+            bad(name, "pieces must be a list")
+        else:
+            for pname, p in entries(pieces or [], name + ", piece", "name"):
+                keys(pname, p, ("name", "story"))
+
+    for name, g in entries(doc.get("go_live", []), "go_live item", "name"):
+        keys(name, g, ("name",), ("story", "issue", "done", "evidence"))
+        if bool(g.get("story")) == bool(g.get("issue")):
+            bad(name, "needs exactly one of story and issue")
+        elif g.get("story"):
+            for k in ("done", "evidence"):
+                if k in g:
+                    bad(name, "names a story, so it cannot set %s: it is done when the story is delivered" % k)
+        elif "done" in g or "evidence" in g:
+            if not g.get("done") or not g.get("evidence"):
+                bad(name, "needs both done and evidence, or neither")
+            if g.get("done") and not valid_date(g["done"]):
+                bad(name, "done %r is not a date (YYYY-MM-DD)" % g["done"])
+            if g.get("evidence") and isinstance(g["evidence"], str):
+                check_path(f, g["evidence"], "evidence", lambda kind, ref, why: bad(name, "%s %r %s" % (kind, ref, why)))
+
+    for name, n in entries(doc.get("not_counted", []), "not_counted entry", "story"):
+        keys(name, n, ("story", "reason"))
+
+    if not errs:
+        # only a well-formed list can say which delivered stories it covers
+        in_pieces = [f.find_story(p["story"]) for c in doc["capabilities"] for p in c["pieces"]]
+        skipped = [f.find_story(n["story"]) for n in doc["not_counted"]]
+        for s in f.story_list:
+            if s["status"] != "delivered":
+                continue
+            name = "story %s (%s)" % (s["id"], s.get("issue", "no issue"))
+            if s in in_pieces and s in skipped:
+                bad(name, "is both in a piece and in not_counted")
+            elif s not in in_pieces and s not in skipped:
+                bad(name, "is delivered but in no piece and not in not_counted")
+    if errs:
+        raise ValueError("\n".join(errs))
+    return doc
+
+
+def share(done):
+    """The part of a list of booleans that is true."""
+    return Fraction(sum(done), len(done))
+
+
+def percent(x):
+    """One decimal, rounded down, so 100.0% means everything is done."""
+    tenths = x * 1000 // 1
+    return "%d.%d%%" % divmod(tenths, 10)
+
+
+def product_share(doc, is_done):
+    """sum(weight x capability share) / sum(weight); is_done takes a piece's story reference."""
+    caps = doc["capabilities"]
+    return (sum(c["weight"] * share([is_done(p["story"]) for p in c["pieces"]]) for c in caps) /
+            sum(c["weight"] for c in caps))
+
+
+def go_live_done(f, item):
+    return f.is_delivered(item["story"]) if item.get("story") else bool(item.get("done"))
+
+
+def completeness_totals(f):
+    """(full product, go-live) as printed."""
+    doc = f.completeness
+    return (percent(product_share(doc, f.is_delivered)),
+            percent(share([go_live_done(f, g) for g in doc["go_live"]])))
+
+
+def open_stories(f, pieces):
+    """The stories a capability still waits for, each once, then how many pieces have no story."""
+    names, without = [], 0
+    for p in pieces:
+        if p["story"] == "none":
+            without += 1
+        elif not f.is_delivered(p["story"]):
+            s = f.find_story(p["story"])
+            name = s["id"] if s else p["story"]
+            if name not in names:
+                names.append(name)
+    return ", ".join(names + (["%d with no story yet" % without] if without else [])) or "-"
+
+
+def completeness_history(f):
+    """One row per delivery date, newest first, each counted against today's list."""
+    skipped = [f.find_story(n["story"]) for n in f.completeness["not_counted"]]
+    by_date = {}
+    for s in f.story_list:
+        # load_stories already reported a delivered story without a real date
+        if s["status"] == "delivered" and s not in skipped and valid_date(s.get("date")):
+            by_date.setdefault(s["date"], []).append(s["id"])
+    rows = []
+    for day in sorted(by_date, reverse=True):
+        so_far = [sid for d in by_date if d <= day for sid in by_date[d]]  # ISO dates sort as text
+        x = product_share(f.completeness, lambda ref: (f.find_story(ref) or {}).get("id") in so_far)
+        rows.append("| %s | %s | %s |" % (day, cell(", ".join(by_date[day])), percent(x)))
+    return rows
+
+
+def gen_completeness(f):
+    doc = f.completeness
+    if doc is None:
+        if not os.path.exists(f.path(*COMPLETENESS.split("/"))):
+            raise ValueError(COMPLETENESS + " does not exist")
+        return ""  # the file is invalid: loading it already reported why
+    product, go_live = completeness_totals(f)
+    out = ["- **Full product: %s**" % product, "- **Ready for live customers: %s**" % go_live, "",
+           "## Capabilities", "",
+           "| Capability | Weight | Pieces done | Share | Stories still open |", "|---|---|---|---|---|"]
+    rows = []
+    for c in doc["capabilities"]:
+        done = [f.is_delivered(p["story"]) for p in c["pieces"]]
+        rows.append((all(done), -c["weight"], share(done), "| %s | %d | %d of %d | %s | %s |" % (
+            cell(c["name"]), c["weight"], sum(done), len(done), percent(share(done)),
+            cell(open_stories(f, c["pieces"])))))
+    out += [r[3] for r in sorted(rows, key=lambda r: r[:3])]  # a stable sort keeps the file order of ties
+    out += ["", "## Ready for live customers", "", "| Item | Story or issue | State |", "|---|---|---|"]
+    for g in doc["go_live"]:
+        state = "Not done"
+        if go_live_done(f, g):
+            state = "Done"
+            if g.get("evidence"):
+                state += " %s, `%s`" % (g["done"], cell(g["evidence"]))
+        out.append("| %s | %s | %s |" % (cell(g["name"]), cell(g.get("story") or g["issue"]), state))
+    out += ["", "## History", "",
+            "Full product only. Recalculated with today's list, so an old row changes when the list does.", "",
+            "| Date | Stories delivered | Full product |", "|---|---|---|"]
+    return "\n".join(out + completeness_history(f)) + "\n"
+
+
+def print_completeness(root):
+    """The --completeness command: two lines, no git, no file written."""
+    f = Facts(root, Unwired(), only=("load_stories", "load_completeness"))
+    if not f.problems and f.completeness is None:
+        f.problems.append(COMPLETENESS + " does not exist")
+    if f.problems:
+        raise BuildError(f.problems)
+    print("Product completeness: %s\nGo-live: %s" % completeness_totals(f))
 
 
 def gen_adr_index(f):
@@ -2810,10 +3040,17 @@ def main(argv=None):
     ap.add_argument("--check", action="store_true", help="fail when the committed handbook is stale")
     ap.add_argument("--capture-migrations", action="store_true",
                     help="rewrite %s from git history (needs origin/main), then build" % MIGRATION_HISTORY)
+    ap.add_argument("--completeness", action="store_true",
+                    help="print the product completeness and go-live percentages, and write nothing")
     args = ap.parse_args(argv)
+    if args.completeness and (args.check or args.capture_migrations):
+        ap.error("--completeness cannot be combined with --check or --capture-migrations")
     root = os.path.abspath(args.root)
     git = Git(root)
     try:
+        if args.completeness:
+            print_completeness(root)
+            return 0
         if args.capture_migrations:
             n = capture_migrations(root, git)
             print("handbook: captured the history of %d migrations" % n)
