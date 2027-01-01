@@ -343,6 +343,16 @@ stayed at 20 for both until TICK-1472.
   `solo_half_1` and `solo_half_2` in `scripts/ci/test-integration.sh`, or add a
   third half.
 
+**Measured for TICK-1354.** Run 53165866834 (PR #1693) was cancelled at the 20
+minutes of `integration` with no test failing. The `shared` chain was still
+running after 16 min 54 s.
+
+- **Cause:** `internal/ai/agent/adkhost`, new with S38, adds 194 s to that chain.
+  The job had already taken 1,193 s on PR #1672, and 847 s on `main` without S38.
+- **Fix:** `adkhost` is a solo group in the first half, beside four shards of
+  `internal/server`: six clusters with the idle shared one. That half took 9 min
+  26 s in the same run and has 28 minutes.
+
 **lint without its cache (TICK-1890).** Run 52142652462 (PR #1509) hit the
 20-minute limit 1,207 s in, during the last step, with every check passed.
 Sample: 58 green `lint` jobs of 2026-12-27.
@@ -532,8 +542,8 @@ production files never do (TICK-153 O1).
 Four kinds of group run at once (TICK-153 O3, TICK-1021): dbtest's top-level
 tests, dealt round-robin over the shard clusters, one `go test -run` each; each
 `NAVA_IT_SOLO` entry `<package>[:<n>]` (default `./internal/server:3
-./internal/groupsync:2 ./internal/records/pipeline:1`, TICK-1199,
-TICK-1228; in CI the job `integration-solo`, `NAVA_IT_PART=solo-1` and
+./internal/groupsync:2 ./internal/records/pipeline:1
+./internal/ai/agent/adkhost:1`, TICK-1199, TICK-1228, TICK-1354; in CI the job `integration-solo`, `NAVA_IT_PART=solo-1` and
 `solo-2` with more shards, TICK-1890, while
 `integration` runs the rest with `NAVA_IT_PART=rest`) as `<n>` (else
 `NAVA_IT_SOLO_SHARDS`, default 2) `go test -run` shards, its

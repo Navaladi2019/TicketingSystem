@@ -87,7 +87,7 @@ steps:
     why: the -tags integration tests under suiteran; ISOLATION=0, the isolation job runs the suite (TICK-1003)
   - job: integration-solo
     run: make test-integration
-    why: the NAVA_IT_SOLO groups of the -tags integration tests (internal/server, groupsync, records/pipeline) on two runners of their own (TICK-1228, TICK-1890)
+    why: the NAVA_IT_SOLO groups of the -tags integration tests (internal/server, groupsync, records/pipeline, ai/agent/adkhost) on two runners of their own (TICK-1228, TICK-1890)
   - job: isolation
     run: make isolation
     why: the isolation suite under suiteran, on full runs only (the daily run on main, ci:full, a manual run; TICK-652, AR-TICK-652-01); its own job since TICK-1003, so it no longer pushes integration past its timeout

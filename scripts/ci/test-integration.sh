@@ -112,8 +112,10 @@ fi
 # internal/server and pipeline go to more shards. <package>:<n>:<a>-<b> is
 # shards a to b of n. Every shard must be in exactly one half
 # (TestSoloHalvesRunEveryShardOnce in deploy/compose).
-solo_all="./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:1"
-solo_half_1="./internal/server:6:1-4"
+# TICK-1354: the agent host's tests (194 s) left the shared chain, which hit the
+# job's 20 minutes on run 53165866834. They go to half 1, the one with fewer clusters.
+solo_all="./internal/server:3 ./internal/groupsync:2 ./internal/records/pipeline:1 ./internal/ai/agent/adkhost:1"
+solo_half_1="./internal/server:6:1-4 ./internal/ai/agent/adkhost:1"
 solo_half_2="./internal/server:6:5-6 ./internal/groupsync:2 ./internal/records/pipeline:2"
 if [ -n "$half" ] && [ -n "${NAVA_IT_SOLO:-}" ]; then
     echo "NAVA_IT_SOLO does not go with NAVA_IT_PART=solo-$half, which names its own groups" >&2
