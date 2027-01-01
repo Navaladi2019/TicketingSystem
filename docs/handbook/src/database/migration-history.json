@@ -2426,10 +2426,6 @@
       ]
     },
     {
-      "file": "20261230040000_external_identity_worker_select.sql",
-      "on_main": false
-    },
-    {
       "file": "20261231010000_ai_audit_checks.sql",
       "on_main": true,
       "commit": "fe750b6393",
@@ -2572,6 +2568,10 @@
         "TICK-1680",
         "TICK-1969"
       ]
+    },
+    {
+      "file": "20261231040000_external_identity_worker_select.sql",
+      "on_main": false
     }
   ]
 }

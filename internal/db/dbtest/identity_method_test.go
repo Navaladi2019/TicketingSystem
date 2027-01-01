@@ -16,8 +16,8 @@ import (
 // code's hash beside it, and nava_app may replace that hash.
 
 // identityMethodBefore is the version just before
-// 20261230040000_external_identity_worker_select.sql.
-const identityMethodBefore = 20261230030100
+// 20261231040000_external_identity_worker_select.sql.
+const identityMethodBefore = 20261231020300
 
 const identitySelectRoles = `SELECT array_to_string(roles, ',') FROM pg_policies
 	WHERE schemaname = 'public' AND tablename = 'external_identity' AND policyname = 'external_identity_select'`
