@@ -10,6 +10,8 @@
       label: "What the product is"
     - page: vision/goals-and-non-goals.md
       label: "Goals and non-goals"
+    - page: vision/completeness.md
+      label: "How complete the product is"
 - group: "Product tour"
   pages:
     - page: tour/index.md

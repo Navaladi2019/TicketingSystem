@@ -1604,6 +1604,8 @@ class TestCompleteness(Base):
             (doc(not_counted="  - reason: r\n"), ["not_counted entry 1", "needs story"]),
             (doc(not_counted="  - story: S2\n    reason: r\n    why: x\n"), ["not_counted entry S2", "unknown key", "why"]),
             ("capabilities\n", ["completeness.yaml"]),
+            ("- a: 1\n", ["must be a mapping"]),
+            (doc("  - nope\n"), ["capability 1", "is not a mapping"]),
         ] + [(doc(capability("a", w, "S1")), ["capability a", "weight", "whole number from 1 to 5"])
              for w in ("0", "6", "2.5", "-1", "high", "05")]
         for text, wants in cases:
@@ -1656,6 +1658,12 @@ class TestCompleteness(Base):
         code, out, err = self.cli()
         self.assertEqual((code, out), (1, ""))
         self.assertIn("stories.yaml: story S1 has status 'gone'", err)
+
+    def test_a_delivered_story_without_a_date_is_reported_not_a_crash(self):
+        self.manifest(capability("a", 1, "S1"))
+        self.stories(delivered("S1", "TICK-1").replace("    date: 2026-11-04\n", ""))
+        self.page()
+        self.fails("delivered story S1 needs an ISO date")
 
     def test_command_cannot_be_combined(self):
         self.manifest(capability("a", 1, "S1"))

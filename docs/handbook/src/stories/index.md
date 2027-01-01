@@ -51,7 +51,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S30: Admins compose access rules from named conditions with AND, OR and NOT](s30.md)
 - [S31: A policy can say "tickets in my region"](s31.md)
 - [S32: A workflow step can check a named access policy](s32.md)
-- [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md) (in progress, story branch)
+- [GO127: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies](go127.md)
 - [S33: Tenant onboarding leaves a platform-only audit record](s33.md)
 - [S36: Running workflows number their signals and save their position](s36.md)
 - [S37: Choose the AI model for a job, and switch AI on or off](s37.md)
@@ -60,7 +60,7 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S48: Fulfiller workspace: pick up, note and resolve a ticket](s48.md)
 - [S49: Admin console: ticket types, access rules, explainer and audit log](s49.md)
 - [S50: A requester reopens or cancels their own request; a tenant saves its brand theme](s50.md)
-- [S51: Requester widget v2: embed the requester screens in any framework](s51.md) (in progress, story branch)
+- [S51: Requester widget v2: embed the requester screens in any framework](s51.md)
 - [S52: A portal in the company's own colours, where people reopen or cancel their requests](s52.md) (in progress, story branch)
 - [S53: Two-person approval and the access dry run (API)](s53.md)
 - [S54: Form layout in the ticket type definition](s54.md)
@@ -91,6 +91,6 @@ links the verdict and evidence. The step-by-step kit stays in the
 - [S28: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)](s28.md) (in progress)
 
 - [S12: Agents comment, write internal work notes, and link records](s12.md) (in progress, story branch)
-- [S19: A record number can carry a branch or other enum code](s19.md) (in progress, story branch)
+- [S19: A record number can carry a branch or other enum code](s19.md)
 
 S20 (planned) has no page: it is not on `main`. The table above lists it apart from the delivered stories.
