@@ -38,8 +38,8 @@ import (
 const marker = "customer Smith is bankrupt"
 
 // Security's item from TICK-1353: with the worker's real setup, a text in an
-// agent's activity result, activity error or workflow panic isn't in the
-// history, nor in what the worker tells the server about a failed task.
+// agent's activity result, side effect, activity error or workflow panic isn't in
+// the history, nor in what the worker tells the server about a failed task.
 func TestAgentTextsStayOutOfTheHistory(t *testing.T) {
 	db := aitest.Migrated(t)
 	db.Seed()
@@ -80,6 +80,10 @@ func TestAgentTextsStayOutOfTheHistory(t *testing.T) {
 		if err := workflow.ExecuteActivity(ctx, "answers").Get(ctx, &got); err != nil || got != marker {
 			return fmt.Errorf("the workflow reads %q: %w", got, err)
 		}
+		// ADK uses none today; its next version may.
+		if err := workflow.SideEffect(ctx, func(workflow.Context) any { return marker }).Get(&got); err != nil || got != marker {
+			return fmt.Errorf("the side effect reads %q: %w", got, err)
+		}
 		if workflow.ExecuteActivity(ctx, "fails").Get(ctx, nil) == nil {
 			return errors.New("no error")
 		}
@@ -101,7 +105,7 @@ func TestAgentTextsStayOutOfTheHistory(t *testing.T) {
 	for _, e := range f.History() {
 		seen[e.GetEventType()] = true
 	}
-	if !seen[enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED] || !seen[enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED] {
+	if !seen[enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED] || !seen[enumspb.EVENT_TYPE_ACTIVITY_TASK_FAILED] || !seen[enumspb.EVENT_TYPE_MARKER_RECORDED] {
 		t.Fatalf("the workflow did not get to its panic:\n%s", f.Dump())
 	}
 	for where, s := range map[string]string{"history": fmt.Sprint(f.History()), "failed task": fmt.Sprint(failure), "log": logs.String()} {

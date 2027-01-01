@@ -1,10 +1,15 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent/adkhost"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
@@ -41,6 +46,26 @@ func TestADR012E4PinOffRegistersNoAgent(t *testing.T) {
 	for _, name := range registered {
 		if strings.HasPrefix(name, workerguard.AgentWorkflowType+".") {
 			t.Errorf("%s is registered on another worker's queue", name)
+		}
+	}
+}
+
+// The host that the worker builds has everything nava.agent needs: its workflow
+// and every activity that the workflow calls.
+func TestNewAgentHost(t *testing.T) {
+	tel, _ := newTemporal(t)
+	h, err := newAgentHost(agent.Runs{Pool: new(pgxpool.Pool), Models: &settings.Installation{}, Pin: adkhost.Pin}, tel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &recordingRegistry{}
+	h.Register(w)
+	for _, name := range []string{
+		adkhost.PrepareActivity, adkhost.ReadActivity, adkhost.ProposeActivity, adkhost.ApplyActivity, adkhost.DecisionsActivity,
+		adkhost.ExpireActivity, adkhost.AnswerActivity, adkhost.FinishActivity, adkhost.LeftActivity,
+	} {
+		if !slices.Contains(w.activities, name) {
+			t.Errorf("%s isn't registered", name)
 		}
 	}
 }
