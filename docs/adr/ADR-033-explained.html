@@ -67,6 +67,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <figcaption>One store per running copy of our product. Whoever runs it starts the test before the first upload, and again after every change to the store.</figcaption>
 </figure>
 <p><strong>Not every such store is good enough.</strong> It must, for example, never replace an existing file, really delete what we delete, and offer separate passwords for writing, checking and deleting, so that one stolen password doesn't open everything. The test checks this.</p>
+<p><strong>When a client leaves and its data must be deleted,</strong> our program looks at the store's settings again, before and after deleting. If the store keeps old copies, our program stops, instead of reporting that everything is gone. It can't see a trash or copies hidden inside a client's own store, and the report then says so.</p>
 <p><strong>The client then looks after its store:</strong> backups, disk space, safety in a power cut, updates, passwords, and keeping it off the internet. Our test can't see those.</p>
 <table>
 <tr><th>Case</th><th>In the first version?</th></tr>
@@ -94,7 +95,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
 <tr><td>A very new virus can pass. The screen says "nothing known found", not "safe"</td><td>Medium</td><td>It happens</td></tr>
 <tr><td>Someone who takes over the file store itself can read the files in it</td><td>Medium</td><td>A client with specially protected data joins</td></tr>
-<tr><td>A client's own store passes the test and behaves differently later, for example after an update</td><td>Medium</td><td>The first client uses its own store</td></tr>
+<tr><td>A client's own store passes the test and behaves differently later, for example after an update. Files could be lost, or stay after we report them deleted. Nobody sees another company's files because of it</td><td>Medium</td><td>The first client uses its own store, or a deletion is stopped because of its settings</td></tr>
 <tr><td>With the store we deliver, files are on one machine only</td><td>Accepted by the CTO</td><td>Backups are designed, before the first real client</td></tr>
 <tr><td>While a company's data must be kept, its deleted files can add up to 12 GiB a day</td><td>Accepted by the CTO</td><td>The disk is 70% full</td></tr>
 <tr><td>Five customers of a company can together use up the day's room for its other customers. Staff aren't affected</td><td>Accepted by the CTO</td><td>A company reports it</td></tr>
@@ -115,7 +116,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <ul>
 <li>The daily limit and the ZIP check in the real product. Both were tried only in small models, because nothing is built.</li>
 <li>The separate limits for staff and customers.</li>
-<li>The test for file stores, which isn't built yet, and any client's own store.</li>
+<li>The automatic test for file stores, which isn't built yet, and any client's own store. Versity met every requirement when we tried them by hand.</li>
 <li>A real power cut. The file store is set to write every file safely to disk first, and we saw it do so, but nobody has pulled the plug.</li>
 <li>Speed. That test comes before the upload and download are built. If it fails, they move to a second copy of our program; nothing else changes. It needs computer time that the owner has to allot.</li>
 </ul>

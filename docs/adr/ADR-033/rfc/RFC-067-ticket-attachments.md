@@ -29,7 +29,7 @@ code: "main at 347af55b"
 ## 1. Summary
 
 - **Download and upload go through our API, and access is checked on every request.** No signed links. They can't meet the security condition (§4.1).
-- **Store: Versity S3 Gateway, on our own machines, behind a small S3 interface.** Apache-2.0, one process that writes to a plain folder, no paid vendor. SeaweedFS is the runner-up. MinIO, which the epic names, is archived and gets no security fixes.
+- **Store: Versity S3 Gateway by default, behind a small S3 interface.** An installation can use its own S3-compatible store instead. Apache-2.0, one process that writes to a plain folder, no paid vendor. SeaweedFS is the runner-up. MinIO, which the epic names, is archived and gets no security fixes.
 - **Every 1 MiB block is checked before it is sent.** If the store returns another file, by fault or attack, none of it reaches the person.
 - **Scanner: ClamAV, plus our own opening of ZIP archives,** because ClamAV misses malware in some of them. If the scanner is down, files wait and stay closed.
 - **Limits are kept separate for staff and outside users,** so a customer can't work out that an internal file exists, and can't block staff.
@@ -254,17 +254,21 @@ SP-F1 ran both free candidates at a fixed version (critique, Technical Architect
 **Another store.** Added after the owner's question on TICK-1998. ADR-033, "Using another store", has the requirements, the gate and the duties of the store's owner. Details:
 
 - **Configuration,** the same for all programs: adapter (`s3`), address (`https` only), region, bucket, path or host style, certificate authority. Each program also gets its own key. None of it can be set by a tenant.
-- **Rights for the check:** every program key has the same rights under `check/` as under `t/`. The suite writes under `check/<run id>/` and removes it. The pass record is `check/<fingerprint>`; before a new run the purge key deletes it, and after a pass the `nava-core` key writes it. `nava-core` reads it at start and every 5 minutes.
-- **The record isn't a security control.** Whoever controls the store can forge it, and can already read every file there (R5).
+- **Rights for the check:** every program key has the same rights under `check/` as under `t/`. The suite clears its files, under `check/<run id>/` and `t/00000000-…/`, at the start and end of every run. "`nava-files check` runs once on the operator's machine, or inside `files-init`. No running service gets its keys."
+- **The record** is `check/<fingerprint>`. "The record holds a result: `running`, `failed` or `passed`. A run first overwrites it with `running` using `nava-core`'s key, and reads it back. It ends with `passed` only if every rule passed, otherwise with `failed`. `nava-core` accepts only `passed`. Nothing depends on deleting the record. If it can't be overwritten, the command fails and tells the owner to switch attachments off." `nava-core` reads it at start and every 5 minutes.
+- **The record isn't a security control.** It guards against a wrong setup. Whoever holds `nava-core`'s key or controls the store can forge it, but gains nothing new: `nava-core` enforces the gate itself.
+- **The policy template** also grants the removal key `s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration` and `s3:ListBucketVersions`, and the purge and removal keys `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload`.
+- **These answers count as "off":** an empty versioning status, `VersioningNotConfigured`, `ObjectLockConfigurationNotFoundError` and `NotImplemented`. Versity gives the first three. `Suspended`, 'access denied' and any other error don't.
+- **Moving to another store:** "Don't copy `check/`."
 
 | Suite | Must show |
 |---|---|
 | **ST-1** | Connects with TLS and a verified certificate. Unsigned requests and wrong keys are refused |
 | **ST-2** | `If-None-Match: *` on an existing key is refused and the file unchanged. Of 20 writes at once to one key, exactly one wins |
-| **ST-3** | Each of the four keys can do what its row in the table above says, and is denied everything else there |
-| **ST-4** | 0 bytes, 1 byte, and 25 MiB come back exactly. A broken upload leaves nothing |
+| **ST-3** | Each of the four keys can do what its row in the table above says, and is denied everything else there. "Runs under `check/<run id>/` and under `t/00000000-0000-0000-0000-000000000000/`, which no tenant uses. None of the four keys can change the bucket's policy, access list, versioning, lock or expiry rules." |
+| **ST-4** | 0 bytes, 1 byte, and 25 MiB come back exactly. A broken upload shows nothing, through head or the listing |
 | **ST-5** | A write and a delete show in the very next listing. 1,001 files are listed completely. Listing `a/` doesn't return `ab/` |
-| **ST-6** | After a delete, get and head say "missing". A second delete succeeds. A refused key in a batch is reported. The bucket keeps no versions and has no lock: read with the `nava-offboard` key, which gets `s3:GetBucketVersioning` and `s3:GetBucketObjectLockConfiguration` for it. "Not supported" counts as "off" |
+| **ST-6** | After a delete, get and head say "missing". A second delete succeeds. A refused key in a batch is reported. "The bucket's versioning status is empty, never `Enabled` or `Suspended`. If the store lists versions, a deleted object leaves none and no delete marker. The store has no object lock configuration." Read with the removal key; the answers that count as "off" are listed above |
 | **ST-7** | An unfinished multipart upload is listed and can be cancelled with the purge key |
 
 ### 4.3 Scanning
@@ -371,11 +375,13 @@ Every operation also has 401, the common 404 (D7), 500 and 501.
 | Step | Addition |
 |---|---|
 | **Export (D4)** | The ZIP gains `files/<attachment id>` for each clean file, with name and `sha256` in the manifest. Blocked and unscanned files are listed with the reason, not included |
-| **Delete (D9)**, after runs have ended, before rows | Read the legal hold, then delete up to 1,000 objects under `t/<tenant>/` and cancel unfinished uploads there; repeat. Done when two listings of both are empty. It uses the listing, not our rows, so an untracked object goes too. **A listed key that doesn't start with exactly `t/<tenant id>/` stops the job,** and an empty tenant id is refused |
-| **Proof (D13)** | The final transaction also requires empty listings of objects and of unfinished uploads. The report adds objects and bytes deleted |
+| **Delete (D9)**, after runs have ended, before rows | "Before the first delete and again just before the final transaction, `nava-offboard` reads the bucket's versioning and lock settings. It continues only if versioning was never turned on (`Suspended` counts as on) and there is no lock. Otherwise it stops and names the setting. An answer that the store doesn't support the feature counts as off; 'access denied' or any other error stops it. The report says: 'Files: N objects deleted, the store's listing is empty, versioning and lock were off at <time>.' For a store we didn't deliver, it adds: 'We can't see a trash, snapshots or copies inside this store. Its owner is responsible for them.'" Read the legal hold, then delete up to 1,000 objects under `t/<tenant>/` and cancel unfinished uploads there; repeat. Done when two listings of both are empty. It uses the listing, not our rows, so an untracked object goes too. **A listed key that doesn't start with exactly `t/<tenant id>/` stops the job,** and an empty tenant id is refused |
+| **Proof (D13)** | The final transaction also requires empty listings of objects and of unfinished uploads, and the second reading of the versioning and lock settings above. The report adds objects and bytes deleted, and the sentences quoted above |
 | **Table list (D16)** | `attachments`: `export: rows`, `delete: rows`. `file_objects`, `attachment_uploads`: `export: none`, `delete: rows`. Order, from the foreign keys: attachments and uploads before comments, tickets and people; `file_objects` before people and the tenant. `external:` gains the value `files` |
 
 **Backups.** The store needs its own backup, encrypted and kept no longer than `offboard.backup_retention`. TICK-1732 designs it. After a restore, and after every unclean restart of the store, `nava-purge reconcile --tenant <id>` compares the listing with the rows: it deletes objects older than 24 hours that have no row, and reports rows whose object is missing. It has the same key check as removal, and refuses a tenant on hold.
+
+**Removed tenants.** "`reconcile` after an unclean restart also covers removed tenants." The proof of removal is the `tenants` row that ADR-022 D8 keeps, with `state = 'deleted'`. Only the removal's final transaction sets it, and it can't change afterwards (ADR-022 D1). Without a row, or if the row can't be read, `reconcile` deletes nothing and reports the files. In `closing` and `deleting` it doesn't touch the tenant.
 
 **Erasing one person** in a live tenant: that job (deferred in ADR-022) must also doom the files that person uploaded.
 
@@ -448,14 +454,14 @@ None needs a different store design. Each adds a `purpose` and its own table and
 | **R6** | A download that has started runs on for up to 10 minutes after access is removed | Solution Architect | A customer needs less |
 | **R7** | Password-protected files are refused, and some people send contracts that way | Product Manager | Customers complain |
 | **R8** | **Accepted (CTO): the store keeps no copies on other machines.** A lost disk loses the files written since its last backup, the same risk the database carries today | Technical Lead | TICK-1732 (backups), which must be settled before the first production tenant |
-| **R9** | `nava-offboard`'s store key reaches every tenant's files | Security Reviewer | A second use of that key |
+| **R9** | `nava-offboard`'s store key reaches every tenant's files | Security Reviewer | A further use of that key. Second use: `nava-files check`, accepted by Security |
 | **R10** | Malware hidden in a Zip64 archive inside a PDF or an old-style office object is checked only by ClamAV, which may miss it | Security Reviewer | ClamAV fixes Zip64, or a report |
 | **R11** | Someone who takes over `clamd` can call files clean and see files while they are scanned | Security Reviewer | An advisory on `clamd` |
 | **R12** | One tenant's slow archives can delay other tenants' scans: two tenants can fill a worker's 3 places | Technical Lead | Scans wait over 15 minutes |
 | **R13** | Under a legal hold, deleted files keep using disk beyond the tenant's storage limit: **at most 12 GiB more per tenant and day**, for as long as the hold lasts (10 GiB from staff, 2 GiB from outside users) | Operations | The store's disk is 70% full. Add disk or lower that tenant's limits |
 | **R14** | An outside user can learn that all of the tenant's customers together have filled their 2 GiB, or the day's 2 GiB. By filling the rest themselves they can work out the **total size** of other customers' files, but not whose they are, and nothing about staff. Security: Low | Security Reviewer | A tenant objects |
 | **R15** | **Accepted (CTO): a few outside users can use up the day's 2 GiB** for the tenant's other customers, until 00:00 UTC. At 500 MiB each it takes five. Staff aren't affected, and the limits are settings | Product Manager | A tenant reports it |
-| **R17** | An owner's store passes the check and behaves differently later. Wrong bytes are caught by D4a; lost files and deletes that don't delete are not | Technical Lead | The first installation with its own store |
+| **R17** | An owner's store passes the check and behaves differently later. Wrong bytes are caught by D4a; lost files and deletes that don't delete are not. Files could be lost, or stay after we report them deleted, but no tenant sees another's. Security: Medium | Technical Lead | The first installation with its own store, or a removal stopped by the versioning or lock check |
 | **R16** | A deleted file can be back on the store's disk after a power cut, until `reconcile` runs. No user can reach it, because its row is gone | Technical Lead | `reconcile` finds one |
 
 **Running cost**, from the prices in `docs/quality/cost-model-x4.md`: the scanner at 1 vCPU and 4 GiB is about **$30 a month** per installation. The store's load is unmeasured; disk is $0.10 per GiB a month, so a full 10 GiB tenant costs about $1 per copy.
@@ -479,7 +485,7 @@ Each operation also gets an HTTP-to-PostgreSQL test for every status it document
 | **CI-11** | Ticket `version` and `updated_at` are the same before and after; an open edit still saves |
 | **CI-12** | Delete under a legal hold: gone for users, still in the store. Hold cleared: gone after purge. **Run again without the `tenants` policy, and without the right: nothing is deleted.** A full tenant that deletes a file can upload again at once, with and without a hold, and sees the same answers. So can one with abandoned uploads. **Uploading and deleting again and again stops at the daily limit, and so do uploads that store their object and never finish, and repeated attempts of one upload. Every answer is the same with and without a hold** |
 | **CI-13** | Tenant A removed: empty listing, B's files unchanged. An object without a row is removed too. A hold set halfway stops it. An unfinished multipart upload blocks the proof until cancelled |
-| **CI-14** | `nava-core`'s key gets "denied" on delete and list; the worker's on put; purge's on get. A refused key inside `DeleteObjects` counts as a failure. An overwrite is detected on download. From the `files` network only the S3 port answers. **The suite ST-1 to ST-7 passes against Versity, and for each rule a broken store fails. Without a pass record, or with one for another address, bucket or suite version, `POST` answers 501 and stored files still open** |
+| **CI-14** | `nava-core`'s key gets "denied" on delete and list; the worker's on put; purge's on get. A refused key inside `DeleteObjects` counts as a failure. An overwrite is detected on download. From the `files` network only the S3 port answers. **The suite ST-1 to ST-7 passes against Versity, and for each rule a broken store fails. Without a pass record, or with one for another address, bucket or suite version, `POST` answers 501 and stored files still open. "A store that passed and then refuses deletes: the next run fails, and new uploads get 501. Versioning turned on after a pass: tenant removal stops." The removal key can read the versioning and lock settings. No test file is left under `check/` or `t/00000000-…/`** |
 | **CI-15** | No database connection is in use while bytes are streaming, up or down |
 | **CI-16** | HTML renamed to `.png`: refused. All download headers of D12 present |
 | **CI-17** | The store returns B's object for A's key: 503, zero bytes of B's file, an alert. Swapped in a later block: no byte of that block is sent |
@@ -489,7 +495,7 @@ Each operation also gets an HTTP-to-PostgreSQL test for every status it document
 | **CI-21** | Ticket history is the same, byte for byte, before and after an attachment is created, scanned, downloaded and deleted |
 | **CI-22** | A download writes one audit entry before the first byte. If that write fails: 503, no bytes |
 | **CI-23** | `comment_id` in all six cases of §5: identical 422 |
-| **CI-24** | A listing with B's key during A's removal, and during `reconcile`: stops, and B's object is still there |
+| **CI-24** | A listing with B's key during A's removal, and during `reconcile`: stops, and B's object is still there. **After an unclean restart, a file that came back is deleted for a tenant whose row says `deleted`; it is kept and reported for a tenant without a row, in `closing` or `deleting`, or on hold** |
 | **CI-25** | Purge and a finishing upload, in both orders, and an upload started in minute 59: either the file and its object exist, or neither does. **Starting or finishing an upload after its expiry is refused, also under a hold, where purge hasn't touched the row. A finished file still counts toward the storage limit after 12 minutes** |
 | **CI-26** | 30 reservations of tenant A while its lock is held: tenant B's ticket save succeeds, and A's extra requests get 429 |
 | **CI-27** | On the real schema, the database refuses another tenant's ticket, comment and `tenant_id`, a comment of another ticket, and a public file on an internal comment |
@@ -515,7 +521,7 @@ Security approved rev 1. The Technical Architect and the Postgres specialist eac
 | **N1**, the CTO's gap: uploads that never finish | They count. Their row stays until the day is over, and each attempt is charged: §3 "Daily limit" |
 | **N1**, deleting a ticket or comment | Gives nothing back, because neither can be deleted: §3 "Daily limit" |
 | **Outside users share 2 GiB a day** | Accepted risk R15 |
-| The owner's question: can a client use its own store? | Yes, per installation: D3, §4.2 "Another store", CI-14, R17 |
+| The owner's question: can a client use its own store? | Yes, per installation: D3, §4.2 "Another store", CI-14, R17. Security's S1 to S6 and the Technical Architect's two sentences on it are in as written: §4.2, §6, R9, CI-14, CI-24 |
 | Security, four corrections | Count per visibility, `block_hashes NOT NULL`, R14, the time taken: §3, §10 |
 | Postgres, two rules on expiry | §3 "Reserving" and "Cleaning up", CI-25 |
 | Technical Architect, two notes on Versity | §4.2, §6 "Backups", R16 |

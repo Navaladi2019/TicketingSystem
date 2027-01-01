@@ -51,7 +51,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 | **D12 · safe download** | Always sent as an attachment with a neutral type. Our pages never open a downloaded file as a page. |
 | **D13 · logged** | Every download writes one audit entry before its first byte. If that fails, nothing is sent. |
 | **D14 · legal hold** | `nava-purge` deletes only if it can read the tenant's row and finds `tenants.legal_hold` false. If it can't read the row, it deletes nothing. Deleted files stop counting toward storage at once, with or without a hold. |
-| **D15 · tenant removal** | `nava-offboard` exports the files, deletes everything under the tenant's prefix, and can't report success until the store's listing is empty. |
+| **D15 · tenant removal** | `nava-offboard` exports the files, deletes everything under the tenant's prefix, and can't report success until the store's listing is empty and the store's settings show that deleting really deletes. See "Removing a tenant's files". |
 | **D16 · ticket untouched** | No new ticket version, no event, no added step when a ticket is saved. |
 
 ### Opening archives (D9)
@@ -103,17 +103,22 @@ These are starting values, kept as settings in the existing table `tenant_limits
 | Offer separate store keys: one that writes and reads but can't delete or list, one that only reads, one that deletes and lists but can't read, and one for tenant removal that reads, lists and deletes | One stolen key must not open everything |
 | Return exactly the bytes written, up to 25 MiB, and keep nothing of a broken upload | The block check would refuse the file |
 | Show every write and delete in the listing at once, also beyond 1,000 files | Tenant removal proves deletion with an empty listing |
-| Really delete: no versions, no retention lock. Report each refused delete | Otherwise "deleted" files stay |
-| List and cancel unfinished multipart uploads | They don't show in the normal listing |
+| Really delete, and report each refused delete. "The bucket's versioning status is empty, never `Enabled` or `Suspended`. If the store lists versions, a deleted object leaves none and no delete marker. The store has no object lock configuration." | Otherwise "deleted" files stay |
+| List and cancel unfinished multipart uploads. The purge and removal keys need `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload` for it | They don't show in the normal listing |
 
 **One test suite decides.** It is the package `internal/files/storetest`, and it runs against whatever store is configured.
 
 - **In CI** it runs against Versity, which must pass. For each rule, a deliberately broken store must fail.
-- **At an installation** the one-shot command `nava-files check` runs the same suite with the installation's four store keys. It touches only its own test files. For Versity, `files-init` runs it after the setup.
-- **A pass is required.** The command writes a pass record into the store, `check/<fingerprint>`. The fingerprint covers adapter, address, bucket and suite version. `nava-core` reads the record at start and every 5 minutes. Without it, new uploads are refused with 501. Files already stored can still be downloaded and deleted.
-- **Run it again** after every change or upgrade of the store. **We can't detect an upgrade, so this is the owner's duty.** A failed run removes the record. Our own upgrade needs a new run only when the suite's version changed.
+- **At an installation** the one-shot command `nava-files check` runs the same suite with the installation's four store keys. "`nava-files check` runs once on the operator's machine, or inside `files-init`. No running service gets its keys."
+- **It tests the rights where they matter.** "Runs under `check/<run id>/` and under `t/00000000-0000-0000-0000-000000000000/`, which no tenant uses. None of the four keys can change the bucket's policy, access list, versioning, lock or expiry rules."
+- **Its files stay apart.** "`nava-purge`, `reconcile` and tenant removal list and delete only under `t/`. `check/` belongs to `nava-files check`, which clears its own test files there at the start and end of every run." It clears its files under `t/00000000-…/` at the same moments.
+- **A pass is required.** The command writes a record into the store, `check/<fingerprint>`. The fingerprint covers adapter, address, bucket and suite version. `nava-core` reads the record at start and every 5 minutes. Without `passed`, new uploads are refused with 501. Files already stored can still be downloaded and deleted.
+- **How the record changes.** "The record holds a result: `running`, `failed` or `passed`. A run first overwrites it with `running` using `nava-core`'s key, and reads it back. It ends with `passed` only if every rule passed, otherwise with `failed`. `nava-core` accepts only `passed`. Nothing depends on deleting the record. If it can't be overwritten, the command fails and tells the owner to switch attachments off."
+- **The record guards against a wrong setup, not an attacker.** Whoever holds `nava-core`'s key can write it, but that gains nothing new, because `nava-core` enforces the gate itself.
+- **Run it again** after every change or upgrade of the store. **We can't detect an upgrade, so this is the owner's duty.** Our own upgrade needs a new run only when the suite's version changed.
 
 **What the owner of another store takes over.** The suite can't see these:
+- the files themselves: whoever controls that store can read them (R5), and a lost disk is the owner's loss (R8);
 - backups, encrypted and kept no longer than `offboard.backup_retention`, because the report on a removed tenant states when they expire;
 - disk safety: a confirmed write must survive a power cut, and the disk must not fill up;
 - updates, encryption of the disk, and no access from the internet;
@@ -121,7 +126,7 @@ These are starting values, kept as settings in the existing table `tenant_limits
 - no hidden trash or copies that outlive a delete;
 - running `nava-purge reconcile` after a crash or restore.
 
-**Changing the store later** doesn't move files. The owner switches attachments off, copies the files under the same object names with a tool of its own, changes the configuration and runs the check; `reconcile` then reports any that are missing.
+**Changing the store later** doesn't move files. The owner switches attachments off, copies the files under the same object names with a tool of its own ("Don't copy `check/`", or the old pass comes along), changes the configuration and runs the check; `reconcile` then reports any that are missing.
 
 **This isn't [ADR-023](ADR-023-adapters-and-secrets.md)'s adapter catalogue.** There each tenant chooses an adapter and brings a secret. Here the installation has one store, and its keys are deployment settings.
 
@@ -129,8 +134,18 @@ These are starting values, kept as settings in the existing table `tenant_limits
 
 - **`--fsync` is on.** Without it, Versity confirms a write before the file is safely on disk.
 - **`nava-purge reconcile` runs after every unclean restart of the store,** and after a restore. An alert reports the restart, and Operations starts the command as its runbook step; running it once too often does no harm. `--fsync` doesn't cover deletes, so a deleted file can come back after a power cut. For a tenant on hold it runs once the hold ends.
+- **"`reconcile` after an unclean restart also covers removed tenants."** See "Removing a tenant's files".
 - **The admin API is only on a local socket.** `files-init` mounts the socket's volume, runs as root and sends signed calls over it with its own small client, because Versity's command-line tool can't use a socket.
 - **Four narrow store keys,** for `nava-core` (write, read), the worker (read), `nava-purge` (delete, list) and `nava-offboard` (all three). The administrator's key is used only by `files-init`. Tenant isolation between users never depends on the store: it comes from the database's tenant filter, D4 and D4a.
+
+### Removing a tenant's files (D15)
+
+> "Before the first delete and again just before the final transaction, `nava-offboard` reads the bucket's versioning and lock settings. It continues only if versioning was never turned on (`Suspended` counts as on) and there is no lock. Otherwise it stops and names the setting. An answer that the store doesn't support the feature counts as off; 'access denied' or any other error stops it. The report says: 'Files: N objects deleted, the store's listing is empty, versioning and lock were off at <time>.' For a store we didn't deliver, it adds: 'We can't see a trash, snapshots or copies inside this store. Its owner is responsible for them.'"
+
+- **Rights for this:** the removal key may read both settings (`s3:GetBucketVersioning`, `s3:GetBucketObjectLockConfiguration`) and list versions (`s3:ListBucketVersions`). Our policy template grants that, and CI-14 tests it.
+- **These answers count as "off":** an empty versioning status, `VersioningNotConfigured`, `ObjectLockConfigurationNotFoundError` and `NotImplemented`. Versity gives the first three.
+- **What proves that a tenant was removed:** its row in `tenants`, which [ADR-022](ADR-022-tenant-offboarding.md) D8 keeps for good, says `state = 'deleted'`. Only the removal's last transaction can set that, never under a hold, and nobody can change it afterwards (ADR-022 D1). For such a tenant, `reconcile` deletes whatever is left under its prefix.
+- **A missing row is never enough.** If `reconcile` finds files for a tenant that has no row, or can't read the row, it deletes nothing and reports them. It also leaves tenants in `closing` and `deleting` alone: those belong to `nava-offboard`. So D14 and ADR-022 stay as they are.
 
 ### Order of work
 
@@ -167,7 +182,8 @@ Base: `/api/v1/records/{entity}/{id}/attachments`. For every operation: another 
 | **CI-12** | Upload and delete in a loop, uploads that store their file and never finish, and repeated attempts all stop at the daily limit, with the same answers with and without a hold |
 | **CI-19** | 20 internal files on a ticket: exactly 50 public ones still fit |
 | **CI-25** | Purge against a finishing upload, in both orders; start and finish after expiry, also under a hold |
-| **CI-14** | The store test suite passes against Versity, and each broken store fails its rule. Without a pass record, or with one for another address, bucket or suite version: 501 for new uploads, and stored files still open |
+| **CI-14** | The store test suite passes against Versity, and each broken store fails its rule. "A store that passed and then refuses deletes: the next run fails, and new uploads get 501. Versioning turned on after a pass: tenant removal stops." The removal key can read the versioning and lock settings. No test file is left under `check/` or `t/00000000-…/`. Without a pass record, or with one for another address, bucket or suite version: 501 for new uploads, and stored files still open |
+| **CI-24** | A file that comes back: deleted for a tenant whose row says `deleted`; kept and reported for a tenant without a row, in `closing` or `deleting`, or on hold |
 | **CI-29** | The memory cases above, and as many of the largest allowed archives as the worker takes at once |
 
 ## Invariants
@@ -184,9 +200,9 @@ All hold. Details: RFC section 8.
 | # | Residual | Rating | Owner | Revisit trigger |
 |---|---|---|---|---|
 | **R1** | The scanner misses new malware. "Clean" means "nothing known found", and the screen says so | Medium † | Security & Multi-Tenancy Reviewer | An infected file gets through |
-| **R5** | Whoever controls the store can read every tenant's files there | Medium † | Security & Multi-Tenancy Reviewer | First tenant with regulated data |
-| **R8** | No copies on other machines: a lost disk loses what was written since the last backup, as for the database today | Accepted (CTO) | Technical Lead | TICK-1732 (backups), before the first production tenant |
-| **R17** | An owner's store passes the check and behaves differently later, for example after an upgrade. Wrong bytes are still caught by D4a; lost files and deletes that don't delete are not | Medium † | Technical Lead | The first installation with its own store |
+| **R5** | Whoever controls the store can read every tenant's files there. With an owner's store, that is the owner | Medium † | Security & Multi-Tenancy Reviewer | First tenant with regulated data |
+| **R8** | The store we ship keeps no copies on other machines: a lost disk loses what was written since the last backup, as for the database today. With its own store, the owner carries this risk | Accepted (CTO) | Technical Lead | TICK-1732 (backups), before the first production tenant |
+| **R17** | An owner's store passes the check and behaves differently later, for example after an upgrade. Wrong bytes are still caught by D4a; lost files and deletes that don't delete are not. Files could be lost, or stay after we report them deleted, but no tenant sees another's | Medium | Technical Lead | The first installation with its own store, or a removal stopped by the check in "Removing a tenant's files" |
 | **R10** | Malware in a Zip64 archive inside a PDF or an old office file is checked only by ClamAV | Medium † | Security & Multi-Tenancy Reviewer | ClamAV fixes Zip64, or a report |
 | **R13** | Under a hold, a tenant's deleted files add up to 12 GiB a day to the shared disk | Accepted (CTO) | Operations | The disk is 70% full: add disk or lower that tenant's limits |
 | **R14** | Near a limit, an outside user can work out the total size of other customers' files. Not whose they are, and nothing about staff | Low | Security & Multi-Tenancy Reviewer | A tenant objects |
@@ -206,7 +222,7 @@ All hold. Details: RFC section 8.
 
 **Still untested:**
 - **The daily limit and the archive header check in the real program.** Nothing is built, and uploads at the same time weren't tried against the daily limit.
-- **Any store but Versity.** SeaweedFS passed the earlier checks by hand, not this suite, which isn't built. Whether Versity answers the question about versions is open too.
+- **Any store but Versity.** SeaweedFS passed the earlier checks by hand, not this suite, which isn't built. By hand, Versity 1.12.0 met all seven requirements ([review](ADR-033/critique/technical-architect-own-store.md)).
 - **The separate limits** for staff and outside users, and the worker's memory as a whole.
 - **`--fsync` across a real power cut.** A trace shows that it flushes writes. No planned test cuts the power.
 - **Speed:** SP-F2, and the cost of the daily sum.
