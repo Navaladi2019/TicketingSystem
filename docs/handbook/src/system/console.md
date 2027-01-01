@@ -4,7 +4,7 @@ section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md, console/src/auth/suspension.ts, console/src/states/states.tsx]
 adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7, ADR-016]
-stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67, S89]
+stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67, S89, S88]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
@@ -28,7 +28,7 @@ The console is Epic 26, planned in PLAN-014 ([plan-adr-013.md](../../../delivery
 | [S46](../stories/s46.md) | Sign-in, the shell, the shared states | This page |
 | [S47](../stories/s47.md) | Requesters raise and follow tickets | [The requester portal](console-portal.md) |
 | [S48](../stories/s48.md) | Fulfillers work tickets to resolved | [The fulfiller workspace](console-workspace.md) |
-| [S49](../stories/s49.md) | Admins manage ticket types and access rules, ask why someone can see a ticket, and read and download the audit log | [The admin console](console-admin.md) |
+| [S49](../stories/s49.md) | Admins manage ticket types and access rules, ask why someone can see a ticket, and read and download the audit log. Since [S88](../stories/s88.md) auditors can open the audit log too | [The admin console](console-admin.md) |
 
 **Left out on purpose**, each with what would bring it back (PLAN-014, "The cut, said out loud"):
 
@@ -221,7 +221,7 @@ The development realm allows `http://localhost:5173` as a web origin of `nava-we
 | Service catalog and smart intake | `/drafts/catalog` | Provisional, no ADR | No story yet: creatable types are G4, smart intake is Epic 25 |
 | AI access draft and dry-run impact | `/drafts/access` | [ADR-012-A1](../adr/adr-012-a1.md); a policy's `fields` shows as "may write" ("may write: none" for an empty list), is kept when the draft is saved, and a change to it is classified as a change (ADR-010-A7 A7-9, TICK-1551) | The real [impact panel and approvals](console-admin.md#the-impact-of-a-change-s55) are built (TICK-1429, S55). The draft stays for the AI drafter, TICK-1434 |
 | Form layout designer | `/drafts/layout` | [ADR-014](../adr/adr-014.md): `definition.layout`, which the API takes since [S54](../stories/s54.md) | The real [Layout tab](console-admin.md#layout-s55) is built (TICK-1428, [S55](../stories/s55.md)). The draft stays for its AI bar, which S56 (TICK-1431) makes real |
-| A ticket's workflows and the run page, on sample data | `/drafts/runs` | [ADR-024](../adr/adr-024.md) | The real [card](console-workspace.md#workflows-on-a-ticket-s89) and [run page](console-admin.md#one-workflow-run-s89) are built ([S89](../stories/s89.md)). The sample pages stay to show every state |
+| A ticket's workflows and the run page, on sample data | `/drafts/runs` | [ADR-024](../adr/adr-024.md) | The real [card](console-workspace.md#workflows-on-a-ticket-s89) and [run page](console-admin.md#one-workflow-run-s89) are built ([S89](../stories/s89.md)), with **Retry** and the diagram ([S88](../stories/s88.md)). The sample pages stay to show every state |
 
 ### Making a draft real
 

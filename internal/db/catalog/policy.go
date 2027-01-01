@@ -71,6 +71,21 @@ func AllowList() map[string]Policy {
 		// TICK-1639 (ADR-017-E2 E2-1): expired company sign-ins under way.
 		"public.external_login_state.external_login_state_purge":        {"DELETE", "nava_purge", keyExpired, ""},
 		"public.external_login_state.external_login_state_purge_select": {"SELECT", "nava_purge", keyExpired, ""},
+		// TICK-1348 (ADR-012-E6 E6-5, D-13-19): the AI's texts and the runs' keys,
+		// of every tenant's runs that ended and whose retention is over.
+		// agent_run_purge_select holds that test; the others ask for such a run.
+		"public.tenant_ai_settings.tenant_ai_settings_purge_select": {"SELECT", "nava_purge", "true", ""},
+		"public.agent_run.agent_run_purge_select":                   {"SELECT", "nava_purge", agentRunPurgeable, ""},
+		"public.agent_run_key.agent_run_key_purge":                  {"DELETE", "nava_purge", ofPurgeableRun("agent_run_key"), ""},
+		"public.agent_run_key.agent_run_key_purge_select":           {"SELECT", "nava_purge", ofPurgeableRun("agent_run_key"), ""},
+		"public.agent_payload.agent_payload_purge":                  {"DELETE", "nava_purge", ofPurgeableRun("agent_payload"), ""},
+		"public.agent_payload.agent_payload_purge_select":           {"SELECT", "nava_purge", ofPurgeableRun("agent_payload"), ""},
+		"public.agent_turn.agent_turn_purge":                        emptiesOnly("agent_turn", "content"),
+		"public.agent_turn.agent_turn_purge_select":                 {"SELECT", "nava_purge", ofPurgeableRun("agent_turn"), ""},
+		"public.agent_action.agent_action_purge":                    emptiesOnly("agent_action", "target"),
+		"public.agent_action.agent_action_purge_select":             {"SELECT", "nava_purge", ofPurgeableRun("agent_action"), ""},
+		"public.ai_suggestion.ai_suggestion_purge":                  emptiesOnly("ai_suggestion", "payload"),
+		"public.ai_suggestion.ai_suggestion_purge_select":           {"SELECT", "nava_purge", ofPurgeableRun("ai_suggestion"), ""},
 		// TICK-1534 (ADR-017 D3): nava_portal finds the tenant of a live host,
 		// before any tenant is set; host and tenant_id only (db/grants.yaml).
 		"public.portal_address.portal_address_lookup": {"SELECT", "nava_portal", "(retired_at IS NULL)", ""},
@@ -89,6 +104,25 @@ func AllowList() map[string]Policy {
 		PlatformAuditTable + "." + PlatformAuditSelectPolicy: {"SELECT", PlatformAuditRole, "true", ""},
 		PlatformAuditTable + "." + PlatformAuditInsertPolicy: {"INSERT", PlatformAuditRole, "", "true"},
 	}
+}
+
+// agentRunPurgeable is the deparsed USING of agent_run_purge_select (TICK-1348,
+// ADR-012-E6 E6-5): the run ended, and its tenant's retention, 30 days without a
+// settings row, is over.
+const agentRunPurgeable = `((closed_at + make_interval(days => COALESCE(( SELECT s.turn_text_retention_days
+   FROM tenant_ai_settings s
+  WHERE (s.tenant_id = agent_run.tenant_id)), 30))) <= now())`
+
+// ofPurgeableRun is the deparsed test that nava_purge can see the row's run,
+// which agent_run_purge_select decides.
+func ofPurgeableRun(table string) string {
+	return "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = " + table + ".tenant_id) AND (r.id = " + table + ".run_id))))"
+}
+
+// emptiesOnly is the policy that lets nava_purge set column to NULL on the rows
+// of such a run, and do nothing else.
+func emptiesOnly(table, column string) Policy {
+	return Policy{"UPDATE", "nava_purge", "((" + column + " IS NOT NULL) AND " + ofPurgeableRun(table) + ")", "(" + column + " IS NULL)"}
 }
 
 // PinnedTenantPolicies are the tenant policies whose predicate adds a state
@@ -152,6 +186,13 @@ func AllowList() map[string]Policy {
 // stopped, at now(). A second UPDATE policy for nava_app on workflow_ref would
 // undo that, and this guard accepts one with the plain tenant test:
 // TestTICK1957OneAppUpdatePolicy counts them.
+// agent_run_app_stop (ADR-024-E1 E1-5) and ai_suggestion_app_decide
+// (ADR-012-A3), both TICK-1348, do the same for an agent's run and for a
+// suggestion: stop an open run at now(), decide an open suggestion before it
+// expires. TestTICK1348OneAppUpdatePolicy counts them. agent_run_insert and
+// ai_suggestion_insert let nava_worker insert only an open row.
+// agent_run_key_open_run (ADR-012-E6 E6-4) is RESTRICTIVE: it narrows
+// agent_run_key_insert to runs that are open.
 func PinnedTenantPolicies() map[string]Policy {
 	return pinnedTenantPolicies()
 }
@@ -303,6 +344,18 @@ func pinnedTenantPolicies() map[string]Policy {
 		"public.group_members.group_members_insert":                 {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
 		"public.org_unit_members.org_unit_members_insert":           {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
 		"public.workflow_ref.workflow_ref_update_app":               {"UPDATE", "nava_app", openRun, openOrStoppedNow},
+		// TICK-1348: an agent's run and its suggestions.
+		"public.agent_run.agent_run_app_stop": {"UPDATE", "nava_app", openRun, "(" + TenantPred("tenant_id") +
+			" AND (status = 'cancelled'::text) AND (closed_at = now()))"},
+		"public.agent_run.agent_run_insert": {"INSERT", "nava_worker", "", "(" + TenantPred("tenant_id") +
+			" AND (status = 'starting'::text))"},
+		"public.ai_suggestion.ai_suggestion_insert": {"INSERT", "nava_worker", "", "(" + TenantPred("tenant_id") +
+			" AND (status = 'pending'::text))"},
+		"public.ai_suggestion.ai_suggestion_app_decide": {"UPDATE", "nava_app", "(" + TenantPred("tenant_id") +
+			" AND (status = 'pending'::text) AND (expires_at > now()))", "(" + TenantPred("tenant_id") +
+			" AND (status = ANY (ARRAY['accepted'::text, 'rejected'::text])) AND (decided_by IS NOT NULL) AND (decided_at = now()))"},
+		"public." + agentRunKeyOpenRun: {"INSERT", "nava_worker", "", "(EXISTS ( SELECT 1\n   FROM agent_run r\n" +
+			"  WHERE ((r.tenant_id = agent_run_key.tenant_id) AND (r.id = agent_run_key.run_id) AND (r.closed_at IS NULL))))"},
 		// PLAN-010 D-10-11 (TICK-916): publish queues a fresh schema backfill
 		// job as nava_app, and only a fresh one (ADR-009 D1).
 		"public.schema_backfills.schema_backfills_insert_app_pending": {"INSERT", "nava_app", "", "(" + TenantPred("tenant_id") +
@@ -373,9 +426,15 @@ func testsTenant(p Policy, col string) bool {
 // AllowList; every other platform policy must be PERMISSIVE (TICK-759).
 // PostgreSQL ORs the PERMISSIVE policies of a command and ANDs the
 // RESTRICTIVE ones, so a RESTRICTIVE policy that turns PERMISSIVE widens who
-// sees a row. None is RESTRICTIVE today. Editing it needs CTO sign-off
-// (PLAN-001 D-P10).
-func RestrictivePolicies() map[string]bool { return map[string]bool{} }
+// sees a row. The one there is refuses a secret key for an agent's run that has
+// ended (TICK-1348, ADR-012-E6 E6-4). Editing it needs CTO sign-off (PLAN-001
+// D-P10).
+func RestrictivePolicies() map[string]bool {
+	return map[string]bool{"public." + agentRunKeyOpenRun: true}
+}
+
+// agentRunKeyOpenRun is the table and name of the RESTRICTIVE policy.
+const agentRunKeyOpenRun = "agent_run_key.agent_run_key_open_run"
 
 // PolicyProblems is the allow-list guard (CI-1, I1). It reports every policy
 // in a platform schema that is FOR ALL or TO PUBLIC, a policy name used more

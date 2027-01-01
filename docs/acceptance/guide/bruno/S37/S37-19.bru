@@ -1,0 +1,38 @@
+meta {
+  name: S37.19 putAIModel 200: version 2, at tenant A's own provider
+  type: http
+  seq: 19
+}
+
+put {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"1"
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model", "region": "us-east", "price_input_micros": 250000, "price_output_micros": 0}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('version 2, with the price and region sent', () => {
+    const m = N.json();
+    expect(m.version).to.eql(2);
+    expect(m.installation_model).to.eql(null);
+    expect([m.region, m.price_input_micros, m.price_output_micros]).to.eql(['us-east', 250000, 0]);
+    expect(res.getHeader('etag')).to.eql('W/"2"');
+  });
+}
+
+docs {
+  Check 1. No request is sent to the address.
+}

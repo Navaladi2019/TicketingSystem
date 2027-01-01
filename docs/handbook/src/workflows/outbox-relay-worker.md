@@ -7,7 +7,7 @@ workflows: [audit.seal, nava.interpreter, date.sweep, run.check]
 activities: [nava.workflow_ref.Close]
 adrs: [ADR-001, ADR-001-A2, ADR-001-A5, ADR-001-A6, ADR-004, ADR-012, ADR-019, ADR-021, ADR-024, ADR-027]
 invariants: [I2, I6, I7, I9]
-stories: [S36, S77, S78, S103, S89]
+stories: [S36, S77, S78, S103, S89, S88]
 tables: [outbox, workflow_ref, cascade_start, audit_chain_head, date_sweep_head, date_trigger_fired]
 packages: [internal/outbox, internal/relay, internal/workerguard, internal/datesweep, cmd/nava-relay, cmd/nava-worker, internal/runcheck]
 sources:
@@ -98,12 +98,12 @@ tests:
 
 Every Temporal workflow on `main` is started or signalled from one place: an `outbox` row written in the same tenant transaction as the change that caused it (I6). `nava-relay` is the only process that turns a row into a Temporal call, and `nava-worker` runs the workflow behind the `workerguard` interceptor. `nava-core` never starts a workflow; it talks to Temporal only for its readiness probe.
 
-These workflow start kinds are listed in `internal/outbox/outbox.go`. Each has one entry point that may enqueue its start:
+These workflow start kinds are listed in `internal/outbox/outbox.go`. Each has its own entry points, and nothing else may enqueue its start:
 
 | Kind | Start goes through | Registered in | Page |
 |---|---|---|---|
 | `audit.seal` | `outbox.EnqueueSeal` | production build, runs in the stack | [Audit sealer](audit-seal.md) |
-| `nava.interpreter` | `outbox.EnqueueStart`, under a `cascade.Claim` | production build, runs in the stack since S11b | [Workflow interpreter](nava-interpreter.md) |
+| `nava.interpreter` | `outbox.EnqueueStart`, under a `cascade.Claim`; for a [retry](../system/core-cascades.md#a-start-by-retry-s88) (S88) `outbox.EnqueueRetryStart`, under a `cascade.RetryClaim` | production build, runs in the stack since S11b | [Workflow interpreter](nava-interpreter.md) |
 | `date.sweep` | `outbox.EnqueueDateSweep`, under the tenant's locked `date_sweep_head` | production build, runs in the stack since S77; a tenant's first `date.due` publish (S78) books its first run | [Date sweep](date-sweep.md) |
 | `run.check` | `outbox.EnqueueRunCheck`, one row per tenant and time slot | production build, runs in the stack since [S89](../stories/s89.md); booked by the first publish or switch-on | [Hourly run check](run-check.md) |
 

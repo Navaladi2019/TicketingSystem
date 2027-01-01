@@ -1312,7 +1312,7 @@ components:
           description: Opaque; absent on the last page.
     RecordRun:
       type: object
-      required: [id, workflow, state, result, can_open]
+      required: [id, workflow, state, result, can_open, retry_of, started_at]
       properties:
         id:
           type: string
@@ -1333,6 +1333,14 @@ components:
         can_open:
           type: boolean
           description: Whether the caller may open the run with `getWorkflowRun`.
+        retry_of:
+          type: [string, "null"]
+          format: uuid
+          description: The id of the failed run that this one retries, or null.
+        started_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the run started, for a tenant admin or an auditor; null for other staff.
     CreateRecordRequest:
       type: object
       description: >

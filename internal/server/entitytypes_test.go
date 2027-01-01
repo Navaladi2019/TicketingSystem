@@ -251,8 +251,8 @@ func TestResponseErrorKnowsEveryCode(t *testing.T) {
 		problem.DomainTaken: true, problem.AlreadyInvited: true, problem.NotPending: true, problem.HostTaken: true, problem.TenantHasAddress: true,
 		problem.SharedIssuer: true, problem.ConnectionExists: true, problem.ConnectionAlreadyEnabled: true, problem.ConnectionInUse: true,
 		problem.SecretStoreNotAvailable: true, problem.ChangeTooLarge: true, problem.TooManyDrafts: true, problem.VersionChanged: true,
-		problem.AdapterVersionUnsupported: true, problem.AdapterDisabled: true,
-		problem.RunClosed:         true,
+		problem.AdapterVersionUnsupported: true, problem.AdapterDisabled: true, problem.AIRoleTaken: true,
+		problem.RunClosed: true, problem.NotRetryable: true, problem.AlreadyRetried: true, problem.WorkflowOff: true,
 		problem.GuestTicketExists: true, problem.NotAGuestTicket: true, problem.GuestTicketClosed: true, problem.CodeAlreadyIssued: true,
 	}
 	reg := loadTestRegistry(t)

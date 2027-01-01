@@ -508,7 +508,55 @@ codes:
     status: 422
     title: Connector is off
     detail: The connector is switched off for your organization. An administrator can switch it on. Nothing was written.
+  - code: unknown_ai_role
+    status: 422
+    title: Unknown job
+    detail: There is no AI job with that name. See the model options for the ones there are. Nothing was written.
+  - code: unknown_region
+    status: 422
+    title: Region not available
+    detail: This installation does not offer that region. See the model options for the ones it has. Nothing was written.
+  - code: region_not_allowed
+    status: 422
+    title: Region not allowed
+    detail: A model of this installation has the region that the installation set. Leave the region out. Nothing was written.
+  - code: unknown_installation_model
+    status: 422
+    title: Model not available
+    detail: This installation does not offer a model with that name. See the model options for the ones it has. Nothing was written.
+  - code: price_not_allowed
+    status: 422
+    title: Price not allowed
+    detail: A price is only for a model at your own provider, and only when this installation has a currency. Leave both prices out. Nothing was written.
+  - code: ai_model_url_refused
+    status: 422
+    title: Address refused
+    detail: The address can't be used. It must be a public https address that can be found, on port 443 or 8443. Nothing was written.
+  - code: ai_model_invalid
+    status: 422
+    title: Invalid AI model
+    detail: The model is not valid, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: ai_settings_invalid
+    status: 422
+    title: Invalid AI settings
+    detail: The settings are not valid, or the request body is not strict JSON. See errors for the failing pointers. Nothing was written.
+  - code: ai_role_taken
+    status: 409
+    title: Job already has a model
+    detail: Another model already does this job. Change that model, or choose another job. Nothing was written.
   - code: run_closed
     status: 409
     title: Run already ended
     detail: This workflow run had already ended. Nothing was changed.
+  - code: not_retryable
+    status: 409
+    title: Run can't be retried
+    detail: This workflow run can't be retried. Nothing was started.
+  - code: already_retried
+    status: 409
+    title: Run already retried
+    detail: This workflow run has already been retried. Nothing was started.
+  - code: workflow_off
+    status: 409
+    title: Workflow is switched off
+    detail: The workflow is switched off, so the run can't be retried. Nothing was started.

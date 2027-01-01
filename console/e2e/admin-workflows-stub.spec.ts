@@ -17,7 +17,7 @@ const BODIES: Record<string, string> = {
   escalation: `${head}[{"key":"step_1","type":"condition","field":"/title","op":"eq","value":${BIG},"then":"step_2","else":"step_2"},{"key":"step_2","type":"end"}]}`,
   large: `${head}${JSON.stringify(steps)}}`,
 }
-const summary = (key: string, name: string) => ({ key, name, entity: "incident", enabled: true, current_version: 1, published_at: "2026-12-01T10:00:00Z", trigger: { on: "record.created" }, draft: { base_version: 1, updated_at: "2026-12-01T10:00:00Z" } })
+const summary = (key: string, name: string) => ({ key, name, entity: "incident", enabled: true, current_version: 1, published_at: "2026-12-01T10:00:00Z", failed_runs: { count: 0, not_all_counted: false }, trigger: { on: "record.created" }, draft: { base_version: 1, updated_at: "2026-12-01T10:00:00Z" } })
 
 const saved: string[] = []
 const api: StubOptions["api"] = (path, _, req) => {

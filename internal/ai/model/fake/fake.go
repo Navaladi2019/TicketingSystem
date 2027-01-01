@@ -244,17 +244,18 @@ func New(t TB, steps ...Step) *Provider {
 // Chat implements model.Provider.
 func (p *Provider) Chat(ctx context.Context, req model.ChatRequest) (model.ChatResponse, error) {
 	p.t.Helper()
+	none := model.ChatResponse{Usage: req.Unbilled()}
 	if err := req.Validate(); err != nil {
-		return model.ChatResponse{}, err
+		return none, err
 	}
 	if err := ctx.Err(); err != nil {
-		return model.ChatResponse{}, model.NewError(model.CodeTimeout, err)
+		return none, model.NewError(model.CodeTimeout, err)
 	}
 	reply, ok := p.script.next(req)
 	if !ok {
 		seen := p.script.report().Unexpected
 		p.t.Errorf("fake model: unexpected request: %s", seen[len(seen)-1])
-		return model.ChatResponse{}, model.NewError(model.CodeBadRequest, nil)
+		return none, model.NewError(model.CodeBadRequest, nil)
 	}
 	resp := reply.response(req)
 	switch reply.Error {
@@ -262,7 +263,7 @@ func (p *Provider) Chat(ctx context.Context, req model.ChatRequest) (model.ChatR
 	case model.CodeSchema: // an answer came, but a malformed one
 		return model.ChatResponse{Usage: resp.Usage}, model.NewError(reply.Error, nil)
 	default:
-		return model.ChatResponse{}, model.NewError(reply.Error, nil)
+		return none, model.NewError(reply.Error, nil)
 	}
 	if err := req.CheckResponse(resp); err != nil {
 		return model.ChatResponse{Usage: resp.Usage}, err

@@ -1,0 +1,25 @@
+meta {
+  name: S37.43 getAISettings 200: tenant B's are unchanged
+  type: http
+  seq: 43
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/settings
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('off, with no region', () => expect([N.json().opt_in, N.json().residency]).to.eql([false, null]));
+}
+
+docs {
+  Check 5.
+}

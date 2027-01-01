@@ -1,0 +1,29 @@
+meta {
+  name: S37.4 getAIModelOptions 200
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/model-options
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  test('the jobs, regions, currency and models, and nothing else', () => expect(N.json()).to.eql({
+    roles: ['triage'], regions: ['eu-central', 'us-east'], currency: 'EUR', max_price_micros: 1000000000,
+    installation_models: [{ name: 'standard', region: 'eu-central' }, { name: 'large', region: 'us-east' }],
+  }));
+  test('no address and no name of the provider', () => expect(N.text()).to.not.match(/fake|http|8089/));
+}
+
+docs {
+  Check 6. What a model can be set to, from the stack's `deploy/compose/ai/ai.yaml`.
+}

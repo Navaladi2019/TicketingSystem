@@ -2,13 +2,13 @@
 title: "nava-core"
 section: system
 status: delivered
-sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml, internal/platform/portalsession/portalsession.go, internal/platform/config/portal.go, internal/server/externalaccess.go, docs/architecture/portal-session.md, cmd/nava-core/secrets.go, internal/server/adapters.go]
-adrs: [ADR-001, ADR-004-A1, ADR-013, ADR-017, ADR-023]
+sources: [compose.yaml, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, cmd/nava-core/deps.go, internal/platform/config/config.go, db/grants.yaml, internal/platform/portalsession/portalsession.go, internal/platform/config/portal.go, internal/server/externalaccess.go, docs/architecture/portal-session.md, cmd/nava-core/secrets.go, internal/server/adapters.go, internal/server/ai_models.go, docs/operator/ai-models.md]
+adrs: [ADR-001, ADR-004-A1, ADR-013, ADR-017, ADR-023, ADR-012]
 packages: [cmd/nava-core, internal/server, internal/consolebundle, internal/platform/portalsession]
 invariants: [I2]
-tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour, TestNavaCoreGetsPublicKeysOnly]
-stories: [S85]
-operations: [listAdapters, putAdapter]
+tests: [TestGetMeIgnoresSuppliedTenant, TestComposeAuditReaderDSNOnNavaCoreOnly, TestComposePublishesNoAdminPort, TestPathsOnAPortalAddress, TestPortalSessionSurvivesADatabaseFailure, TestOutsideUserRaisesTenTicketsAnHour, TestNavaCoreGetsPublicKeysOnly, TestAIConfigOfTheStack, TestLoadInstallation]
+stories: [S85, S37]
+operations: [listAdapters, putAdapter, listAIModels, createAIModel, getAIModel, putAIModel, getAIModelOptions, getAISettings, putAISettings]
 ---
 
 The core API service: every tenant-facing `/api/v1` route. Its port is published on the host; the other platform service with one is [nava-onboard](nava-onboard.md).
@@ -66,6 +66,12 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 - **Not set:** `nava-core` starts, but can't store that kind of secret. **Set but unusable:** it doesn't start, and the error names the setting.
 - **Read once, at start-up.** After changing a file, recreate the container.
 - **Which key is in use:** the gauge `nava.secrets.sealing_key` (Prometheus: `nava_secrets_sealing_key`) is 1, with the labels `pair` and `kek_id`, one line per loaded key.
+
+## AI models and settings (S37)
+
+[S37](../stories/s37.md) (PR #1643). `nava-core` serves the seven routes under `/api/v1/ai/` for a tenant's administrators ([AI models and settings](ai-models.md)). It never calls a model.
+
+`NAVA_AI_CONFIG_FILE` names the operator's file with the regions, installation models and currency. Unset: none of them. A missing or wrong file stops the start, and the error names every wrong entry without its value. `nava-worker` must read the same file ([operator page](../../../operator/ai-models.md)). It is read once, at the start.
 
 ## Boundary it enforces
 

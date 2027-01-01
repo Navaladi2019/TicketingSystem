@@ -1,0 +1,30 @@
+meta {
+  name: S37.9 createAIModel 422: a key
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model", "credential": "example"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('secret_store_not_available', 422);
+}
+
+docs {
+  Check 3. Keys come with TICK-1671.
+}

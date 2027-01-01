@@ -3,7 +3,7 @@ title: "System map"
 section: system
 status: delivered
 sources: [compose.yaml, db/grants.yaml, deploy/compose/pgbouncer/pgbouncer.ini, deploy/compose/prometheus/prometheus.yml, deploy/compose/otel-collector/config.yaml, docs/acceptance/guide/tools/tunnels.sh]
-adrs: [ADR-001]
+adrs: [ADR-001, ADR-012]
 stories: [S103]
 ---
 
@@ -125,6 +125,7 @@ No platform process joins `temporal-backplane`, so the server's internode and me
 | [nava-portal](nava-portal.md) | platform | `:8082` behind a proxy, `:9090` admin | none (overlay: proxy on `127.0.0.1:18083`) | `nava_portal` | S70 (TICK-1536) |
 | [nava-onboard](nava-onboard.md) | platform | `:8081` operator web app and API, `:9090` admin | `127.0.0.1:18082` | `nava_app`, `nava_onboard`, `nava_tenant_list` | PLAN-001 T21b (TICK-234) |
 | [nava-groupsync](nava-groupsync.md) | platform | `:9090` admin | none | `nava_groupsync` | PLAN-001 T21b (TICK-234) |
+| `fake-model` | stand-in for AI models, local stack only | `:8089`, no sign-in | none | none | S37 (TICK-1351, PR #1648) |
 | [nava-secrets](nava-secrets.md) | operators' command, profile `secrets` | none | none | `nava_rekey` | S85 (TICK-1668) |
 
 "Introduced by" names the work that first added the service to the compose file. The story manifest does not list these yet, so they are named in prose here, not linked.
@@ -146,6 +147,12 @@ The support page for outside users is the same kind of app, served by
 
 Links to outside systems are compiled into the services and switched on per
 tenant: [Connectors](connectors.md) (S85).
+
+## AI models
+
+Models are outside systems too, chosen per tenant and job: [AI models and
+settings](ai-models.md) (S37). Nothing calls one yet. On the local stack,
+`fake-model` stands in for them; it is on `internal` only and not drawn above.
 
 ## Binaries that are not services
 

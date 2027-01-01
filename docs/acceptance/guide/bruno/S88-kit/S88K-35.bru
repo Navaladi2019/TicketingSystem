@@ -1,0 +1,24 @@
+meta {
+  name: S88K.35 Check 2: the auditor, who doesn't: one is under the hidden step
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_crowd_{{s88k_run}}/board
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s88k_auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const count = (c) => c === null ? null : c.not_all_counted ? (c.count === null ? 'many' : 'a number and not all') : c.count;
+  const b = N.json();
+  test('one in line, one hidden', () => expect([count(b.failed), count(b.steps.find(s => s.key === 'in_line').runs), count(b.hidden)]).to.eql([0, 1, 1]));
+  test('the hidden steps are not named', () => ['peek', 'by_hand', 'salary"'].forEach(x => expect(N.text()).to.not.include(x)));
+}

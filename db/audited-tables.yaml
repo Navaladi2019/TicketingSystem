@@ -259,6 +259,26 @@ audited:
     subject_type: tenant_adapter
     subject_id_column: id
     attached: true
+  # TICK-1348 (S37, ADR-012 D7, D10): a customer's AI settings, its models and
+  # the versions of its agents. An entry of the settings names the tenant.
+  tenant_ai_settings:
+    writer_roles: [nava_app]
+    audited_columns: [opt_in, residency, turn_text_retention_days, monthly_cost_cap_micros, row_version]
+    subject_type: tenant_ai_settings
+    subject_id_column: tenant_id
+    attached: true
+  ai_model_config:
+    writer_roles: [nava_app]
+    audited_columns: [state]
+    subject_type: ai_model_config
+    subject_id_column: id
+    attached: true
+  agent_version:
+    writer_roles: [nava_app]
+    audited_columns: []
+    subject_type: agent_version
+    subject_id_column: id
+    attached: true
 
 derived:
   # TICK-1216 (ADR-006-A3 A3-1, U4; E4-1 (a)): the promoted filter slots and
@@ -288,6 +308,19 @@ exempt:
     reason: "Workflow bookkeeping for a start the audited write queued; holds no record or configuration content."
   workflow_walk_log:
     reason: "Ids and times of a run's steps (ADR-024 D6); the change that started the run is audited."
+  # TICK-1348 (S37, ADR-012 D2, D10).
+  agent_run:
+    reason: "Bookkeeping of an agent's run: ids, status, path and cost. The workflow's start and every change to a record are audited; the stop writes a workflow_run entry."
+  agent_turn:
+    reason: "The agent's own append-only log with a hash chain (ADR-012 D10); it changes no record."
+  agent_action:
+    reason: "What an agent proposed. An action that runs changes the record through the pipeline, which writes the audit entry."
+  ai_suggestion:
+    reason: "A question to a person, with who decided it and when; the action it allows is audited when it runs."
+  agent_run_key:
+    reason: "One random key per run (ADR-012-E6); holds no content, and only nava_worker can read it."
+  agent_payload:
+    reason: "Texts of an agent's run, kept under row security until the purge deletes them (ADR-012-E6)."
   workflow_drafts:
     reason: "Unpublished work (ADR-024 D5): a draft changes nothing that runs, and publishing it writes the audit entry."
   workflow_cause:

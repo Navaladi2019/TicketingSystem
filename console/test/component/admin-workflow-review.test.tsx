@@ -165,18 +165,18 @@ describe("the Failed runs column", () => {
     await expect.element(page.getByText("Runs when", { exact: true })).toBeVisible()
   }
 
-  it("shows once a row has a number", async () => {
+  it("shows the number of a row", async () => {
     await list(createMockWorkflowClient())
     await expect.element(column()).toBeVisible()
   })
 
-  it("is hidden while no row has one", async () => {
+  it("stays when no row has a number: the list counts them now (S88), and a dash says there is none", async () => {
     const client = createMockWorkflowClient()
     const rows = client.list
     client.list = async () => (await rows()).map((r) => ({ ...r, failed_runs: null }))
     await list(client)
-    expect(column().elements()).toHaveLength(0)
-    expect(page.getByRole("row").nth(1).getByRole("cell").elements()).toHaveLength(5)
+    await expect.element(column()).toBeVisible()
+    expect(page.getByRole("row").nth(1).getByRole("cell").elements()).toHaveLength(6)
   })
 })
 

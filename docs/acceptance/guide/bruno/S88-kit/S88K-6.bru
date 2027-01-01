@@ -1,0 +1,23 @@
+meta {
+  name: S88K.6 The group of tenant A's auditors
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{core_url}}/api/v1/me
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s88k_auditor_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const auditors = N.json().group_paths.find(g => g.path.endsWith('/auditors'));
+  test('in the group auditors', () => expect(auditors).to.be.an('object'));
+  bru.setVar('s88k_auditors', auditors.id);
+}
