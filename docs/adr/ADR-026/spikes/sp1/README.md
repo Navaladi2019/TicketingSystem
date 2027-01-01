@@ -13,6 +13,7 @@
 | The miss with 0 matching handlers? | **Accepted until TICK-1758 measures it.** The 1 ms line stays; it is not widened to 2 ms. TICK-1758's timed run measures 3 handlers of which none matches, with the cheaper match. If that misses, it is fixed there |
 
 - **Milliseconds decide, not percent,** because the added work per save is a fixed amount. That the added milliseconds are the same on the reference machine is reasoned, not measured.
+- **The limit of 3** rests on the large tenant and on `gaps` types. For `gapless` types the limit of 3 is assumed: only the round trips were counted, no valid time exists.
 - **The limit is enforced when an app's handlers are written** (TICK-1753), never when a ticket is saved.
 
 The rest of this page is the evidence and the recommendation as they were before the decision.
@@ -41,6 +42,8 @@ The rest of this page is the evidence and the recommendation as they were before
 
 **One disagreement was left to the Technical Architect, who decided for milliseconds.** In percent, every count is above the reference machine's 5.9% headroom, even 1 handler with (a) (+10.4%). In milliseconds, 3 is below it. I go by milliseconds, because the added work is a fixed amount per save and "today" is three times as fast here. That is a judgement, not a measurement.
 
+**What this rests on.** This rests on the large tenant and on `gaps` types. For `gapless` types the limit of 3 is assumed: only the round trips were counted, no valid time exists.
+
 ### What this differs from in RFC-052
 
 - **Limit:** 3 instead of 10 event handlers per ticket type (§5).
@@ -49,10 +52,10 @@ The rest of this page is the evidence and the recommendation as they were before
 
 ## What is missing
 
-1. **With handlers, only the large tenant is measured validly.** That matters because today's tightest figure, 47.2 ms, is a small tenant's.
+1. **With handlers, no small-tenant table is usable as a result.** Only the large tenant's are, and of those only the table for 3 and 5 handlers is checked against the 5% rule (point 4). That matters because today's tightest figure, 47.2 ms, is a small tenant's.
 2. **The fix for the miss at 0 handlers isn't shown to work.** See "0 handlers".
 3. **`gapless` has counts, but no times.**
-4. **The steal log starts on 1 January at 00:41 UTC.** For the tables of the first evening, only InstaBox's own CPU record could be checked. It shows no hold before 21:27 UTC, but it can't show short losses. In the later sessions, such losses above 5% turned up in every pair. So the first evening's pairs and the table for 1 and 10 handlers were **not checked against the 5% rule**.
+4. **The steal log starts on 1 January at 00:41 UTC.** For the tables of the first evening, only InstaBox's own CPU record could be checked. It shows no hold before 21:27 UTC, but it misses short losses. In the large tenant's "no row" pair, saves fell to 62% and 53% of normal for 40 s (20:21:30 to 20:22:10 UTC), and InstaBox's record shows a steady 91% in that time. The host is the likely cause; that isn't proven. So the six pairs and the table for 1 and 10 handlers are **not checked against the 5% rule**. The limit and the insert shape don't depend on them: the table for 3 and 5 handlers is fully checked.
 
 ## Machine and run
 
@@ -68,8 +71,8 @@ The rest of this page is the evidence and the recommendation as they were before
 
 | Part | Program | Verdict |
 |---|---|---|
-| Six pairs, 31 December | First | Valid; steal not logged |
-| Large tenant, 1 and 10 handlers, 31 December | First | Valid; steal not logged |
+| Six pairs, 31 December | First | **Not checked against the 5% rule.** One pair has a 40 s slowdown that InstaBox's record doesn't show, see "What is missing", point 4 |
+| Large tenant, 1 and 10 handlers, 31 December | First | **Not checked against the 5% rule** |
 | Large tenant, 3 and 5 handlers, 1 January | First | **Valid,** at most 1.6% |
 | Small tenants, all handlers, 31 December | First | Limited to one core |
 | Small tenants, all handlers, repeated 1 January | First | **Limited** by the 5% rule: 5.6% in one round; 7.8% and 6.3% in two |
@@ -134,7 +137,7 @@ Added p95 against today, 96 blocks of 5 s, 95% interval. Line: at most 1 ms.
 
 The repeat of 1 January, limited by the 5% rule. InstaBox's own record shows no hold in that time.
 
-| State | Added p95, small tenants (limited) | Large tenant (valid) |
+| State | Added p95, small tenants (limited) | Large tenant (3 and 5 valid; 1 and 10 not checked against the 5% rule) |
 |---|---|---|
 | 1, a statement each | +3.13 ms | +3.16 ms |
 | 1, one statement (a) | +2.21 ms | +1.58 ms |

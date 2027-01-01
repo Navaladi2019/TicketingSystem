@@ -1,4 +1,6 @@
 
+**Not checked against the 5% rule:** the six pairs and the table for 1 and 10 handlers ("create, gaps, large tenant, in rounds"), all from 31 December. CPU taken by the host was not logged then. In the large tenant's "no row" pair, saves fell to 62% and 53% of normal for 40 s (20:21:30 to 20:22:10 UTC); InstaBox's own record shows a steady 91% in that time. The table for 3 and 5 handlers is checked: at most 1.6%.
+
 ### create, gaps, large tenant: 0 handlers against today, in pairs
 
 | Pair | Blocks | Saves, today / other | p95 ms, today / other | Added p95, ms (%) | 95% interval, ms | Failed | Line: at most 1 ms |
