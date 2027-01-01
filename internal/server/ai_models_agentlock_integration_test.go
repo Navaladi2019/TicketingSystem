@@ -246,6 +246,32 @@ func TestTick1980AModelWriteWaitsForAnInstall(t *testing.T) {
 	}
 }
 
+// The installation lock is per tenant: tenant A changes its model while tenant
+// B's install holds B's lock.
+// covers: putAIModel 200
+func TestTick1980AnInstallOfTenantBDoesNotDelayTenantA(t *testing.T) {
+	e := newAgentEnv(t, aiConfig)
+	m := e.aiCreate(t, aiOwn)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	if err := tenancy.InTenantTx(t.Context(), e.pool, e.b.id, func(tx pgx.Tx) error {
+		if err := appinstall.Lock(t.Context(), tx); err != nil {
+			return err
+		}
+		go func() { done <- e.aiPut(t, m.ID, 1, aiInstallation) }()
+		for deadline := time.Now().Add(20 * time.Second); len(done) == 0; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Error("tenant A's write waited for tenant B's installation lock")
+				break
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	aiDecode[aiModel](t, <-done, http.StatusOK)
+	aiWantWrites(t, e, 2, 0, 2)
+}
+
 // waitForInstallationLock returns once a transaction waits for an advisory
 // lock. An answer on done before that is a write that did not wait.
 func (e *etEnv) waitForInstallationLock(t *testing.T, done chan *httptest.ResponseRecorder) {
