@@ -4,7 +4,7 @@ section: system
 status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md, docs/acceptance/S55/README.md, console/test/component/ticket-layout.test.tsx, console/src/runs/RunsCard.tsx, console/src/runs/client.ts, console/test/component/ticket-runs.test.tsx, console/e2e/s89-kit.spec.ts]
 adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-014, ADR-015, ADR-024]
-stories: [S48, S47, S46, S76, S60, S61, S55, S89]
+stories: [S48, S47, S46, S76, S60, S61, S55, S89, S88]
 operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups, listRecordRuns]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
@@ -227,6 +227,8 @@ Built by [S89](../stories/s89.md). The **Workflows** card is under the dates. It
 | No runs | "No workflow runs in the last 30 days" |
 | 403 or 404 | No card |
 | No answer | The error and **Try again**. If you raised the ticket, no card, because you may not be meant to have one |
+
+**Earlier attempts (S88, PR #1632).** If a failed run was [retried](console-admin.md#one-workflow-run-s89), the card shows the newest run, with the failed ones under it as "Earlier attempts". Tenant admins and auditors see when each began and get **View run**. Other staff read "Earlier attempt", without a time or a link. Attempts that come on different pages of the list stay rows of their own.
 
 The card asks once, when the page opens. A run that starts later shows after a reload.
 

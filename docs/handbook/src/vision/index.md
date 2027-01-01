@@ -3,7 +3,7 @@ title: "What the product is"
 section: vision
 sources: [docs/product/vision.md, docs/handbook/examples/README.md, docs/handbook/src/stories/stories.yaml]
 adrs: [ADR-001]
-stories: [S2, S4, S5, S8, S9, S10, S11a, S11b, S13, S16, S17]
+stories: [S2, S4, S5, S8, S9, S10, S11a, S11b, S13, S16, S17, S88, S89]
 status: delivered
 ---
 
@@ -35,7 +35,7 @@ Checked against `main` on 2026-12-11. "Delivered" means it works on `main`. Noth
 | Per-type access rules, masks and numbering | Users see only their group's records, and masked fields stay hidden ([S10](../stories/s10.md), [tour step 7](../tour/07-access-rules-and-masks.md), [access rules and masks](../database/acl.md)). Every type numbers its records `<prefix><7 digits>` ([S17](../stories/s17.md)). | Tenant-defined number formats (S18, S19, planned). |
 | ITSM, loan and visa examples | Three example types, `incident`, `loan_application` and `visa_application`, with a seed script: [examples](../../examples/README.md). Each uses only the fields, states, access rules and masks that exist today. | Documents, approvals, decision rules and typed checks, listed on the examples page. |
 | Records | Create, update, history, and a stale update is refused ([S9](../stories/s9.md), [tour step 9](../tour/09-create-and-work-with-records.md), [records](../database/records.md)). | Comments, work notes and links ([S12](../stories/s12.md), on its story branch, not yet on `main`). |
-| Workflows | A tenant admin builds a workflow on a screen ([S87](../stories/s87.md)) or sends it to the API, and publishes it as a version for a record type; creating or updating a record starts it, and it can wait, branch and update the record through the write pipeline ([S11a](../stories/s11a.md), [S11b](../stories/s11b.md), [tour step 8](../tour/08-workflows.md)). | A screen that shows a run, and an API to signal a running workflow (approvals). |
+| Workflows | A tenant admin builds a workflow on a screen ([S87](../stories/s87.md)) or sends it to the API, and publishes it as a version for a record type; creating or updating a record starts it, and it can wait, branch and update the record through the write pipeline. A tenant admin sees a workflow's runs, stops one ([S89](../stories/s89.md)) and retries a failed one ([S88](../stories/s88.md)) ([S11a](../stories/s11a.md), [S11b](../stories/s11b.md), [tour step 8](../tour/08-workflows.md)). | An API to signal a running workflow (approvals). |
 | Tenants, groups and users | An operator onboards a tenant with one command, `nava-operator tenant create` ([S62](../stories/s62.md)), or one API call ([S4](../stories/s4.md), [tour step 1](../tour/01-onboard-a-tenant.md)). Groups, users and organisation units arrive as a sync from the identity provider and apply within 10 minutes ([S5](../stories/s5.md), tour steps [3](../tour/03-create-groups.md), [4](../tour/04-add-users-to-groups.md) and [5](../tour/05-organisation-units.md)). Operators list tenants and look one up with `nava-operator tenant list` and `show` ([S63](../stories/s63.md)), and suspend or reactivate one with `tenant suspend` and `tenant reactivate` ([S67](../stories/s67.md)). | A platform API to manage groups and users. Removing a tenant (planned). |
 | Tenant isolation | A query without the right tenant returns nothing ([S2](../stories/s2.md)). | |
 | Audit log and export | One audit log, hash-chained per tenant, and a filtered export an auditor can verify offline ([S13](../stories/s13.md), [S16](../stories/s16.md), [tour step 10](../tour/10-audit.md), [audit](../database/audit.md)). | |

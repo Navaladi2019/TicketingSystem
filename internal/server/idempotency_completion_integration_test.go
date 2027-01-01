@@ -135,6 +135,16 @@ SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, '{}', '{}' FROM
 			}
 			return e.do(t, http.MethodPost, "/api/v1/workflow-runs/"+run+":stop", "admin-a", key, "")
 		},
+		"POST /api/v1/workflow-runs/{id}:retry": func(key string) *httptest.ResponseRecorder {
+			version, run := mustPublishID(t, e, "admin-a", "k487_retry", wfBody("job", "short_description")), uuid.NewString()
+			if _, err := e.super.Exec(t.Context(), `INSERT INTO workflow_ref (tenant_id, outbox_id, record_id, kind, definition_id, definition_version_id,
+    closed_at, outcome, failure_code, failed_step_id, starter_version_ids, starter_step_ids)
+SELECT tenant_id, $2, $3, 'nava.interpreter', definition_id, id, now(), 'failed', 'validation', (step_ids->>'wait')::uuid, '{}', '{}'
+FROM workflow_definition_versions WHERE id = $1`, version, run, rec.ID); err != nil {
+				t.Fatal(err)
+			}
+			return e.do(t, http.MethodPost, "/api/v1/workflow-runs/"+run+":retry", "admin-a", key, "")
+		},
 		"POST /api/v1/records/{entity}": func(key string) *httptest.ResponseRecorder {
 			return e.createRec(t, "user-a", "job", key, `{"short_description": "two"}`)
 		},

@@ -678,6 +678,8 @@
             label: "Stored secrets and connectors (in progress)"
           - page: stories/s87.md
             label: "Build a workflow on the screen"
+          - page: stories/s88.md
+            label: "Find failed workflows, and retry one"
           - page: stories/s89.md
             label: "See a ticket's workflows, and stop one"
           - page: stories/s90.md

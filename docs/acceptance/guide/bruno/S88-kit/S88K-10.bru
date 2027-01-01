@@ -1,0 +1,88 @@
+meta {
+  name: S88K.10 Setup: publish the workflow crowd
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_crowd_{{s88k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s88k_ticket_{{s88k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "crowd"
+        }
+      }
+    },
+    "start": "sort",
+    "steps": [
+      {
+        "key": "sort",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/queue",
+            "op": "eq",
+            "value": "lab",
+            "next": "peek"
+          }
+        ],
+        "default": "in_line"
+      },
+      {
+        "key": "in_line",
+        "type": "wait_signal",
+        "name": "record_changed",
+        "timeout": "P2D",
+        "on_timeout": "done",
+        "next": "done"
+      },
+      {
+        "key": "peek",
+        "type": "branch",
+        "cases": [
+          {
+            "field": "/salary",
+            "op": "eq",
+            "value": "high",
+            "next": "by_hand"
+          }
+        ],
+        "default": "done"
+      },
+      {
+        "key": "by_hand",
+        "type": "wait_signal",
+        "name": "record_changed",
+        "timeout": "P2D",
+        "on_timeout": "done",
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

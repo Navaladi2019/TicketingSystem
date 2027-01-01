@@ -44,6 +44,7 @@ type Run struct {
 	failureCode    *string
 	waitUntil      *time.Time
 	retryOf        *uuid.UUID
+	startStep      *uuid.UUID // of a run with retryOf
 	needsAttention bool
 	// chain says that the starters were recorded; the lists are then of one
 	// length, topmost first.
@@ -92,6 +93,12 @@ type Reader struct {
 	// Mask is the reader's mask of a record type; the zero Mask, which hides
 	// everything, for a type they may not read.
 	Mask func(ctx context.Context, entity string) (visibility.Mask, error)
+	// Read and NothingMasked are for the board alone. Read is the reader's read
+	// rule of a record type, over the records row aliased r, with its
+	// placeholders after argBase. NothingMasked reports whether no mask hides
+	// anything from them in any record type of the tenant.
+	Read          func(ctx context.Context, entity string, argBase int) (authz.ListRead, error)
+	NothingMasked func(ctx context.Context) (bool, error)
 
 	versions map[uuid.UUID]*Version
 	masks    map[string]visibility.Mask
@@ -100,14 +107,14 @@ type Reader struct {
 const runSelect = `
 SELECT outbox_id, record_id, created_at, definition_version_id, step_id, closed_at, outcome, failed_step_id, failure_code,
        wait_until, retry_of, needs_attention_at IS NOT NULL,
-       starter_version_ids IS NOT NULL AND starter_step_ids IS NOT NULL, starter_version_ids, starter_step_ids
+       starter_version_ids IS NOT NULL AND starter_step_ids IS NOT NULL, starter_version_ids, starter_step_ids, start_step_id
 FROM workflow_ref
 WHERE tenant_id = $1 AND kind = '` + outbox.InterpreterKind + `'`
 
 func scanRun(row pgx.CollectableRow) (*Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.RecordID, &r.StartedAt, &r.version, &r.step, &r.closedAt, &r.outcome, &r.failedStep, &r.failureCode,
-		&r.waitUntil, &r.retryOf, &r.needsAttention, &r.chain, &r.starterVersions, &r.starterSteps)
+		&r.waitUntil, &r.retryOf, &r.needsAttention, &r.chain, &r.starterVersions, &r.starterSteps, &r.startStep)
 	return &r, err
 }
 
@@ -196,6 +203,45 @@ WHERE tenant_id = $1 AND run_id = $2 ORDER BY at, from_step_id IS NOT NULL, walk
 	return walks, nil
 }
 
+// Link is another run that this one is linked to. StartedAt is nil once that run
+// was purged.
+type Link struct {
+	ID        uuid.UUID
+	StartedAt *time.Time
+}
+
+// RetryOf is the failed run that this one retries, nil if it retries none.
+func (r *Run) RetryOf() *uuid.UUID { return r.retryOf }
+
+// Links returns the failed run that run retries and the run that retries run,
+// nil for none.
+func (r *Reader) Links(ctx context.Context, run *Run) (retryOf, retriedBy *Link, err error) {
+	rows, err := r.Tx.Query(ctx, `
+SELECT outbox_id, created_at FROM workflow_ref
+WHERE tenant_id = $1 AND kind = '`+outbox.InterpreterKind+`' AND (retry_of = $2 OR outbox_id = $3::uuid)`, r.Tenant, run.ID, run.retryOf)
+	if err != nil {
+		return nil, nil, fmt.Errorf("workflowruns: read linked runs: %w", err)
+	}
+	links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (l Link, err error) {
+		err = row.Scan(&l.ID, &l.StartedAt)
+		return l, err
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("workflowruns: read linked runs: %w", err)
+	}
+	if run.retryOf != nil {
+		retryOf = &Link{ID: *run.retryOf}
+	}
+	for _, l := range links {
+		if retryOf != nil && l.ID == retryOf.ID {
+			retryOf = &l
+		} else {
+			retriedBy = &l
+		}
+	}
+	return retryOf, retriedBy, nil
+}
+
 // Stop closes an open run as stopped, or returns ErrClosed. From its commit on
 // the run writes nothing: ApplyStep refuses a closed run.
 //
@@ -219,35 +265,46 @@ WHERE tenant_id = $1 AND outbox_id = $2 AND kind = '`+outbox.InterpreterKind+`' 
 
 // load reads the versions the runs and their starters follow.
 func (r *Reader) load(ctx context.Context, runs []*Run) error {
+	var ids []uuid.UUID
+	for _, run := range runs {
+		if run.version != nil {
+			ids = append(ids, *run.version)
+		}
+		ids = append(ids, run.starterVersions...)
+	}
+	return r.loadVersions(ctx, ids...)
+}
+
+// loadVersions reads those of the versions that weren't read before.
+func (r *Reader) loadVersions(ctx context.Context, ids ...uuid.UUID) error {
 	if r.versions == nil {
 		r.versions, r.masks = map[uuid.UUID]*Version{}, map[string]visibility.Mask{}
 	}
-	var ids []uuid.UUID
-	want := func(id uuid.UUID) {
+	var missing []uuid.UUID
+	for _, id := range ids {
 		if _, ok := r.versions[id]; !ok {
 			r.versions[id] = nil
-			ids = append(ids, id)
+			missing = append(missing, id)
 		}
 	}
-	for _, run := range runs {
-		if run.version != nil {
-			want(*run.version)
-		}
-		for _, id := range run.starterVersions {
-			want(id)
-		}
-	}
-	if len(ids) == 0 {
+	if len(missing) == 0 {
 		return nil
 	}
+	_, err := r.readVersions(ctx, "v.id = ANY($2::uuid[])", authz.UUIDTexts(missing))
+	return err
+}
+
+// readVersions reads the versions that cond, on $2, selects and returns their
+// ids. loadVersions was called before.
+func (r *Reader) readVersions(ctx context.Context, cond string, arg any) (read []uuid.UUID, err error) {
 	rows, err := r.Tx.Query(ctx, `
 SELECT v.id, d.key, e.key, v.name, v.version, d.current_version, v.body::text, v.step_ids, coalesce(v.labels, '{}'), coalesce(v.result_labels, '{}')
 FROM workflow_definition_versions v
 JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id
 JOIN entity_definitions e ON e.tenant_id = d.tenant_id AND e.id = d.entity_definition_id
-WHERE v.tenant_id = $1 AND v.id = ANY($2::uuid[])`, r.Tenant, authz.UUIDTexts(ids))
+WHERE v.tenant_id = $1 AND `+cond, r.Tenant, arg)
 	if err != nil {
-		return fmt.Errorf("workflowruns: read versions: %w", err)
+		return nil, fmt.Errorf("workflowruns: read versions: %w", err)
 	}
 	var (
 		id   uuid.UUID
@@ -257,18 +314,19 @@ WHERE v.tenant_id = $1 AND v.id = ANY($2::uuid[])`, r.Tenant, authz.UUIDTexts(id
 		var v Version
 		if err := rows.Scan(&id, &v.Key, &v.Entity, &v.Name, &v.Number, &v.Current, &body, &v.StepIDs, &v.labels, &v.resultLabels); err != nil {
 			rows.Close()
-			return fmt.Errorf("workflowruns: read versions: %w", err)
+			return nil, fmt.Errorf("workflowruns: read versions: %w", err)
 		}
 		// A body that doesn't parse leaves no Definition, which hides the run.
 		if d, err := def.Parse(json.RawMessage(body)); err == nil {
 			v.Definition = d
 		}
 		r.versions[id] = &v
+		read = append(read, id)
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("workflowruns: read versions: %w", err)
+		return nil, fmt.Errorf("workflowruns: read versions: %w", err)
 	}
-	return nil
+	return read, nil
 }
 
 // see judges a run whose versions are loaded.

@@ -6,11 +6,11 @@ normative: docs/architecture/record-field-masks.md
 sources: [docs/architecture/record-field-masks.md, internal/authz/mask.go, internal/authz/aclstore.go, internal/records/pipeline/pipeline.go, internal/server/records.go, internal/server/records_list.go, internal/server/records_patch.go, internal/server/audit.go, internal/server/audit_export.go, internal/server/access.go, internal/entitytypes/numbering.go, internal/authz/category.go, internal/audit/read/mask.go, internal/workflow/visibility/visibility.go]
 packages: [internal/authz, internal/records/pipeline, internal/server, internal/workflow/visibility]
 adrs: [ADR-001, ADR-004, ADR-010, ADR-015, ADR-019, ADR-019-A3, ADR-024, ADR-024-E4, ADR-012-A3]
-stories: [S10, S31, S19, S59, S80, S89]
+stories: [S10, S31, S19, S59, S80, S89, S88]
 invariants: [I5]
 operations: [getRecord, createRecord, patchRecord, listRecords, getRecordHistory, listAuditEntries, exportAuditEntries, runRecordAction, listRecordDecisions, listRecordRuns, getWorkflowRun]
 tables: [acl_versions, entity_definition_versions]
-tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber, TestActionCriterionOnAHiddenFieldAlwaysRefuses, TestActionCriterionOnAFieldHiddenWithItsCategoryRefuses, TestActionAnswersDoNotDependOnAHiddenValue, TestDecisionsHideWhatTheReaderMayNotSee, TestDecisionsHideAFieldHiddenWithItsCategory, TestPutActionsWarnsOfAMaskedCriterion, TestActionNeedsEveryWriteRight, TestWorkflowRunAtAHiddenChoice, TestARunStartedAtAHiddenChoiceIsHidden, TestAHiddenTriggerHidesTheRun, TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt, TestAFailureThatCanBeOfAHiddenStepHasNoCode, TestWhatCannotBeResolvedIsHidden, TestAMaskOutlivesItsField]
+tests: [TestReadableAndWritableFollowGroupsAndUsers, TestRowDependentMaskSubjectsNeverMatch, TestEveryMaskOnAFieldMustAdmit, TestShapeDropsMaskedFieldsAndNeverMutates, TestCheckQueryFields, TestWrittenFields, TestCheckWriteFields, TestUnreadablePatchKeyIsAlwaysAWrite, TestFieldCheckSeesOnlyTheCallersWrite, TestFieldNotWritableWritesNothing, TestFieldCheckRunsBeforeValidationAndTheStateModel, TestPatchingAMaskedFieldIsRefusedEvenWithItsStoredValue, TestRecordHistoryNeverShowsTheOrgUnit, TestAuditListMasksOrgUnitWithTheRequester, TestAuditListOrgUnitMaskIsPerTenant, TestAddOrgUnitMasks, TestExportAppliesTheCallersFieldMasks, TestExportMaskedEntriesCarryTheMarkerAndNoSalt, TestOverlappingExportsKeepTheirOwnMasks, TestExportFailsClosedWhenAMaskReadFails, TestMaskPublishOnAFormatFieldIsRefused, TestMaskPublishCoupledWithADefinitionThatDropsTheFieldWritesBoth, TestACLPublishGivingReadOnAMaskedFormatFieldIsRefused, TestNewRoleGainingReadOnAMaskedFormatFieldIsRefused, TestRoleMaskEditOnAFormatFieldIsRefused, TestCoupledPublishLeavesIssuedNumbersUnchanged, TestFieldNumberAttackMaskAndLinkRaceNeverLeaveAMaskedFieldInTheNumber, TestActionCriterionOnAHiddenFieldAlwaysRefuses, TestActionCriterionOnAFieldHiddenWithItsCategoryRefuses, TestActionAnswersDoNotDependOnAHiddenValue, TestDecisionsHideWhatTheReaderMayNotSee, TestDecisionsHideAFieldHiddenWithItsCategory, TestPutActionsWarnsOfAMaskedCriterion, TestActionNeedsEveryWriteRight, TestWorkflowRunAtAHiddenChoice, TestARunStartedAtAHiddenChoiceIsHidden, TestAHiddenTriggerHidesTheRun, TestAFailureInTheWalkOfAHiddenChoiceLooksLikeOneAfterIt, TestAFailureThatCanBeOfAHiddenStepHasNoCode, TestWhatCannotBeResolvedIsHidden, TestAMaskOutlivesItsField, TestWorkflowBoardAgreesWithTheRunPages, TestWorkflowBoardHiddenChoice, TestWorkflowBoardFailedRuns, TestARetriedRunShowsNothingToAReaderWithAHiddenChoice, TestWorkflowBoardRetriedRuns, TestWorkflowBoardLimitKeepsRetriedRunsHidden, TestARefusedRetryHidesItsReason, TestWorkflowBoardLimitTellsNothingOfUnseenRuns]
 ---
 
 ## Purpose
@@ -134,6 +134,23 @@ Which way a [workflow run](console-admin.md#one-workflow-run-s89) went can tell 
 - **A run with any hidden choice** never shows that it is waiting: it says "running". Its end time is left out too.
 - **A mask on a field that was removed** still counts (`TestAMaskOutlivesItsField`).
 - **The policy of today decides,** also for a run that went another way under an older one (AR-TICK-1958-01).
+
+## The board and retried runs (S88)
+
+[ADR-024-E4](../adr/adr-024-e4.md), E4-6 to E4-8. The [board](console-admin.md#the-board-of-a-workflow-s88) asks the same function as the run page, so the two agree (`TestWorkflowBoardAgreesWithTheRunPages`).
+
+| Case | What a reader with a hidden choice gets | Proving test |
+|---|---|---|
+| An open run at a hidden choice, or past it | Counted under **Hidden step**, and it stays there | `TestWorkflowBoardHiddenChoice` |
+| A failed run | Counted once, under **Failed**. The row names a step or reason only if the run's page does | `TestWorkflowBoardFailedRuns` |
+| A retried run, on its page | No steps, reason or result, in every state. Where it starts would tell which way the first run went | `TestARetriedRunShowsNothingToAReaderWithAHiddenChoice` |
+| An open retried run, on the board | Only under **Hidden step**, wherever it is | `TestWorkflowBoardRetriedRuns` |
+| Any step has too many runs to count | **Hidden step** says "Not all counted" too. Otherwise a retried run that wasn't counted would show that it is at a busy step | `TestWorkflowBoardLimitKeepsRetriedRunsHidden` |
+| A run that can't be retried because of how it failed | If the page may not say why the run failed, it gives no reason here either, only that it can't be retried. This can hint at the way it went (AR-TICK-1563-01). "Already retried" and "switched off" are still named | `TestARefusedRetryHidesItsReason` |
+
+- **While a run is open,** the board and the run's page can show whether it got past a hidden choice or is stuck deciding it. A run that is stuck still counts at the step before (AR-TICK-1963-01).
+- **On the ticket,** staff from whom a choice is hidden see no result for a retried run either.
+- **Tickets you can't read** are never counted or hinted at, also when a limit is reached (`TestWorkflowBoardLimitTellsNothingOfUnseenRuns`).
 
 ## Errors
 

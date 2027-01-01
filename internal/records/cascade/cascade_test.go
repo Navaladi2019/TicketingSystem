@@ -133,3 +133,71 @@ func TestClaimStartReadsTheKeyFromTheRecord(t *testing.T) {
 		t.Fatalf("repeat = %+v, %v, %v; want unclaimed, naming the tenant", c, claimed, err)
 	}
 }
+
+// retryTx answers the statements of ClaimRetryStart in order.
+type retryTx struct {
+	pgx.Tx
+	tenant  rowFunc
+	answers []rowFunc
+}
+
+func (x *retryTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
+	if strings.Contains(sql, "current_setting(") {
+		return x.tenant
+	}
+	a := x.answers[0] // a statement too many panics
+	x.answers = x.answers[1:]
+	return a
+}
+
+// A read that fails is an error of its own: never a refusal, which would tell the
+// caller something about the run, and never a claim.
+func TestClaimRetryStartErrors(t *testing.T) {
+	inTenant := rowFunc(func(dest ...any) error { *dest[0].(*string) = txTenant; return nil })
+	record := rowFunc(func(dest ...any) error { *dest[0].(*uuid.UUID) = uuid.New(); return nil })
+	lock := recordRow(uuid.New(), nil, nil) // a retry needs no origin on the record
+	retryable := rowFunc(func(dest ...any) error {
+		for _, i := range []int{1, 2, 3} { // definition, version, failed step
+			id := uuid.New()
+			*dest[i].(**uuid.UUID) = &id
+		}
+		*dest[11].(*bool), *dest[14].(*bool) = true, true // failed, the workflow is on
+		return nil
+	})
+	for name, tc := range map[string]struct {
+		tenant  rowFunc
+		answers []rowFunc
+		want    error
+	}{
+		"the tenant":                  {failWith(errBoom), nil, errBoom},
+		"the run's record":            {inTenant, []rowFunc{failWith(errBoom)}, errBoom},
+		"the lock":                    {inTenant, []rowFunc{record, failWith(errBoom)}, errBoom},
+		"the record is gone":          {inTenant, []rowFunc{record, failWith(pgx.ErrNoRows)}, cascade.ErrRecordNotFound},
+		"the run":                     {inTenant, []rowFunc{record, lock, failWith(errBoom)}, errBoom},
+		"the run was purged":          {inTenant, []rowFunc{record, lock, failWith(pgx.ErrNoRows)}, cascade.ErrRecordNotFound},
+		"the start key":               {inTenant, []rowFunc{record, lock, retryable, failWith(errBoom)}, errBoom},
+		"control: nothing goes wrong": {inTenant, []rowFunc{record, lock, retryable, record}, nil},
+	} {
+		tx := &retryTx{tenant: tc.tenant, answers: tc.answers}
+		c, err := cascade.ClaimRetryStart(t.Context(), tx, uuid.New())
+		if !errors.Is(err, tc.want) || c.Claimed() != (tc.want == nil) || len(tx.answers) != 0 {
+			t.Errorf("%s: claimed %t, %v, %d statements left; want %v", name, c.Claimed(), err, len(tx.answers), tc.want)
+		}
+		if errors.Is(err, cascade.ErrNotRetryable) || errors.Is(err, cascade.ErrAlreadyRetried) {
+			t.Errorf("%s reads as a refusal: %v", name, err)
+		}
+	}
+	// A new origin's key that is held already is an error, and no claim.
+	tx := &retryTx{tenant: inTenant, answers: []rowFunc{record, lock, retryable, failWith(pgx.ErrNoRows)}}
+	if c, err := cascade.ClaimRetryStart(t.Context(), tx, uuid.New()); err == nil || c.Claimed() {
+		t.Errorf("the key is held: claimed %t, %v", c.Claimed(), err)
+	}
+	for name, tx := range map[string]*retryTx{
+		"the tenant": {tenant: failWith(errBoom)},
+		"the run":    {tenant: inTenant, answers: []rowFunc{failWith(errBoom)}},
+	} {
+		if r, err := cascade.RetryRefusal(t.Context(), tx, uuid.New()); !errors.Is(err, errBoom) || r != "" {
+			t.Errorf("RetryRefusal, %s: %q, %v", name, r, err)
+		}
+	}
+}
