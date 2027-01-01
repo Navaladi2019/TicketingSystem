@@ -662,11 +662,12 @@ jobs:
 
   agent-temporal:
     # TICK-1354: the agent host on a real Temporal server of the pinned version.
-    # The tests take 1 to 2 min; the rest is the build and the server's start.
+    # The tests take 4 to 5 min, most of it waiting until the server notices a
+    # dead worker (TICK-1355); the rest is the build and the server's start.
     needs: [runner, changes]
     if: needs.changes.outputs.agent_temporal == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.runs_on) }}
-    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 20 || 10 }}
+    timeout-minutes: ${{ needs.runner.outputs.self_hosted == 'true' && 20 || 15 }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Per-run Docker names (self-hosted)
