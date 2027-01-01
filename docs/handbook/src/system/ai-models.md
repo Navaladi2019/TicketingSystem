@@ -3,7 +3,7 @@ title: "AI models and settings"
 section: system
 status: delivered
 sources: [internal/ai/model/model.go, internal/ai/model/check.go, internal/ai/model/errors.go, internal/ai/model/openaicompat/openaicompat.go, internal/ai/model/fake/fake.go, internal/ai/settings/installation.go, internal/ai/settings/store.go, internal/ai/settings/tenant.go, internal/ai/settings/resolve.go, internal/ai/agent/turns.go, tools/navalint/modelcall/modelcall.go, internal/server/ai_models.go, internal/platform/telemetry/egress.go, api/paths/ai.yaml, docs/operator/ai-models.md, docs/quality/model-provider-spike.md, docs/delivery/plan-adr-012.md]
-adrs: [ADR-012]
+adrs: [ADR-012, ADR-012-E8]
 stories: [S37]
 operations: [listAIModels, createAIModel, getAIModel, putAIModel, getAIModelOptions, getAISettings, putAISettings]
 tables: [ai_model_config, tenant_ai_settings]
@@ -37,7 +37,7 @@ flowchart LR
 | **Allowed region** (`residency`) | Empty is no limit. With a limit, a model in another region, or without one, is refused. Checked before every request |
 | **Days that AI texts are kept** | 30 by default, 0 to 36,500. Then [the purge](nava-purge.md#the-ais-texts-and-keys-s37) removes them |
 
-**When AI is switched off, or limited to another region, running agents stop at their next request** (ADR-012-E8). "A request that is already on its way can still finish, for up to about two minutes."
+**When AI is switched off, or limited to another region, running agents stop at their next request** ([ADR-012-E8](../adr/adr-012-e8.md)). "A request that is already on its way can still finish, for up to about two minutes."
 
 - **The step leaves by `on_error`,** with the reason `not_opted_in` or `no_model` (`TestE8SettingsBetweenTwoTurns`). Each retry is checked too (`TestE8OffBeforeARetry`).
 - **A suggestion that waits stays open.** People can still accept or reject it, and an accepted action runs (`TestE8DecisionWhileOff`).

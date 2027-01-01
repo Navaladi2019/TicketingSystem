@@ -32,7 +32,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <table>
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>When an administrator switches AI off, no new request with ticket text should go to the AI model (the service that reads the text and answers). When they change the region (the part of the world where the AI model may run), no more text should go to the old one.</td></tr>
-<tr><td><strong>Today</strong></td><td>Both settings are checked once, when an AI agent (a program that reads a ticket and suggests what to do) starts work. One agent can send several requests. An agent can wait up to 30 days for a person's answer. If AI is switched off in that time, the agent can still send ticket text afterwards. No customer is affected, because no customer can use agents yet.</td></tr>
+<tr><td><strong>Before this change</strong></td><td>Both settings were checked once, when an AI agent (a program that reads a ticket and suggests what to do) starts work. One agent can send several requests. An agent can wait up to 30 days for a person's answer. If AI is switched off in that time, the agent could still send ticket text afterwards. No customer was affected, because no customer could use agents yet.</td></tr>
 <tr><td><strong>What's new</strong></td><td>The agent checks both settings before every request. We expect this to work because every request to the model goes through one place in our code, and the check goes there. A test that runs on every code change will fail if someone adds a second way.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Administrators:</strong> "off" takes effect for agents that are already working too. The settings page will say so before they save either setting. <strong>People who work on tickets:</strong> suggestions that already wait stay open and can be accepted. If the agent needs the model again after that, it ends, and the ticket's workflow (its automatic series of steps) goes on by the path the administrator drew for errors, for example "give it to a person". <strong>Customers who don't change these settings</strong> notice nothing.</td></tr>
 <tr><td><strong>Risks</strong></td><td>A request that is already on its way can't be called back. It can take up to about two minutes to finish. Changing the region ends every agent whose model runs elsewhere, when it next needs the model. Nothing restarts it; its ticket goes on by the path for errors.</td></tr>
@@ -51,7 +51,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <text x="500" y="78">yes</text><text x="500" y="186">no</text></g>
 <g stroke="#59636e" fill="none" marker-end="url(#a)"><path d="M190,123 L267,123"/><path d="M470,110 L547,58"/><path d="M470,138 L547,188"/></g>
 </svg>
-<figcaption>Today this check is made only when the agent starts.</figcaption>
+<figcaption>Before this change, the check was made only when the agent started.</figcaption>
 </figure>
 
 <h2>3. Four situations</h2>
@@ -74,7 +74,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>5. The fix</h2>
-<p>A small code change, not built yet: two more values in a database query that each request already makes, and an automatic test that only one part of our code talks to the AI model. No stored data changes and nothing has to be migrated. It must be in place before customers can use AI agents.</p>
+<p>A small code change, built in TICK-1354: two more values in a database query that each request already makes, and an automatic test that only one part of our code talks to the AI model. No stored data changes and nothing has to be migrated. It must be in place before customers can use AI agents.</p>
 <p>The settings page, the description of our programming interface and the handbook will say: "A request that is already on its way can still finish, for up to about two minutes."</p>
 
 <h2>6. What we accept</h2>
@@ -89,10 +89,10 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <h2>7. Evidence</h2>
 <table>
 <tr><th>What was tested</th><th>Result</th></tr>
-<tr><td>AI switched off while an agent works, with today's code (Security)</td><td class="bad">The next request still went out</td></tr>
+<tr><td>AI switched off while an agent works, with the code before this change (Security)</td><td class="bad">The next request still went out</td></tr>
 <tr><td>A model that never answers, with our real time limits (Technical Architect)</td><td class="good">We closed the connection after 120 seconds</td></tr>
 <tr><td>A model that answers one character at a time, with the same limits</td><td class="good">Also closed after 120 seconds</td></tr>
 <tr><td>Three attempts in a row, with shorter limits</td><td class="good">Three separate requests, each closed at its limit, so each can be checked</td></tr>
 </table>
-<p>The new check has no test results yet, because it isn't built. The exact rules and its twelve tests are in <a href="ADR-012-E8-ai-settings-before-every-call.md">ADR-012-E8</a>; the <a href="ADR-012/E8/spikes/request-cancelled/README.md">time limit test</a> is archived beside it.</p>
+<p>The new check is built (TICK-1354), and its twelve tests pass. The exact rules and the tests are in <a href="ADR-012-E8-ai-settings-before-every-call.md">ADR-012-E8</a>; the <a href="ADR-012/E8/spikes/request-cancelled/README.md">time limit test</a> is archived beside it.</p>
 </main></body></html>

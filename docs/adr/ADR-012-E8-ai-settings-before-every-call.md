@@ -15,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect (APPROVE, with the s
 
 # ADR-012 erratum E8: AI settings are checked before every model call
 
-**Status: ACCEPTED, 2027-01-01,** by the Solution Architect, after the Technical Architect and Security approved, the CTO accepted option A, and the comprehension check. Not built yet.
+**Status: ACCEPTED, 2027-01-01,** by the Solution Architect, after the Technical Architect and Security approved, the CTO accepted option A, and the comprehension check. Built in TICK-1354, with story S38.
 
 **What changes:** when an administrator switches AI off, or changes the region where AI may run, AI agents that are already working send no new request to the AI model.
 **Why:** today both settings are checked only when an agent starts. An agent can wait up to 30 days for a person and then send ticket text to the model again, although AI has been switched off.
