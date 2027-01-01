@@ -110,9 +110,11 @@ const noMethod = (config: PortalConfig) => !config.emailed_code && !config.compa
 
 /**
  * A guest being started and raising their ticket. It lives here, above every screen, because it holds the ticket
- * code in memory: `asked` only by the button, and `saved` once there is a code that must still be shown.
+ * code in memory: `asked` only by the button, `saving` while a save has no answer yet, and `saved` once there is a
+ * code that must still be shown. The last two stay on screen whatever the address: gone, the answer would find no
+ * form, and the code would be lost.
  */
-type Raising = "asked" | "saved" | undefined
+type Raising = "asked" | "saving" | "saved" | undefined
 
 function Page({ auth, who }: { auth: Auth; who: Who }) {
   const { api, portal } = useServices()
@@ -122,7 +124,7 @@ function Page({ auth, who }: { auth: Auth; who: Who }) {
   const [raising, setRaising] = React.useState<Raising>()
   const config = useQuery({ queryKey: ["portal-config"], queryFn: () => portal.config(), staleTime: 60_000 })
   const guests = config.data?.guest === true
-  const flow = raising === "saved" || (raising === "asked" && route === "guestTicket" && guests)
+  const flow = raising === "saving" || raising === "saved" || (raising === "asked" && route === "guestTicket" && guests)
   const byAddress = !flow && (route === "guestTicket" || ((route === "guestOpen" || route === "claim") && config.data !== undefined && !guests))
   const own = company === undefined && !flow && route !== "guestOpen" && route !== "guestTicket"
   const me = useQuery({ queryKey: ["me"], queryFn: () => api.me.get(), enabled: own && auth.state !== "out" && config.data !== undefined && !noMethod(config.data), refetchOnWindowFocus: true })
@@ -150,6 +152,7 @@ function Page({ auth, who }: { auth: Auth; who: Who }) {
         config={config.data}
         refreshConfig={async () => (await config.refetch()).data}
         who={who}
+        onSaving={(saving) => setRaising((was) => (saving ? "saving" : was === "saving" ? "asked" : was))}
         onSaved={() => setRaising("saved")}
         onDone={() => setRaising(undefined)}
       />,

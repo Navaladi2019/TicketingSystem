@@ -44,12 +44,14 @@ interface Props {
   config: PortalConfig
   refreshConfig: () => Promise<PortalConfig | undefined>
   who: Who
+  /** A save was sent, or answered. */
+  onSaving: (saving: boolean) => void
   /** There is a code to show: this stays on screen whatever the address. */
   onSaved: () => void
   onDone: () => void
 }
 
-export function GuestRaise({ config, refreshConfig, who, onSaved, onDone }: Props) {
+export function GuestRaise({ config, refreshConfig, who, onSaving, onSaved, onDone }: Props) {
   const { api, portal, solve } = useServices()
   const [queryClient] = React.useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false } } }))
   const [view, setView] = React.useState<View>(() => (config.consent.text ? { name: "consent" } : { name: "starting" }))
@@ -119,6 +121,16 @@ export function GuestRaise({ config, refreshConfig, who, onSaved, onDone }: Prop
   function tooLate() {
     expired.current = true
     setLate(true)
+  }
+
+  /** Leaving the form waits for the answer, so a ticket saved meanwhile still gets its code shown. */
+  async function save(...args: Parameters<typeof create>) {
+    onSaving(true)
+    try {
+      await create(...args)
+    } finally {
+      onSaving(false)
+    }
   }
 
   /** Never sends without a held code: the ticket would be saved and its code lost. */
@@ -253,7 +265,7 @@ export function GuestRaise({ config, refreshConfig, who, onSaved, onDone }: Prop
       <div hidden={consent !== null}>
         <ThemedSession config={config} me={reader}>
           <Shell config={config}>
-            <GuestForm late={late} create={create} onNoTypes={(isExpired) => setView({ name: "noStart", types: { expired: isExpired } })} />
+            <GuestForm late={late} create={save} onNoTypes={(isExpired) => setView({ name: "noStart", types: { expired: isExpired } })} />
           </Shell>
         </ThemedSession>
       </div>

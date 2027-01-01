@@ -62,6 +62,23 @@ it("still gives the code of a ticket that was saved while the person was leaving
   expect(text()).toContain(DASHED(CODES[0]!))
 })
 
+it("lets the person leave once a save they left has failed, and starts no other guest", async () => {
+  const w = world()
+  const { server } = await open(w.routes)
+  await userEvent.click(page.getByRole("link", { name: "Continue without email" }))
+  await userEvent.fill(page.getByLabelText(/Summary/), "Parcel arrived with a broken lid")
+  await userEvent.fill(page.getByLabelText(/Description/), "The lid was cracked.")
+  let answer = () => {}
+  w.once(CREATE, () => new Promise((done) => (answer = () => done({ status: 503, body: { code: "retry_later" } }))))
+  await userEvent.click(page.getByRole("button", { name: "Submit ticket" }))
+  await expect.poll(() => server.of(CREATE).length).toBe(1)
+  await userEvent.click(page.getByRole("link", { name: "Back to sign in" }))
+  await settle()
+  answer()
+  await expect.element(h1("Sign in to support")).toBeVisible()
+  expect(server.of(START)).toHaveLength(1)
+})
+
 it("shows nothing of a customer once a code replaced their session, by the browser's Back either", async () => {
   const w = world({ session: "customer" })
   w.guests.push({ id: "88888888-8888-4888-8888-888888888888", code: CODES[0]!, ticket: ticket({ id: "44444444-4444-4444-8444-444444444444", number: "CASE-0999", data: { summary: "The guest's ticket", description: "x" } }) })
