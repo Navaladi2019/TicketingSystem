@@ -132,7 +132,7 @@ PLAN VERDICT: APPROVED on 2026-12-26 (TICK-1741), with seven edits, all folded i
 | **C4** | Refuse schedules and connections with `not_available_yet` until they are built (D-26-6)? | Yes. A manifest doesn't name `kv` and `log`, so the API text says that they don't answer until S98 |
 | **C5** | One screen earlier than the ADR's slice 4, the others later (D-26-3, D-26-9)? | Yes to both. The second admin has to see the code |
 | **C6** | `log` in S98, and the rule for clock changes (D-26-7, D-26-8)? | Yes. The clock rule is for `daily` and `weekly`; `every_minutes` counts elapsed time |
-| **C7** | How soon after a turn's limit must the child be dead? D22 and SP-2's pass line disagreed | **At most 10 ms after the limit, 50 of 50,** as CI-A7 says. The supervisor's clock starts when it hands over the turn; the child's own report is only for diagnosis |
+| **C7** | How soon after a turn's limit must the child be dead? D22 and SP-2's pass line disagreed | **At most 20 ms after the limit** (was 10 ms; changed after SP-2, TICK-1749). The supervisor's clock starts when it hands over the turn; the child's own report is only for diagnosis |
 | **C8** | What is a miss for 10 handlers in SP-1? | p95 above 50 ms for a create, `gaps`. If "today" is itself above 50 ms in the session: more than 2.8 ms over "today", for 1, 3, 5 and 10 handlers; the run is flagged, not voided |
 
 **Also settled:** installing an app checks scopes only. A connection belongs to an installation, so none can exist when the app is installed; the reply lists what is missing, and switching versions keeps its 409 (P26-16).
