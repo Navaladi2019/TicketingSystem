@@ -897,7 +897,7 @@ update must change exactly one row, or the sign-in fails with 500.
   to their own floor ([record ACL](../architecture/record-acl.md)). It never reads
   `subject`, which holds the hash of a guest's code. `nava_app` updates
   `subject` to replace that code. The policy came with
-  `db/migrations/20261231040000_external_identity_worker_select.sql`; tests
+  `db/migrations/20270101122217_external_identity_worker_select.sql`; tests
   `internal/db/dbtest/identity_method_test.go`.
 - **Bot proofs are insert-only.** A replay is `INSERT ... ON CONFLICT DO
   NOTHING` with no conflict target and no `RETURNING`, and 0 affected rows.

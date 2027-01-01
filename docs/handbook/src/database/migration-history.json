@@ -2570,7 +2570,7 @@
       ]
     },
     {
-      "file": "20261231040000_external_identity_worker_select.sql",
+      "file": "20270101122217_external_identity_worker_select.sql",
       "on_main": false
     }
   ]

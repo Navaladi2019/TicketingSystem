@@ -2,11 +2,13 @@ import * as React from "react"
 import type { Me, NavaClient, PortalClient, PortalConfig } from "@nava/sdk"
 
 import type { Solve } from "./solver"
+import type { Starts } from "./starts"
 
 export interface Services {
   api: NavaClient
   portal: PortalClient
   solve: Solve
+  starts: Starts
   /** Sends the browser to an address that is not a screen of this page. `replace` leaves nothing to go back to. */
   leave: (url: string, replace: boolean) => void
 }

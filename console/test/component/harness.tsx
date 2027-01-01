@@ -139,6 +139,7 @@ export function fakeApi(over: FakeOver = {}) {
   const unused = async (): Promise<never> => { throw new Error("not used") }
   const api: NavaClient = {
     workflows: { list: unused, board: unused, boardRuns: unused, versions: unused, version: unused, stepTypes: unused, draft: unused, saveDraft: unused, discardDraft: unused, check: unused, publishDraft: unused, setEnabled: unused },
+    guestTickets: { claim: unused },
     me: {
       get: async () => {
         if (over.me instanceof Error) throw over.me

@@ -29,3 +29,21 @@ test("startCompanySignIn posts the connection and the accepted version", async (
   assert.equal(call.credentials, "same-origin");
   assert.deepEqual(await call.json(), { connection: "c1", consent_version: "2" });
 });
+
+test("startGuest posts the solved puzzle and gives the code", async () => {
+  const s = portal(201, { code: "K7MW4QXR9TDH" });
+  assert.deepEqual(await s.client.startGuest({ puzzle: "p", solution: "1", consent_version: "2" }), { code: "K7MW4QXR9TDH" });
+  const call = s.calls[0]!;
+  assert.equal(new URL(call.url).pathname, "/portal/guest");
+  assert.equal(call.method, "POST");
+  assert.equal(call.credentials, "same-origin");
+  assert.deepEqual(await call.json(), { puzzle: "p", solution: "1", consent_version: "2" });
+});
+
+test("lookUpGuest posts the code in the body, never the address", async () => {
+  const s = portal(200, { status: "signed_in" });
+  assert.deepEqual(await s.client.lookUpGuest({ code: "k7mw 4qxr 9tdh", puzzle: "p", solution: "1" }), { status: "signed_in" });
+  const call = s.calls[0]!;
+  assert.equal(call.url, "https://acme.portal.test/portal/guest/lookup");
+  assert.deepEqual(await call.json(), { code: "k7mw 4qxr 9tdh", puzzle: "p", solution: "1" });
+});
