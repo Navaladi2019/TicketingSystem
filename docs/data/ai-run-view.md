@@ -72,7 +72,7 @@ left out.
 
 ## Database rights and indexes
 
-Migrations `20270101060000` to `20270101060200`.
+Migrations `20270101105600` to `20270101105800`.
 
 | Table | New for `nava_app` |
 |---|---|
