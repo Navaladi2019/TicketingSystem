@@ -2570,7 +2570,23 @@
       ]
     },
     {
-      "file": "20270101064529_agent_run_is_retry.sql",
+      "file": "20261231200000_tenants_address_label.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231200100_app_audit_check.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231200200_app_principals.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231200300_app_tables.sql",
+      "on_main": false
+    },
+    {
+      "file": "20261231200400_app_checks_validate.sql",
       "on_main": false
     }
   ]

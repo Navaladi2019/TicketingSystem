@@ -357,6 +357,9 @@ func TestT220PrincipalTombstone(t *testing.T) {
 	}
 
 	app := asRole(t, "nava_app")
-	_, err = execIn(app, tenantA, "UPDATE principals SET deleted_at = NULL WHERE tenant_id = $1", tenantA)
-	wantSQLState(t, "nava_app writes deleted_at", err, "42501")
+	// nava_app holds the column for the accounts of apps (TICK-1684); its
+	// policies keep staff out of reach.
+	if n, err := execIn(app, tenantA, "UPDATE principals SET deleted_at = NULL WHERE tenant_id = $1", tenantA); err != nil || n != 0 {
+		t.Errorf("nava_app writes a staff row's deleted_at: %d rows, %v; want 0, nil", n, err)
+	}
 }
