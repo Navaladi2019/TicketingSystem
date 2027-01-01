@@ -148,11 +148,14 @@ This amendment states the rule only. It names no table or column for the copy; T
 | **2** | Can see that the step was reached, but a mask hides something from them | 200 with `id`, `workflow_id`, `step_id`, agent and version, `created_at`, and `outcome_hidden: true`. **Nothing else** |
 | **3** | **No mask hides anything from them** | Everything in C4, plus `exit` and `applied` (`true`, `false`, or `null` for a stopped run) |
 
+- **Retried runs: [ADR-012-E9](ADR-012-E9-ai-run-of-a-retried-run.md) (ACCEPTED 2027-01-01).** The AI run of a retried run is level 1 for everyone from whom any choice in the definition is hidden.
 - **"No mask hides anything"** is the reader's policy with the masks computed for hidden categories (`internal/authz/category.go`), not a comparison with the type's current fields. That would open an old AI text once a hidden field is removed from the type.
 - **One function.** S39 calls ADR-024 D8's function (TICK-1677, P24-05). TICK-1357 therefore depends on TICK-1677.
 - **The list** `GET /api/v1/ai/runs?workflow_id=` applies the same per run. Level 1 rows are missing, without a count.
 - **`ai.runs.read`** is still needed first (403). It opens no ticket. Our operators get 404, where RFC D29 gave them metadata and hashes; they keep metrics and traces, which carry no text.
 - **`GET /records/{entity}/{id}/decisions`** leaves out every entry that belongs to an AI run for readers below level 3, without a count. That includes an accepted action, whose source is the person who accepted.
+
+**Changed by [ADR-012-E10](ADR-012-E10-hidden-ai-step-no-decider.md) (ACCEPTED 2027-01-01):** nobody from whom the AI step or its run is hidden is a decider, and they get 404.
 
 **Who is a decider:** a person (`principals.kind = 'user'`) who can read the ticket, has the right to make every edit of the action's pinned version, and passes this test:
 

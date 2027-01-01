@@ -11,7 +11,7 @@ owner: Technical Lead
 
 # PLAN-007-A3: no more ticket sign-ins made by staff
 
-> **Changed by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md)** (ACCEPTED, 2026-12-31): S40 waits only for the agent part of S20 and S91 (D-7A3-2). The Technical Lead updates this plan in PR #1653.
+> **Changed on 2026-12-31 by [ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md) ([decision](decisions/2026-12-31-agent-part-before-s40.md)):** S40 waits only for the part of S20 and S91 that the AI agent needs, in the three steps of D-7A3-8. Where this plan says that S40 waits for S20 and S91, read "for these three steps". S34 still waits for all of both.
 
 ## Summary
 
@@ -66,12 +66,22 @@ flowchart LR
 | # | Decision |
 |---|---|
 | **D-7A3-1** | **01 and 02 are standalone PRs, not a story,** as TICK-1858 was. A customer sees nothing new, and they take none of the three story places. They start beside step 1 of the builder order and delay no builder story. |
-| **D-7A3-2** | **S20 starts when S85 and S81 are in `main`. S91 starts when S20 and S88 are.** S20 changes the access code that S89 and S81 change, and S91 the admin screens that S87 and S88 change, so neither can be open beside them. **S40 waits for S91.** This replaces D-25-5. Both take one of the three places when one is free, and the file lists are compared again then. |
+| **D-7A3-2** | **S20 starts when S85 and S81 are in `main`. S91 starts when S20 and S88 are.** S20 changes the access code that S89 and S81 change, and S91 the admin screens that S87 and S88 change, so neither can be open beside them. **S40 waits for S91** (changed by D-7A3-8). This replaces D-25-5. Both take one of the three places when one is free, and the file lists are compared again then. |
 | **D-7A3-3** | **01 waits for S85** instead of going first. S85 is nearly done, and its branch changes `seed.sql` and the CI-E5 file too. Going first would cost S85 another full CI round. |
 | **D-7A3-4** | **The Keycloak check is a PR of its own.** It needs another tool and another prerequisite, and works without 01. Both go out in the same release. |
 | **D-7A3-5** | **The flag for keys whose issuer has left is computed in S20's API** (TICK-1686) and shown in S92, because S92 adds no API. |
 | **D-7A3-6** | **Every operator operation gets its marker in 01,** where the last secret leaves the operator API. A test that came earlier would fail, and one that came later would leave a gap. |
 | **D-7A3-7** | **No grooming meeting** (as D-16A1-10): three reviewers checked the design twice. Fresh readers checked 01 and 02 on 2026-12-28: one blocker (what 01 waits for) and the gaps they found are answered in the texts. The changed tasks of S20, S91, S34 and S40 get that check before their story starts. |
+
+## Three steps before S40 (D-7A3-8, 2026-12-31)
+
+| Step | Tasks | Starts when |
+|---|---|---|
+| Merge 1 | TICK-1684, then part 1 of TICK-1685: standalone PRs into `main` | TICK-1684 has started. Both reach `main` only after ADR-007-E4 is accepted |
+| Model lock | TICK-1980: a standalone PR into `main` | Merge 1 and S37 are in `main` |
+| Merge 2 | Part 1 of TICK-1690, 1686, 1692 and 1694, and all of TICK-1691, on `TICK-1682/ai-agent-access` | Merge 1, the model lock, S37, S72 and S88 are in `main` |
+
+Merge 2 ships at least one release after merge 1 and after the model lock; those two may share a release. `nava-db` refuses an upgrade that skips either of them, and once merge 2 is installed nobody rolls back to a version without both. The rest of S20, then of S91, follows after S40 starts and before S34 and S41.
 
 ## Handover check (A3-11)
 
@@ -191,7 +201,7 @@ The test reads every reply of every operator operation: all statuses, headers an
 | Left out | Trigger to revisit | Owner |
 |---|---|---|
 | The three open routes (R3; C1) | TICK-1874, built before S101 is accepted | Architecture squad |
-| How an installation is marked as an AI agent | S20 is in `main`; a gate before TICK-1361 | Technical Lead |
+| How an installation is marked as an AI agent | **Settled 2026-12-31:** the columns `kind` and `agent_key` of `app_installation`, in TICK-1684 | Technical Lead |
 | A screen that shows the customer its stored sign-in settings, and repeating the approvals made during setup | TICK-1874 (ADR-007-A4) | Solution Architect |
 
 **Said out loud:** from 01 until S91, no customer's program can sign in to work with tickets, and S40 and S34 now wait for two more stories. **No isolation work is cut:** the refusal, the database check, the migration and CI-E5 are all in 01.
