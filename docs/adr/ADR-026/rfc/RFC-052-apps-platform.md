@@ -24,6 +24,8 @@ would_amend: "ADR-001 A.2, A.3 and a clarification of I8; ADR-012-A2 A2-3, A2-7,
 
 > **Invariants source.** The issue has no project and the project's description is empty, so that check is **incomplete**. I checked against ADR-001 I1 to I9 instead (section 7).
 
+> **Corrected by [ADR-026-E1](../../ADR-026-E1-engine-limits-after-measurement.md)** (ACCEPTED 2027-01-01): D21, D22, D23, D25, the limits for the kill, the first turn and replacing a child in §5 and §8, the import check in §8, and CI-A2 and CI-A7 in §10. Where they differ, the erratum wins.
+
 ## 1. Summary
 
 - **App code can only ask.** It runs in its own container with no network, key, database or Temporal access. It sends requests over a channel that `nava-worker` opened, and the worker checks and does each one as the app's own account.
