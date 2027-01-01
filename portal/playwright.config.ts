@@ -19,5 +19,8 @@ export default defineConfig({
     // S72's guest path (TICK-1727), on a running stack.
     { name: "s72-chromium", testMatch: "guest.spec.ts", use: { ...devices["Desktop Chrome"] } },
     { name: "s72-firefox", testMatch: "guest.spec.ts", use: { ...devices["Desktop Firefox"] } },
+    // S72's acceptance kit (scripts/acceptance/s72.sh): the story's four points, support page and console.
+    { name: "s72-kit-chromium", testMatch: "guest-kit.spec.ts", use: { ...devices["Desktop Chrome"] } },
+    { name: "s72-kit-firefox", testMatch: "guest-kit.spec.ts", use: { ...devices["Desktop Firefox"] } },
   ],
 })

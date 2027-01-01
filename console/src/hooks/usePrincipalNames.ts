@@ -36,9 +36,16 @@ export function usePrincipalNames(ids: readonly string[], tenantId: string) {
     })),
   })
   const resolved = new Map<string, string | null>()
-  for (const r of results) for (const p of r.data ?? []) resolved.set(p.id, p.display_name)
+  const guests = new Set<string>()
+  for (const r of results)
+    for (const p of r.data ?? []) {
+      resolved.set(p.id, p.display_name)
+      if (p.guest === true) guests.add(p.id)
+    }
   return {
     isPending: results.some((r) => r.isPending),
     nameOf: (id: string) => nameOrFallback(t, id, resolved.get(id)),
+    /** The API marks a guest for staff only (S72): absent for everyone else, and for an id not yet resolved. */
+    isGuest: (id: string) => guests.has(id),
   }
 }
