@@ -1,0 +1,201 @@
+PostgreSQL 16.10 in Docker, 2 CPUs, 2 GB, shared_buffers 512 MB; host Windows 11, 16 CPUs, other containers running. All 218 migrations of main @ fe750b6393; row security on; the three foreign keys of record_write_keys dropped for seeding.
+{"time":"2027-01-01T08:34:48.6048533+05:30","level":"INFO","msg":"db-roles done","created":1,"changed":3,"revoked":2,"existing":19}
+{"time":"2027-01-01T08:35:17.6688814+05:30","level":"INFO","msg":"migrate done","migrations_applied":218,"policies_created":4,"policies_dropped":0,"grants_granted":1052,"grants_revoked":0}
+ tickets |  runs  | max 
+---------+--------+-----
+   49110 | 200000 | 504
+(1 row)
+
+##### migration
+Time: 7.307 ms
+before 76 MB node 19419
+Time: 0.434 ms
+Time: 1.272 ms
+Time: 9.027 ms
+ locktype |        mode         
+----------+---------------------
+ relation | AccessExclusiveLock
+(1 row)
+
+Time: 5.291 ms
+Time: 4.719 ms
+ not_rewritten | wal_bytes 
+---------------+-----------
+ t             |      5888
+(1 row)
+
+Time: 1.401 ms
+Time: 395.575 ms
+Time: 198.568 ms
+ idx_bytes_at_build 
+--------------------
+               8192
+(1 row)
+
+Time: 0.920 ms
+##### inserts
+  arm  | wal_per_row_incl_fpi | us_per_row 
+-------+----------------------+------------
+ today |                  555 |        385
+(1 row)
+
+  arm  | heap_per_row | idx_per_row 
+-------+--------------+-------------
+ today |          293 |         201
+(1 row)
+
+        indexrelname         | pg_relation_size 
+-----------------------------+------------------
+ record_write_keys_actor_key |         52568064
+(1 row)
+
+       arm       | wal_per_row_incl_fpi | us_per_row 
+-----------------+----------------------+------------
+ link_no_starter |                  746 |        363
+(1 row)
+
+       arm       | heap_per_row | idx_per_row 
+-----------------+--------------+-------------
+ link_no_starter |          372 |         239
+(1 row)
+
+         indexrelname         | pg_relation_size 
+------------------------------+------------------
+ record_write_keys_record_run |          3833856
+ record_write_keys_actor_key  |         52568064
+(2 rows)
+
+      arm       | wal_per_row_incl_fpi | us_per_row 
+----------------+----------------------+------------
+ link_1_starter |                  794 |        229
+(1 row)
+
+      arm       | heap_per_row | idx_per_row 
+----------------+--------------+-------------
+ link_1_starter |          410 |         239
+(1 row)
+
+         indexrelname         | pg_relation_size 
+------------------------------+------------------
+ record_write_keys_record_run |          3833856
+ record_write_keys_actor_key  |         52568064
+(2 rows)
+
+##### separate table
+      what      | heap | idx 
+----------------+------+-----
+ separate table |  158 |  88
+(1 row)
+
+##### reads
+=== ordinary ticket
+                                                                       QUERY PLAN                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+ Result  (cost=0.42..10.21 rows=2 width=90) (actual time=0.019..0.023 rows=2 loops=1)
+   One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '11111111-1111-7111-8111-111111111111'::uuid)
+   Buffers: shared hit=5
+   ->  Index Scan using record_write_keys_record_run on record_write_keys  (cost=0.42..10.21 rows=2 width=90) (actual time=0.011..0.015 rows=2 loops=1)
+         Index Cond: ((tenant_id = '11111111-1111-7111-8111-111111111111'::uuid) AND (record_id = '01a0c470-4d22-7e3f-8a95-fd1fd2beb8d7'::uuid))
+         Buffers: shared hit=5
+ Planning:
+   Buffers: shared hit=64
+ Planning Time: 0.224 ms
+ Execution Time: 0.043 ms
+(10 rows)
+
+=== ticket with 500 links
+                                                                         QUERY PLAN                                                                          
+-------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Result  (cost=0.42..290.93 rows=160 width=90) (actual time=0.031..0.312 rows=501 loops=1)
+   One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '11111111-1111-7111-8111-111111111111'::uuid)
+   Buffers: shared hit=28
+   ->  Index Scan using record_write_keys_record_run on record_write_keys  (cost=0.42..290.93 rows=160 width=90) (actual time=0.023..0.149 rows=501 loops=1)
+         Index Cond: ((tenant_id = '11111111-1111-7111-8111-111111111111'::uuid) AND (record_id = '01a0c450-6d5e-770c-8b1a-405d1621b02f'::uuid))
+         Buffers: shared hit=28
+ Planning Time: 0.114 ms
+ Execution Time: 0.369 ms
+(8 rows)
+
+=== same, generic prepared plan
+                                                                        QUERY PLAN                                                                        
+----------------------------------------------------------------------------------------------------------------------------------------------------------
+ Result  (cost=0.42..10.21 rows=2 width=32) (actual time=0.029..0.230 rows=501 loops=1)
+   One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = $1)
+   Buffers: shared hit=28
+   ->  Index Scan using record_write_keys_record_run on record_write_keys  (cost=0.42..10.21 rows=2 width=32) (actual time=0.021..0.123 rows=501 loops=1)
+         Index Cond: ((tenant_id = $1) AND (record_id = $2))
+         Buffers: shared hit=28
+ Planning Time: 0.145 ms
+ Execution Time: 0.282 ms
+(8 rows)
+
+=== without the index (index scans off on it): by record
+                                                                                 QUERY PLAN                                                                                 
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Gather  (cost=1000.01..13251.01 rows=160 width=90) (actual time=24.952..36.373 rows=501 loops=1)
+   Workers Planned: 2
+   Workers Launched: 2
+   Buffers: shared hit=8269 read=2091
+   ->  Result  (cost=0.01..12235.01 rows=67 width=90) (actual time=22.166..27.426 rows=167 loops=3)
+         One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '11111111-1111-7111-8111-111111111111'::uuid)
+         Buffers: shared hit=8269 read=2091
+         ->  Parallel Seq Scan on record_write_keys  (cost=0.01..12235.01 rows=67 width=90) (actual time=22.152..27.379 rows=167 loops=3)
+               Filter: ((run_id IS NOT NULL) AND (tenant_id = '11111111-1111-7111-8111-111111111111'::uuid) AND (record_id = '01a0c450-6d5e-770c-8b1a-405d1621b02f'::uuid))
+               Rows Removed by Filter: 99833
+               Buffers: shared hit=8269 read=2091
+ Planning:
+   Buffers: shared hit=4
+ Planning Time: 0.129 ms
+ Execution Time: 36.440 ms
+(15 rows)
+
+=== insert plan
+                                                                            QUERY PLAN                                                                             
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Insert on record_write_keys  (cost=0.42..8.47 rows=0 width=0) (actual time=0.484..0.486 rows=0 loops=1)
+   Buffers: shared hit=56 read=3 dirtied=2
+   WAL: records=3 fpi=3 bytes=22900
+   ->  Subquery Scan on "*SELECT*"  (cost=0.42..8.47 rows=1 width=294) (actual time=0.069..0.073 rows=1 loops=1)
+         Buffers: shared hit=4
+         ->  Nested Loop Left Join  (cost=0.42..8.46 rows=1 width=354) (actual time=0.057..0.060 rows=1 loops=1)
+               Buffers: shared hit=4
+               ->  Result  (cost=0.00..0.01 rows=1 width=0) (actual time=0.002..0.002 rows=1 loops=1)
+               ->  Result  (cost=0.42..8.44 rows=1 width=42) (actual time=0.022..0.024 rows=1 loops=1)
+                     One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '11111111-1111-7111-8111-111111111111'::uuid)
+                     Buffers: shared hit=4
+                     ->  Index Scan using workflow_ref_pkey on workflow_ref o  (cost=0.42..8.44 rows=1 width=42) (actual time=0.014..0.015 rows=1 loops=1)
+                           Index Cond: ((tenant_id = '11111111-1111-7111-8111-111111111111'::uuid) AND (outbox_id = '01a0c516-c940-7da5-80e0-b4af7b8b4c1f'::uuid))
+                           Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=142 read=7
+ Planning Time: 0.557 ms
+ Execution Time: 0.530 ms
+(18 rows)
+
+                                               QUERY PLAN                                                
+---------------------------------------------------------------------------------------------------------
+ Insert on record_write_keys  (cost=0.00..0.01 rows=0 width=0) (actual time=0.152..0.153 rows=0 loops=1)
+   Buffers: shared hit=5 dirtied=1
+   WAL: records=2 fpi=1 bytes=8138
+   ->  Result  (cost=0.00..0.01 rows=1 width=332) (actual time=0.021..0.021 rows=1 loops=1)
+ Planning Time: 0.028 ms
+ Execution Time: 0.172 ms
+(6 rows)
+
+######## lock.sh
+== ALTER behind a 6 s write transaction, no lock_timeout: how long does a second, unrelated insert wait?
+insert waited 4652 ms
+== same with lock_timeout 1s
+ERROR:  canceling statement due to lock timeout
+insert waited 1023 ms
+== one migration altering both tables, against a writer that locks run then key
+ERROR:  deadlock detected
+LINE 1: INSERT INTO record_write_keys(tenant_id,idempotency_key,defi...
+                    ^
+DETAIL:  Process 400 waits for RowExclusiveLock on relation 19419 of database 21332; blocked by process 402.
+Process 402 waits for AccessExclusiveLock on relation 18957 of database 21332; blocked by process 400.
+HINT:  See server log for query details.
+== CIC behind an old transaction, cancelled, then run again as the RFC writes it
+ERROR:  canceling statement due to statement timeout
+record_write_keys_record_run|valid=false
+ERROR:  relation "record_write_keys_record_run" already exists

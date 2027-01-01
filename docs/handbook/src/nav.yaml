@@ -507,6 +507,8 @@
         children:
           - page: adr/adr-024-a1.md
             label: "A1: a workflow step that calls an app"
+          - page: adr/adr-024-a2.md
+            label: "A2: all workflow activity on a ticket"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
           - page: adr/adr-024-e2.md
