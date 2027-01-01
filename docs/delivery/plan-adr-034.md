@@ -4,7 +4,7 @@ id: PLAN-034
 title: Implementing ADR-034 (one main workflow per kind of ticket)
 adr: "[[ADR-034-one-main-workflow-per-record-type]] (ACCEPTED 2027-01-01, TICK-2007; PR #1684, `main` at `51eb6e1c1c`); RFC-070 rev 1 is normative with it"
 issue: TICK-2041
-status: PROPOSED (2027-01-01, waiting for the Solution Architect's PLAN VERDICT on TICK-2041)
+status: APPROVED (2027-01-01, PLAN VERDICT by the Solution Architect on TICK-2041, three notes folded into S126 and S127)
 date: 2027-01-01
 owner: Technical Lead
 ---
@@ -88,19 +88,24 @@ flowchart LR
 | **D-34-8** | **The states may form loops; they aren't an acyclic graph.** The owner suggested one on TICK-2041. A ticket must be able to go back: "Not approved" to "Being checked", or "Reopen". Workflows, the automatic steps, already are acyclic (the builder refuses a loop), and each starts at most once per ticket and chain of causes, so nothing runs forever by itself. |
 | **D-34-9** | **Checks by fresh readers instead of a grooming meeting** (as D-31-8): four reviewers went through the design, two rounds where needed. Fresh readers checked the three stories and tasks 01 to 04. They found no blocker in the stories and two in 03: the API's answer wasn't in its text, and the screens have no ids yet. The first is fixed; the ids are copied in before 03 is released. The other gaps are closed in the texts. 05 and 06 follow S121's tasks. |
 
-## To confirm by the Solution Architect
+## Confirmed by the Solution Architect
 
-The ADR or RFC leaves these open. The tasks are written with the answer in the last column.
+PLAN VERDICT: APPROVED on 2027-01-01 (TICK-2041). The ADR or RFC leaves these open. The answers interpret the ADR and change no decision in it, so there is no erratum.
 
-| # | Question | Proposed answer |
+| # | Question | Answer |
 |---|---|---|
-| **Q1** | May S125 ship long before part 2, with D-34-3 as the safeguard for R7? The ADR's trigger, "later than one release after part 1", will otherwise be met. | Yes, counted from the first live customer |
-| **Q2** | D11 says the ticket's flow is for "staff who can read the ticket". Does an employee get it who can read the ticket only as its requester? | Yes, 200. Only outside users (customers, partners, guests) are refused. State names are no secret inside the tenant, and the portal gets no button |
+| **Q1** | May S125 ship long before part 2, with D-34-3 as the safeguard for R7? The ADR's trigger, "later than one release after part 1", will otherwise be met. | Yes. The Solution Architect owns R7 and accepts D-34-3: R7 counts from the first live customer, and the forms come out before a go-live that precedes S127 |
+| **Q2** | D11 says the ticket's flow is for "staff who can read the ticket". Does an employee get it who can read the ticket only as its requester? | Yes, 200. Only outside users (customers, partners, guests) are refused. Any employee can already read the type's states and moves, and `allowed` comes from the same check as `GET …/transitions`. The portal gets no button |
 | **Q3** | Do staff see which workflows can make a move? The RFC lists workflow names only for administrators and auditors. | No names and no hint |
-| **Q4** | Auditors may read the type's flow, but the console opens record types only to administrators. Do auditors get a page? | Not in S125; the API answers them |
-| **Q5** | When does an arrow say "Can move by itself"? | An enabled workflow's published version has an `update_record` step that sets exactly that state. It stands on every arrow into it. S127 narrows it by the limits; the `action` step of S81 is added in S127 too |
+| **Q4** | Auditors may read the type's flow, but the console opens record types only to administrators. Do auditors get a page? | Not in S125. D11 promises them the route, not a page |
+| **Q5** | When does an arrow say "Can move by itself"? | An enabled workflow's published version has an `update_record` step that sets exactly that state. It stands on every arrow into it. A workflow can only set fixed values, so this misses no such step. S127 narrows it by the limits, and adds the `action` step of S81 and AI steps that list a named action which sets the state. Until then such a workflow is under "Other workflows for this ticket" |
 | **Q6** | The RFC's row "needs" says that approvals appear in part 1 once ADR-032 is built. S125 will be finished first. | They come with S127 |
 | **Q7** | May ADR-032's first release, the gate, be a story of its own, so that S126 can follow it directly? | Yes; carried into `Plan ADR-032` |
+
+**Added with the verdict:**
+
+- **P34-08 tests the "not checked" answer over HTTP:** the existing 503 `retry_later`, and a repeat with the same `Idempotency-Key` that gets the right answer. No second API code.
+- **For `Plan ADR-032`:** if S126 merges before ADR-032's second release, that release builds on S126's version of `records_state_guard`. An older text would silently end the limits in the database. If it touches the function, it runs CI-3 again.
 
 ## Contracts between the tasks
 
@@ -149,7 +154,7 @@ Nothing of parts 1 and 2 is cut. Part 3 isn't planned. Its ideas, and the drawin
 | CI-3, migration | 07 | CI-11 | 12 |
 | CI-4 | 16 | CI-12 | 12 (the refusal), 08 (changing the requester) |
 | CI-5 | 09, 13 (publish) | CI-13 | 12 (API), 14 (console) |
-| CI-6 | 12, 13 (workflows) | CI-14 | 14, and for adding states and moves 04 |
+| CI-6 | 08 (a rule appears during a save, over HTTP), 12, 13 (workflows) | CI-14 | 14, and for adding states and moves 04 |
 | CI-7 | 02 (no rules yet), 12 | Lines cross no box (UX) | 03 |
 
 ## Invariants check (ADR-001)
