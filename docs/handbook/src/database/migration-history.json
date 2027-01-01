@@ -2355,27 +2355,75 @@
     },
     {
       "file": "20261230020000_workflow_ref_stop_starters.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1957"
+      ]
     },
     {
       "file": "20261230020100_workflow_walk_log.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1957"
+      ]
     },
     {
       "file": "20261230020200_workflow_ref_starters_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1957"
+      ]
     },
     {
       "file": "20261230020300_run_check_rollout.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1946"
+      ]
     },
     {
       "file": "20261230030000_workflow_run_stop_audit_checks.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1958"
+      ]
     },
     {
       "file": "20261230030100_workflow_run_stop_audit_checks_validate.sql",
-      "on_main": false
+      "on_main": true,
+      "commit": "c829b7611a5",
+      "date": "2026-12-31",
+      "pr": "1635",
+      "story": "",
+      "tickets": [
+        "TICK-1677",
+        "TICK-1958"
+      ]
     },
     {
       "file": "20261231010000_ai_audit_checks.sql",

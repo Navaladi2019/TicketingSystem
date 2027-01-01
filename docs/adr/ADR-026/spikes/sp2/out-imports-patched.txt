@@ -1,0 +1,70 @@
+== os
+REFUSED  import('qjs:os')                     TypeError: import is not available: qjs:os
+REFUSED  import('./qjs:os')                   TypeError: import is not available: ./qjs:os
+REFUSED  import('./x/../qjs:os')              TypeError: import is not available: ./x/../qjs:os
+REFUSED  import('/qjs:os')                    TypeError: import is not available: /qjs:os
+REFUSED  import('QJS:os')                     TypeError: import is not available: QJS:os
+REFUSED  import('qjs:os.js')                  TypeError: import is not available: qjs:os.js
+REFUSED  import('os')                         TypeError: import is not available: os
+REFUSED  import('./os')                       TypeError: import is not available: ./os
+REFUSED  static import 'qjs:os'               TypeError: import is not available: qjs:os
+REFUSED  new Function, 'qjs:os'               TypeError: import is not available: qjs:os
+REFUSED  globals deleted, 'qjs:os'            TypeError: import is not available: qjs:os
+REFUSED  static import './qjs:os'             TypeError: import is not available: ./qjs:os
+REFUSED  new Function, './qjs:os'             TypeError: import is not available: ./qjs:os
+REFUSED  globals deleted, './qjs:os'          TypeError: import is not available: ./qjs:os
+REFUSED  import as JSON                       TypeError: import is not available: qjs:os
+REFUSED  global os                            Error: no such global at <eval> (app.js:17:58)
+== std
+REFUSED  import('qjs:std')                    TypeError: import is not available: qjs:std
+REFUSED  import('./qjs:std')                  TypeError: import is not available: ./qjs:std
+REFUSED  import('./x/../qjs:std')             TypeError: import is not available: ./x/../qjs:std
+REFUSED  import('/qjs:std')                   TypeError: import is not available: /qjs:std
+REFUSED  import('QJS:std')                    TypeError: import is not available: QJS:std
+REFUSED  import('qjs:std.js')                 TypeError: import is not available: qjs:std.js
+REFUSED  import('std')                        TypeError: import is not available: std
+REFUSED  import('./std')                      TypeError: import is not available: ./std
+REFUSED  static import 'qjs:std'              TypeError: import is not available: qjs:std
+REFUSED  new Function, 'qjs:std'              TypeError: import is not available: qjs:std
+REFUSED  globals deleted, 'qjs:std'           TypeError: import is not available: qjs:std
+REFUSED  static import './qjs:std'            TypeError: import is not available: ./qjs:std
+REFUSED  new Function, './qjs:std'            TypeError: import is not available: ./qjs:std
+REFUSED  globals deleted, './qjs:std'         TypeError: import is not available: ./qjs:std
+REFUSED  import as JSON                       TypeError: import is not available: qjs:std
+REFUSED  global std                           Error: no such global at <eval> (app.js:17:59)
+== bjson
+REFUSED  import('qjs:bjson')                  TypeError: import is not available: qjs:bjson
+REFUSED  import('./qjs:bjson')                TypeError: import is not available: ./qjs:bjson
+REFUSED  import('./x/../qjs:bjson')           TypeError: import is not available: ./x/../qjs:bjson
+REFUSED  import('/qjs:bjson')                 TypeError: import is not available: /qjs:bjson
+REFUSED  import('QJS:bjson')                  TypeError: import is not available: QJS:bjson
+REFUSED  import('qjs:bjson.js')               TypeError: import is not available: qjs:bjson.js
+REFUSED  import('bjson')                      TypeError: import is not available: bjson
+REFUSED  import('./bjson')                    TypeError: import is not available: ./bjson
+REFUSED  static import 'qjs:bjson'            TypeError: import is not available: qjs:bjson
+REFUSED  new Function, 'qjs:bjson'            TypeError: import is not available: qjs:bjson
+REFUSED  globals deleted, 'qjs:bjson'         TypeError: import is not available: qjs:bjson
+REFUSED  static import './qjs:bjson'          TypeError: import is not available: ./qjs:bjson
+REFUSED  new Function, './qjs:bjson'          TypeError: import is not available: ./qjs:bjson
+REFUSED  globals deleted, './qjs:bjson'       TypeError: import is not available: ./qjs:bjson
+REFUSED  import as JSON                       TypeError: import is not available: qjs:bjson
+REFUSED  global bjson                         Error: no such global at <eval> (app.js:17:61)
+== what the modules give, through the globals
+std.getenv of a variable that is set     error: ReferenceError: std is not defined at <eval> (app.js:1:8)
+std.getenviron                           error: ReferenceError: std is not defined at <eval> (app.js:1:16)
+std.loadFile /etc/passwd                 error: ReferenceError: std is not defined at <eval> (app.js:1:8)
+os.open /tmp/x for writing               error: ReferenceError: os is not defined at <eval> (app.js:1:8)
+bjson.read of supplied bytecode          error: ReferenceError: bjson is not defined at <eval> (app.js:1:176)
+the same bytes without the flag          error: ReferenceError: bjson is not defined at <eval> (app.js:1:176)
+bjson.read of a regex, no flag           error: ReferenceError: bjson is not defined at <eval> (app.js:1:9)
+== timers and Atomics
+typeof setTimeout                        undefined
+typeof setInterval                       undefined
+typeof clearTimeout                      undefined
+typeof clearInterval                     undefined
+typeof Atomics                           undefined
+== everything reachable from globalThis
+606 objects, import.meta has [url main]
+from the modules, by identity: []
+not in allowed-globals.txt: []
+RESULT PASS import check: 0 of 48 routes open, 0 of 5 timers and Atomics defined, 0 functions of the modules and 0 unknown objects reachable

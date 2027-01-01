@@ -114,6 +114,8 @@
       label: "API errors and strict JSON bodies"
     - page: system/connectors.md
       label: "Connectors"
+    - page: system/ai-models.md
+      label: "AI models and settings"
     - page: system/id-generation.md
       label: "Id generation (UUIDv7)"
     - page: workflows/outbox-relay-worker.md
@@ -207,6 +209,8 @@
             label: "Idempotency"
           - page: database/secret-store.md
             label: "Secrets and connectors"
+          - page: database/ai.md
+            label: "AI tables"
           - page: database/outbox.md
             label: "Outbox"
           - page: database/workflow-state.md
@@ -511,6 +515,9 @@
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
         label: "ADR-026 Apps platform"
+        children:
+          - page: adr/adr-026-e1.md
+            label: "E1: the engine's limits after the measurement"
       - page: adr/adr-027.md
         label: "ADR-027 Encrypted connections and the outage alert"
       - page: adr/adr-028.md
@@ -605,6 +612,8 @@
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s36.md
             label: "Workflows save their position"
+          - page: stories/s37.md
+            label: "Choose the AI model for a job"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md

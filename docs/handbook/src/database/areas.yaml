@@ -22,5 +22,7 @@ idempotency: [idempotency_keys]
 embedding: [embedding_client_registry, embedding_client]
 numbering: [record_counters, number_formats, number_format_versions, numbering_epochs]
 field-index: [record_index_fields, rfv_text, rfv_num, rfv_ts, rfv_bool]
+ai: [tenant_ai_settings, ai_model_config, agent_version, agent_run, agent_turn, agent_action, ai_suggestion,
+     agent_run_key, agent_payload]
 secret-store: [tenant_secret, tenant_secret_key, tenant_adapter]
 schema-backfill: [schema_backfills, schema_backfill_pending, schema_backfill_failures]
