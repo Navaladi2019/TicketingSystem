@@ -1,0 +1,59 @@
+name: nvda-probe
+on:
+  push:
+    branches: ['TICK-1729/nvda-probe']
+permissions:
+  contents: read
+jobs:
+  nvda:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: sdk/ts/.nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @nava/portal
+      - if: matrix.browser == 'firefox'
+        run: npx playwright install firefox
+        working-directory: portal
+      - name: NVDA, portable, silent voice
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\nvda"
+          Invoke-WebRequest https://github.com/nvaccess/nvda/releases/download/release-2026.3.3/nvda_2026.3.3.exe -OutFile "$env:RUNNER_TEMP\nvda.exe"
+          Get-AuthenticodeSignature "$env:RUNNER_TEMP\nvda.exe" | Format-List Status, SignerCertificate
+          Start-Process "$env:RUNNER_TEMP\nvda.exe" -ArgumentList "--create-portable-silent","--portable-path=$d" -Wait
+          New-Item -ItemType Directory -Force "$d\userConfig" | Out-Null
+          @"
+          schemaVersion = 13
+          [general]
+          showWelcomeDialogAtStartup = False
+          [update]
+          autoCheck = False
+          askedAllowUsageStats = True
+          [speech]
+          synth = silence
+          "@ | Out-File "$d\userConfig\nvda.ini" -Encoding utf8
+          Set-ItemProperty "HKCU:\Control Panel\Desktop" ForegroundLockTimeout 0
+          $log = "$env:RUNNER_TEMP\nvda.log"
+          "NVDA_LOG=$log" >> $env:GITHUB_ENV
+          Start-Process "$d\nvda.exe" -ArgumentList "--log-file=$log","--log-level=12","--disable-addons"
+          Start-Sleep 15
+          Get-Process nvda | Format-Table Id, ProcessName, MainWindowTitle
+          Get-Content $log -Tail 20
+      - name: Guest path
+        shell: bash
+        working-directory: portal
+        run: npx playwright test -c nvda.config.ts --project ${{ matrix.browser }}
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nvda-${{ matrix.browser }}
+          path: ${{ runner.temp }}/nvda.log
