@@ -1,0 +1,21 @@
+meta {
+  name: S88K.46 Check 4: the second administrator retries it: refused
+  type: http
+  seq: 46
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}:retry
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s88k_admin2_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('already_retried', 409);
+}

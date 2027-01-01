@@ -2550,7 +2550,7 @@ def s89():
     run = "{{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}"
     unknown = "{{core_url}}/api/v1/workflow-runs/00000000-0000-4000-8000-000000000000"
     key = lambda k: {"Idempotency-Key": "tick1958-s89-{{s89_run}}-" + k}
-    # Starts for this folder's own ticket only, then waits until somebody saves it.
+    # Starts for this folder's own two tickets only, then waits until somebody saves it.
     body = {"format": "nava.workflow/v1",
             "trigger": {"on": "record.created", "entity": "incident",
                         "when": {"field": {"path": "/short_description", "op": "eq", "value": "S89 {{s89_run}}"}}},
@@ -2563,7 +2563,7 @@ def s89():
     admin, alice = "admin_a_token", "alice_token"
     return {
         "dir": "S89", "name": "S89 a ticket's workflow runs",
-        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it. Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
+        "desc": "Story S89, TICK-1677 (ADR-024 D6-D8, D11; TICK-1958): the workflow runs of a ticket, one run with its steps, and stopping it; the refusals of a retry (S88, ADR-024 D9; TICK-1968); and the board (S88; TICK-1969). Needs `tools/seed.sh` and a running nava-worker. The workflow's key is new in every pass and it is switched off at the end, so the folder runs again on the same stack. Field masks, an auditor's view, tenant B, a failed run, paging and a stop that meets a writing step are asserted in CI (`internal/server/workflowruns_integration_test.go`, `workflowrunstop_integration_test.go`).",
         "items": [
             token("S89.1 Sign in as admin@tenant-a", "admin_a_username", "admin_a_password", "admin_a_token",
                   extra="bru.setVar('s89_run', Math.random().toString(16).slice(2, 10));"),
@@ -2571,8 +2571,8 @@ def s89():
             r("Publish a workflow that waits for a change: 201", "POST", flow + "/versions", auth=admin, headers=key("flow"), body=body, tests="N.status(201);"),
             r("The admin raises the ticket that starts it: 201", "POST", recs, auth=admin, headers=key("ticket"),
               body={"data": {"short_description": "S89 {{s89_run}}"}}, tests="N.status(201);\nbru.setVar('s89_ticket', N.json().id);"),
-            r("Alice raises a ticket: 201", "POST", recs, auth=alice, headers=key("alice"),
-              body={"data": {"short_description": "S89 {{s89_run}} Alice"}}, tests="N.status(201);\nbru.setVar('s89_alice', N.json().id);"),
+            r("Alice raises a ticket that starts it too: 201", "POST", recs, auth=alice, headers=key("alice"),
+              body={"data": {"short_description": "S89 {{s89_run}}"}}, tests="N.status(201);\nbru.setVar('s89_alice', N.json().id);"),
             r("The ticket's runs: 200, the run is waiting", "GET", runs + "?limit=100", auth=admin,
               desc="Waits up to 90 s for the worker. Other folders' workflows may also have started on this ticket.",
               pre=kits_s90.LOAD_PRE + "await K.until('GET', '/records/incident/{{s89_ticket}}/runs?limit=100', b => b.items.some(i => i.workflow.key === 's89_' + bru.getVar('s89_run') && i.state === 'waiting'));",
@@ -2619,6 +2619,35 @@ bru.setVar('s89_ended', b.ended_at);"""),
             r("The same stop again: 200, the first answer", "POST", run + ":stop", auth=admin, headers=key("s4"),
               tests="N.status(200);\ntest('the first answer', () => expect(N.json().ended_at).to.eql(bru.getVar('s89_ended')));"),
             r("Stop it with a new key: 409", "POST", run + ":stop", auth=admin, headers=key("s5"), tests="N.problem('run_closed', 409);"),
+            r("Retry without an Idempotency-Key: 400", "POST", run + ":retry", auth=admin, tests="N.problem('validation_failed', 400);"),
+            r("Alice retries the run: 403", "POST", run + ":retry", auth=alice, headers=key("r1"), tests="N.problem('forbidden', 403);"),
+            r("Retry without a token: 401", "POST", run + ":retry", headers=key("r2"), tests=anon),
+            r("Retry a run that does not exist: 404", "POST", unknown + ":retry", auth=admin, headers=key("r3"), tests=kits_s90.NO_404),
+            r("Retry the stopped run: 409", "POST", run + ":retry", auth=admin, headers=key("r4"),
+              desc="Only a run that failed can be retried (S88, TICK-1968).", tests="N.problem('not_retryable', 409);"),
+            r("The workflow's board: 200, the run of Alice's ticket is at the step", "GET", flow + "/board", auth=admin,
+              desc="The numbers of S88's board (TICK-1969). Waits up to 90 s for the worker.",
+              pre=kits_s90.LOAD_PRE + "await K.until('GET', '/workflow-definitions/s89_{{s89_run}}/board', b => b.steps.some(s => s.key === 'hold' && s.runs.count === 1));",
+              tests="""N.status(200);
+const b = N.json();
+const hold = b.steps.find(s => s.key === 'hold');
+test('one open run at hold, none failed, and the stopped run is not counted', () => {
+  expect(hold.runs).to.eql({ count: 1, not_all_counted: false });
+  expect(b.failed).to.eql({ count: 0, not_all_counted: false });
+  expect(b.workflow.current_version).to.eql(1);
+});
+bru.setVar('s89_hold', hold.id);"""),
+            r("The runs at that step: 200, one card", "GET", flow + "/board?runs={{s89_hold}}", auth=admin,
+              tests="""N.status(200);
+const b = N.json();
+test('the run of the ticket Alice raised', () => {
+  expect(b.items.map(i => [i.record.id, i.state])).to.eql([[bru.getVar('s89_alice'), 'waiting']]);
+  expect(b.next_cursor).to.eql(undefined);
+});"""),
+            r("The board with an unknown entry: 400", "GET", flow + "/board?runs=waiting", auth=admin, tests="N.problem('validation_failed', 400);"),
+            r("Alice opens the board: 403", "GET", flow + "/board", auth=alice, desc="She is neither administrator nor auditor.", tests="N.problem('forbidden', 403);"),
+            r("The board without a token: 401", "GET", flow + "/board", tests=anon),
+            r("The board of a workflow that does not exist: 404", "GET", "{{core_url}}/api/v1/workflow-definitions/s89_{{s89_run}}_none/board", auth=admin, tests=kits_s90.NO_404),
             r("Switch the workflow off: 200", "PUT", flow + "/state", auth=admin, headers=key("off"), body={"enabled": False},
               desc="So that nothing starts it after this folder.", tests="N.status(200);"),
         ],
@@ -7852,7 +7881,15 @@ def s89_kit():
     return kits_s89.s89_kit(req, token)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s37, s89, s89_kit, s90, s90_kit, s80, s50, s54, x6, late]
+# S88's acceptance checks (TICK-1971): docs/acceptance/guide/build/kits_s88.py.
+import kits_s88  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s88_kit():
+    return kits_s88.s88_kit(req, token)
+
+
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s88_kit, s37, s89, s89_kit, s90, s90_kit, s80, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -7880,7 +7917,7 @@ ENV = [
     # S18 kit (TICK-677): docs/acceptance/S18/tools/kit.mjs admin-b seeds this user.
     ("admin_b_username", "admin@tenant-b.test"),
     ("admin_b_password", "dev-only-admin-b"),
-    # S90 and S89 kits (TICK-1885, TICK-1959): docs/acceptance/S53/tools/setup.mjs users seeds these.
+    # S90, S89 and S88 kits (TICK-1885, TICK-1959, TICK-1971): docs/acceptance/S53/tools/setup.mjs users seeds these.
     ("admin2_a_username", "admin2@tenant-a.test"),
     ("admin2_a_password", "dev-only-admin2"),
     ("hr_a_username", "hr@tenant-a.test"),

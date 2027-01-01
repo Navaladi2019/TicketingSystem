@@ -207,6 +207,10 @@ const (
 	AIRoleTaken              Code = "ai_role_taken"
 	// ADR-024 D11 (TICK-1958): stopping a workflow run that has ended.
 	RunClosed Code = "run_closed"
+	// ADR-024 D9 (TICK-1968): retrying a failed workflow run.
+	NotRetryable   Code = "not_retryable"
+	AlreadyRetried Code = "already_retried"
+	WorkflowOff    Code = "workflow_off"
 )
 
 // Codes lists every Code constant.
@@ -235,7 +239,7 @@ func Codes() []Code {
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
 		UnknownAIRole, UnknownRegion, RegionNotAllowed, UnknownInstallationModel, PriceNotAllowed, AIModelURLRefused, AIModelInvalid, AISettingsInvalid, AIRoleTaken,
-		RunClosed,
+		RunClosed, NotRetryable, AlreadyRetried, WorkflowOff,
 	}
 }
 

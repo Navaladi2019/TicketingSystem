@@ -536,3 +536,15 @@ codes:
     status: 409
     title: Run already ended
     detail: This workflow run had already ended. Nothing was changed.
+  - code: not_retryable
+    status: 409
+    title: Run can't be retried
+    detail: This workflow run can't be retried. Nothing was started.
+  - code: already_retried
+    status: 409
+    title: Run already retried
+    detail: This workflow run has already been retried. Nothing was started.
+  - code: workflow_off
+    status: 409
+    title: Workflow is switched off
+    detail: The workflow is switched off, so the run can't be retried. Nothing was started.

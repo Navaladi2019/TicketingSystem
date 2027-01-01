@@ -2,8 +2,9 @@
 type: adr-amendment
 id: ADR-024-A2
 title: "Amendment A2 to ADR-024: one page with all workflow activity on a ticket, and the workflow's name in the ticket's history"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-1994)
 issue: TICK-1994
 rfc: "RFC-065 revision 1 (docs/adr/ADR-024/A2/rfc/RFC-065-all-workflow-activity-on-a-ticket.md; revision 0 in rfc/rev-0/)"
 supersedes: none
@@ -15,20 +16,21 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, no
 
 # ADR-024 amendment A2: all workflow activity on a ticket
 
-**Status: PROPOSED, 2027-01-01.** No blocking point is open. Nothing is built; story S121 builds it.
+**Status: ACCEPTED, 2027-01-01,** by the Solution Architect, after one revision, the reviewers' approval, the CTO's rulings and the comprehension check. Nothing is built; story S121 builds it.
 
 > **Invariants source.** The project description is empty, so the check against its invariants is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: all hold ([below](#invariants)).
 
-**What changes:** a ticket gets one page with everything that workflows (series of automatic steps) did on it. The ticket's history also names the workflow that made a change.
+**What changes:** a ticket gets one page with what workflows (series of automatic steps) did on it, as far as the reader may see it. The ticket's history also names the workflow that made a change.
 **Why:** today an administrator has to open each workflow run on its own. Nothing shows how several workflows on one ticket fit together, and the history says only that "a workflow" changed a field.
 **What you'll see when it's done:** as an administrator, open a ticket, choose "See all activity" on its Workflows card, and read on one page which workflows ran, their steps with times, what each one changed, which one started which, and what is running, waiting or failed now, with Stop and Retry.
 
 **Codes used below:**
 - **[ADR-024](ADR-024-workflow-builder-and-run-view.md)** = the workflow builder and run view. **D6** = its step log, **D8** = who sees what, **D11** = what the audit log leaves out. **[E4](ADR-024-E4-a-failed-run-hides-the-choice.md)** = its erratum on failed and retried runs; **E4-7** = what a retried run shows. **[ADR-019-E3](ADR-019-E3-refused-action-and-rules-reads.md)** = the erratum that says which fields `action` and `rules` steps read. **A2-*n*** = a decision here, **A2-R*n*** a risk, **A2-T*n*** a test. **AR-…** = a row in the [accepted-risks register](../security/accepted-risks.md).
-- **S121** = the story that builds this. **S38**, **S40** = AI steps and AI triage. **S88** = the board, Retry and the run diagram (built, not merged). **S89** = the Workflows card and the run page (delivered). **SP-3** = the storage test of ADR-024.
+- **S121** = the story that builds this. **S38**, **S40** = AI steps and AI triage. **S88** = the board, Retry and the run diagram (delivered 2027-01-01). **S89** = the Workflows card and the run page (delivered). **SP-3** = the storage test of ADR-024.
 - **Run** = one execution of a workflow for one ticket. **Definition** = the workflow as drawn; each publish makes a **version**. **Starters** = the runs that led to a run, topmost first. **Retry** = a new run that goes on where a failed one stopped.
 - **Mask** = the fields a reader may not see. **Policy test** = a workflow decision that asks one of the customer's access rules, such as "may the requester edit this ticket?". **Hidden choice** = a step or trigger that depends on a field hidden from the reader. **Hidden run** = one that D8 leaves out completely.
-- **`workflow_ref`** = the table with one row per run. **Write key** = a row in `record_write_keys` that stops the same change from being saved twice. **Link** = what we add to it: which run and step made the change. **Audit entry** = a row of `audit_log`, from which the ticket's history is built.
+- **`action` step** = a step that runs one of the customer's named actions, such as "Assign to person"; **`rules` step** = one that picks such an action from a table of rules. **`on_rejected`** = the path a step takes when its change is refused. All three depend on the whole ticket.
+- **`workflow_ref`** = the table with one row per run; its key `outbox_id` is the run's id. **`AfterLock`** = the check, inside the save, that the run is still open; it locks the run's row. **Write key** = a row in `record_write_keys` that stops the same change from being saved twice. **Link** = what we add to it: which run and step made the change. **Audit entry** = a row of `audit_log`, from which the ticket's history is built.
 
 ## Decision
 
@@ -38,9 +40,9 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, no
 | **A2-2 · link a run to its starter** | New nullable column `workflow_ref.starter_run_id`, written when the run is booked (`insertRefSQL`). A retry copies it from the failed run, with the starters | Tells two runs of the same workflow apart. Without the copy, a retry would lose its starter once the failed run is deleted |
 | **A2-3 · who sees a link** | [One rule](#who-sees-a-link-a2-3): only readers from whom nothing in the acting run's workflow is hidden, and, for a change, only if they can see some of it | A list of changes would otherwise show which way a hidden choice went |
 | **A2-3b · policy tests** (amends D8) | A policy test is a hidden choice for everyone with **any** hidden field, [everywhere](#policy-tests-a2-3b): links, run page, card, board, Retry and `draft:check` | Access rules can be edited after the run. Judging an old run by today's rules can open what was hidden |
-| **A2-4 · the history names the workflow** | For all staff, by the same rule. Tenant admins and auditors also get the step and the run. The person who raised the ticket and outside users get nothing new | It is where people look first |
+| **A2-4 · the history names the workflow** | For all staff, by the same rule. Tenant admins and auditors also get the step and the run. The person who raised the ticket (unless they are an admin or auditor) and outside users (people outside the customer's company) get nothing new | It is where people look first |
 | **A2-5 · who opens the page** | Tenant admins and auditors who can read the ticket, as for the run page | Under D8 other staff see no steps. They keep the card |
-| **A2-6 · API** | Two existing calls grow; no new one. [Detail](#api-a2-6) | Paging, hiding and masking stay in the code that does them today |
+| **A2-6 · API** | Two existing calls get a new parameter, and a run's own page one new field; no new call. [Detail](#api-a2-6) | Paging, hiding and masking stay in the code that does them today |
 | **A2-7 · how long** | Runs and their steps: 30 days after they end, as now. Links: as long as the ticket | [Cost](#what-it-costs) |
 | **A2-8 · refresh** | Every 30 seconds while a run **shown** is open, and when the window gets the focus. No push | The console's existing rule. The pace depends on nothing hidden |
 | **A2-9 · a new page** | `/admin/records/{entity}/{id}/workflow-activity`, linked from the card. The run page stays | The card is too small for steps; the run page is about one run |
@@ -104,7 +106,7 @@ LEFT JOIN workflow_ref r ON r.tenant_id = k.tenant_id AND r.outbox_id = k.run_id
 
 ### Who sees a link (A2-3)
 
-D8 and E4 decide, unchanged except for A2-3b, which runs, steps, results, times and failures a reader sees. Links follow this rule:
+D8 and E4 decide, unchanged except for A2-3b, which runs, steps, results, times and failures a reader sees. **In short:** a run is left out completely if its trigger, or a step of a run above it, is hidden or is itself a hidden choice. Otherwise the run is listed, and only the steps and the result behind a hidden choice are hidden. A failed run's page ends before that choice, and a retried run shows no steps. Links follow this rule:
 
 > Let R be the run that made the change, or that started the other run. The link is shown to a reader only if all of these hold:
 > 1. the reader is staff who can read the ticket, and either didn't raise it or is a tenant admin or auditor;
@@ -192,14 +194,16 @@ This section is enough to start the Stitch design. Reuse the parts of the run pa
 | **Times** | Started; Ended only if the API gives it. Duration only if both are there |
 | **Started by** | What the run page shows *(exists)*: "{type} created", "{type} updated", "A date on the record", "Retry", "Another workflow". **New:** if `started_by_run` is given, "Started by {workflow}, step {step}". It links to that run's card, or to its run page if the card isn't loaded yet. Plain text if that run was deleted |
 | **Steps** | In order, with time, type and way out, as on the run page *(exists)*. Steps passed in one go have the same time |
-| **Changes** | Under the step that made them: "Priority: Low → High", one line per field, in the history's format. If the card has no such step: at its end, under "Other changes by this run" |
+| **Changes** | Under the step that made them: "Priority: Low → High", one line per field, in the history's format. If the card has no such step, as in a run from before steps were recorded: at its end, under "Other changes by this run" |
 | **Runs it started** | Under the step that started them: "Started {workflow}", linking up to that card. Only runs that are on the page and name this run |
 | **Failure** | Step and reason, or "It failed at a step you can't see." *(exists)* |
 | **Actions** | "Stop run" on an open run and "Retry" on a failed one, where the API allows it, with the existing dialogs. "Open run" leads to the run page with its diagram |
 
 **Grouping.** The order stays by start time. Runs that belong together (started or retried) are marked, for example by a line or a label. Don't nest them: chains can be 8 runs long, and a phone has no room. A started run is always newer, so it stands **above** its starter.
 
-**Retries.** Two cards. The new one says "Retry of the run from {time}"; the failed one says "It was retried on {time}." with "View the retry" *(comes with S88)*. A change that the failed run saved stays on its card.
+**Loading the changes.** The page reads the history, newest first, page by page, back to the start of the oldest run shown. Cards appear at once; their changes follow. "Show more" reads on. On the last page of runs it reads the rest, for "Older changes". A change whose run isn't loaded yet isn't shown until it is.
+
+**Retries.** Two cards. The new one says "Retry of the run from {time}"; the failed one says "It was retried on {time}." with "View the retry" *(exists)*. A change that the failed run saved stays on its card.
 
 **States**
 
@@ -212,11 +216,11 @@ This section is enough to start the Stitch design. Reuse the parts of the run pa
 | A refresh fails | What is shown stays, with "We couldn't refresh this page. Last updated {time}." |
 | No runs, no older changes | "No workflow runs to show." Also if all runs are hidden, so nothing else may be said |
 | No runs, older changes | The same sentence, then "Older changes" |
-| Over 500 history entries | Runs and steps, and above them "This ticket has too many changes to show them here." No "Older changes" |
+| Over 500 history entries | Runs and steps, and above them "This ticket has too many changes to show them here. Use the audit log." with a link to it. The history says the same today. No "Older changes" |
 | Hidden steps in a run | "Further steps hidden. They depend on information you can't see." *(exists)*. **Nothing about missing changes or links**, on the card or elsewhere |
 | A step that changed only hidden fields | The step alone, like a step that changed nothing |
 | A run from before steps were recorded | "Earlier steps not recorded." *(exists)* |
-| A retry that has just started | "The new run is starting. Its steps appear here in a few seconds." *(comes with S88)* |
+| A retry that has just started | "The new run is starting. Its steps appear here in a few seconds." *(exists)* |
 | Needs attention, or on hold | The run page's notices *(exist)* |
 | No access, or no such ticket | The console's usual 403 and 404 pages, also if access ends while the page is open |
 
@@ -284,14 +288,14 @@ All are reads: nothing to replay, and nothing to refuse without writing.
 **Not tested yet:**
 - **Point 4 of the rule** (a change of only hidden fields stays unnamed). Its API doesn't exist yet. A2-T7 has to prove it.
 - **Both budgets,** 150 ms and 200 ms.
-- The new insert on the full schema with row security, and everything together with S88 and S38 as merged.
+- The new insert on the full schema with row security, and everything together with S88 and S38 as merged (S88 changed nothing in `internal/workflow/visibility`).
 
 ## Sequence
 
 | # | Task in S121 | Role | After |
 |---|---|---|---|
 | 1 | Stitch design: page, history entry, link on the card | UX Design Lead | – |
-| 2 | **The stricter policy tests (A2-3b), first.** Then the four migrations and the writes of both links (A2-T1, T1b, T2, T8, T9, and the unit test of A2-T3) | Backend | S88 and S38 merged |
+| 2 | **The stricter policy tests (A2-3b), first.** Then the four migrations and the writes of both links (A2-T1, T1b, T2, T8, T9, and the unit test of A2-T3) | Backend | S38 merged (S88 is) |
 | 3 | The rule and both API calls (A2-T3 to T7, T8b) | Backend | 2 |
 | 4 | The page and the history entry (A2-T10) | Frontend | 1, and the API contract of 3 |
 | 5 | Acceptance kit, with the timed run in the owner's slot | QA | 3, 4 |
@@ -340,7 +344,7 @@ They are in the [register](../security/accepted-risks.md) as AR-TICK-1994-01 to 
 
 **Dissent:** none left. The Technical Architect proposed filtering the history by the stored link; the CTO ruled for Security's `source` filter.
 
-**Different from RFC-065 revision 1:** A2-3b moves from task 3 to the first code task (the CTO's condition); the two wording fixes on migrations; A2-R3 also names `action` and `rules` steps, which ADR-019-E3 made hidden choices for anyone with a hidden field; the page section is longer, and its empty state no longer says that no workflow has run, because hidden ones may have.
+**Different from RFC-065 revision 1:** A2-3b moves from task 3 to the first code task (the CTO's condition); the two wording fixes on migrations; A2-R3 also names `action` and `rules` steps, which ADR-019-E3 makes hidden choices (S81 builds them) for anyone with a hidden field; the page section is longer, and its empty state no longer says that no workflow has run, because hidden ones may have.
 
 ## Competitive Gate (ADR-008)
 

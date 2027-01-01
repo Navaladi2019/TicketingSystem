@@ -27,9 +27,41 @@ A start of `nava.interpreter` goes through `cascade.ClaimStart` and
 **The start of a retried run** (ADR-024 D9, TICK-1884) is such a row with a
 third payload key, `start_step`: one step id. `ValidateKindPayload` accepts it,
 so the relay sends the row; it moves the step into `RunInput.Refs`
-(`SplitRetryStart`). Every `Enqueue` function refuses it: S88 adds an entry point
-of its own. No such row may exist before every relay and worker runs this release
+(`SplitRetryStart`). It has an entry point of its own, and every other `Enqueue`
+function refuses the key. No such row may exist before every relay and worker runs this release
 ([why](workflow-interpreter.md#the-start-of-a-retried-run-adr-024-d9-tick-1884)).
+
+### EnqueueRetryStart (TICK-1968)
+
+`cascade.ClaimRetryStart(ctx, tx, failedRun)`, then
+`outbox.EnqueueRetryStart(ctx, tx, claim)`, both in one tenant transaction. Only
+`internal/server/workflowrunretry.go`, the route `POST /workflow-runs/{id}:retry`,
+may use the claim (`TestClaimRetryStartOnlyInItsRoute`).
+
+```mermaid
+flowchart TD
+  C["ClaimRetryStart: find the run's record"] -->|no such run in the tenant| X0[ErrRecordNotFound]
+  C --> L["lock the record, FOR UPDATE"]
+  L --> R["a new statement: read the run, its workflow, a run that retries it"]
+  R -->|not failed, loop_limit, or step, definition or version unknown| X1[ErrNotRetryable]
+  R -->|another run retries it| X2[ErrAlreadyRetried]
+  R -->|workflow switched off| X3[ErrWorkflowOff]
+  R --> K["cascade_start under a new origin, depth 0"]
+  K --> E["EnqueueRetryStart: outbox, workflow_ref, workflow_cause"]
+  E -->|unique index workflow_ref_retry_of| X2
+```
+
+| Value of the new run | Where it comes from |
+| --- | --- |
+| definition, version, record, chain of starters | the failed run; a chain that is NULL ("not recorded") stays NULL |
+| `start_step` and `start_step_id` | the failed step; or, if the failed walk had saved its position, the step it saved (ADR-024-E3 E3-5) |
+| `retry_of` | the failed run |
+| `write_key_run_id` | the failed run; or, if that was a retry that failed at the step it started at, the failed run's own `write_key_run_id` |
+| origin, depth | a new UUIDv7, 0: a person asked for it, so a new loop count begins. The audit entry keeps the old origin |
+
+The read comes after the lock and in a statement of its own, so the second of two
+retries sees the first. The failed run's row is not locked: a closed run no longer
+changes.
 
 ## Seal start rows: EnqueueSeal (PLAN-005 C5, ADR-001 A6.3)
 

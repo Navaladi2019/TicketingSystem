@@ -31,5 +31,5 @@ export function RunsSampleDraftRoute() {
 
 export function RunDraftRoute() {
   const { id } = useParams({ strict: false }) as { id: string }
-  return <RunPage key={id} client={runs()} runId={id} />
+  return <RunPage key={id} client={runs()} runId={id} runPath={runPath} />
 }

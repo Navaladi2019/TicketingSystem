@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-024-A2 · issue TICK-1994 · from RFC-065 · changes ADR-024 · if this page and the amendment disagree, the amendment wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-024-A2 · issue TICK-1994 · from RFC-065 · changes ADR-024 · if this page and the amendment disagree, the amendment wins</span>
 
 <h1>One page with everything that workflows did on a ticket</h1>
 
@@ -32,9 +32,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket, such as "set the category, wait two days, then assign it to someone". An administrator should see on one page what all workflows did on a ticket, and whether one is stuck.</dd>
 <dt>Today</dt><dd>Each time a workflow runs, that run has a page of its own. If several workflows worked on a ticket, the administrator opens them one by one and puts the story together. The ticket's history only says "a workflow changed the priority", not which one.</dd>
-<dt>What's new</dt><dd>A new page per ticket lists every run, newest first: its steps with times, what each step changed, which workflow started which, and what is running, waiting or failed, with buttons to stop it or try again. The ticket's history also names the workflow behind a change.</dd>
-<dt>Who is affected</dt><dd>Administrators and auditors (people who may look but not change) get the page. All staff see the names in the history. The person who raised the ticket, and people outside the customer's company, see nothing new. All of this stays inside one customer: no customer sees another's data.</dd>
-<dt>Risks</dt><dd>Some fields, such as a salary, are hidden from some administrators. A list of changes could give away what a workflow decided about such a field. So whoever may not see everything that a workflow looks at isn't told what it changed. They see less, and a change without a name can tell them that something is hidden. It doesn't tell them what.</dd>
+<dt>What's new</dt><dd>A new page per ticket lists its runs, newest first, as far as the reader may see them: its steps with times, what each step changed, which workflow started which, and what is running, waiting or failed, with buttons to stop it or try again. The ticket's history also names the workflow behind a change.</dd>
+<dt>Who is affected</dt><dd>Administrators and auditors (people who may look but not change) get the page. All staff see the names in the history, unless the workflow uses a field that is hidden from them. The person who raised the ticket (unless they are an administrator or auditor), and people outside the customer's company, see nothing new. All of this stays inside one customer: no customer sees another's data.</dd>
+<dt>Risks</dt><dd>Some fields, such as a salary, are hidden from some administrators. A list of changes could give away what a workflow decided about such a field. So whoever may not see everything that a workflow looks at isn't told what it changed. <strong>This is a real limit for an administrator from whom even one field is hidden:</strong> for many workflows they won't see what was changed or which workflow started which, for example for every workflow with a step done by artificial intelligence, because such a step reads the whole ticket. Some runs are left out completely. They need a colleague who may see every field. A change without a name can also tell them that something is hidden, but not what.</dd>
 <dt>How we'll know it worked</dt><dd>A test runs the same workflow on two tickets that differ only in a hidden field. An administrator who may not see that field must get no workflow names on either ticket. One who may see it must get them on both.</dd>
 </dl>
 
@@ -45,7 +45,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>The steps of each run</td><td class="good">Yes, until 30 days after the run ends</td></tr>
 <tr><td>What each run changed</td><td class="bad">Only in part. It is wrong for a run that was tried again, and of no use once the run is deleted</td></tr>
 <tr><td>Which run started which</td><td class="bad">Only in part. We know the workflow, not which of its runs</td></tr>
-<tr><td>What is running, waiting or failed, with Stop and Retry</td><td class="good">Yes. Retry is built and about to be released</td></tr></table>
+<tr><td>What is running, waiting or failed, with Stop and Retry</td><td class="good">Yes</td></tr></table>
 <p>So most of the page is a new view of what we have. Two facts must be stored from now on. They can't be added for changes made before.</p>
 
 <h2>3. What the page shows</h2>
@@ -98,7 +98,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Speed: at most 0.15 seconds for the runs and 0.2 for the history, on a ticket with 1,000 runs</td><td class="bad">Not measured yet. It needs a time slot on the owner's computer</td></tr></table>
 
 <h2>9. What happens next</h2>
-<p>If this is accepted, it becomes one normal story with six tasks: the screen design, two tasks for the database and the program behind the page, the page itself, the final check with the speed test, and the handbook. The screen design can start right away. The programming waits for two stories that are nearly done: Retry, and AI steps in workflows.</p>
+<p>It becomes one normal story with six tasks: the screen design, two tasks for the database and the program behind the page, the page itself, the final check with the speed test, and the handbook. The screen design can start right away. The programming waits for one story that is still being built: AI steps in workflows.</p>
 <p class="src">Full text with all rules and tests: <a href="ADR-024-A2-all-workflow-activity-on-a-ticket.md">ADR-024-A2</a>. The proposal, the reviews and the trials are under <code>docs/adr/ADR-024/A2/</code>.</p>
 
 </main></body></html>
