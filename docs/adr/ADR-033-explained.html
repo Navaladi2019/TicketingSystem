@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-033 explained: files on tickets</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--acc)}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style></head><body><main>
+<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-033 · issue TICK-1998 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<h1>Files on tickets</h1>
+<blockquote><strong>The decision.</strong> People can attach files to tickets and comments. Every file goes through our own program, is checked for viruses before anyone can open it, and is kept on our own machines. Limits are set up so that a company's customers can't learn from them that staff-only files exist.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>People should be able to add a screenshot, a contract or an identity document to a ticket. Only those who may see it should be able to open it.</td></tr>
+<tr><td><strong>Today</strong></td><td>The product can't store files. They have to travel some other way, outside the ticket, and the product can't check who sees them.</td></tr>
+<tr><td><strong>What's new</strong></td><td>A file is added in the ticket, shows "Being checked", and then gets a download button. Our program checks the person's right to see it on every download, so a right that was removed counts at once. We expect this to hold because there is no second way to a file: the place where files are kept can't be reached from the internet.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Staff</strong> and <strong>our clients' own customers</strong> can add and open files. Customers never see, or see counted, a file on a staff-only note. <strong>Our operations team</strong> runs two more programs: one keeps the files, one checks them for viruses. <strong>Companies that don't switch it on</strong> notice nothing.</td></tr>
+<tr><td><strong>Risks</strong></td><td>A virus checker finds only what is known, so a very new virus can pass. Files are kept on one machine only, so a broken disk loses what came in since the last backup. That is also true of our database today.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Before we build the upload and download, we measure whether many uploads and downloads at once slow down the creation of tickets. While we build, tests try to open files without the right to, and must fail each time. At the end, someone adds a harmless test file that every virus checker must recognise, and nobody can open it.</td></tr>
+</table>
+
+<h2>2. Adding a file</h2>
+<figure>
+<svg viewBox="0 0 800 215" role="img" aria-label="A person adds a file. Our program checks access and limits, the file is stored closed, a checker looks at it. If clean it opens, otherwise it stays closed."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="55" width="170" height="85" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="90.0" y="79" font-weight="600">1. Add a file</text><text x="90.0" y="99">to a ticket or</text><text x="90.0" y="117">a comment</text><path d="M175,97 L203,97" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="205" y="55" width="170" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="290.0" y="79" font-weight="600">2. May you?</text><text x="290.0" y="99">access and limits,</text><text x="290.0" y="117">before any data</text><path d="M375,97 L403,97" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="405" y="55" width="170" height="85" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="490.0" y="79" font-weight="600">3. Virus check</text><text x="490.0" y="99">“Being checked”,</text><text x="490.0" y="117">nobody can open it</text><path d="M575,80 L618,52" stroke="#59636e" fill="none" marker-end="url(#a)"/><path d="M575,115 L618,148" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="620" y="10" width="175" height="80" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="707.5" y="34" font-weight="600">Clean</text><text x="707.5" y="54">download button</text><text x="707.5" y="72">appears</text><rect x="620" y="115" width="175" height="80" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="707.5" y="139" font-weight="600">Anything else</text><text x="707.5" y="159">stays closed for</text><text x="707.5" y="177">everyone</text></g></svg>
+<figcaption>If the checker is down, files wait and stay closed. They aren't lost.</figcaption>
+</figure>
+<p><strong>Compressed files (ZIP) get extra care.</strong> Our tests showed that the virus checker misses some of what is inside them. So our program opens them itself and has every file inside checked. Some are built to use up a computer's memory. Our program counts what is inside first, and refuses such a file before opening it.</p>
+
+<h2>3. Opening a file</h2>
+<figure>
+<svg viewBox="0 0 800 150" role="img" aria-label="On download our program checks access, writes a log entry, and compares each piece of the file with its fingerprint before sending it."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="20" width="180" height="100" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="95.0" y="44" font-weight="600">Access check</text><text x="95.0" y="64">may this person</text><text x="95.0" y="82">see this file now?</text><path d="M185,70 L208,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="210" y="20" width="180" height="100" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="300.0" y="44" font-weight="600">Log entry</text><text x="300.0" y="64">who, which file;</text><text x="300.0" y="82">no entry, no file</text><path d="M390,70 L413,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="415" y="20" width="180" height="100" rx="8" fill="#fff8c5" stroke="#9a6700"/><text x="505.0" y="44" font-weight="600">Fingerprint check</text><text x="505.0" y="64">is this piece exactly</text><text x="505.0" y="82">what was uploaded?</text><path d="M595,70 L618,70" stroke="#59636e" fill="none" marker-end="url(#a)"/><rect x="620" y="20" width="175" height="100" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="707.5" y="44" font-weight="600">Send the piece</text><text x="707.5" y="64">then check the</text><text x="707.5" y="82">next one</text></g></svg>
+<figcaption>If the file store returns the wrong file, by mistake or after a break-in, none of it is sent.</figcaption>
+</figure>
+
+<h2>4. Limits that give nothing away</h2>
+<p>A file can be 25 MB. There are also limits per ticket, per day and in total. A limit can betray a secret: if staff files used up a customer's room, a refusal would tell that customer that hidden files exist. So staff and customers have separate limits.</p>
+<p><strong>The daily limit has its own reason.</strong> A court or an authority can order that a company's data is kept. Then deleted files must stay on the disk, and users must not notice. All companies share that disk.</p>
+<figure>
+<svg viewBox="0 0 800 175" role="img" aria-label="Two days of uploads under a hold. Each day stops at the daily limit even if files are deleted."><defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#59636e"/></marker></defs><g font-family="Segoe UI,Arial,sans-serif" font-size="13" text-anchor="middle" fill="#1f2328"><rect x="5" y="15" width="240" height="140" rx="8" fill="#ffebe9" stroke="#cf222e"/><text x="125.0" y="39" font-weight="600">Without a daily limit</text><text x="125.0" y="59">upload, delete, upload, delete …</text><text x="125.0" y="77">each delete makes room again</text><text x="125.0" y="95">kept files pile up</text><text x="125.0" y="113">until the shared disk is full</text><rect x="280" y="15" width="240" height="140" rx="8" fill="#dafbe1" stroke="#1a7f37"/><text x="400.0" y="39" font-weight="600">With the daily limit</text><text x="400.0" y="59">upload, delete, upload, delete …</text><text x="400.0" y="77">deleting gives nothing back</text><text x="400.0" y="95">at most 12 GiB a day</text><text x="400.0" y="113">then: “try again tomorrow”</text><rect x="555" y="15" width="240" height="140" rx="8" fill="#f6f8fa" stroke="#59636e"/><text x="675.0" y="39" font-weight="600">What users notice</text><text x="675.0" y="59">the same answers, whether or</text><text x="675.0" y="77">not the company is under</text><text x="675.0" y="95">such an order</text></g></svg>
+<figcaption>1 GiB is about a thousand photos of 1 MB. The 12 GiB are 10 for staff and 2 for the company's own customers.</figcaption>
+</figure>
+
+<h2>5. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Verdict</th></tr>
+<tr><td>Every file goes through our program</td><td><span class="good">Chosen.</span> The right to see it is checked every time</td></tr>
+<tr><td>A link that works by itself for a minute</td><td><span class="bad">Rejected.</span> Whoever gets the link can use it, even if they may not see the file. Our original plan named this option; the security review rules it out</td></tr>
+<tr><td>Keep files with Versity, a free program, on our own machines</td><td><span class="good">Chosen.</span> Small, still maintained, no fee</td></tr>
+<tr><td>SeaweedFS, also free</td><td><span class="warn">Runner-up.</span> It can keep copies on several machines, but had many more security problems this past year and is safe only in a more complicated setup</td></tr>
+<tr><td>MinIO, named in our original plan</td><td><span class="bad">Rejected.</span> It no longer gets security fixes</td></tr>
+<tr><td>Keep files in our database</td><td><span class="bad">Rejected.</span> One company's files could nearly double it</td></tr>
+<tr><td>Rent storage from a cloud provider</td><td><span class="bad">Not now.</span> It costs money and adds a supplier. That is the owner's decision, if we ever move to a cloud</td></tr>
+<tr><td>Only raise an alarm when the disk fills up</td><td><span class="bad">Rejected.</span> Somebody has to react in time, and every company would be affected</td></tr>
+</table>
+
+<h2>6. What changes, and what we accept</h2>
+<p><strong>Existing tickets stay as they are</strong> and start with no files. Each company switches files on, separately for its own customers. If we switch it off again, stored files stay. The two new programs cost about $30 a month per installation, plus disk space.</p>
+<table>
+<tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
+<tr><td>A very new virus can pass. The screen says "nothing known found", not "safe"</td><td>Medium</td><td>It happens</td></tr>
+<tr><td>Someone who takes over the file store itself can read the files in it</td><td>Medium</td><td>A client with specially protected data joins</td></tr>
+<tr><td>Files are on one machine only</td><td>Accepted by the CTO</td><td>Backups are designed, before the first real client</td></tr>
+<tr><td>While a company's data must be kept, its deleted files can add up to 12 GiB a day</td><td>Accepted by the CTO</td><td>The disk is 70% full</td></tr>
+<tr><td>Five customers of a company can together use up the day's room for its other customers. Staff aren't affected</td><td>Accepted by the CTO</td><td>A company reports it</td></tr>
+<tr><td>By filling the room themselves, a customer can work out how much the company's other customers have stored in total. Not who, and nothing about staff</td><td>Low</td><td>A company objects</td></tr>
+<tr><td>Files with a password are refused, because they can't be checked. So are saved emails</td><td>Inconvenient</td><td>Customers complain</td></tr>
+</table>
+
+<h2>7. The evidence</h2>
+<table>
+<tr><th>Experiment</th><th>First version</th><th>As decided</th></tr>
+<tr><td>The file store returns another company's file</td><td><span class="bad">About 26 MB of it were sent</span></td><td><span class="good">Nothing was sent</span></td></tr>
+<tr><td>A test virus in a special kind of ZIP file</td><td><span class="bad">The checker called it clean</span></td><td><span class="good">Our program can open all three test files</span>, so what is inside gets checked</td></tr>
+<tr><td>A ZIP file built to use up memory</td><td><span class="bad">59 MB used before it could be refused</span></td><td><span class="good">Refused, with almost no memory used</span></td></tr>
+<tr><td>Upload and delete again and again while data must be kept</td><td><span class="bad">All 200 accepted, 5,000 MB piled up</span></td><td><span class="good">Stops at the daily limit, with the same answers as for any other company</span></td></tr>
+<tr><td>Clean-up while data must be kept</td><td><span class="bad">Could delete files that had to stay</span></td><td><span class="good">Kept every file</span></td></tr>
+</table>
+<p><strong>Not tried yet:</strong></p>
+<ul>
+<li>The daily limit and the ZIP check in the real product. Both were tried only in small models, because nothing is built.</li>
+<li>The separate limits for staff and customers.</li>
+<li>A real power cut. The file store is set to write every file safely to disk first, and we saw it do so, but nobody has pulled the plug.</li>
+<li>Speed. That test comes before the upload and download are built. If it fails, they move to a second copy of our program; nothing else changes. It needs computer time that the owner has to allot.</li>
+</ul>
+<p class="src">The decision in full: <a href="ADR-033-ticket-attachments.md">ADR-033</a>. Proposal, reviews and checks: <code>docs/adr/ADR-033/</code>.</p>
+</main></body></html>
