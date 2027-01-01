@@ -936,6 +936,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The AI runs of one workflow run (tenant admin)
+         * @description For a caller with the permission `ai.runs.read`, which only tenant admins have; everyone else gets 403 `forbidden`. One item for each AI step that the workflow run reached, oldest first, not paged. A run that `getAIRun` would answer with 404 is missing, and nothing says so. An unknown workflow run and another tenant's give an empty list.
+         */
+        get: operations["listAIRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One AI run, with what the AI said and did (tenant admin)
+         * @description For a caller with the permission `ai.runs.read`, which only tenant admins have; everyone else gets 403 `forbidden`. It opens no record: the caller's own access rules and field masks decide what they get.
+         *
+         *     If a mask hides any field of the record's type from the caller, `outcome_hidden` is true and the answer has only the members that are always there. Otherwise it has all of them.
+         *
+         *     The 404 is the same, byte for byte, for an unknown run, another tenant's, one on a record the caller may not read, one whose workflow run or AI step is hidden from them, one of a retried workflow run with a choice hidden from them, and one for which it isn't known what started it or whether it is a retry.
+         */
+        get: operations["getAIRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/embedding-clients/{client_id}": {
         parameters: {
             query?: never;
@@ -1769,7 +1813,7 @@ export interface paths {
         };
         /**
          * The actions that ran on a record, and their inputs
-         * @description A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404, byte for byte, with no `instance`. One item for each `action_run` audit entry of the record (ADR-019 D12), newest first, cursor-paged. The cursor is bound to the tenant, the principal, the route and the record. An empty list means that no action ran. An input is hidden, as `{"name": ..., "hidden": true}` without `value`, when the caller may not read one of the record's fields that it sets, when it sets no field, or when the type's current version no longer has the field or marks it as a secret. The caller's current access rules decide, and tenant administrators are no exception. No other route shows an input: the audit list and the export give `{"redacted":"diff"}` for these entries.
+         * @description A caller who may read the record (its entity type's published ACL); any other caller gets getRecord's 404, byte for byte, with no `instance`. One item for each `action_run` audit entry of the record (ADR-019 D12), newest first, cursor-paged. The cursor is bound to the tenant, the principal, the route and the record. What a workflow or an AI agent did is left out, without a hint that something is missing, for a caller from whom a mask hides any field of the record's type; so is the entry of an AI run that the caller may not see in full. Erased entries are left out with them. So an empty list does not mean that no action ran. An input is hidden, as `{"name": ..., "hidden": true}` without `value`, when the caller may not read one of the record's fields that it sets, when it sets no field, or when the type's current version no longer has the field or marks it as a secret. The caller's current access rules decide, and tenant administrators are no exception. No other route shows an input: the audit list and the export give `{"redacted":"diff"}` for these entries.
          */
         get: operations["listRecordDecisions"];
         put?: never;
@@ -2060,6 +2104,181 @@ export interface components {
         };
         AdapterList: {
             items: components["schemas"]["Adapter"][];
+        };
+        AIRunList: {
+            items: components["schemas"]["AIRunItem"][];
+        };
+        AIRunItem: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The id of the workflow run, as in `getWorkflowRun`. That run is deleted 30 days after it ended; the AI run stays.
+             */
+            workflow_id: string;
+            /** @description The key of the AI step, as in the `steps` of `getWorkflowRun`. */
+            step_id: string;
+            agent: {
+                key: string;
+                version: number;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** @description True when a mask hides something from the caller. Then the members that are not always there are missing. */
+            outcome_hidden: boolean;
+            /** @enum {string} */
+            status?: "starting" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /**
+             * Format: date-time
+             * @description Null while the run is open.
+             */
+            closed_at?: string | null;
+            /** @description The way out of the AI step, `next`, `on_rejected`, `on_timeout` or `on_error`; null while the run is open and for a stopped one. */
+            exit?: string | null;
+            /** @description Whether an action of the run ran. Null means not recorded, as for a stopped run. */
+            applied?: boolean | null;
+            /**
+             * Format: int64
+             * @description In millionths of `currency`. Null means unknown, because the model had no price; 0 means free.
+             */
+            cost_micros?: number | null;
+            /** @description The installation's currency, null if it has none. */
+            currency?: string | null;
+        };
+        AIRun: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The id of the workflow run, as in `getWorkflowRun`. That run is deleted 30 days after it ended; the AI run stays.
+             */
+            workflow_id: string;
+            /** @description The key of the AI step, as in the `steps` of `getWorkflowRun`. */
+            step_id: string;
+            agent: {
+                key: string;
+                version: number;
+            };
+            /** Format: date-time */
+            created_at: string;
+            /** @description True when a mask hides something from the caller. Then the members that are not always there are missing. */
+            outcome_hidden: boolean;
+            /** @enum {string} */
+            status?: "starting" | "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /**
+             * Format: date-time
+             * @description Null while the run is open.
+             */
+            closed_at?: string | null;
+            /** @description The way out of the AI step, `next`, `on_rejected`, `on_timeout` or `on_error`; null while the run is open and for a stopped one. */
+            exit?: string | null;
+            /** @description Whether an action of the run ran. Null means not recorded, as for a stopped run. */
+            applied?: boolean | null;
+            /**
+             * Format: int64
+             * @description In millionths of `currency`. Null means unknown, because the model had no price; 0 means free.
+             */
+            cost_micros?: number | null;
+            /** @description The installation's currency, null if it has none. */
+            currency?: string | null;
+            /** @enum {string} */
+            autonomy?: "suggest" | "apply" | "act";
+            /** @description The version of the model, as in `getAIModel`. */
+            model_version?: number;
+            /** @description The model's name; null for a model of the installation. */
+            model?: string | null;
+            /** @description The installation's name for the model; null for the tenant's own. */
+            installation_model?: string | null;
+            /** @description The sums over the turns. */
+            usage?: {
+                /** Format: int64 */
+                input_tokens: number;
+                /** Format: int64 */
+                output_tokens: number;
+            };
+            /** @description True when the texts of the turns were deleted, after the tenant's `turn_text_retention_days`. */
+            text_expired?: boolean;
+            turns?: components["schemas"]["AIRunTurn"][];
+            /** @description What the AI proposed or did. */
+            actions?: components["schemas"]["AIRunAction"][];
+            /** @description The actions that waited for a person. */
+            suggestions?: components["schemas"]["AIRunSuggestion"][];
+            /** @description The hash of the last turn, in hex; null for a run without turns. */
+            chain_head?: string | null;
+            /** @description False when a turn is missing or a stored value of one was changed. The texts themselves are not checked. */
+            chain_verified?: boolean;
+        };
+        AIRunTurn: {
+            /** @description From 0. */
+            turn_no: number;
+            role: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int64 */
+            tokens_in: number;
+            /** Format: int64 */
+            tokens_out: number;
+            /** Format: int64 */
+            latency_ms: number;
+            /**
+             * Format: int64
+             * @description Null means unknown.
+             */
+            cost_micros: number | null;
+            /** @description False when the token counts are our own estimate. */
+            reported: boolean;
+            /** @description What was sent to the model before its reply; null once the text has expired. */
+            messages: components["schemas"]["AIRunMessage"][] | null;
+            /** @description What the model answered. Null when there was no answer, or the text has expired. */
+            reply: components["schemas"]["AIRunMessage"] | null;
+            /** @description Why the model stopped. */
+            finish: string | null;
+            /** @description Why the run failed with this turn, a fixed word; null if it did not. */
+            failure: string | null;
+        };
+        AIRunMessage: {
+            role: string;
+            text: string | null;
+            /** @description For the result of a tool, the call it answers. */
+            tool_call_id: string | null;
+            tool_calls: components["schemas"]["AIRunToolCall"][];
+        };
+        AIRunToolCall: {
+            id: string;
+            name: string;
+            /** @description What the model sent, any JSON value. */
+            arguments: unknown;
+        };
+        AIRunAction: {
+            call_no: number;
+            /** @description The key of the action. */
+            name: string;
+            /** @description From the newest version of the record type's actions; null if it has no such action, or the action no title. */
+            title: string | null;
+            /** @enum {string} */
+            status: "staged" | "applied" | "void";
+            /** @enum {string} */
+            policy: "auto" | "auto_above_threshold" | "needs_approval";
+            gate: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AIRunSuggestion: {
+            /** Format: uuid */
+            id: string;
+            /** @description The action it is about. */
+            call_no: number;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "rejected" | "timed_out";
+            /** Format: date-time */
+            expires_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+            decided_by: {
+                /** Format: uuid */
+                id: string;
+                display_name: string | null;
+            } | null;
         };
         /** @description A whole model: `role` is required, and what is left out or null is empty. Kept as the request bytes (`json.RawMessage`): the server checks it after the admin check. */
         AIModelRequest: {
@@ -3815,6 +4034,11 @@ export interface components {
             exit_label: string | null;
             /** Format: date-time */
             waiting_until: string | null;
+            /**
+             * Format: uuid
+             * @description The step's AI run, for `getAIRun`. Null for a step without one, and for a caller without the permission `ai.runs.read`.
+             */
+            ai_run_id: string | null;
         };
         WorkflowStepTypeList: {
             step_types: components["schemas"]["WorkflowStepType"][];
@@ -5968,6 +6192,64 @@ export interface operations {
             };
             422: components["responses"]["Problem"];
             428: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    listAIRuns: {
+        parameters: {
+            query: {
+                /** @description The id of the workflow run, as in `getWorkflowRun`. */
+                workflow_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The AI runs the caller may see. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRunList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            500: components["responses"]["Problem"];
+            501: components["responses"]["Problem"];
+        };
+    };
+    getAIRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The AI run's id. Anything that is not an id answers 404. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The AI run. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIRun"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["ProblemNoInstance"];
             429: components["responses"]["Problem"];
             500: components["responses"]["Problem"];
             501: components["responses"]["Problem"];

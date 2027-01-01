@@ -1,0 +1,8 @@
+meta {
+  name: S39 what an AI agent did
+  seq: 53
+}
+
+docs {
+  Story S39, TICK-1357 (ADR-012-A3 P11): reading the AI runs of a workflow run. No workflow can have an AI step before S40, so there is no AI run on the stack: the folder checks who is refused and the empty answers. Levels, masks, the hash chain and the filter on `decisions` are asserted in CI (`internal/server/ai_runs_integration_test.go`).
+}

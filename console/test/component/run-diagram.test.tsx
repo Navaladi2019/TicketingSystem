@@ -218,7 +218,7 @@ describe("run page: the diagram of a branch", () => {
       { key: "z", type: "end" },
     ],
   }
-  const step = (key: string, type: string, over: Partial<RunDetail["steps"][number]> = {}): RunDetail["steps"][number] => ({ key, label: key, type, status: "done", at: "2026-12-08T09:14:00Z", exit: null, exit_label: null, waiting_until: null, ...over })
+  const step = (key: string, type: string, over: Partial<RunDetail["steps"][number]> = {}): RunDetail["steps"][number] => ({ key, label: key, type, status: "done", at: "2026-12-08T09:14:00Z", exit: null, exit_label: null, waiting_until: null, ai_run_id: null, ...over })
   const GATE = step("gate", "condition", { exit: "then", exit_label: "If yes" })
   async function branch(over: Partial<RunDetail>) {
     const client = createMockRunClient()
