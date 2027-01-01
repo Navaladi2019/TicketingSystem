@@ -1,8 +1,21 @@
 # SP-1: what apps add to saving a ticket
 
-**Status: measured on 31 December 2026 and 1 January 2027, with gaps.** The limit and the insert shape wait for the Technical Architect. Method, commands and pass lines: [`bench/adr026-sp1/README.md`](../../../../../bench/adr026-sp1/README.md).
+**Status: measured on 31 December 2026 and 1 January 2027, with gaps. Decided on 1 January 2027 by the Technical Architect, confirmed by the Technical Lead.** Method, commands and pass lines: [`bench/adr026-sp1/README.md`](../../../../../bench/adr026-sp1/README.md).
 
 **Question:** does a ticket create on a `gaps` type, with 8 clients, stay at or under 50 ms p95 when one app handler matches, and within 1 ms of today when none does?
+
+## Decisions
+
+| Question | Decision |
+|---|---|
+| How many handlers? | **At most 3 per ticket type and event,** counted over all apps. Handlers whose `when` is false count too. It is a starting limit: raising it later breaks nothing |
+| How are the rows written? | **With one statement per save,** fallback (a), in the record's own transaction. Fallback (b) is rejected |
+| The miss with 0 matching handlers? | **Accepted until TICK-1758 measures it.** The 1 ms line stays; it is not widened to 2 ms. TICK-1758's timed run measures 3 handlers of which none matches, with the cheaper match. If that misses, it is fixed there |
+
+- **Milliseconds decide, not percent,** because the added work per save is a fixed amount. That the added milliseconds are the same on the reference machine is reasoned, not measured.
+- **The limit is enforced when an app's handlers are written** (TICK-1753), never when a ticket is saved.
+
+The rest of this page is the evidence and the recommendation as they were before the decision.
 
 ## Answer
 
@@ -26,7 +39,7 @@
 - **Raising a limit later is easy; lowering it breaks customers' apps.** With (a), the added time rises slowly (1.58, 2.23 and 2.75 ms for 3, 5 and 10), so a measurement on the reference machine may well allow more.
 - **The relay points the same way.** It starts about 180 rows a second for one tenant. So one tenant can keep up about 59 saves a second with 3 handlers, 35 with 5 and 18 with 10 before its executions queue up (worked out, not measured).
 
-**The Technical Architect has to weigh one disagreement.** In percent, every count is above the reference machine's 5.9% headroom, even 1 handler with (a) (+10.4%). In milliseconds, 3 is below it. I go by milliseconds, because the added work is a fixed amount per save and "today" is three times as fast here. That is a judgement, not a measurement.
+**One disagreement was left to the Technical Architect, who decided for milliseconds.** In percent, every count is above the reference machine's 5.9% headroom, even 1 handler with (a) (+10.4%). In milliseconds, 3 is below it. I go by milliseconds, because the added work is a fixed amount per save and "today" is three times as fast here. That is a judgement, not a measurement.
 
 ### What this differs from in RFC-052
 
@@ -109,7 +122,7 @@ Added p95 against today, 96 blocks of 5 s, 95% interval. Line: at most 1 ms.
 - Don't subtract one session from the other: these are two sessions.
 - They are for a warm cache with one entry, because all 10 test handlers have the same condition. The first save after a restart still parses. The real code (TICK-1758) needs this cache with a size limit.
 
-**Options, for the Technical Architect and the owner:**
+**Options given to the Technical Architect, who chose the first** and keeps the 1 ms line for TICK-1758's timed run:
 
 | Option | What it means |
 |---|---|
