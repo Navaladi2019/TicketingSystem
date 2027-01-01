@@ -26,6 +26,8 @@ would_amend: "ADR-001 A.2, A.3 and a clarification of I8; ADR-012-A2 A2-3, A2-7,
 
 > **Corrected by [ADR-026-E1](../../ADR-026-E1-engine-limits-after-measurement.md)** (ACCEPTED 2027-01-01): D21, D22, D23, D25, the limits for the kill, the first turn and replacing a child in §5 and §8, the import check in §8, and CI-A2 and CI-A7 in §10. Where they differ, the erratum wins.
 
+> **Corrected by [ADR-026-E2](../../ADR-026-E2-three-handlers-one-statement.md)** (PROPOSED 2027-01-01): D6 (one statement), `app_trigger` and the API in §4, the limit of event handlers and the line for the ticket save in §5, SP-1 in §8, and two new tests for §10. Where they differ, the erratum wins once it is accepted.
+
 ## 1. Summary
 
 - **App code can only ask.** It runs in its own container with no network, key, database or Temporal access. It sends requests over a channel that `nava-worker` opened, and the worker checks and does each one as the app's own account.
