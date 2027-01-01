@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-019 erratum E3 explained: when a workflow's action is refused</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--goodbg:#dafbe1;--bad:#cf222e;--good:#1a7f37}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--goodbg:#12261e;--bad:#f85149;--good:#3fb950}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:640px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
+</style></head><body><main>
+
+<span class="pill" id="status">ACCEPTED · 2026-12-31</span> <span class="src">ADR-019-E3 · issue TICK-1570 · corrects ADR-019 and ADR-024 · if this page and the erratum disagree, the erratum wins</span>
+
+<h1>When a workflow's action is refused, and who may see it</h1>
+
+<h2>1. In plain words</h2>
+<dl>
+<dt>Goal</dt><dd>A workflow is a series of automatic steps on a support ticket. A named action is a change with a name, such as "Assign to person", that an administrator defines once. Soon workflows can run such actions. We settle what a workflow does when its action is refused, and which administrators may see that part of the workflow.</dd>
+<dt>Today</dt><dd>Workflows can't run named actions yet. The design says what happens if the action's own conditions don't hold: the workflow takes a path called "if the action is refused". It doesn't say what happens if, for example, the account of the person that the action should assign was removed.</dd>
+<dt>What's new</dt><dd>(1) An action can be refused for three reasons: a wrong value, a condition that doesn't hold, or a rule of the ticket itself. All three are treated alike. The ticket stays as it was, and the workflow takes the path "if the action is refused". If its author drew no such path, the workflow fails. (2) A step can also pick its action from a table of rules, such as "network problems go to the network team". Which rule matched can tell something about the ticket, also about fields that are hidden from some people. So an administrator who may not see every field of the ticket sees no steps after such a step. The same goes for a step that runs one fixed action. (3) A ticket has a list of the actions that ran on it. People who may not see every field no longer see the actions of workflows there, because "ran" or "didn't run" could tell them something about a hidden field.</dd>
+<dt>Who is affected</dt><dd>Administrators who draw workflows: one removed person no longer ends the workflow, if they drew the path. Administrators with a hidden field see less of these workflows. No customer can see another's data.</dd>
+<dt>Risks</dt><dd>A workflow with a wrong value looks as if it works, but always takes the other path. The ticket's list of actions tells an administrator who sees every field why. Also, if a workflow without that path fails, colleagues can guess that a condition on a hidden field didn't hold.</dd>
+<dt>How we'll know it worked</dt><dd>Automatic tests come with the program. In one, a workflow assigns a ticket to a removed person: the ticket must stay unchanged and the workflow must go on along the other path. In another, two administrators open the same workflow, and only the one who may see every field sees the steps after the table of rules.</dd>
+</dl>
+
+<h2>2. Where the workflow goes</h2>
+<figure><svg viewBox="0 0 760 230" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The step runs an action. If it is allowed, the ticket changes and the workflow goes on. If it is refused, the ticket stays as it was, and the workflow takes the path for a refused action, or fails if there is none." font-family="sans-serif" font-size="13" fill="#1f2328"><defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#59636e"/></marker></defs>
+<rect x="10" y="85" width="170" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="95" y="108" text-anchor="middle" font-weight="700">Step runs an action</text><text x="95" y="126" text-anchor="middle">"Assign to person"</text>
+<line x1="180" y1="100" x2="250" y2="50" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="180" y1="124" x2="250" y2="160" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="250" y="20" width="190" height="54" rx="6" fill="#dafbe1" stroke="#1a7f37"/><text x="345" y="43" text-anchor="middle" font-weight="700">Allowed</text><text x="345" y="61" text-anchor="middle">the ticket changes</text>
+<rect x="250" y="135" width="190" height="54" rx="6" fill="#fff8c5" stroke="#9a6700"/><text x="345" y="158" text-anchor="middle" font-weight="700">Refused</text><text x="345" y="176" text-anchor="middle">the ticket stays as it was</text>
+<line x1="440" y1="47" x2="500" y2="47" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="440" y1="152" x2="500" y2="127" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/><line x1="440" y1="174" x2="500" y2="195" stroke="#59636e" stroke-width="1.5" marker-end="url(#a)"/>
+<rect x="500" y="20" width="250" height="54" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="625" y="52" text-anchor="middle">goes on as normal</text>
+<rect x="500" y="96" width="250" height="50" rx="6" fill="#f6f8fa" stroke="#59636e"/><text x="625" y="117" text-anchor="middle">takes the path</text><text x="625" y="135" text-anchor="middle">"if the action is refused"</text>
+<rect x="500" y="170" width="250" height="50" rx="6" fill="#ffebe9" stroke="#cf222e"/><text x="625" y="200" text-anchor="middle">no such path: the workflow fails</text>
+</svg><figcaption>A refused action never changes the ticket.</figcaption></figure>
+<table><thead><tr><th>Counts as refused</th><th>Example</th></tr></thead><tbody>
+<tr><td>The action was given an invalid value</td><td>The person or team was removed, or we lowered a size limit after the workflow was put into use</td></tr>
+<tr><td>The action's conditions don't hold</td><td>"Only if the person is in the chosen team"</td></tr>
+<tr><td>The ticket's own rules don't allow the change</td><td>A closed ticket can't go back to "new"</td></tr>
+</tbody></table>
+<p>A technical fault is not a refusal: the step is tried again. If the action should start a workflow that is switched off, the ticket still changes and the workflow goes on as normal.</p>
+
+<h2>3. Who sees what</h2>
+<table><thead><tr><th>Step</th><th>Hidden behind it, for an administrator with a hidden field</th></tr></thead><tbody>
+<tr><td>Picks an action from a table of rules</td><td>Always. The table can change at any time, so we can't tell later which fields it looked at</td></tr>
+<tr><td>Runs one action</td><td>Always. Whether a change is allowed can depend on any field. Today's step that changes fields works the same way if it has the path "if the action is refused". For an action we do it without that path too, because telling the cases apart would make three pages much more complicated for little gain</td></tr>
+</tbody></table>
+
+<p>The ticket's list of actions leaves out every action of a workflow for anyone from whom a field is hidden. Everyone else sees whether it ran, and only administrators see why it didn't.</p>
+
+<h2>4. Options considered</h2>
+<table><thead><tr><th>Option</th><th>Verdict</th></tr></thead><tbody>
+<tr><td>Always fail the workflow when a value is invalid</td><td><span class="bad">Rejected.</span> One removed person would end every run of it, and trying again would fail too.</td></tr>
+<tr><td>A separate path for invalid values</td><td><span class="bad">Rejected.</span> One more path to draw in every workflow. The stored reason tells the cases apart.</td></tr>
+<tr><td>Go on as if the action had run</td><td><span class="bad">Rejected.</span> The workflow would act as if the ticket had been assigned.</td></tr>
+<tr><td>Make the path "if the action is refused" compulsory</td><td><span class="bad">Rejected.</span> Today's step that changes fields leaves it to the author. Our security reviewer accepts that. Administrators will get a warning instead, if the action's conditions use a field that is hidden from someone.</td></tr>
+<tr><td>Show the steps after a table of rules if the rules used no hidden field</td><td><span class="bad">Rejected.</span> A workflow that was tried again may have no record of the rules it used, and the page and the overview of all runs could disagree.</td></tr>
+</tbody></table>
+
+<h2>5. What changes, and what we accept</h2>
+<p>Nothing has to be converted: neither step exists yet. The story S81 builds them, and S82 lets administrators use them.</p>
+<table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
+<tr><td>A workflow without the path fails when a condition on a hidden field doesn't hold. Colleagues see "Failed" and can guess why. Risk: low</td><td>A customer treats that as confidential</td></tr>
+<tr><td>Three hints remain for people with a hidden field: an action run by a person is still listed, the change itself is in the ticket's history, and the audit log (the record of all changes) shows administrators and auditors each entry without its content, but one can tell from it whether the action ran. Risk: low</td><td>A customer treats one of these as confidential</td></tr>
+</tbody></table>
+
+<h2>6. The evidence</h2>
+<p>We read the program as it is today; we ran nothing, because the steps aren't built. Today's step that changes fields already takes its "refused" path when the ticket's own rules refuse the change, and the function that decides who sees which steps already knows "reads every field". The erratum lists six tests that S81 must add.</p>
+</main></body></html>
