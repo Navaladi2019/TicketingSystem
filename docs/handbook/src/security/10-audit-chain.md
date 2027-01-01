@@ -3,13 +3,13 @@ title: "10. Audit chain and offline verify"
 section: security
 status: delivered
 normative: docs/architecture/audit-verify.md
-sources: [docs/architecture/audit-verify.md, docs/architecture/audit-sealer.md, internal/audit, cmd/nava, docs/acceptance/S13/README.md, docs/adr/ADR-004-audit-log.md, docs/security/accepted-risks.md]
+sources: [docs/architecture/audit-verify.md, docs/architecture/audit-sealer.md, internal/audit, cmd/nava, docs/acceptance/S13/README.md, docs/adr/ADR-004-audit-log.md, docs/security/accepted-risks.md, internal/ai/runview/chain.go, internal/ai/agent/turnhash.go, docs/adr/ADR-012-E6-one-key-per-agent-run.md]
 evidence: [docs/acceptance/S13/README.md]
-adrs: [ADR-004, ADR-004-E1, ADR-004-E10, ADR-007]
-stories: [S13, S15, S16, S23]
-tables: [audit_log, audit_chain_head]
-packages: [internal/audit, cmd/nava]
-tests: [TestEnvelopeV1BytesFrozen, TestEnvelopeV1CarryingAV2MemberIsRejected, TestEnvelopeV2MembersAreHashed, TestEnvelopeV2MixedChain, TestDiffNULEscapedMember, TestDiffNULEscapedEncodings, TestAdversarialTenantRelabelBreaksChain, TestSealTenantIsolation, TestConcurrentSealersNeverDuplicateSeq, TestChainBreaks, TestEveryFieldIsHashed, TestGoldenVectorsTampered, TestTamperedExportsFail, TestFilteredExportsVerify, TestUnfilteredExportVerifies, TestSeqDuplicateAndMissing, TestAfterSeqAnchorsOnThatSeq, TestStubsOmitted, TestExitCodes, TestHelpDocumentsExitCodes, TestImportBoundary, TestOfflineImports, TestAppendTenantFromTransaction, TestAppendNoTenant, TestUnsealedTenantMismatch]
+adrs: [ADR-004, ADR-004-E1, ADR-004-E10, ADR-007, ADR-012-E6]
+stories: [S13, S15, S16, S23, S39]
+tables: [audit_log, audit_chain_head, agent_run, agent_turn]
+packages: [internal/audit, cmd/nava, internal/ai/runview]
+tests: [TestEnvelopeV1BytesFrozen, TestEnvelopeV1CarryingAV2MemberIsRejected, TestEnvelopeV2MembersAreHashed, TestEnvelopeV2MixedChain, TestDiffNULEscapedMember, TestDiffNULEscapedEncodings, TestAdversarialTenantRelabelBreaksChain, TestSealTenantIsolation, TestConcurrentSealersNeverDuplicateSeq, TestChainBreaks, TestEveryFieldIsHashed, TestGoldenVectorsTampered, TestTamperedExportsFail, TestFilteredExportsVerify, TestUnfilteredExportVerifies, TestSeqDuplicateAndMissing, TestAfterSeqAnchorsOnThatSeq, TestStubsOmitted, TestExitCodes, TestHelpDocumentsExitCodes, TestImportBoundary, TestOfflineImports, TestAppendTenantFromTransaction, TestAppendNoTenant, TestUnsealedTenantMismatch, TestVerify, TestAIRunChain]
 ---
 
 ## Boundary
@@ -84,6 +84,15 @@ sequenceDiagram
     Note over V: an erasure without a sealed erase entry is also tampered, an unsealed one is pending
 ```
 
+## The turns of an AI run (S39)
+
+Each AI run has a small hash chain of its own. It is separate from the tenant's audit chain, and `nava audit verify` doesn't check it.
+
+- **How it is made.** An exchange with the AI, a turn, is stored with a hash over its own fields and the hash before it. The last hash is also on the run, as `chain_head`.
+- **How it is checked.** [The AI run view](../system/ai-run-view.md) computes the chain again on every read, with the function that wrote it (`agent.TurnRow.Hash`), and answers `chain_verified`. It is true only if no turn is missing, each hash fits and the last one is `chain_head` (`TestVerify`).
+- **After the texts are deleted** it still works: the chain covers a hash of each text, not the text (`TestAIRunChain`).
+- **What it doesn't show.** A change to a text alone, because the API can't read the run's key that the text's hash needs (AR-TICK-1348-02). And someone who can write the turns and the run can write a new chain that fits.
+
 ## Proving tests
 
 | Attack | Test |
@@ -94,6 +103,7 @@ sequenceDiagram
 | Flip or strip `diff_nul_escaped` (E10) | `TestDiffNULEscapedMember`, `TestDiffNULEscapedEncodings` |
 | Byte edits, deleted or duplicated lines, re-anchoring | `TestGoldenVectorsTampered`, `TestTamperedExportsFail`, `TestSeqDuplicateAndMissing`, `TestAfterSeqAnchorsOnThatSeq` |
 | Honest exports still verify | `TestFilteredExportsVerify`, `TestUnfilteredExportVerifies`, `TestStubsOmitted` |
+| Change a turn of an AI run, or a hash in its chain | `TestVerify`, `TestAIRunChain` |
 | Exit codes are stable and documented | `TestExitCodes`, `TestHelpDocumentsExitCodes` |
 | The verifier stays offline | `TestImportBoundary`, `TestOfflineImports` |
 | Append takes the tenant only from the transaction | `TestAppendTenantFromTransaction`, `TestAppendNoTenant` |

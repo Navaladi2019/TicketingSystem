@@ -10,6 +10,8 @@
       label: "What the product is"
     - page: vision/goals-and-non-goals.md
       label: "Goals and non-goals"
+    - page: vision/completeness.md
+      label: "How complete the product is"
 - group: "Product tour"
   pages:
     - page: tour/index.md
@@ -116,6 +118,8 @@
       label: "Connectors"
     - page: system/ai-models.md
       label: "AI models and settings"
+    - page: system/ai-run-view.md
+      label: "AI run view"
     - page: system/id-generation.md
       label: "Id generation (UUIDv7)"
     - page: workflows/outbox-relay-worker.md
@@ -408,6 +412,8 @@
             label: "E6: one key per agent run, deleted with the text"
           - page: adr/adr-012-e7.md
             label: "E7: approve wider access only from our own application"
+          - page: adr/adr-012-e8.md
+            label: "E8: AI settings are checked before every model call"
           - page: adr/adr-012-e9.md
             label: "E9: the AI run of a retried run"
           - page: adr/adr-012-e10.md
@@ -539,6 +545,10 @@
             label: "E1: keys, shared texts and the sending cap"
       - page: adr/adr-031.md
         label: "ADR-031 Giving a customer an administrator again"
+      - page: adr/adr-033.md
+        label: "ADR-033 Files on tickets"
+      - page: adr/adr-034.md
+        label: "ADR-034 One main workflow per kind of ticket"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -622,6 +632,8 @@
             label: "Workflows save their position"
           - page: stories/s37.md
             label: "Choose the AI model for a job"
+          - page: stories/s39.md
+            label: "See what an AI step did"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md

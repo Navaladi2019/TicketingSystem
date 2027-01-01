@@ -241,7 +241,12 @@ stories:
   - id: S19
     issue: TICK-678
     title: A record number can carry a branch or other enum code
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-04
+    verdict_comment: "TICK-678 VERDICT: ACCEPTED; story PR #1058 merged into main"
+    evidence:
+      - docs/acceptance/S19/README.md
   - id: S20
     issue: TICK-684
     title: A plugin authors number formats through the public API (parked)
@@ -411,7 +416,12 @@ stories:
   - id: GO127
     issue: TICK-961
     title: The platform builds on Go 1.27.4, mints only UUIDv7 ids and refuses ambiguous JSON bodies
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-11-20
+    verdict_comment: "TICK-961 VERDICT: ACCEPTED; story PR #751 merged into main"
+    evidence:
+      - docs/delivery/decisions/2026-11-15-tick-961-go-1-27-upgrade.md
   - id: S28
     issue: TICK-879
     title: A new tenant's time to its first workflow-routed ticket is measured (ADR-008 X1a)
@@ -455,6 +465,14 @@ stories:
     evidence:
       - docs/acceptance/S37/README.md
       - docs/acceptance/S37/fresh-stack-run.txt
+  - id: S39
+    issue: TICK-1332
+    title: See what an AI step read, said, did and cost
+    status: in-progress
+    bruno: [S39, S39-kit]
+    evidence:
+      - docs/acceptance/S39/README.md
+      - docs/acceptance/S39/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"
@@ -509,7 +527,10 @@ stories:
   - id: S51
     issue: TICK-1400
     title: "Requester widget v2: embed the requester screens in any framework"
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2026-12-12
+    verdict_comment: "TICK-1400 VERDICT: ACCEPTED; story PR #1283 merged into main"
     evidence:
       - docs/acceptance/S51/README.md
   - id: S52
