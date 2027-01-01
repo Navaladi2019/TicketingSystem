@@ -475,7 +475,7 @@ func (r *rig) replay(h *historypb.History) error {
 	}
 	r.host.RegisterWorkflow(rp)
 	return rp.ReplayWorkflowHistoryWithOptions(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)), h,
-		worker.ReplayWorkflowHistoryOptions{OriginalExecution: r.execution(h)})
+		worker.ReplayWorkflowHistoryOptions{OriginalExecution: execution(r.run.ID, h)})
 }
 
 // store stages a proposal behind the workflow's back.

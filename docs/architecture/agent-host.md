@@ -96,3 +96,17 @@ meanwhile.
 
 A run finishes on the versions it started on. They are in the task queue's name
 (`nava-agent-gadk1.0.0-adk2.8.0`) and in `agent_run.loop_pin`.
+
+The queue's name doesn't cover our own `workflow.go`. A change to which commands
+`nava.agent` issues, or to their order, would strand every run in flight, and a
+run can wait 30 days. Such a change needs one of these:
+
+- `workflow.GetVersion` around the change. The old order stays for the runs that
+  started with it.
+- A new queue: a suffix on `Pin`, such as `-h2`. The old queue drains first.
+
+Recorded runs in `internal/ai/agent/adkhost/testdata/histories` guard this.
+`TestReplayRecordedRuns` replays them, and fails if a change would strand them.
+Each new path gets a new recording (`make agent-record-histories`). Recordings
+that are on `main` are never changed or removed. The histories hold only
+references, so each file also has the texts and the run's key, all made up.

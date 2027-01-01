@@ -75,3 +75,11 @@ demo-interpreter-pinning:
 .PHONY: fieldindex-record-histories
 fieldindex-record-histories:
 	go test -tags recordhistories -run '^TestRecordHistories$$' -count=1 -v -timeout 15m ./internal/fieldindex/backfill
+
+# Records the nava.agent runs that its replay gate replays (TICK-1354) into
+# internal/ai/agent/adkhost/testdata/histories/. It needs NAVA_TEST_PG_URL, as
+# an integration test does, and no Temporal server. Only missing files are
+# written.
+.PHONY: agent-record-histories
+agent-record-histories:
+	go test -tags "integration recordhistories" -run '^TestRecordHistories$$' -count=1 -v ./internal/ai/agent/adkhost
