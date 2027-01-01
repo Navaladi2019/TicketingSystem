@@ -408,6 +408,10 @@
             label: "E6: one key per agent run, deleted with the text"
           - page: adr/adr-012-e7.md
             label: "E7: approve wider access only from our own application"
+          - page: adr/adr-012-e9.md
+            label: "E9: the AI run of a retried run"
+          - page: adr/adr-012-e10.md
+            label: "E10: no suggestion from a hidden AI step"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:

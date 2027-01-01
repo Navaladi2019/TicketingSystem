@@ -1,0 +1,10 @@
+=== RUN   TestE10
+    e10_spike_test.go:38: AI step behind the salary check, salary hidden   today true  E10 false if retried runs were hidden too false
+    e10_spike_test.go:38: the same, another field hidden                   today true  E10 true  if retried runs were hidden too false
+    e10_spike_test.go:38: the same, nothing hidden                         today true  E10 true  if retried runs were hidden too true
+    e10_spike_test.go:38: trigger on the salary, salary hidden             today true  E10 false if retried runs were hidden too false
+    e10_spike_test.go:38: no recorded chain of starters                    today true  E10 false if retried runs were hidden too false
+    e10_spike_test.go:38: AI step beside the salary check, salary hidden   today true  E10 true  if retried runs were hidden too false
+--- PASS: TestE10 (0.09s)
+PASS
+ok  	github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility	5.065s

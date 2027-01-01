@@ -21,8 +21,8 @@ func Type() steptype.Type {
 			{Path: "/then", Exit: "then", Label: "If yes", Required: true},
 			{Path: "/else", Exit: "else", Label: "If no", Required: true},
 		},
-		// The form has no control for a policy test (policy and who).
-		ReadOnlyIf: []string{"/policy"},
+		// The form has no control for a policy test (policy and who) or applied.
+		ReadOnlyIf: []string{"/policy", "/applied"},
 		Reads:      reads,
 		Decision:   decide,
 		Suspension: steptype.Held,
@@ -30,15 +30,18 @@ func Type() steptype.Type {
 }
 
 func reads(s *def.Step) steptype.Reads {
+	if s.Applied != "" { // what the AI step did can depend on any field (ADR-012-A3 P15)
+		return steptype.Reads{AllFields: true}
+	}
 	if s.Policy != nil {
 		return steptype.Reads{Policy: s.Policy}
 	}
 	return steptype.Reads{Fields: []string{s.Field}}
 }
 
-func decide(s *def.Step, record map[string]any, policyHolds bool) string {
-	holds := policyHolds
-	if s.Policy == nil {
+func decide(s *def.Step, record map[string]any, answer bool) string {
+	holds := answer
+	if s.Policy == nil && s.Applied == "" {
 		holds = s.Holds(record)
 	}
 	if holds {

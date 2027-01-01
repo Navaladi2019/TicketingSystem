@@ -86,8 +86,8 @@ func TestStepTypesReachNoDatabaseThroughAnotherPackage(t *testing.T) {
 			t.Error(c)
 		}
 	}
-	if n != 8 {
-		t.Errorf("%d step type packages, want steptype, registry and the six types", n)
+	if n != 9 {
+		t.Errorf("%d step type packages, want steptype, registry, the six types and ai", n)
 	}
 
 	// The check finds what it looks for, through any number of packages, and
@@ -112,8 +112,8 @@ func TestStepTypesAndInterpReachRecordsThroughPortsOnly(t *testing.T) {
 		t.Fatal("the rule itself is wrong")
 	}
 	pkgs := goList(t, "-f", `{{.ImportPath}}|{{join .Imports " "}}|{{join .Deps " "}}`, interpPkg, stepTypePkg+"/...")
-	if len(pkgs) != 9 {
-		t.Errorf("%d packages, want interp, steptype, registry and the six types", len(pkgs))
+	if len(pkgs) != 10 {
+		t.Errorf("%d packages, want interp, steptype, registry, the six types and ai", len(pkgs))
 	}
 	for _, line := range pkgs {
 		part := strings.Split(line, "|")
