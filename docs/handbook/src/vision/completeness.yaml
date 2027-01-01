@@ -65,6 +65,8 @@ capabilities:
         story: S59
       - name: Configure translated field labels and UI strings across locales
         story: none
+      - name: Point a field at another record and show its values
+        story: none
 
   - id: records-and-write-pipeline
     name: Ticket lifecycle, comments, links and write pipeline
@@ -345,6 +347,8 @@ capabilities:
         story: S114
       - name: Allow tenant administrators to customize notification message texts
         story: S115
+      - name: Let an administrator choose the channel (email, Teams or none) per ticket type
+        story: none
 
   - id: notification-product
     name: Standalone notification product (release 1.0)
@@ -468,6 +472,8 @@ capabilities:
       - name: Draft access rules and form layouts from plain-language descriptions
         story: S56
       - name: Suggest similar tickets, knowledge articles and assisted form values while typing
+        story: none
+      - name: Draft a workflow from a plain-words description
         story: none
 
   - id: requester-portal-and-workspace
@@ -627,6 +633,8 @@ capabilities:
         story: none
       - name: Provide operator SLO dashboards and burn alerts with tenant and request IDs
         story: none
+      - name: Run customers in separate copies of the platform (pods)
+        story: none
 
   - id: deployment-security-and-upgrades
     name: Production security, staging rehearsals and on-premise upgrades
@@ -641,34 +649,56 @@ capabilities:
         story: S107
       - name: Practise restoring encrypted backups onto an isolated host that cannot send outbound traffic
         story: S108
+      - name: Take encrypted backups of every database on a schedule
+        story: none
+      - name: Protect the connection from the public entry point to the core
+        story: none
       - name: Package the platform for clean and air-gapped on-premise installations
         story: none
       - name: Perform rolling backward-compatible upgrades across live tenants
         story: none
 
 go_live:
-  - name: Database backups are designed, encrypted and restorable
+  - name: Backups of every database are built, encrypted and running (not only designed)
     issue: TICK-1732
+  - name: A restore has been practised on an isolated host
+    story: S108
   - name: A break-in at the operator service no longer reaches customers' data
     story: S95
+  - name: The check for planted access runs on a schedule and covers its known blind spots
+    issue: TICK-1867
+  - name: A customer approves every sign-in address before it works
+    story: S118
   - name: Connections to databases and the login server are encrypted and verified
     story: S104
-  - name: Public entry point to core connection encryption is decided and secured
+  - name: The connection from the public entry point to the core is protected (built, not only decided)
     issue: TICK-1737
+  - name: Support access requires customer approval and customers see every read
+    story: S101
   - name: Removing a tenant deletes all its data cleanly
     story: S64
   - name: Programs refuse databases belonging to another environment
     story: S106
   - name: Every release is rehearsed on an isolated staging copy
     story: S107
-  - name: Backups are taken and a restore has been practised on an isolated host
-    story: S108
-  - name: Named production alert recipients and certificate key holders are configured
+  - name: Two named people hold the offline master keys
+    issue: TICK-1675
+  - name: Named people receive the production alerts and hold the certificate keys
     issue: TICK-1814
-  - name: Two people receive alerts within minutes when the workflow engine stops
+  - name: The platform raises an alert within minutes when the workflow engine stops
     story: S103
-  - name: Support access requires customer approval and customers see every read
-    story: S101
+  - name: Running workflows save their position and number their signals
+    story: S36
+  - name: The production workflow engine runs 512 shards and refuses a wrong number
+    issue: TICK-1587
+    done: 2026-12-16
+    evidence: temporal-server/config/production.yaml
+  - name: The workflow check refuses a condition on a field the record type doesn't have (P19-31)
+    issue: TICK-1571
+  - name: Ticket reads and writes stay within budget with encrypted database connections
+    issue: TICK-1815
+  - name: A day of waiting work clears within 4 hours after an outage
+    issue: TICK-1813
 
 not_counted:
   - story: GO127
