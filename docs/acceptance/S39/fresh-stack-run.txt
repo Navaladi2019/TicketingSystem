@@ -1,0 +1,1661 @@
+S39 kit, images s39kit, 2027-01-01T16:00:15Z
+==== API suite, folder S39
+S39\S39-1 (200 OK) - 335 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39\S39-2 (200 OK) - 114 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39\S39-3 (200 OK) - 96 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39\S39-4 (404 Not Found) - 90 ms
+Tests
+   ✓ HTTP 404
+   ✓ not_found
+S39\S39-5 (404 Not Found) - 15 ms
+Tests
+   ✓ HTTP 404
+   ✓ not_found
+S39\S39-6 (403 Forbidden) - 14 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S39\S39-7 (403 Forbidden) - 19 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S39\S39-8 (401 Unauthorized) - 7 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+S39\S39-9 (200 OK) - 23 ms
+Tests
+   ✓ HTTP 200
+   ✓ an empty list
+S39\S39-10 (400 Bad Request) - 25 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S39\S39-11 (400 Bad Request) - 18 ms
+Tests
+   ✓ HTTP 400
+   ✓ problem+json, code validation_failed
+   ✓ problem instance is this response's X-Request-Id
+S39\S39-12 (403 Forbidden) - 24 ms
+Tests
+   ✓ HTTP 403
+   ✓ problem+json, code forbidden
+   ✓ problem instance is this response's X-Request-Id
+S39\S39-13 (401 Unauthorized) - 6 ms
+Tests
+   ✓ HTTP 401
+   ✓ problem+json, code invalid_token
+   ✓ problem instance is this response's X-Request-Id
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 13 (13 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │     36/36      │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      2335      │
+└───────────────┴────────────────┘
+Wrote html results to docs/acceptance/guide/reports/S39.html
+Wrote json results to docs/acceptance/guide/reports/S39.json
+Wrote junit results to docs/acceptance/guide/reports/S39.junit.xml
+api-test: reports in docs/acceptance/guide/reports/S39.{junit.xml,html,json}
+api-test: PASS
+==== S39, run 1 of 2 on the same stack
+== setup: run d5121e93, the users, the tickets and the AI runs
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s39-nava-groupsync-run-e76c202c8091 Creating 
+ Container nava-s39-nava-groupsync-run-e76c202c8091 Created 
+PASS setup: five AI runs, all ended, with two turns each (runs|ended|turns): 5|5|10
+== check 5: change a stored turn
+PASS check 5: before the change, chain_verified: true
+PASS check 5: the kit changes one number of one turn: d5121e93-0039-4000-8000-000000000015
+== checks 1 to 5 through the API (docs/acceptance/guide/bruno/S39-kit)
+S39-kit\S39K-1 (200 OK) - 177 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-2 (200 OK) - 106 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-3 (200 OK) - 109 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-4 (200 OK) - 106 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-5 (200 OK) - 20 ms
+Tests
+   ✓ HTTP 200
+S39-kit\S39K-6 (200 OK) - 62 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+   ✓ the head of the chain is the stored one
+   ✓ when it was decided, and until when it could be
+S39-kit\S39K-7 (200 OK) - 43 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ one item, without turns
+S39-kit\S39K-8 (200 OK) - 77 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ at that step only
+S39-kit\S39K-9 (200 OK) - 57 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+S39-kit\S39K-10 (200 OK) - 84 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ newest first
+S39-kit\S39K-11 (200 OK) - 39 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-12 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-13 (200 OK) - 40 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+S39-kit\S39K-14 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-15 (200 OK) - 44 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-16 (200 OK) - 37 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-17 (200 OK) - 68 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ the AI step with its run, its way out hidden, and no later step
+S39-kit\S39K-18 (200 OK) - 61 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ the AI step with its run, its way out hidden, and no later step
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-19 (200 OK) - 30 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ only the entry that is not the AI's, and no next page
+S39-kit\S39K-20 (200 OK) - 26 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ only the entry that is not the AI's, and no next page
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-21 (200 OK) - 45 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-22 (200 OK) - 50 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+S39-kit\S39K-23 (200 OK) - 38 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ null, not 0
+S39-kit\S39K-24 (404 Not Found) - 14 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-25 (404 Not Found) - 19 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S39-kit\S39K-26 (200 OK) - 16 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ empty
+S39-kit\S39K-27 (404 Not Found) - 21 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-28 (404 Not Found) - 18 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-29 (404 Not Found) - 16 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-30 (404 Not Found) - 45 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S39-kit\S39K-31 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ empty
+S39-kit\S39K-32 (404 Not Found) - 39 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-33 (404 Not Found) - 23 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-34 (200 OK) - 48 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 34 (34 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    109/109     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      2762      │
+└───────────────┴────────────────┘
+Wrote html results to docs/acceptance/guide/reports/S39-kit.html
+Wrote json results to docs/acceptance/guide/reports/S39-kit.json
+Wrote junit results to docs/acceptance/guide/reports/S39-kit.junit.xml
+api-test: reports in docs/acceptance/guide/reports/S39-kit.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 5: every request answered as expected
+== check 3: the workflow run's own row goes, as 30 days after its end
+PASS check 3: delete it: d5121e93-0039-4000-8000-000000000023
+PASS check 3: the workflow run's page is gone: 404
+PASS check 3: the AI run and the list answer both administrators as before
+== the answers, for the record
+--- check 1, the administrator: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000011: 200
+{
+ "id": "d5121e93-0039-4000-8000-000000000011",
+ "workflow_id": "d5121e93-0039-4000-8000-000000000021",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_d5121e93",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:02:58Z",
+ "outcome_hidden": false,
+ "status": "succeeded",
+ "closed_at": "2027-01-01T16:03:57.527202Z",
+ "exit": "next",
+ "applied": true,
+ "cost_micros": 442,
+ "currency": "EUR",
+ "autonomy": "apply",
+ "model_version": 2,
+ "model": "kit-model",
+ "installation_model": null,
+ "usage": {
+  "input_tokens": 201,
+  "output_tokens": 20
+ },
+ "text_expired": false,
+ "turns": [
+  {
+   "turn_no": 0,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:02:58.000005Z",
+   "tokens_in": 100,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 220,
+   "reported": true,
+   "messages": [
+    {
+     "role": "system",
+     "text": "Suggest a plan.",
+     "tool_call_id": null,
+     "tool_calls": []
+    },
+    {
+     "role": "user",
+     "text": "Laptop broken. Salary: S39-SALARY",
+     "tool_call_id": null,
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": null,
+    "tool_call_id": null,
+    "tool_calls": [
+     {
+      "id": "c1",
+      "name": "set_plan",
+      "arguments": {
+       "text": "Replace the laptop"
+      }
+     }
+    ]
+   },
+   "finish": "tool_calls",
+   "failure": null
+  },
+  {
+   "turn_no": 1,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:02:59.000005Z",
+   "tokens_in": 101,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 222,
+   "reported": true,
+   "messages": [
+    {
+     "role": "tool",
+     "text": "{\"ok\":true}",
+     "tool_call_id": "c1",
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": "I suggested a new laptop.",
+    "tool_call_id": null,
+    "tool_calls": []
+   },
+   "finish": "stop",
+   "failure": null
+  }
+ ],
+ "actions": [
+  {
+   "call_no": 1,
+   "name": "set_plan",
+   "title": "Set the plan",
+   "status": "applied",
+   "policy": "needs_approval",
+   "gate": "person",
+   "created_at": "2027-01-01T15:03:00Z"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "d5121e93-0039-4000-8000-000000000031",
+   "call_no": 1,
+   "status": "accepted",
+   "expires_at": "2027-01-06T16:03:57.51464Z",
+   "decided_at": "2027-01-01T16:03:57.525529Z",
+   "decided_by": {
+    "id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+    "display_name": "Admin A"
+   }
+  }
+ ],
+ "chain_head": "6ca0b7ce2cf0cecd6282eb85e7b4bd228f30f9dfabcb4cace183c0f6f120b133",
+ "chain_verified": true
+}
+--- check 2, the administrator who can't read the salary, the accepted run: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000011: 200
+{
+ "id": "d5121e93-0039-4000-8000-000000000011",
+ "workflow_id": "d5121e93-0039-4000-8000-000000000021",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_d5121e93",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:02:58Z",
+ "outcome_hidden": true
+}
+--- check 2, the same, the rejected run: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000012: 200
+{
+ "id": "d5121e93-0039-4000-8000-000000000012",
+ "workflow_id": "d5121e93-0039-4000-8000-000000000022",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_d5121e93",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:02:58Z",
+ "outcome_hidden": true
+}
+--- check 2, the same, the accepted run's workflow run: GET /api/v1/workflow-runs/d5121e93-0039-4000-8000-000000000021: 200
+{
+ "can_stop": false,
+ "earlier_steps_missing": false,
+ "ended_at": null,
+ "failure": null,
+ "further_steps_hidden": true,
+ "id": "d5121e93-0039-4000-8000-000000000021",
+ "on_hold": false,
+ "record": {
+  "entity": "s39k_ticket_d5121e93",
+  "id": "01a2d1fd-5b0c-7e10-be87-87c0fc2c5b79",
+  "number": "NFBCB0000001",
+  "title": "S39 d5121e93 accepted"
+ },
+ "result": null,
+ "retried_by": null,
+ "retry": null,
+ "retry_of": null,
+ "started_at": "2027-01-01T15:02:58Z",
+ "started_by": "record.created",
+ "state": "finished",
+ "steps": [
+  {
+   "ai_run_id": "d5121e93-0039-4000-8000-000000000011",
+   "at": "2027-01-01T15:02:58Z",
+   "exit": null,
+   "exit_label": null,
+   "key": "think",
+   "label": null,
+   "status": "done",
+   "type": "agent",
+   "waiting_until": null
+  }
+ ],
+ "workflow": {
+  "current_version": 1,
+  "key": "s39k_assist_d5121e93",
+  "name": null,
+  "version": 1
+ }
+}
+--- check 2, the same, the ticket's decisions: GET /api/v1/records/s39k_ticket_d5121e93/01a2d1fd-5b0c-7e10-be87-87c0fc2c5b79/decisions: 200
+{
+ "items": [
+  {
+   "action": "set_plan",
+   "actor_id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+   "at": "2027-01-01T16:03:57.5296Z",
+   "document_version": 1,
+   "inputs": [],
+   "inputs_truncated": false,
+   "outcome": "ran",
+   "record_version": 2,
+   "source": "user"
+  }
+ ]
+}
+--- check 3, the administrator: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000013: 200
+{
+ "id": "d5121e93-0039-4000-8000-000000000013",
+ "workflow_id": "d5121e93-0039-4000-8000-000000000023",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_d5121e93",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:02:58Z",
+ "outcome_hidden": false,
+ "status": "succeeded",
+ "closed_at": "2027-01-01T16:03:57.553364Z",
+ "exit": "next",
+ "applied": true,
+ "cost_micros": 442,
+ "currency": "EUR",
+ "autonomy": "apply",
+ "model_version": 2,
+ "model": "kit-model",
+ "installation_model": null,
+ "usage": {
+  "input_tokens": 201,
+  "output_tokens": 20
+ },
+ "text_expired": true,
+ "turns": [
+  {
+   "turn_no": 0,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:02:58.000005Z",
+   "tokens_in": 100,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 220,
+   "reported": true,
+   "messages": null,
+   "reply": null,
+   "finish": null,
+   "failure": null
+  },
+  {
+   "turn_no": 1,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:02:59.000005Z",
+   "tokens_in": 101,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 222,
+   "reported": true,
+   "messages": null,
+   "reply": null,
+   "finish": null,
+   "failure": null
+  }
+ ],
+ "actions": [
+  {
+   "call_no": 1,
+   "name": "set_plan",
+   "title": "Set the plan",
+   "status": "applied",
+   "policy": "needs_approval",
+   "gate": "person",
+   "created_at": "2027-01-01T15:03:00Z"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "d5121e93-0039-4000-8000-000000000033",
+   "call_no": 1,
+   "status": "accepted",
+   "expires_at": "2027-01-06T16:03:57.546Z",
+   "decided_at": "2027-01-01T16:03:57.551987Z",
+   "decided_by": {
+    "id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+    "display_name": "Admin A"
+   }
+  }
+ ],
+ "chain_head": "ca8a1193ce03bd70abc42b2ac395d904a334eddf7d1a5911edb43f7d82b4f9fa",
+ "chain_verified": true
+}
+--- check 4, the administrator: GET /api/v1/ai/runs?workflow_id=d5121e93-0039-4000-8000-000000000024: 200
+{
+ "items": [
+  {
+   "id": "d5121e93-0039-4000-8000-000000000014",
+   "workflow_id": "d5121e93-0039-4000-8000-000000000024",
+   "step_id": "think",
+   "agent": {
+    "key": "s39k_d5121e93",
+    "version": 3
+   },
+   "created_at": "2027-01-01T15:02:58Z",
+   "outcome_hidden": false,
+   "status": "succeeded",
+   "closed_at": "2027-01-01T16:03:57.570128Z",
+   "exit": "next",
+   "applied": true,
+   "cost_micros": null,
+   "currency": "EUR"
+  }
+ ]
+}
+--- check 5, tenant B's administrator: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000011: 404
+{
+ "type": "urn:nava:problem:not_found",
+ "title": "Not found",
+ "status": 404,
+ "code": "not_found",
+ "detail": "The resource does not exist."
+}
+--- check 5, the administrator who can't open the ticket: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000011: 404
+{
+ "type": "urn:nava:problem:not_found",
+ "title": "Not found",
+ "status": 404,
+ "code": "not_found",
+ "detail": "The resource does not exist."
+}
+--- check 5, the administrator, the changed run: GET /api/v1/ai/runs/d5121e93-0039-4000-8000-000000000015: 200
+{
+ "id": "d5121e93-0039-4000-8000-000000000015",
+ "workflow_id": "d5121e93-0039-4000-8000-000000000025",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_d5121e93",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:02:58Z",
+ "outcome_hidden": false,
+ "status": "succeeded",
+ "closed_at": "2027-01-01T16:03:57.587795Z",
+ "exit": "next",
+ "applied": true,
+ "cost_micros": 442,
+ "currency": "EUR",
+ "autonomy": "apply",
+ "model_version": 2,
+ "model": "kit-model",
+ "installation_model": null,
+ "usage": {
+  "input_tokens": 202,
+  "output_tokens": 20
+ },
+ "text_expired": false,
+ "turns": [
+  {
+   "turn_no": 0,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:02:58.000005Z",
+   "tokens_in": 100,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 220,
+   "reported": true,
+   "messages": [
+    {
+     "role": "system",
+     "text": "Suggest a plan.",
+     "tool_call_id": null,
+     "tool_calls": []
+    },
+    {
+     "role": "user",
+     "text": "Laptop broken. Salary: S39-SALARY",
+     "tool_call_id": null,
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": null,
+    "tool_call_id": null,
+    "tool_calls": [
+     {
+      "id": "c1",
+      "name": "set_plan",
+      "arguments": {
+       "text": "Replace the laptop"
+      }
+     }
+    ]
+   },
+   "finish": "tool_calls",
+   "failure": null
+  },
+  {
+   "turn_no": 1,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:02:59.000005Z",
+   "tokens_in": 102,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 222,
+   "reported": true,
+   "messages": [
+    {
+     "role": "tool",
+     "text": "{\"ok\":true}",
+     "tool_call_id": "c1",
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": "I suggested a new laptop.",
+    "tool_call_id": null,
+    "tool_calls": []
+   },
+   "finish": "stop",
+   "failure": null
+  }
+ ],
+ "actions": [
+  {
+   "call_no": 1,
+   "name": "set_plan",
+   "title": "Set the plan",
+   "status": "applied",
+   "policy": "needs_approval",
+   "gate": "person",
+   "created_at": "2027-01-01T15:03:00Z"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "d5121e93-0039-4000-8000-000000000035",
+   "call_no": 1,
+   "status": "accepted",
+   "expires_at": "2027-01-06T16:03:57.580223Z",
+   "decided_at": "2027-01-01T16:03:57.586453Z",
+   "decided_by": {
+    "id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+    "display_name": "Admin A"
+   }
+  }
+ ],
+ "chain_head": "6bc7dd8c1d5bb88c64b7ea0430a9f8d0241e5f1a20d5e3d8cc2fb1146725fdeb",
+ "chain_verified": false
+}
+s39: PASS
+==== S39, run 2 of 2 on the same stack
+== setup: run 3557eaaa, the users, the tickets and the AI runs
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s39-nava-groupsync-run-b5029f35cb80 Creating 
+ Container nava-s39-nava-groupsync-run-b5029f35cb80 Created 
+PASS setup: five AI runs, all ended, with two turns each (runs|ended|turns): 5|5|10
+== check 5: change a stored turn
+PASS check 5: before the change, chain_verified: true
+PASS check 5: the kit changes one number of one turn: 3557eaaa-0039-4000-8000-000000000015
+== checks 1 to 5 through the API (docs/acceptance/guide/bruno/S39-kit)
+S39-kit\S39K-1 (200 OK) - 146 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-2 (200 OK) - 70 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-3 (200 OK) - 74 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-4 (200 OK) - 57 ms
+Tests
+   ✓ HTTP 200 from Keycloak
+   ✓ access token issued
+   ✓ issuer is the pinned realm URL
+S39-kit\S39K-5 (200 OK) - 14 ms
+Tests
+   ✓ HTTP 200
+S39-kit\S39K-6 (200 OK) - 48 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+   ✓ the head of the chain is the stored one
+   ✓ when it was decided, and until when it could be
+S39-kit\S39K-7 (200 OK) - 30 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ one item, without turns
+S39-kit\S39K-8 (200 OK) - 59 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ at that step only
+S39-kit\S39K-9 (200 OK) - 34 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+S39-kit\S39K-10 (200 OK) - 53 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ newest first
+S39-kit\S39K-11 (200 OK) - 42 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-12 (200 OK) - 31 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-13 (200 OK) - 36 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+S39-kit\S39K-14 (200 OK) - 41 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-15 (200 OK) - 30 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-16 (200 OK) - 28 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-17 (200 OK) - 57 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ the AI step with its run, its way out hidden, and no later step
+S39-kit\S39K-18 (200 OK) - 51 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ the AI step with its run, its way out hidden, and no later step
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-19 (200 OK) - 23 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ only the entry that is not the AI's, and no next page
+S39-kit\S39K-20 (200 OK) - 24 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ only the entry that is not the AI's, and no next page
+   ✓ the same as for the accepted run, but for ids and times
+S39-kit\S39K-21 (200 OK) - 34 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ no text of the hidden field
+   ✓ exactly this
+S39-kit\S39K-22 (200 OK) - 33 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+S39-kit\S39K-23 (200 OK) - 26 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ null, not 0
+S39-kit\S39K-24 (404 Not Found) - 14 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-25 (404 Not Found) - 14 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S39-kit\S39K-26 (200 OK) - 19 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ empty
+S39-kit\S39K-27 (404 Not Found) - 13 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-28 (404 Not Found) - 18 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-29 (404 Not Found) - 22 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-30 (404 Not Found) - 32 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+   ✓ status, headers and body are the same
+S39-kit\S39K-31 (200 OK) - 33 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ empty
+S39-kit\S39K-32 (404 Not Found) - 29 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-33 (404 Not Found) - 16 ms
+Tests
+   ✓ HTTP 404
+   ✓ problem+json, code not_found, no instance
+S39-kit\S39K-34 (200 OK) - 34 ms
+Tests
+   ✓ HTTP 200
+   ✓ nothing that nobody gets
+   ✓ exactly this
+
+📊 Execution Summary
+┌───────────────┬────────────────┐
+│ Metric        │     Result     │
+├───────────────┼────────────────┤
+│ Status        │     ✓ PASS     │
+├───────────────┼────────────────┤
+│ Requests      │ 34 (34 Passed) │
+├───────────────┼────────────────┤
+│ Tests         │    109/109     │
+├───────────────┼────────────────┤
+│ Assertions    │      0/0       │
+├───────────────┼────────────────┤
+│ Duration (ms) │      2799      │
+└───────────────┴────────────────┘
+Wrote html results to docs/acceptance/guide/reports/S39-kit.html
+Wrote json results to docs/acceptance/guide/reports/S39-kit.json
+Wrote junit results to docs/acceptance/guide/reports/S39-kit.junit.xml
+api-test: reports in docs/acceptance/guide/reports/S39-kit.{junit.xml,html,json}
+api-test: PASS
+PASS checks 1 to 5: every request answered as expected
+== check 3: the workflow run's own row goes, as 30 days after its end
+PASS check 3: delete it: 3557eaaa-0039-4000-8000-000000000023
+PASS check 3: the workflow run's page is gone: 404
+PASS check 3: the AI run and the list answer both administrators as before
+== the answers, for the record
+--- check 1, the administrator: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000011: 200
+{
+ "id": "3557eaaa-0039-4000-8000-000000000011",
+ "workflow_id": "3557eaaa-0039-4000-8000-000000000021",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_3557eaaa",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:07:08Z",
+ "outcome_hidden": false,
+ "status": "succeeded",
+ "closed_at": "2027-01-01T16:07:41.94008Z",
+ "exit": "next",
+ "applied": true,
+ "cost_micros": 442,
+ "currency": "EUR",
+ "autonomy": "apply",
+ "model_version": 2,
+ "model": "kit-model",
+ "installation_model": null,
+ "usage": {
+  "input_tokens": 201,
+  "output_tokens": 20
+ },
+ "text_expired": false,
+ "turns": [
+  {
+   "turn_no": 0,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:07:08.000005Z",
+   "tokens_in": 100,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 220,
+   "reported": true,
+   "messages": [
+    {
+     "role": "system",
+     "text": "Suggest a plan.",
+     "tool_call_id": null,
+     "tool_calls": []
+    },
+    {
+     "role": "user",
+     "text": "Laptop broken. Salary: S39-SALARY",
+     "tool_call_id": null,
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": null,
+    "tool_call_id": null,
+    "tool_calls": [
+     {
+      "id": "c1",
+      "name": "set_plan",
+      "arguments": {
+       "text": "Replace the laptop"
+      }
+     }
+    ]
+   },
+   "finish": "tool_calls",
+   "failure": null
+  },
+  {
+   "turn_no": 1,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:07:09.000005Z",
+   "tokens_in": 101,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 222,
+   "reported": true,
+   "messages": [
+    {
+     "role": "tool",
+     "text": "{\"ok\":true}",
+     "tool_call_id": "c1",
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": "I suggested a new laptop.",
+    "tool_call_id": null,
+    "tool_calls": []
+   },
+   "finish": "stop",
+   "failure": null
+  }
+ ],
+ "actions": [
+  {
+   "call_no": 1,
+   "name": "set_plan",
+   "title": "Set the plan",
+   "status": "applied",
+   "policy": "needs_approval",
+   "gate": "person",
+   "created_at": "2027-01-01T15:07:10Z"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "3557eaaa-0039-4000-8000-000000000031",
+   "call_no": 1,
+   "status": "accepted",
+   "expires_at": "2027-01-06T16:07:41.925974Z",
+   "decided_at": "2027-01-01T16:07:41.938306Z",
+   "decided_by": {
+    "id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+    "display_name": "Admin A"
+   }
+  }
+ ],
+ "chain_head": "5820fc81305ebea9583a7869966f4872c9610e85c59476e00a15670d4d122ce1",
+ "chain_verified": true
+}
+--- check 2, the administrator who can't read the salary, the accepted run: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000011: 200
+{
+ "id": "3557eaaa-0039-4000-8000-000000000011",
+ "workflow_id": "3557eaaa-0039-4000-8000-000000000021",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_3557eaaa",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:07:08Z",
+ "outcome_hidden": true
+}
+--- check 2, the same, the rejected run: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000012: 200
+{
+ "id": "3557eaaa-0039-4000-8000-000000000012",
+ "workflow_id": "3557eaaa-0039-4000-8000-000000000022",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_3557eaaa",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:07:08Z",
+ "outcome_hidden": true
+}
+--- check 2, the same, the accepted run's workflow run: GET /api/v1/workflow-runs/3557eaaa-0039-4000-8000-000000000021: 200
+{
+ "can_stop": false,
+ "earlier_steps_missing": false,
+ "ended_at": null,
+ "failure": null,
+ "further_steps_hidden": true,
+ "id": "3557eaaa-0039-4000-8000-000000000021",
+ "on_hold": false,
+ "record": {
+  "entity": "s39k_ticket_3557eaaa",
+  "id": "01a2d201-27ca-7ad8-9bbc-3f34ba963784",
+  "number": "DFFHO0000001",
+  "title": "S39 3557eaaa accepted"
+ },
+ "result": null,
+ "retried_by": null,
+ "retry": null,
+ "retry_of": null,
+ "started_at": "2027-01-01T15:07:08Z",
+ "started_by": "record.created",
+ "state": "finished",
+ "steps": [
+  {
+   "ai_run_id": "3557eaaa-0039-4000-8000-000000000011",
+   "at": "2027-01-01T15:07:08Z",
+   "exit": null,
+   "exit_label": null,
+   "key": "think",
+   "label": null,
+   "status": "done",
+   "type": "agent",
+   "waiting_until": null
+  }
+ ],
+ "workflow": {
+  "current_version": 1,
+  "key": "s39k_assist_3557eaaa",
+  "name": null,
+  "version": 1
+ }
+}
+--- check 2, the same, the ticket's decisions: GET /api/v1/records/s39k_ticket_3557eaaa/01a2d201-27ca-7ad8-9bbc-3f34ba963784/decisions: 200
+{
+ "items": [
+  {
+   "action": "set_plan",
+   "actor_id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+   "at": "2027-01-01T16:07:41.943313Z",
+   "document_version": 1,
+   "inputs": [],
+   "inputs_truncated": false,
+   "outcome": "ran",
+   "record_version": 2,
+   "source": "user"
+  }
+ ]
+}
+--- check 3, the administrator: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000013: 200
+{
+ "id": "3557eaaa-0039-4000-8000-000000000013",
+ "workflow_id": "3557eaaa-0039-4000-8000-000000000023",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_3557eaaa",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:07:08Z",
+ "outcome_hidden": false,
+ "status": "succeeded",
+ "closed_at": "2027-01-01T16:07:41.97132Z",
+ "exit": "next",
+ "applied": true,
+ "cost_micros": 442,
+ "currency": "EUR",
+ "autonomy": "apply",
+ "model_version": 2,
+ "model": "kit-model",
+ "installation_model": null,
+ "usage": {
+  "input_tokens": 201,
+  "output_tokens": 20
+ },
+ "text_expired": true,
+ "turns": [
+  {
+   "turn_no": 0,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:07:08.000005Z",
+   "tokens_in": 100,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 220,
+   "reported": true,
+   "messages": null,
+   "reply": null,
+   "finish": null,
+   "failure": null
+  },
+  {
+   "turn_no": 1,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:07:09.000005Z",
+   "tokens_in": 101,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 222,
+   "reported": true,
+   "messages": null,
+   "reply": null,
+   "finish": null,
+   "failure": null
+  }
+ ],
+ "actions": [
+  {
+   "call_no": 1,
+   "name": "set_plan",
+   "title": "Set the plan",
+   "status": "applied",
+   "policy": "needs_approval",
+   "gate": "person",
+   "created_at": "2027-01-01T15:07:10Z"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "3557eaaa-0039-4000-8000-000000000033",
+   "call_no": 1,
+   "status": "accepted",
+   "expires_at": "2027-01-06T16:07:41.963848Z",
+   "decided_at": "2027-01-01T16:07:41.969827Z",
+   "decided_by": {
+    "id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+    "display_name": "Admin A"
+   }
+  }
+ ],
+ "chain_head": "254b741ac6b8c8455f1f22e6028a97b1f07e946789034e0f90cb13d37851ff6c",
+ "chain_verified": true
+}
+--- check 4, the administrator: GET /api/v1/ai/runs?workflow_id=3557eaaa-0039-4000-8000-000000000024: 200
+{
+ "items": [
+  {
+   "id": "3557eaaa-0039-4000-8000-000000000014",
+   "workflow_id": "3557eaaa-0039-4000-8000-000000000024",
+   "step_id": "think",
+   "agent": {
+    "key": "s39k_3557eaaa",
+    "version": 3
+   },
+   "created_at": "2027-01-01T15:07:08Z",
+   "outcome_hidden": false,
+   "status": "succeeded",
+   "closed_at": "2027-01-01T16:07:41.991305Z",
+   "exit": "next",
+   "applied": true,
+   "cost_micros": null,
+   "currency": "EUR"
+  }
+ ]
+}
+--- check 5, tenant B's administrator: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000011: 404
+{
+ "type": "urn:nava:problem:not_found",
+ "title": "Not found",
+ "status": 404,
+ "code": "not_found",
+ "detail": "The resource does not exist."
+}
+--- check 5, the administrator who can't open the ticket: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000011: 404
+{
+ "type": "urn:nava:problem:not_found",
+ "title": "Not found",
+ "status": 404,
+ "code": "not_found",
+ "detail": "The resource does not exist."
+}
+--- check 5, the administrator, the changed run: GET /api/v1/ai/runs/3557eaaa-0039-4000-8000-000000000015: 200
+{
+ "id": "3557eaaa-0039-4000-8000-000000000015",
+ "workflow_id": "3557eaaa-0039-4000-8000-000000000025",
+ "step_id": "think",
+ "agent": {
+  "key": "s39k_3557eaaa",
+  "version": 3
+ },
+ "created_at": "2027-01-01T15:07:08Z",
+ "outcome_hidden": false,
+ "status": "succeeded",
+ "closed_at": "2027-01-01T16:07:42.011186Z",
+ "exit": "next",
+ "applied": true,
+ "cost_micros": 442,
+ "currency": "EUR",
+ "autonomy": "apply",
+ "model_version": 2,
+ "model": "kit-model",
+ "installation_model": null,
+ "usage": {
+  "input_tokens": 202,
+  "output_tokens": 20
+ },
+ "text_expired": false,
+ "turns": [
+  {
+   "turn_no": 0,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:07:08.000005Z",
+   "tokens_in": 100,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 220,
+   "reported": true,
+   "messages": [
+    {
+     "role": "system",
+     "text": "Suggest a plan.",
+     "tool_call_id": null,
+     "tool_calls": []
+    },
+    {
+     "role": "user",
+     "text": "Laptop broken. Salary: S39-SALARY",
+     "tool_call_id": null,
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": null,
+    "tool_call_id": null,
+    "tool_calls": [
+     {
+      "id": "c1",
+      "name": "set_plan",
+      "arguments": {
+       "text": "Replace the laptop"
+      }
+     }
+    ]
+   },
+   "finish": "tool_calls",
+   "failure": null
+  },
+  {
+   "turn_no": 1,
+   "role": "assistant",
+   "created_at": "2027-01-01T15:07:09.000005Z",
+   "tokens_in": 102,
+   "tokens_out": 10,
+   "latency_ms": 1500,
+   "cost_micros": 222,
+   "reported": true,
+   "messages": [
+    {
+     "role": "tool",
+     "text": "{\"ok\":true}",
+     "tool_call_id": "c1",
+     "tool_calls": []
+    }
+   ],
+   "reply": {
+    "role": "assistant",
+    "text": "I suggested a new laptop.",
+    "tool_call_id": null,
+    "tool_calls": []
+   },
+   "finish": "stop",
+   "failure": null
+  }
+ ],
+ "actions": [
+  {
+   "call_no": 1,
+   "name": "set_plan",
+   "title": "Set the plan",
+   "status": "applied",
+   "policy": "needs_approval",
+   "gate": "person",
+   "created_at": "2027-01-01T15:07:10Z"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "3557eaaa-0039-4000-8000-000000000035",
+   "call_no": 1,
+   "status": "accepted",
+   "expires_at": "2027-01-06T16:07:42.002876Z",
+   "decided_at": "2027-01-01T16:07:42.008968Z",
+   "decided_by": {
+    "id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+    "display_name": "Admin A"
+   }
+  }
+ ],
+ "chain_head": "6c2983622d133b272aa835d6d7bbb3eea3daa6dbcc58a32fd64e14a2e5d8f143",
+ "chain_verified": false
+}
+s39: PASS
+==== S80
+== setup: run c1cc0bd8, both tenants
+NOTICE:  seed: 0 new audit chain heads, 0 first audit.seal rows
+ Container nava-s39-nava-groupsync-run-9109b83a299e Creating 
+ Container nava-s39-nava-groupsync-run-9109b83a299e Created 
+== the operator's command
+  first run (published|unchanged|skipped|failed): 3|0|0|0
+PASS command: tenant A's incident, request and change have a document: 3
+PASS command: a second run changes no type: 0|3|0|0
+PASS command: and writes nothing: 5 e3616bf9db293d0364320548717c48fd
+PASS command: the admin removes every action of incident: 200
+PASS command: a run after that changes no type: 0|3|0|0
+PASS command: and writes nothing: 6 d083236d717ccde07bb7baebbf11718c
+PASS command: a run for tenant A wrote nothing in tenant B: 0 d41d8cd98f00b204e9800998ecf8427e
+PASS command: the admin puts the actions back: 200
+== step 1: assign to a person
+PASS step 1: a person outside the team: 422 action_criteria_failed
+PASS step 1: nothing changed (version, team, person): 1 01a2d204-0790-7bd6-8c73-8fbdd8d09a9c none
+PASS step 1: Alice, in both teams, moves it to the service desk and to herself: 200
+PASS step 1: team and person, in one save: 2 01a2d1fa-ab78-7343-b615-3eb6b0843212 01a2d1fa-ab66-7d45-a8bc-d5b10c8e6c78
+PASS step 1: the same request again: 200
+PASS step 1: with the same answer: {"action":"assign_to_person","document_version":3,"record_id":"01a2d204-b0a1-7483-b991-ece3c42ee935","version":2}
+PASS step 1: and nothing changed: 2
+PASS step 1: the history has the create and one entry for the action: 200 2
+PASS step 1: that entry has both fields: /data/assignee /data/assignment_group
+PASS step 1: Alice assigns it to her other team: 200
+PASS step 1: the new team, and no person: 3 01a2d204-0790-7bd6-8c73-8fbdd8d09a9c none
+== step 2: publish an action
+PASS step 2: a trial run: 200
+PASS step 2: nothing is stored: 7 3634d6c0b950b3c947d652a94436320c
+PASS step 2: a field the type lacks: 422 invalid_actions | /actions/s80_bad/edits/0/set/field unknown_field
+PASS step 2: a state it lacks: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_state
+PASS step 2: a team nobody has: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a team of tenant B: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a person nobody knows: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: a person of tenant B: 422 invalid_actions | /actions/s80_bad/edits/0/set/value unknown_reference
+PASS step 2: nothing is stored: 7 3634d6c0b950b3c947d652a94436320c
+PASS step 2: Alice, not an admin: 403
+PASS step 2: publish: 200
+PASS step 2: the answer of the trial run: {"version":4,"report":{"workflows":[],"total":0},"warnings":[]}
+PASS step 2: another admin, who began from the version before: 412 version_conflict
+== step 3: refused runs
+PASS step 3: the actions of a type whose note only the admin sees: 200
+PASS step 3: a record the caller can read: 200
+PASS step 3: but not write: 403 forbidden
+PASS step 3: a record the caller can't read: 404 not_found
+PASS step 3: conditions that fail: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: a condition on a field hidden from her, which holds: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: the same condition, which doesn't hold: 422 action_criteria_failed This action's conditions aren't met.
+PASS step 3: with the same answer in full: {"type":"urn:nava:problem:action_criteria_failed","title":"Action not possible","status":422,"code":"action_criteria_failed","detail":"This action's conditions aren't met."}
+PASS step 3: neither record changed: 1 1
+PASS step 3: control: the admin, who sees the field, runs it: 200
+== step 4: decisions
+PASS step 4: Alice runs an action with an input: 200
+PASS step 4: the admin runs one that sets the note: 200
+PASS step 4: the admin sees who ran what, and both inputs: remark 01a2d1fa-ab66-7d63-9645-4954bd42e658 [{"name":"text","value":"secret-c1cc0bd8"}], rename 01a2d1fa-ab66-7d45-a8bc-d5b10c8e6c78 [{"name":"text","value":"scanner"}]
+PASS step 4: Alice sees the note's input hidden: remark 01a2d1fa-ab66-7d63-9645-4954bd42e658 [{"hidden":true,"name":"text"}], rename 01a2d1fa-ab66-7d45-a8bc-d5b10c8e6c78 [{"name":"text","value":"scanner"}]
+PASS step 4: someone who can't read the record: 404
+PASS step 4: the audit list hides the inputs, for the admin too: 200 {"redacted":"diff"} {"redacted":"diff"}
+PASS step 4: so does the export (its entries of the two runs, how many are redacted, how many show an input): 2 2 0
+== step 5: a chain of workflows stops
+PASS step 5: an action that starts the first workflow: 200
+PASS step 5: Alice runs it: 200
+PASS step 5: each workflow started once: 1 1
+PASS step 5: both changed the incident (version, description, priority): 4 S80 c1cc0bd8 step 1
+PASS step 5: the audit log has one entry for the refused start: 200 cascade_cycle
+  the entry: {"action":"cascade_cycle","actor_system":"workflow","backfilled":false,"causation_depth":2,"causation_id":"01a2d205-7b9d-7349-8926-921f0564b3f9","diff":[{"op":"add","path":"/cascade","value":{"definition_id":"01a2d205-7348-7251-a7df-83331a4576ac","origin_id":"01a2d205-7b9d-7349-8926-921f0564b3f9","reason":"ErrCascadeCycle","record_id":"01a2d205-7972-70eb-b46c-2974885d2821"}}],"diff_nul_escaped":false,"diff_redacted":false,"diff_salt":"b48d9e4da5fde48f8bdca2e6b672239d","diff_sha256":"667479188ba36c8ccc28a520eb7fbf3e86576afc72ae4fef78ccc48832c39543","diff_truncated":false,"domain":"record","entity_definition_id":"998fde0f-b974-4c56-8725-07bd8c1328b5","id":"01a2d205-7fa1-74c6-bdee-71e97fcf005c","occurred_at":"2027-01-01T16:11:45.410595Z","sealed_at":"2027-01-01T16:11:53.93971Z","seq":83,"source":"workflow","subject_id":"dff17d2b-c88f-5c2f-b988-29fa03801c32","subject_type":"cascade_key","version_after":4}
+PASS step 5: it refused the second workflow, in the chain that Alice's action began (causation, workflow): 01a2d205-7b9d-7349-8926-921f0564b3f9 01a2d205-7348-7251-a7df-83331a4576ac
+== the handbook's example: renew a contract
+--- a trial run of the publish
+PUT /api/v1/entity-types/s80_contract_c1cc0bd8/actions?dry_run=true
+If-Match: W/"0"
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "renew_contract": {
+      "title": "Renew contract",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "new_end_date"
+        ],
+        "properties": {
+          "new_end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "criteria": {
+        "field": {
+          "path": "/status",
+          "op": "eq",
+          "value": "active"
+        }
+      },
+      "edits": [
+        {
+          "set": {
+            "field": "end_date",
+            "param": "new_end_date"
+          }
+        }
+      ],
+      "side_effects": [
+        {
+          "start_workflow": {
+            "workflow": "s80_contract_renewed_c1cc0bd8"
+          }
+        }
+      ]
+    }
+  }
+}
+
+200
+{
+  "version": 1,
+  "report": {
+    "workflows": [],
+    "total": 0
+  },
+  "warnings": []
+}
+
+PASS contract: the trial run: 200
+--- publish the action
+PUT /api/v1/entity-types/s80_contract_c1cc0bd8/actions
+If-Match: W/"0"
+{
+  "format": "nava.actions/v1",
+  "actions": {
+    "renew_contract": {
+      "title": "Renew contract",
+      "params": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "new_end_date"
+        ],
+        "properties": {
+          "new_end_date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "criteria": {
+        "field": {
+          "path": "/status",
+          "op": "eq",
+          "value": "active"
+        }
+      },
+      "edits": [
+        {
+          "set": {
+            "field": "end_date",
+            "param": "new_end_date"
+          }
+        }
+      ],
+      "side_effects": [
+        {
+          "start_workflow": {
+            "workflow": "s80_contract_renewed_c1cc0bd8"
+          }
+        }
+      ]
+    }
+  }
+}
+
+200  ETag: W/"1"
+{
+  "version": 1,
+  "report": {
+    "workflows": [],
+    "total": 0
+  },
+  "warnings": []
+}
+
+PASS contract: the publish: 200
+PASS contract: end the second contract: 200
+--- renew the active contract
+POST /api/v1/records/s80_contract_c1cc0bd8/01a2d206-1c6f-79ce-a38e-6b4e2769d848/actions/renew_contract
+If-Match: W/"1"
+{
+  "inputs": {
+    "new_end_date": "2028-01-31"
+  }
+}
+
+200  ETag: W/"2"
+{
+  "action": "renew_contract",
+  "document_version": 1,
+  "record_id": "01a2d206-1c6f-79ce-a38e-6b4e2769d848",
+  "version": 2
+}
+
+PASS contract: renewed: 200
+PASS contract: its end date: 2028-01-31
+PASS contract: the workflow started once: 1
+--- renew the contract that has ended
+POST /api/v1/records/s80_contract_c1cc0bd8/01a2d206-1f9b-758f-a7a6-02a07a0e09e4/actions/renew_contract
+If-Match: W/"2"
+{
+  "inputs": {
+    "new_end_date": "2028-01-31"
+  }
+}
+
+422
+{
+  "type": "urn:nava:problem:action_criteria_failed",
+  "title": "Action not possible",
+  "status": 422,
+  "code": "action_criteria_failed",
+  "detail": "This action's conditions aren't met.",
+  "instance": "urn:nava:request:5db099a78b0478cb7f731e61720f151b"
+}
+
+PASS contract: refused: 422 action_criteria_failed
+PASS contract: and nothing happened (version, end date, workflow starts): 2 2026-01-31 0
+--- why did the end date change?
+GET /api/v1/records/s80_contract_c1cc0bd8/01a2d206-1c6f-79ce-a38e-6b4e2769d848/decisions
+
+200
+{
+  "items": [
+    {
+      "action": "renew_contract",
+      "actor_id": "01a2d1fa-ab66-7d63-9645-4954bd42e658",
+      "at": "2027-01-01T16:12:27.027587Z",
+      "document_version": 1,
+      "inputs": [
+        {
+          "name": "new_end_date",
+          "value": "2028-01-31"
+        }
+      ],
+      "inputs_truncated": false,
+      "outcome": "ran",
+      "record_version": 2,
+      "source": "user"
+    }
+  ]
+}
+
+PASS contract: its one decision: 200 renew_contract 2028-01-31
+== tenant B
+PASS tenant B: A's incident does not exist for it, nor do its decisions: 404 404 404
+PASS tenant B: A's incident did not change: 3
+PASS tenant B: the kit wrote no action document for it: 0 d41d8cd98f00b204e9800998ecf8427e
+s80: PASS
+s39-kit: PASS (all four)
