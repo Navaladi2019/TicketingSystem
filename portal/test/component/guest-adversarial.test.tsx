@@ -96,3 +96,38 @@ it("shows nothing of a customer once a code replaced their session, by the brows
   await expect.element(h1("The guest's ticket")).toBeVisible()
   expect(text()).not.toContain(ticket().number)
 })
+
+/** Presses "Continue without email" with the answer to `key` held back, and leaves once it was asked for. */
+async function leftWhileStarting(key: string) {
+  const w = world()
+  const own = { id: "88888888-8888-4888-8888-888888888888", code: CODES[2]!, ticket: ticket() }
+  w.guests.push(own)
+  let answer = () => {}
+  w.once(key, (call) => new Promise((done) => (answer = () => done(w.real(key, call)))))
+  const { server } = await open(w.routes)
+  await userEvent.click(page.getByRole("link", { name: "Continue without email" }))
+  await expect.poll(() => server.of(key).length).toBe(1)
+  window.history.back()
+  await expect.element(h1("Sign in to support")).toBeVisible()
+  return { w, own, server, answer: () => answer() }
+}
+
+it("starts no guest when the person leaves before the start is sent", async () => {
+  const { server, answer } = await leftWhileStarting("GET /portal/puzzle")
+  answer()
+  await settle()
+  expect(server.of(START)).toHaveLength(0)
+})
+
+it("keeps the ticket opened by its code when a start the person left is answered late", async () => {
+  const { w, own, answer } = await leftWhileStarting(START)
+  await userEvent.click(page.getByRole("link", { name: "I have a ticket code" }))
+  await userEvent.fill(page.getByLabelText("Ticket code", { exact: true }), own.code)
+  await userEvent.click(page.getByRole("button", { name: "Open ticket" }))
+  await settle()
+  // The late answer's cookie replaces the browser's session, so the sign-in has to come after it.
+  answer()
+  await settle()
+  await expect.element(h1("Parcel arrived with a broken lid")).toBeVisible()
+  expect(w.state.session).toBe(own)
+})
