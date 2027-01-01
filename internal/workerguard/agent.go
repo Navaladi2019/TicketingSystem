@@ -19,6 +19,10 @@ import (
 // its own.
 const AgentWorkflowType = "nava.agent"
 
+// AgentWakeSignal tells a waiting agent to read its rows again. Its body is an
+// outbox.Delivery with the payload {}.
+const AgentWakeSignal = "nava.agent.wake"
+
 // The encodings of the two payloads only the claim-check converter writes.
 const (
 	// ClaimEncoding marks a reference to a text in agent_payload.
@@ -182,6 +186,18 @@ func IsRunClosed(err error) bool { return hasType(err, ErrTypeRunClosed) }
 
 // IsTenantGuard reports whether err is, or wraps, a denial of the guard.
 func IsTenantGuard(err error) bool { return hasType(err, ErrTypeTenantGuard) }
+
+// NotThisRun is the denial of an activity or workflow that names a run it
+// doesn't belong to: another tenant's, or none.
+func NotThisRun() error { return guardError("agent_run", outcomeMismatch) }
+
+// NoRow is the failure of an activity whose run has no row. It isn't retried.
+func NoRow() error {
+	return temporal.NewNonRetryableApplicationError("workflow_ref: no such agent run", ErrTypeWorkflowRef, nil)
+}
+
+// IsNoRow reports whether err is, or wraps, a NoRow error.
+func IsNoRow(err error) bool { return hasType(err, ErrTypeWorkflowRef) }
 
 func hasType(err error, typ string) bool {
 	var app *temporal.ApplicationError

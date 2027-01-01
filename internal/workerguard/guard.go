@@ -258,7 +258,12 @@ type workflowOutbound struct {
 // side-effect summaries) is recorded too and is not checked, except in
 // nava.agent, where it is dropped (agentmetadata.go).
 func (o *workflowOutbound) ExecuteActivity(ctx workflow.Context, activityType string, args ...any) workflow.Future {
-	outcome := check(func() string { return argsOK(ctx, args) })
+	outcome := check(func() string {
+		if !agentActivityOptionsOK(ctx) {
+			return outcomeRecordData
+		}
+		return argsOK(ctx, args)
+	})
 	o.rec.record(ctx, guardActivityArgs, outcome, slog.String("activity_type", activityType))
 	if outcome != outcomeAllow {
 		return failedFuture(ctx, guardError(guardActivityArgs, outcome))
@@ -315,6 +320,9 @@ func (o *workflowOutbound) ExecuteChildWorkflow(ctx workflow.Context, childWorkf
 		// names no memo key, so none is allowed (TICK-245).
 		if len(opts.Memo) > 0 {
 			return outcomeRecordData
+		}
+		if out := agentChildOutcome(ctx, opts, tenant); out != outcomeAllow {
+			return out
 		}
 		return argsOK(ctx, args)
 	})
@@ -431,6 +439,9 @@ func continueAsNewOutcome(header *commonpb.Header, info *workflow.Info) string {
 
 func (o *workflowOutbound) UpsertSearchAttributes(ctx workflow.Context, attributes map[string]any) error {
 	outcome := check(func() string {
+		if isAgentWorkflow(ctx) && !onlyTenantAttribute(attributes) {
+			return outcomeSearchAttribute
+		}
 		v, set := attributes[TenantSearchAttribute]
 		if !set {
 			return outcomeAllow
@@ -468,7 +479,7 @@ func (o *workflowOutbound) UpsertTypedSearchAttributes(ctx workflow.Context, att
 		if err != nil {
 			return outcomeNoTenant
 		}
-		if !typedUpsertOK(attributes, tenant) {
+		if !typedUpsertOK(attributes, tenant) || isAgentWorkflow(ctx) && !onlyTenantUpdates(attributes, tenant) {
 			return outcomeSearchAttribute
 		}
 		return outcomeAllow

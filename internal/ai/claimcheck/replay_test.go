@@ -19,6 +19,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
@@ -120,7 +121,7 @@ func TestOtherWorkflowTypesPassUnchanged(t *testing.T) {
 		ID string `json:"id"`
 	}
 	e := newEnv(t, newMemory())
-	f := newFrontend(t)
+	f := aitest.NewFrontend(t)
 	wo := WorkerOptions(worker.Options{}, e.guard, &shim{c: e.c})
 	wo.Interceptors = wo.Interceptors[len(wo.Interceptors)-1:] // the guard has rules for the values
 	id := ref{"0192f3a0-0000-7000-8000-000000000001"}
@@ -131,10 +132,10 @@ func TestOtherWorkflowTypesPassUnchanged(t *testing.T) {
 		}, workflow.RegisterOptions{Name: "nava.other"})
 		w.RegisterActivityWithOptions(func(_ context.Context, in ref) (ref, error) { return in, nil }, activity.RegisterOptions{Name: "echo"})
 	})
-	f.start(workerguard.WorkflowID(tenantA, "nava.other", e.newRun(tenantA).ID), "nava.other", tenantA.String(), plainOf(t, id))
-	last := f.awaitClose()
+	f.Start(workerguard.WorkflowID(tenantA, "nava.other", e.newRun(tenantA).ID), "nava.other", tenantA.String(), plainOf(t, id))
+	last := f.AwaitClose()
 	want := plainOf(t, id)
-	for _, ev := range append(f.history(), last) {
+	for _, ev := range append(f.History(), last) {
 		for _, ps := range []*commonpb.Payloads{
 			ev.GetActivityTaskScheduledEventAttributes().GetInput(), ev.GetActivityTaskCompletedEventAttributes().GetResult(),
 			ev.GetWorkflowExecutionCompletedEventAttributes().GetResult(),
@@ -190,30 +191,30 @@ func TestColdReplayBudget(t *testing.T) {
 	measure := func(turns, atLeast int) counts {
 		e := newEnv(t, newMemory())
 		run := e.newRun(tenantA)
-		f := newFrontend(t)
-		f.sticky = true // build the history without replays
+		f := aitest.NewFrontend(t)
+		f.Sticky = true // build the history without replays
 		stop := e.startWorker(f, agent(loopOf(turns), turn))
-		f.start(idOf(run), workerguard.AgentWorkflowType, tenantA.String(), plainOf(t, AgentInput{RunID: run.ID}))
-		f.awaitTimer()
+		f.Start(idOf(run), workerguard.AgentWorkflowType, tenantA.String(), plainOf(t, AgentInput{RunID: run.ID}))
+		f.AwaitTimer()
 		stop()
-		events := len(f.history())
+		events := len(f.History())
 		if events < atLeast {
 			t.Fatalf("%d turns make %d events, want %d", turns, events, atLeast)
 		}
 
 		// Another worker process: nothing in its cache.
-		f.mu.Lock()
-		f.sticky = false
-		f.hold = true // the new activity would use the store too
-		f.runID = "cold-" + f.runID
-		f.mu.Unlock()
+		f.Mu.Lock()
+		f.Sticky = false
+		f.Hold = true // the new activity would use the store too
+		f.RunID = "cold-" + f.RunID
+		f.Mu.Unlock()
 		e.store.set(false, delay)
 		e.store.take()
 		e.startWorker(f, agent(loopOf(turns), turn))
 		begun := time.Now()
-		f.fireTimers()
-		f.await("end of the replay", func() bool {
-			return f.started == 0 && !f.taskDue && len(f.taskFails) == 0 && lastScheduled(f.events) > events
+		f.FireTimers()
+		f.Await("end of the replay", func() bool {
+			return f.Started == 0 && !f.TaskDue && len(f.TaskFails) == 0 && lastScheduled(f.Events) > events
 		})
 		took := time.Since(begun)
 		got := e.store.take()
@@ -223,7 +224,7 @@ func TestColdReplayBudget(t *testing.T) {
 		if took > wantTotal || inStore > wantStore {
 			t.Errorf("over the budget of %s, and %s in the store", wantTotal, wantStore)
 		}
-		if n := f.failedTasks(); n != 0 {
+		if n := f.FailedTasks(); n != 0 {
 			t.Errorf("%d workflow tasks failed", n)
 		}
 		e.wantNoAlerts()

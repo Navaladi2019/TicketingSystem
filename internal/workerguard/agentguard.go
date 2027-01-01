@@ -31,8 +31,8 @@ import (
 
 // agentSignals is the list of signals that may carry a plain body to a
 // nava.agent workflow. An arriving signal has no Go type yet, so its name
-// decides. TICK-1354 adds the wake-up signal.
-func agentSignals() []string { return nil }
+// decides.
+func agentSignals() []string { return []string{AgentWakeSignal} }
 
 func isAgentWorkflow(ctx workflow.Context) bool {
 	return workflow.GetInfo(ctx).WorkflowType.Name == AgentWorkflowType

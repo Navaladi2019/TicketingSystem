@@ -85,3 +85,17 @@ func (a AppliedActions) applied(ctx context.Context, workflowID string, tenantID
 	}
 	return false, errAgentOpen
 }
+
+// InterpreterRunOf parses the workflow id of an interpreter run: its tenant and
+// its start row's outbox id. ok is false for any other id.
+func InterpreterRunOf(workflowID string) (tenant, ref uuid.UUID, ok bool) {
+	tenant, err := TenantOf(workflowID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, false
+	}
+	kind, ref, err := startRef(workflowID)
+	if err != nil || kind != outbox.InterpreterKind || WorkflowID(tenant, kind, ref) != workflowID {
+		return uuid.Nil, uuid.Nil, false
+	}
+	return tenant, ref, true
+}

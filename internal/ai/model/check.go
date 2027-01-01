@@ -154,6 +154,13 @@ type denyAll struct{}
 
 func (denyAll) Load(string) (any, error) { return nil, errors.New("schema loading is disabled") }
 
+// CheckSchema reports whether raw can be a ChatRequest's OutputSchema. The
+// error holds text of the schema.
+func CheckSchema(raw json.RawMessage) error {
+	_, err := compile(raw)
+	return err
+}
+
 func compile(raw json.RawMessage) (*jsonschema.Schema, error) {
 	const url = "urn:nava:output-schema"
 	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))

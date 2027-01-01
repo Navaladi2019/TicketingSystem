@@ -181,8 +181,11 @@ func completion(name string, r Reply) any {
 		}
 	}
 	out := map[string]any{
-		"id": "chatcmpl-fake", "object": "chat.completion", "created": 0, "model": name,
+		"id": "chatcmpl-fake", "object": "chat.completion", "created": 0, "model": r.model(name),
 		"choices": []any{map[string]any{"index": 0, "message": msg, "finish_reason": finish}},
+	}
+	if r.SystemFingerprint != "" {
+		out["system_fingerprint"] = r.SystemFingerprint
 	}
 	if r.InputTokens != 0 || r.OutputTokens != 0 {
 		out["usage"] = map[string]int64{

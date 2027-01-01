@@ -119,6 +119,9 @@ type ChatResponse struct {
 	ToolCalls []ToolCall
 	Usage     Usage
 	Finish    FinishReason
+	// Model and SystemFingerprint are what the response names, empty if it
+	// names none (ADR-012-A4 A4-8). They are provider text: never log them.
+	Model, SystemFingerprint string
 }
 
 // Usage is what a call consumed.

@@ -43,6 +43,9 @@ type Reply struct {
 	OutputTokens int64              `json:"output_tokens,omitempty"`
 	Finish       model.FinishReason `json:"finish,omitempty"`
 	Error        model.ErrorCode    `json:"error,omitempty"`
+	// Model is the name in the response, the requested one if empty.
+	Model             string `json:"model,omitempty"`
+	SystemFingerprint string `json:"system_fingerprint,omitempty"`
 }
 
 // ToolCall is model.ToolCall in a script file.
@@ -202,8 +205,15 @@ func (e Expect) mismatch(req model.ChatRequest) string {
 	return ""
 }
 
+func (r Reply) model(requested string) string {
+	if r.Model != "" {
+		return r.Model
+	}
+	return requested
+}
+
 func (r Reply) response(req model.ChatRequest) model.ChatResponse {
-	resp := model.ChatResponse{Message: model.Message{Role: model.RoleAssistant, Text: r.Text}, Finish: r.Finish}
+	resp := model.ChatResponse{Message: model.Message{Role: model.RoleAssistant, Text: r.Text}, Finish: r.Finish, Model: r.model(req.Model.Name), SystemFingerprint: r.SystemFingerprint}
 	for _, c := range r.ToolCalls {
 		c.ProviderData = model.ObjectOrNil(c.ProviderData)
 		resp.Message.ToolCalls = append(resp.Message.ToolCalls, model.ToolCall(c))
