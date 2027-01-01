@@ -1,0 +1,5 @@
+2027-01-01T18:26:18Z
+base 27555816b9a97ea7d39bea4da1f7bbc1230bb818, postgres:16.10, versity/versitygw:v1.12.0, docker 29.9.3
+16 CPUs, 26260877312 bytes, kernel 5.15.167.4-microsoft-standard-WSL2, cgroup v1
+CPU: 12th Gen Intel(R) Core(TM) i7-1260P
+other containers: tick1354-temporal tick1354-tpg tick1354-pg multica-backend-1 multica-frontend-1 multica-postgres-1 

@@ -1,0 +1,628 @@
+diff --git a/go.mod b/go.mod
+index 54b1781525..1170cb017a 100644
+--- a/go.mod
++++ b/go.mod
+@@ -6,6 +6,9 @@ toolchain go1.27.5
+ 
+ require (
+ 	github.com/a2aproject/a2a-go/v2 v2.9.0
++	github.com/aws/aws-sdk-go-v2 v1.51.5
++	github.com/aws/aws-sdk-go-v2/credentials v1.22.6
++	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.6
+ 	github.com/exaring/otelpgx v0.13.0
+ 	github.com/felixge/httpsnoop v1.1.0
+ 	github.com/getkin/kin-openapi v0.151.0
+@@ -46,6 +49,15 @@ require (
+ 
+ require (
+ 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
++	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4 // indirect
++	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23 // indirect
++	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.23 // indirect
++	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.23 // indirect
++	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34 // indirect
++	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.24 // indirect
++	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.23 // indirect
++	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.5 // indirect
++	github.com/aws/smithy-go v1.33.1 // indirect
+ 	github.com/beorn7/perks v1.0.1 // indirect
+ 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
+ 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+diff --git a/go.sum b/go.sum
+index 9a5a646b18..10968383db 100644
+--- a/go.sum
++++ b/go.sum
+@@ -3,6 +3,30 @@ github.com/a2aproject/a2a-go/v2 v2.9.0 h1:BmpIVxF1UrB6mmWj1Mg3nFujvLDPWhs8rGEf9Q
+ github.com/a2aproject/a2a-go/v2 v2.9.0/go.mod h1:UrxIRm1qmHm1kDoEk5PXRHc+4WGw0OEnZFuavMOH+24=
+ github.com/apapsch/go-jsonmerge/v2 v2.0.0 h1:axGnT1gRIfimI7gJifB699GoE/oq+F2MU7Dml6nw9rQ=
+ github.com/apapsch/go-jsonmerge/v2 v2.0.0/go.mod h1:lvDnEdqiQrp0O42VQGgmlKpxL1AP2+08jFMw88y4klk=
++github.com/aws/aws-sdk-go-v2 v1.51.5 h1:Zq8QcM2sF9Jh6HxGigq+JOuWZUDrHPQRBhgN23/eZGE=
++github.com/aws/aws-sdk-go-v2 v1.51.5/go.mod h1:2gmK0xucibOai5nN6h1dtS9iQdD+c2qRDehFyBzDab0=
++github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4 h1:+ZH0WGLyd4o2D8ZLuAw3fra5guk+LzbBvt/4zMk+atM=
++github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4/go.mod h1:gviCxaSj/ypIr7QUGMci8D5M/ze1FPjqNO/MFbbIFn4=
++github.com/aws/aws-sdk-go-v2/credentials v1.22.6 h1:NSCehlelz39oII4PQvw0fudn3Z5Lrwzff/+1dK5NJTw=
++github.com/aws/aws-sdk-go-v2/credentials v1.22.6/go.mod h1:+ak0Cby2OL0FqvGF5phvLOAhFlhVmriGPhVorhuWZ7s=
++github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23 h1:jqe7GvhggwsXZlw953tnTgX6NzG62YIbogQiUYlGlpU=
++github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.23/go.mod h1:vNL5hj0psRaROWceei9Ki1cVPURLG2t6S6/LQzRSRi8=
++github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.23 h1:btTVaFZ7YPh7oNOdvFY+jcBHjhShU6yenmhnMt+Bqes=
++github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.23/go.mod h1:xzgpB7Iq9w2fFaAYv51dBMws32BSokafjJYrE6H87k0=
++github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.23 h1:9CWVzJLG+mCRyZhhhTKADgzrwxgpdaJWGddORd5w+3w=
++github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.23/go.mod h1:oTS7IINpll1haqx/bmcEpuU3zXkYoeXsHcWqbDtvxu8=
++github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34 h1:1q/NShRykUnNCkx3JnHYjrsPTa48lxK2vPMSHS0J1FE=
++github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34/go.mod h1:KWYy6LIvkVp+AOnQX2Eq963oMwgbDIKXMtdyXrTz5xA=
++github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.24 h1:DCrwmcU4pZ6uItLTv3nDYTNBYvcHNiem2bpO1kd03Ww=
++github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.24/go.mod h1:uz8N81sXzWuUGn/C9tEA1R7TnFBiE6xHr32NHMQ+tEQ=
++github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.23 h1:1R0crMP+V6ZLz/lCkbvJiZrI8UUqF0Cm13WdODQ2toI=
++github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.23/go.mod h1:mnK5yH88Q6IxHQ+Wi0yBFsJZen1wa27/bdYmbUh3d7w=
++github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.5 h1:Hxrrph6xDokSOE3WI9N+A7D5ByXIHuLrcFvMge7DAS4=
++github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.5/go.mod h1:5aMyNXPhz8HsP4tbeTRih7pUDC4Bv/fV5SW4yCSQxv4=
++github.com/aws/aws-sdk-go-v2/service/s3 v1.119.6 h1:zK62NMI0aEAamhEv3bwPlb4LlHKZnGs7ZYgzSf/08x4=
++github.com/aws/aws-sdk-go-v2/service/s3 v1.119.6/go.mod h1:fOcyGNvt9QN20Fzz90jKmKfYRBl/zvg+Vjx9Chruons=
++github.com/aws/smithy-go v1.33.1 h1:7t53nRpRjJkUFvniULucl3/lo8y4YzUtge8NNShFFy0=
++github.com/aws/smithy-go v1.33.1/go.mod h1:ETKfyR6YQKD5kMM7NCLBFaL1TuQ+X9hLTHdy8IM7JTg=
+ github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
+ github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
+ github.com/bmatcuk/doublestar v1.1.1/go.mod h1:UD6OnuiIn0yFxxA2le/rnRU1G4RaI4UvFv1sNto9p6w=
+diff --git a/internal/audit/subjects.go b/internal/audit/subjects.go
+index 7f7e0e8734..a4b60da6d9 100644
+--- a/internal/audit/subjects.go
++++ b/internal/audit/subjects.go
+@@ -22,6 +22,7 @@ const (
+ 	SubjectTenantSetting          = subjects.TenantSetting
+ 	SubjectTenantLimits           = subjects.TenantLimits
+ 	SubjectComment                = subjects.Comment
++	SubjectAttachment             = subjects.Attachment // SP-F2
+ 	SubjectRecordLink             = subjects.RecordLink
+ 	SubjectEmbeddingClient        = subjects.EmbeddingClient
+ 	SubjectAuditExport            = subjects.AuditExport
+diff --git a/internal/audit/subjects/subjects.go b/internal/audit/subjects/subjects.go
+index 5a5c2713da..414de513f4 100644
+--- a/internal/audit/subjects/subjects.go
++++ b/internal/audit/subjects/subjects.go
+@@ -51,6 +51,8 @@ const (
+ 	// D-3-24; domain record): subject_id is the comment id,
+ 	// entity_definition_id that of the record.
+ 	Comment Type = "comment"
++	// Attachment is one file on a ticket. SP-F2 of ADR-033, throwaway.
++	Attachment Type = "attachment"
+ 	// RecordLink is one link between two records (S12, TICK-902, D-3-24;
+ 	// domain record): subject_id is the link id, entity_definition_id that
+ 	// of the source record.
+@@ -156,6 +158,7 @@ func All() []Type {
+ 		TenantSetting,
+ 		TenantLimits,
+ 		Comment,
++		Attachment,
+ 		RecordLink,
+ 		EmbeddingClient,
+ 		WorkflowDefinition,
+diff --git a/internal/server/api.go b/internal/server/api.go
+index f48994c879..afb654c88f 100644
+--- a/internal/server/api.go
++++ b/internal/server/api.go
+@@ -233,7 +233,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
+ 	}
+ 
+ 	a := apihttp.New(spec, reg, log, baseURL).WithBodyRefusals(strictBodyRefusals(reg))
+-	h := &handlers{reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, ai: opts.ai, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit, StepTypes: opts.stepTypes}}
++	h := &handlers{spf2: opts.spf2, reg: reg, log: log, onboarder: opts.onboarder, limitsPool: opts.limitsPool, embeddingPool: opts.embeddingPool, hostClients: opts.hostClients, firstParty: opts.firstParty, fieldIndexPool: opts.fieldIndexPool, tenantListPool: opts.tenantListPool, stateChangePool: opts.stateChangePool, abandoner: opts.abandoner, addressPool: opts.addressPool, portalDomain: opts.portalDomain, connections: opts.connections, newCodesPerDay: opts.newCodesPerDay, paths: paths, pool: opts.pool, countPool: opts.countPool, cursors: opts.cursors, aclMaxBytes: opts.aclMaxBytes, listStatement: opts.listStatement, listQuery: opts.listQuery, slowListAfter: opts.slowListAfter, countDelay: opts.countDelay, countBudgetOverride: opts.countBudgetOverride, countParallel: opts.countParallel, changeRequestTTL: opts.changeRequestTTL, skipCount: opts.skipCount, listIndexTerm: opts.listIndexTerm, linkCap: opts.linkCap, linkPageSize: opts.linkPageSize, impactSets: opts.impactSets, onImpactFold: opts.onImpactFold, nfGate: opts.nfGate, devOrigins: opts.devOrigins, categoriesEnabled: opts.categoriesEnabled, typePublishCheck: opts.typePublishCheck, ai: opts.ai, workflows: workflowdefs.Store{CountLimit: opts.dateCountLimit, StepTypes: opts.stepTypes}}
+ 	if h.ai == nil {
+ 		h.ai = &settings.Installation{}
+ 	}
+@@ -316,6 +316,13 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
+ 			ErrorHandlerFunc: a.ErrorHandler,
+ 		},
+ 	)
++	if opts.spf2 != nil {
++		// SP-F2: beside the generated router, so neither StrictBody nor the
++		// validator reads the body into memory. Open to outside users.
++		mux.HandleFunc(spf2PutPattern, h.spf2Put)
++		mux.HandleFunc(spf2GetPattern, h.spf2Get)
++		external.open[spf2PutPattern], external.open[spf2GetPattern] = true, true
++	}
+ 	mux.Handle(specPattern, specHandler(specData))
+ 	mux.Handle(docsPattern, docsHandler(spec))
+ 
+@@ -363,7 +370,7 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
+ 		// Only a route of the contract needs a key: an unknown path or a wrong
+ 		// method (Pattern is empty) must still get its 404 or 405.
+ 		gated := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+-			if r.Pattern == "" {
++			if r.Pattern == "" || r.Pattern == spf2PutPattern { // SP-F2: the upload id is the key
+ 				next.ServeHTTP(w, r)
+ 				return
+ 			}
+@@ -438,6 +445,7 @@ const (
+ // handlers implements the generated strict server. Operations the contract
+ // declares but a later task implements answer 501 not_implemented.
+ type handlers struct {
++	spf2      *SPF2 // SP-F2, throwaway
+ 	reg       *problem.Registry
+ 	log       *slog.Logger
+ 	onboarder Onboarder
+diff --git a/internal/server/operator.go b/internal/server/operator.go
+index 1275191e96..4257fc34ec 100644
+--- a/internal/server/operator.go
++++ b/internal/server/operator.go
+@@ -48,6 +48,8 @@ type Onboarder interface {
+ type Option func(*options)
+ 
+ type options struct {
++	// spf2 serves the throwaway content routes of SP-F2 (WithSPF2).
++	spf2 *SPF2
+ 	// embedBundle serves /embed/v1/ (WithEmbedBundle, TICK-837).
+ 	embedBundle http.Handler
+ 	// console serves the browser console at "/" (WithConsole, TICK-1376).
+diff --git a/internal/server/spf2_content.go b/internal/server/spf2_content.go
+new file mode 100644
+index 0000000000..1b4b8ce3e8
+--- /dev/null
++++ b/internal/server/spf2_content.go
+@@ -0,0 +1,383 @@
++package server
++
++// SP-F2 of ADR-033 (TICK-2021). THROWAWAY: the two routes that carry an
++// attachment's bytes, as decided in ADR-033 D1, D4a, D5 and D13, without what
++// the spike doesn't measure (places per person and tenant, type check, the
++// retry after a dropped browser, error codes of their own).
++
++import (
++	"bytes"
++	"context"
++	"crypto/sha256"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"hash"
++	"io"
++	"log/slog"
++	"net/http"
++	"strconv"
++	"sync"
++	"sync/atomic"
++	"time"
++
++	"github.com/google/uuid"
++	"github.com/jackc/pgx/v5"
++
++	"github.com/Navaladi2019/TicketingSystem/internal/audit"
++	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
++	"github.com/Navaladi2019/TicketingSystem/internal/identity"
++	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
++	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
++	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
++)
++
++const (
++	// SPF2Block is the size of one checked block.
++	SPF2Block = 1 << 20
++	// spf2Limit is the time limit of one transfer.
++	spf2Limit = 10 * time.Minute
++
++	spf2PutPattern = "PUT " + baseURL + "/api/v1/records/{entity}/{id}/attachments/{aid}/content"
++	spf2GetPattern = "GET " + baseURL + "/api/v1/records/{entity}/{id}/attachments/{aid}/content"
++)
++
++// SPF2Store is the file store, as far as the two routes use it.
++type SPF2Store interface {
++	// Put streams exactly size bytes and never replaces an object.
++	Put(ctx context.Context, key string, body io.Reader, size int64) error
++	Get(ctx context.Context, key string) (io.ReadCloser, error)
++}
++
++// SPF2Counters proves the load. Every number only grows, but Active.
++type SPF2Counters struct {
++	Active         atomic.Int64 // requests between their first and last byte
++	Uploads        atomic.Int64
++	Downloads      atomic.Int64
++	BlocksHashed   atomic.Int64
++	BlocksChecked  atomic.Int64
++	BlocksRefused  atomic.Int64
++	TransferErrors atomic.Int64
++}
++
++// SPF2 switches the routes on.
++type SPF2 struct {
++	Store    SPF2Store
++	Counters SPF2Counters
++}
++
++// WithSPF2 serves the two content routes from s.
++func WithSPF2(s *SPF2) Option { return func(o *options) { o.spf2 = s } }
++
++var spf2Blocks = sync.Pool{New: func() any { b := make([]byte, SPF2Block); return &b }} //nolint:gochecknoglobals // throwaway
++
++func spf2Key(tenant, object uuid.UUID) string { return "t/" + tenant.String() + "/" + object.String() }
++
++// spf2Target is what both routes need from the path and the sign-in.
++type spf2Target struct {
++	p       identity.Principal
++	entity  string
++	id, aid uuid.UUID
++}
++
++var (
++	errSPF2Busy = errors.New("spf2: 409")
++	errSPF2Size = errors.New("spf2: 422")
++)
++
++func spf2ParseTarget(r *http.Request) (spf2Target, bool) {
++	p, ok := identity.FromContext(r.Context())
++	t := spf2Target{p: p, entity: r.PathValue("entity")}
++	var err1, err2 error
++	t.id, err1 = uuid.Parse(r.PathValue("id"))
++	t.aid, err2 = uuid.Parse(r.PathValue("aid"))
++	return t, ok && p.PrincipalID != uuid.Nil && err1 == nil && err2 == nil && !impossibleKey(t.entity)
++}
++
++// spf2Refuse answers before any byte of a file was sent.
++func (h *handlers) spf2Refuse(w http.ResponseWriter, r *http.Request, err error) {
++	switch {
++	case isNotFound(err):
++		h.reg.Write(w, r, problem.NotFound)
++	case errors.Is(err, errSPF2Busy):
++		http.Error(w, err.Error(), http.StatusConflict)
++	case errors.Is(err, errSPF2Size):
++		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
++	default:
++		h.spf2.Counters.TransferErrors.Add(1)
++		h.log.WarnContext(r.Context(), "spf2: transfer refused", slog.Any("error", err))
++		http.Error(w, "spf2: 503", http.StatusServiceUnavailable)
++	}
++}
++
++// spf2Visible is the one visibility check: the ticket as GET reads it, and
++// whether the caller sees internal files.
++func (h *handlers) spf2Visible(ctx context.Context, tx pgx.Tx, t spf2Target) (*pipeline.Record, bool, error) {
++	rec, row, err := h.recordForRead(ctx, tx, t.p, t.entity, t.id)
++	if err != nil {
++		return nil, false, err
++	}
++	internal, err := h.pipe.CanInternal(ctx, tx, t.p, rec, row)
++	return rec, internal, err
++}
++
++func (h *handlers) spf2Audit(ctx context.Context, tx pgx.Tx, t spf2Target, rec *pipeline.Record, action audit.Action, diff []byte) error {
++	def, who := rec.EntityDefinitionID, t.p.PrincipalID
++	_, err := audit.Append(ctx, tx, audit.Entry{
++		Domain: audit.DomainRecord, Action: action, SubjectType: audit.SubjectAttachment, SubjectID: t.aid,
++		EntityDefinitionID: &def, Actor: audit.Actor{PrincipalID: &who}, Source: audit.SourceUser, Diff: diff,
++	})
++	return err
++}
++
++// spf2Hasher hands a body on block by block: it reads a whole block, hashes it,
++// then lets the store's client read it. The file's own hash is for the export.
++type spf2Hasher struct {
++	src      io.Reader
++	left     int64
++	buf, out []byte
++	hashes   []byte
++	whole    hash.Hash
++	count    *atomic.Int64
++}
++
++func (b *spf2Hasher) Read(p []byte) (int, error) {
++	if len(b.out) == 0 {
++		if b.left == 0 {
++			return 0, io.EOF
++		}
++		n := int(min(b.left, SPF2Block))
++		if _, err := io.ReadFull(b.src, b.buf[:n]); err != nil {
++			return 0, fmt.Errorf("spf2: body: %w", err)
++		}
++		sum := sha256.Sum256(b.buf[:n])
++		b.hashes = append(b.hashes, sum[:]...)
++		_, _ = b.whole.Write(b.buf[:n])
++		b.out, b.left = b.buf[:n], b.left-int64(n)
++		b.count.Add(1)
++	}
++	n := copy(p, b.out)
++	b.out = b.out[n:]
++	return n, nil
++}
++
++func spf2One(tag interface{ RowsAffected() int64 }, err error, otherwise error) error {
++	if err != nil {
++		return err
++	}
++	if tag.RowsAffected() != 1 {
++		return otherwise
++	}
++	return nil
++}
++
++// spf2Put: check and claim, commit; stream; check again and attach.
++func (h *handlers) spf2Put(w http.ResponseWriter, r *http.Request) {
++	ctx, cancel := context.WithTimeout(r.Context(), spf2Limit)
++	defer cancel()
++	t, ok := spf2ParseTarget(r)
++	if !ok {
++		h.reg.Write(w, r, problem.NotFound)
++		return
++	}
++	var (
++		object uuid.UUID
++		size   int64
++	)
++	err := tenancy.InTenantTx(ctx, h.pool, t.p.TenantID, func(tx pgx.Tx) error {
++		_, internal, err := h.spf2Visible(ctx, tx, t)
++		if err != nil {
++			return err
++		}
++		var free bool
++		err = tx.QueryRow(ctx, `SELECT object_id, size_bytes, attempt_until IS NULL OR attempt_until <= now() FROM attachment_uploads
++			WHERE tenant_id = $1 AND id = $2 AND record_id = $3 AND created_by = $4 AND (visibility = 'public' OR $5) FOR UPDATE`,
++			t.p.TenantID, t.aid, t.id, t.p.PrincipalID, internal).Scan(&object, &size, &free)
++		switch {
++		case errors.Is(err, pgx.ErrNoRows):
++			return pipeline.ErrNotFound
++		case err != nil:
++			return err
++		case !free:
++			return errSPF2Busy
++		case r.ContentLength != size:
++			return errSPF2Size
++		}
++		tag, err := tx.Exec(ctx, `UPDATE file_objects SET expires_at = now() + interval '11 minutes'
++			WHERE tenant_id = $1 AND id = $2 AND state = 'reserved' AND expires_at > now()`, t.p.TenantID, object)
++		if err := spf2One(tag, err, errSPF2Busy); err != nil {
++			return err
++		}
++		_, err = tx.Exec(ctx, `UPDATE attachment_uploads SET attempt_until = now() + interval '11 minutes',
++			expires_at = greatest(expires_at, now() + interval '11 minutes') WHERE tenant_id = $1 AND id = $2`, t.p.TenantID, t.aid)
++		return err
++	})
++	if err != nil {
++		h.spf2Refuse(w, r, err)
++		return
++	}
++
++	// No database connection from here to the last byte.
++	rc := http.NewResponseController(w)
++	_ = rc.SetReadDeadline(time.Now().Add(spf2Limit))
++	_ = rc.SetWriteDeadline(time.Now().Add(spf2Limit))
++	buf := spf2Blocks.Get().(*[]byte)
++	body := &spf2Hasher{src: r.Body, left: size, buf: *buf, whole: sha256.New(), count: &h.spf2.Counters.BlocksHashed}
++	h.spf2.Counters.Active.Add(1)
++	err = h.spf2.Store.Put(ctx, spf2Key(t.p.TenantID, object), body, size)
++	h.spf2.Counters.Active.Add(-1)
++	if err != nil {
++		// The client may still hold the block: leave buf to the collector.
++		h.spf2Refuse(w, r, err)
++		return
++	}
++	spf2Blocks.Put(buf)
++
++	err = tenancy.InTenantTx(ctx, h.pool, t.p.TenantID, func(tx pgx.Tx) error {
++		rec, _, err := h.spf2Visible(ctx, tx, t)
++		if err != nil {
++			return err
++		}
++		tag, err := tx.Exec(ctx, `UPDATE file_objects SET state = 'stored', expires_at = NULL
++			WHERE tenant_id = $1 AND id = $2 AND state = 'reserved' AND expires_at > now()`, t.p.TenantID, object)
++		if err := spf2One(tag, err, errSPF2Busy); err != nil {
++			return err
++		}
++		tag, err = tx.Exec(ctx, `INSERT INTO attachments (tenant_id, id, object_id, record_id, comment_id, visibility, file_name, media_type,
++				size_bytes, sha256, block_hashes, uploaded_by, created_at, charged_bytes)
++			SELECT tenant_id, id, object_id, record_id, comment_id, visibility, file_name, media_type, size_bytes, $3, $4, created_by, created_at, charged_bytes
++			FROM attachment_uploads WHERE tenant_id = $1 AND id = $2 AND object_id = $5`, t.p.TenantID, t.aid, body.whole.Sum(nil), body.hashes, object)
++		if err := spf2One(tag, err, errSPF2Busy); err != nil {
++			return err
++		}
++		if _, err := tx.Exec(ctx, `DELETE FROM attachment_uploads WHERE tenant_id = $1 AND id = $2`, t.p.TenantID, t.aid); err != nil {
++			return err
++		}
++		after, err := json.Marshal(map[string]any{"record_id": t.id.String(), "size_bytes": size})
++		if err != nil {
++			return err
++		}
++		diff, err := jsondiff.Diff(nil, after)
++		if err != nil {
++			return err
++		}
++		if err := h.spf2Audit(ctx, tx, t, rec, audit.ActionCreate, diff); err != nil {
++			return err
++		}
++		row, err := uuid.NewV7()
++		if err != nil {
++			return err
++		}
++		_, err = tx.Exec(ctx, `INSERT INTO outbox (id, tenant_id, kind, dedupe_key, target_key, target_seq, causation_id, payload)
++			VALUES ($1::uuid, $2, 'nava.file_scan', 'nava.file_scan:' || $3::uuid::text, 'nava.file_scan:' || $1::uuid::text, 0, $1::uuid, jsonb_build_object('attachment_id', $3::uuid::text))`,
++			row, t.p.TenantID, t.aid)
++		return err
++	})
++	if err != nil {
++		h.spf2Refuse(w, r, err)
++		return
++	}
++	h.spf2.Counters.Uploads.Add(1)
++	w.Header().Set("Content-Type", "application/json")
++	_, _ = io.WriteString(w, `{"id":"`+t.aid.String()+`","state":"scanning"}`)
++}
++
++// spf2Get: check; read and check the first block; audit entry, commit; then
++// send each block only after it was checked.
++func (h *handlers) spf2Get(w http.ResponseWriter, r *http.Request) {
++	ctx, cancel := context.WithTimeout(r.Context(), spf2Limit)
++	defer cancel()
++	t, ok := spf2ParseTarget(r)
++	if !ok {
++		h.reg.Write(w, r, problem.NotFound)
++		return
++	}
++	var (
++		rec    *pipeline.Record
++		object uuid.UUID
++		size   int64
++		hashes []byte
++		state  string
++	)
++	err := tenancy.InTenantTx(ctx, h.pool, t.p.TenantID, func(tx pgx.Tx) error {
++		var (
++			internal bool
++			err      error
++		)
++		if rec, internal, err = h.spf2Visible(ctx, tx, t); err != nil {
++			return err
++		}
++		err = tx.QueryRow(ctx, `SELECT object_id, size_bytes, block_hashes, state FROM attachments
++			WHERE tenant_id = $1 AND id = $2 AND record_id = $3 AND deleted_at IS NULL AND (visibility = 'public' OR $4)`,
++			t.p.TenantID, t.aid, t.id, internal).Scan(&object, &size, &hashes, &state)
++		switch {
++		case errors.Is(err, pgx.ErrNoRows):
++			return pipeline.ErrNotFound
++		case err == nil && state != "ready":
++			return errSPF2Busy
++		}
++		return err
++	})
++	if err != nil {
++		h.spf2Refuse(w, r, err)
++		return
++	}
++
++	// No database connection while bytes move, but for the audit entry.
++	rc := http.NewResponseController(w)
++	_ = rc.SetWriteDeadline(time.Now().Add(spf2Limit))
++	h.spf2.Counters.Active.Add(1)
++	defer h.spf2.Counters.Active.Add(-1)
++	src, err := h.spf2.Store.Get(ctx, spf2Key(t.p.TenantID, object))
++	if err != nil {
++		h.spf2Refuse(w, r, err)
++		return
++	}
++	defer func() { _ = src.Close() }()
++	buf := spf2Blocks.Get().(*[]byte)
++	defer spf2Blocks.Put(buf)
++	next := func(i int) ([]byte, error) {
++		b := (*buf)[:min(size-int64(i)*SPF2Block, SPF2Block)]
++		if _, err := io.ReadFull(src, b); err != nil {
++			return nil, err
++		}
++		if sum := sha256.Sum256(b); !bytes.Equal(sum[:], hashes[32*i:32*i+32]) {
++			h.spf2.Counters.BlocksRefused.Add(1)
++			return nil, fmt.Errorf("spf2: block %d differs from its hash", i)
++		}
++		h.spf2.Counters.BlocksChecked.Add(1)
++		return b, nil
++	}
++	b, err := next(0)
++	if err != nil {
++		h.spf2Refuse(w, r, err)
++		return
++	}
++	if err := tenancy.InTenantTx(ctx, h.pool, t.p.TenantID, func(tx pgx.Tx) error {
++		return h.spf2Audit(ctx, tx, t, rec, audit.ActionRead, nil)
++	}); err != nil {
++		h.spf2Refuse(w, r, err)
++		return
++	}
++	hd := w.Header()
++	hd.Set("Content-Type", "application/octet-stream")
++	hd.Set("Content-Disposition", "attachment")
++	hd.Set("X-Content-Type-Options", "nosniff")
++	hd.Set("Content-Security-Policy", "sandbox")
++	hd.Set("Content-Length", strconv.FormatInt(size, 10))
++	for i := 0; ; {
++		if _, err := w.Write(b); err != nil {
++			h.spf2.Counters.TransferErrors.Add(1)
++			return
++		}
++		if i++; i == len(hashes)/32 {
++			break
++		}
++		if b, err = next(i); err != nil {
++			h.spf2.Counters.TransferErrors.Add(1)
++			h.log.WarnContext(ctx, "spf2: download cut", slog.Any("error", err))
++			panic(http.ErrAbortHandler) // cuts the connection: this block is never sent
++		}
++	}
++	h.spf2.Counters.Downloads.Add(1)
++}
+diff --git a/internal/spf2store/store.go b/internal/spf2store/store.go
+new file mode 100644
+index 0000000000..33fedde052
+--- /dev/null
++++ b/internal/spf2store/store.go
+@@ -0,0 +1,78 @@
++// Package spf2store is the throwaway file store client of SP-F2 (ADR-033,
++// TICK-2021): aws-sdk-go-v2 against Versity over TLS, with SDK defaults, so a
++// body is streamed with a trailing checksum and never held in memory.
++package spf2store
++
++import (
++	"bytes"
++	"context"
++	"crypto/tls"
++	"crypto/x509"
++	"errors"
++	"io"
++	"net/http"
++
++	"github.com/aws/aws-sdk-go-v2/aws"
++	"github.com/aws/aws-sdk-go-v2/credentials"
++	"github.com/aws/aws-sdk-go-v2/service/s3"
++)
++
++const bucket = "files"
++
++// Store is one bucket.
++type Store struct{ c *s3.Client }
++
++// New talks to url and trusts only the CA in caPEM.
++func New(url, access, secret string, caPEM []byte) (*Store, error) {
++	roots := x509.NewCertPool()
++	if !roots.AppendCertsFromPEM(caPEM) {
++		return nil, errors.New("spf2store: no CA certificate")
++	}
++	hc := &http.Client{Transport: &http.Transport{
++		TLSClientConfig:     &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
++		MaxIdleConnsPerHost: 64,
++		DisableCompression:  true,
++	}}
++	return &Store{s3.New(s3.Options{
++		Region: "us-east-1", BaseEndpoint: aws.String(url), UsePathStyle: true, HTTPClient: hc,
++		Credentials:      credentials.NewStaticCredentialsProvider(access, secret, ""),
++		RetryMaxAttempts: 1, // a streamed body can't be sent twice
++	})}, nil
++}
++
++// Init makes the bucket, if it isn't there.
++func (s *Store) Init(ctx context.Context) error {
++	if _, err := s.c.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)}); err == nil {
++		return nil
++	}
++	_, err := s.c.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
++	return err
++}
++
++// Put writes a new object; an existing one is an error.
++func (s *Store) Put(ctx context.Context, key string, body io.Reader, size int64) error {
++	_, err := s.c.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), Body: body,
++		ContentLength: aws.Int64(size), IfNoneMatch: aws.String("*")})
++	return err
++}
++
++// Replace overwrites an object: what a store that is broken into could do.
++func (s *Store) Replace(ctx context.Context, key string, b []byte) error {
++	_, err := s.c.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(bucket), Key: aws.String(key), Body: bytes.NewReader(b)})
++	return err
++}
++
++// Get reads an object.
++func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
++	out, err := s.c.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
++	if err != nil {
++		return nil, err
++	}
++	return out.Body, nil
++}
++
++// Delete removes an object.
++func (s *Store) Delete(ctx context.Context, key string) error {
++	_, err := s.c.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
++	return err
++}

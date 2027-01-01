@@ -1,0 +1,8 @@
+{"sum":"storage","group":"staff","files_in_tenant":200,"files_in_group":160,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"storage","group":"outside users","files_in_tenant":200,"files_in_group":40,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"the day's amount","group":"staff","files_in_tenant":200,"files_in_group":162,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"the day's amount","group":"outside users","files_in_tenant":200,"files_in_group":40,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"storage","group":"staff","files_in_tenant":500,"files_in_group":400,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"storage","group":"outside users","files_in_tenant":500,"files_in_group":100,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"the day's amount","group":"staff","files_in_tenant":500,"files_in_group":405,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}
+{"sum":"the day's amount","group":"outside users","files_in_tenant":500,"files_in_group":100,"runs":5,"p50_ms":0,"p95_ms":0,"trial":true}

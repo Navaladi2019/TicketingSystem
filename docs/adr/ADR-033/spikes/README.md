@@ -11,5 +11,6 @@ All were functional, on 2027-01-01, in throwaway containers or as small programs
 | [`postgres/recheck.txt`](postgres/recheck.txt.md) | Do rev 1's purge rules keep a held tenant's files? Can someone fill the disk? | Yes, and yes: 200 uploads accepted, 5,000 MB kept |
 | [`postgres/round1.txt`](postgres/round1.txt.md) | Do rev 0's tables hold? | Tenants stay apart. Three blocking points, all settled |
 | [`security/store-swap_test.go`](security/store-swap_test.go.md) | What does a person get if the store returns another tenant's file? | Rev 0: 26,181,632 bytes of it. With a hash per block: 0 |
+| [`sp-f2/`](sp-f2/README.md) | **SP-F2.** Do 32 file transfers at once slow down creating tickets? | **Open.** The harness works on small data; the measurement needs a CPU slot |
 
 **Not checked:** the real program and tables (nothing is built), the limits kept apart for staff and outside users, a real power cut with `--fsync`, and speed. **SP-F2** is open and needs a CPU slot from the owner.

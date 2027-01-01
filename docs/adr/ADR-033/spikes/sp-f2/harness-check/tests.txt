@@ -1,0 +1,28 @@
+=== RUN   TestSPF2Order
+--- PASS: TestSPF2Order (0.04s)
+=== RUN   TestSPF2Correct
+    records_perf_spf2_integration_test.go:1360: perf: 400 tenants, types and ACLs created through the API
+    records_perf_spf2_integration_test.go:1360: perf: seeded in 1s
+=== RUN   TestSPF2Correct/upload,_scan,_download:_files-staff-0-5
+=== RUN   TestSPF2Correct/upload,_scan,_download:_files-outside-0
+=== RUN   TestSPF2Correct/sign-in_and_visibility_come_first
+=== RUN   TestSPF2Correct/a_file_of_another_size_isn't_attached
+=== RUN   TestSPF2Correct/one_changed_byte_stops_a_download:_the_first_block
+time=2027-01-01T18:26:01.851Z level=WARN msg="spf2: transfer refused" error="spf2: block 0 differs from its hash"
+=== RUN   TestSPF2Correct/one_changed_byte_stops_a_download:_the_third_block
+time=2027-01-01T18:26:02.277Z level=WARN msg="spf2: download cut" error="spf2: block 2 differs from its hash"
+=== RUN   TestSPF2Correct/no_database_connection_is_held_during_an_upload
+=== RUN   TestSPF2Correct/no_database_connection_is_held_during_a_download
+=== RUN   TestSPF2Correct/the_sums_count_what_is_stored_and_what_was_uploaded_today
+--- PASS: TestSPF2Correct (14.67s)
+    --- PASS: TestSPF2Correct/upload,_scan,_download:_files-staff-0-5 (0.51s)
+    --- PASS: TestSPF2Correct/upload,_scan,_download:_files-outside-0 (0.43s)
+    --- PASS: TestSPF2Correct/sign-in_and_visibility_come_first (0.49s)
+    --- PASS: TestSPF2Correct/a_file_of_another_size_isn't_attached (0.01s)
+    --- PASS: TestSPF2Correct/one_changed_byte_stops_a_download:_the_first_block (0.46s)
+    --- PASS: TestSPF2Correct/one_changed_byte_stops_a_download:_the_third_block (0.42s)
+    --- PASS: TestSPF2Correct/no_database_connection_is_held_during_an_upload (1.74s)
+    --- PASS: TestSPF2Correct/no_database_connection_is_held_during_a_download (2.08s)
+    --- PASS: TestSPF2Correct/the_sums_count_what_is_stored_and_what_was_uploaded_today (2.54s)
+PASS
+exit 0

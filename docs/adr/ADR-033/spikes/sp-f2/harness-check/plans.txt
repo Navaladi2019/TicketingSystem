@@ -1,0 +1,210 @@
+== storage, staff, 200 files in the tenant, as nava_app
+Aggregate  (cost=27.32..27.33 rows=1 width=16) (actual time=0.136..0.137 rows=1 loops=1)
+  Buffers: shared hit=9
+  ->  Result  (cost=0.01..26.51 rows=160 width=8) (actual time=0.007..0.119 rows=160 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+        Buffers: shared hit=9
+        ->  Seq Scan on file_objects  (cost=0.01..26.51 rows=160 width=8) (actual time=0.004..0.098 rows=160 loops=1)
+              Filter: ((outside_principal_id IS NULL) AND (tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (purpose = 'attachment'::text) AND ((state = 'stored'::text) OR ((state = 'reserved'::text) AND (expires_at > now()))))
+              Rows Removed by Filter: 588
+              Buffers: shared hit=9
+Planning Time: 0.076 ms
+Execution Time: 0.156 ms
+
+== storage, outside users, 200 files in the tenant, as nava_app
+Aggregate  (cost=26.71..26.73 rows=1 width=16) (actual time=0.094..0.095 rows=1 loops=1)
+  Buffers: shared hit=9
+  ->  Result  (cost=0.01..26.51 rows=40 width=8) (actual time=0.007..0.088 rows=40 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+        Buffers: shared hit=9
+        ->  Seq Scan on file_objects  (cost=0.01..26.51 rows=40 width=8) (actual time=0.005..0.081 rows=40 loops=1)
+              Filter: ((outside_principal_id IS NOT NULL) AND (tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (purpose = 'attachment'::text) AND ((state = 'stored'::text) OR ((state = 'reserved'::text) AND (expires_at > now()))))
+              Rows Removed by Filter: 708
+              Buffers: shared hit=9
+Planning Time: 0.060 ms
+Execution Time: 0.112 ms
+
+== the day's amount, staff, 200 files in the tenant, as nava_app
+Aggregate  (cost=80.48..80.49 rows=1 width=16) (actual time=0.213..0.215 rows=1 loops=1)
+  Buffers: shared hit=21
+  ->  Result  (cost=17.75..80.23 rows=49 width=8) (actual time=0.054..0.196 rows=162 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+        Buffers: shared hit=21
+        ->  Hash Join  (cost=17.75..80.23 rows=49 width=8) (actual time=0.051..0.175 rows=162 loops=1)
+              Hash Cond: (attachments.uploaded_by = p.id)
+              Buffers: shared hit=21
+              ->  Append  (cost=12.86..74.14 rows=447 width=24) (actual time=0.029..0.117 rows=202 loops=1)
+                    Buffers: shared hit=18
+                    ->  Result  (cost=12.86..70.76 rows=445 width=24) (actual time=0.029..0.091 rows=200 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+                          Buffers: shared hit=17
+                          ->  Bitmap Heap Scan on attachments  (cost=12.86..70.76 rows=445 width=24) (actual time=0.027..0.049 rows=200 loops=1)
+                                Recheck Cond: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Heap Blocks: exact=15
+                                Buffers: shared hit=17
+                                ->  Bitmap Index Scan on attachments_created  (cost=0.00..12.73 rows=445 width=0) (actual time=0.017..0.017 rows=400 loops=1)
+                                      Index Cond: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                      Buffers: shared hit=2
+                    ->  Result  (cost=0.01..1.15 rows=2 width=24) (actual time=0.005..0.007 rows=2 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+                          Buffers: shared hit=1
+                          ->  Seq Scan on attachment_uploads  (cost=0.01..1.15 rows=2 width=24) (actual time=0.004..0.005 rows=2 loops=1)
+                                Filter: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Rows Removed by Filter: 5
+                                Buffers: shared hit=1
+              ->  Hash  (cost=4.60..4.60 rows=22 width=16) (actual time=0.017..0.017 rows=23 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                    Buffers: shared hit=3
+                    ->  Index Only Scan using principals_tenant_id_kind_key on principals p  (cost=0.14..4.60 rows=22 width=16) (actual time=0.007..0.012 rows=23 loops=1)
+                          Index Cond: (tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+                          Filter: (kind <> 'external'::text)
+                          Rows Removed by Filter: 1
+                          Heap Fetches: 1
+                          Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.224 ms
+Execution Time: 0.270 ms
+
+== the day's amount, outside users, 200 files in the tenant, as nava_app
+Aggregate  (cost=79.76..79.77 rows=1 width=16) (actual time=0.172..0.174 rows=1 loops=1)
+  Buffers: shared hit=21
+  ->  Result  (cost=17.27..79.75 rows=2 width=8) (actual time=0.051..0.166 rows=40 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+        Buffers: shared hit=21
+        ->  Hash Join  (cost=17.27..79.75 rows=2 width=8) (actual time=0.048..0.157 rows=40 loops=1)
+              Hash Cond: (attachments.uploaded_by = p.id)
+              Buffers: shared hit=21
+              ->  Append  (cost=12.86..74.14 rows=447 width=24) (actual time=0.030..0.118 rows=202 loops=1)
+                    Buffers: shared hit=18
+                    ->  Result  (cost=12.86..70.76 rows=445 width=24) (actual time=0.029..0.091 rows=200 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+                          Buffers: shared hit=17
+                          ->  Bitmap Heap Scan on attachments  (cost=12.86..70.76 rows=445 width=24) (actual time=0.027..0.049 rows=200 loops=1)
+                                Recheck Cond: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Heap Blocks: exact=15
+                                Buffers: shared hit=17
+                                ->  Bitmap Index Scan on attachments_created  (cost=0.00..12.73 rows=445 width=0) (actual time=0.016..0.016 rows=400 loops=1)
+                                      Index Cond: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                      Buffers: shared hit=2
+                    ->  Result  (cost=0.01..1.15 rows=2 width=24) (actual time=0.005..0.007 rows=2 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid)
+                          Buffers: shared hit=1
+                          ->  Seq Scan on attachment_uploads  (cost=0.01..1.15 rows=2 width=24) (actual time=0.004..0.006 rows=2 loops=1)
+                                Filter: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Rows Removed by Filter: 5
+                                Buffers: shared hit=1
+              ->  Hash  (cost=4.38..4.38 rows=1 width=16) (actual time=0.012..0.012 rows=1 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=3
+                    ->  Index Only Scan using principals_tenant_id_kind_key on principals p  (cost=0.14..4.38 rows=1 width=16) (actual time=0.010..0.011 rows=1 loops=1)
+                          Index Cond: ((tenant_id = 'd3973cee-7a9e-477d-b017-f49961157989'::uuid) AND (kind = 'external'::text))
+                          Heap Fetches: 1
+                          Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.254 ms
+Execution Time: 0.217 ms
+
+== storage, staff, 500 files in the tenant, as nava_app
+Aggregate  (cost=28.52..28.53 rows=1 width=16) (actual time=0.193..0.193 rows=1 loops=1)
+  Buffers: shared hit=9
+  ->  Result  (cost=0.01..26.51 rows=400 width=8) (actual time=0.027..0.156 rows=400 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+        Buffers: shared hit=9
+        ->  Seq Scan on file_objects  (cost=0.01..26.51 rows=400 width=8) (actual time=0.025..0.112 rows=400 loops=1)
+              Filter: ((outside_principal_id IS NULL) AND (tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (purpose = 'attachment'::text) AND ((state = 'stored'::text) OR ((state = 'reserved'::text) AND (expires_at > now()))))
+              Rows Removed by Filter: 348
+              Buffers: shared hit=9
+Planning Time: 0.069 ms
+Execution Time: 0.211 ms
+
+== storage, outside users, 500 files in the tenant, as nava_app
+Aggregate  (cost=27.02..27.03 rows=1 width=16) (actual time=0.115..0.116 rows=1 loops=1)
+  Buffers: shared hit=9
+  ->  Result  (cost=0.01..26.51 rows=100 width=8) (actual time=0.029..0.103 rows=100 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+        Buffers: shared hit=9
+        ->  Seq Scan on file_objects  (cost=0.01..26.51 rows=100 width=8) (actual time=0.026..0.089 rows=100 loops=1)
+              Filter: ((outside_principal_id IS NOT NULL) AND (tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (purpose = 'attachment'::text) AND ((state = 'stored'::text) OR ((state = 'reserved'::text) AND (expires_at > now()))))
+              Rows Removed by Filter: 648
+              Buffers: shared hit=9
+Planning Time: 0.073 ms
+Execution Time: 0.135 ms
+
+== the day's amount, staff, 500 files in the tenant, as nava_app
+Aggregate  (cost=95.45..95.47 rows=1 width=16) (actual time=0.703..0.705 rows=1 loops=1)
+  Buffers: shared hit=53
+  ->  Result  (cost=4.91..94.84 rows=123 width=8) (actual time=0.074..0.648 rows=405 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+        Buffers: shared hit=53
+        ->  Hash Join  (cost=4.91..94.84 rows=123 width=8) (actual time=0.070..0.590 rows=405 loops=1)
+              Hash Cond: (attachments.uploaded_by = p.id)
+              Buffers: shared hit=53
+              ->  Append  (cost=0.01..86.94 rows=1119 width=24) (actual time=0.049..0.475 rows=505 loops=1)
+                    Buffers: shared hit=50
+                    ->  Result  (cost=0.01..80.19 rows=1114 width=24) (actual time=0.049..0.419 rows=500 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+                          Buffers: shared hit=49
+                          ->  Seq Scan on attachments  (cost=0.01..80.19 rows=1114 width=24) (actual time=0.047..0.352 rows=500 loops=1)
+                                Filter: ((tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Rows Removed by Filter: 248
+                                Buffers: shared hit=49
+                    ->  Result  (cost=0.01..1.15 rows=5 width=24) (actual time=0.004..0.007 rows=5 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+                          Buffers: shared hit=1
+                          ->  Seq Scan on attachment_uploads  (cost=0.01..1.15 rows=5 width=24) (actual time=0.003..0.005 rows=5 loops=1)
+                                Filter: ((tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Rows Removed by Filter: 2
+                                Buffers: shared hit=1
+              ->  Hash  (cost=4.60..4.60 rows=22 width=16) (actual time=0.017..0.017 rows=23 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                    Buffers: shared hit=3
+                    ->  Index Only Scan using principals_tenant_id_kind_key on principals p  (cost=0.14..4.60 rows=22 width=16) (actual time=0.007..0.012 rows=23 loops=1)
+                          Index Cond: (tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+                          Filter: (kind <> 'external'::text)
+                          Rows Removed by Filter: 1
+                          Heap Fetches: 1
+                          Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.217 ms
+Execution Time: 0.741 ms
+
+== the day's amount, outside users, 500 files in the tenant, as nava_app
+Aggregate  (cost=94.39..94.40 rows=1 width=16) (actual time=0.597..0.599 rows=1 loops=1)
+  Buffers: shared hit=53
+  ->  Result  (cost=4.42..94.35 rows=6 width=8) (actual time=0.069..0.580 rows=100 loops=1)
+        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+        Buffers: shared hit=53
+        ->  Hash Join  (cost=4.42..94.35 rows=6 width=8) (actual time=0.066..0.563 rows=100 loops=1)
+              Hash Cond: (attachments.uploaded_by = p.id)
+              Buffers: shared hit=53
+              ->  Append  (cost=0.01..86.94 rows=1119 width=24) (actual time=0.048..0.486 rows=505 loops=1)
+                    Buffers: shared hit=50
+                    ->  Result  (cost=0.01..80.19 rows=1114 width=24) (actual time=0.048..0.430 rows=500 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+                          Buffers: shared hit=49
+                          ->  Seq Scan on attachments  (cost=0.01..80.19 rows=1114 width=24) (actual time=0.047..0.361 rows=500 loops=1)
+                                Filter: ((tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Rows Removed by Filter: 248
+                                Buffers: shared hit=49
+                    ->  Result  (cost=0.01..1.15 rows=5 width=24) (actual time=0.005..0.008 rows=5 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid)
+                          Buffers: shared hit=1
+                          ->  Seq Scan on attachment_uploads  (cost=0.01..1.15 rows=5 width=24) (actual time=0.004..0.006 rows=5 loops=1)
+                                Filter: ((tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (created_at >= date_trunc('day'::text, now(), 'UTC'::text)))
+                                Rows Removed by Filter: 2
+                                Buffers: shared hit=1
+              ->  Hash  (cost=4.38..4.38 rows=1 width=16) (actual time=0.010..0.011 rows=1 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=3
+                    ->  Index Only Scan using principals_tenant_id_kind_key on principals p  (cost=0.14..4.38 rows=1 width=16) (actual time=0.008..0.009 rows=1 loops=1)
+                          Index Cond: ((tenant_id = 'cdc428d0-03ac-4f1b-92c0-7bda622e5b51'::uuid) AND (kind = 'external'::text))
+                          Heap Fetches: 1
+                          Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=1
+Planning Time: 0.222 ms
+Execution Time: 0.636 ms
+
