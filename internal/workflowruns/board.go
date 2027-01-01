@@ -833,7 +833,7 @@ func (r *Reader) cardQuery(ctx context.Context, wf *Workflow, entry Entry) (*car
 				part("w.step_id = s.id AND w.closed_at IS NULL")+") x")
 		}
 		if retried {
-			q.parts = append(q.parts, part("w.closed_at IS NULL AND w.retry_of IS NOT NULL"))
+			q.parts = append(q.parts, part("w.closed_at IS NULL AND w.retry_of IS NOT NULL AND w.step_id IS NOT NULL"))
 		}
 	}
 	return q, nil
