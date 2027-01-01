@@ -2,19 +2,20 @@
 type: adr-erratum
 id: ADR-026-E2
 title: "Erratum E2 to ADR-026: at most three app handlers per ticket type and event, saved with one statement"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-1748, PR #1690)
 issue: TICK-1748
 rfc: "none (results of spike SP-1, and the decisions on them in TICK-1748)"
 supersedes: none
 amends: "[[ADR-026-apps-platform]] D6; RFC-052 D6, §4 (`app_trigger`, API), §5, §8 (SP-1) and §10"
-evidence: "docs/adr/ADR-026/spikes/sp1/README.md"
-deciders: "Solution Architect (author); Technical Architect (decided the limit, the single statement and the open 1 ms line on SP-1's results; review of this text pending)"
+evidence: "docs/adr/ADR-026/spikes/sp1/README.md; docs/adr/ADR-026/E2/critique/"
+deciders: "Solution Architect (author); Technical Architect (decided the limit, the single statement and the open 1 ms line on SP-1's results; round 1 APPROVE, one clarification, included)"
 ---
 
 # ADR-026 erratum E2: three handlers, one statement
 
-**Status: PROPOSED, 2027-01-01.** The Technical Architect reviews it.
+**Status: ACCEPTED, 2027-01-01** by the Solution Architect, after the Technical Architect approved, their clarification went in, and the comprehension check.
 
 **What changes:** when a ticket is created, at most three functions of customers' own programs ("apps") can react to it. When a ticket is changed, again at most three. We had planned ten for each kind of ticket. All the follow-up work for one save will be written down in one go, not piece by piece.
 **Why:** every function that reacts makes saving the ticket a little slower, for the person who presses Save. We measured how much. Three cost little; for ten we couldn't show that.
@@ -51,6 +52,7 @@ deciders: "Solution Architect (author); Technical Architect (decided the limit, 
 ### More on E2-2: how the limit is checked
 
 - **When:** in every transaction that adds `app_trigger` rows, so at install, at a version change and when an app is enabled again. That transaction first takes the lock per tenant that RFC-052 §4 names for limits, so two installs at once can't both pass.
+- **Nothing else adds rows.** If a handler names a ticket type that doesn't exist yet, it gets no row. A type created later gets handlers only when the app's version changes or the app is enabled again. So creating a ticket type is never refused by this limit.
 - **What is counted:** the rows as they would be after the change. A new version replaces its own old rows, so an app can be updated while the limit is full.
 - **Not counted:** handlers started by a schedule, by a workflow or by hand. They add nothing to a save.
 - **The answer is 422 `too_many_event_handlers`,** and nothing is written. It names each ticket type and event that is over, the limit, and the count that the change would give. An approval by a second administrator that was sent along stays unused.
@@ -107,7 +109,7 @@ With one statement for all, a create keeps its 4 round trips to the database at 
 
 | # | Added |
 |---|---|
-| **CI-A13** · the limit | The fourth event handler for one type and event is refused at install, at a version change and when an app is enabled again: 422 `too_many_event_handlers`, nothing written, an approval sent along stays unused. Three for `record.created` and three for `record.updated` on one type pass. A handler with a `when` that is never true counts. Of two installs at once that together exceed the limit, one succeeds. With the limit full: a new version with the same handlers passes, and disabling one app makes room for another. Another tenant's handlers don't count |
+| **CI-A13** · the limit | The fourth event handler for one type and event is refused at install, at a version change and when an app is enabled again: 422 `too_many_event_handlers`, nothing written, an approval sent along stays unused. Three for `record.created` and three for `record.updated` on one type pass. A handler with a `when` that is never true counts. Of two installs at once that together exceed the limit, one succeeds. With the limit full: a new version with the same handlers passes, and disabling one app makes room for another. Another tenant's handlers don't count. Creating a ticket type that an installed app names adds no `app_trigger` row |
 | **CI-A14** · one statement | 3 matching handlers give 3 executions and 3 outbox rows with the same ids, in one statement and with no extra round trip. 1 of 3 already booked: 2 and 2. A rolled-back save: none |
 
 | Operation | Added to RFC-052 §4 |

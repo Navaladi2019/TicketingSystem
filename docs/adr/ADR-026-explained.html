@@ -26,7 +26,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <span class="pill" id="status">ACCEPTED · 2026-12-26</span> <span class="src">ADR-026 · issue TICK-706 · builds on ADR-025 (accounts for apps) and ADR-023-A1 (an app's calls to outside systems)</span>
 <h1>Customers' own programs inside our product</h1>
 <p class="src"><strong>Corrected on 2027-01-01 by <a href="ADR-026-E1-explained.html">ADR-026-E1</a>:</strong> the closed box has been measured. A runaway program is ended within 20 thousandths of a second, not 5. Each app gets more time to start, and apps can't use timers.</p>
-<p class="src"><strong>Proposed correction of 2027-01-01, <a href="ADR-026-E2-explained.html">ADR-026-E2</a>:</strong> we measured what apps add to saving a ticket. At most three app functions can react to one event on one kind of ticket, instead of ten.</p>
+<p class="src"><strong>Corrected on 2027-01-01 by <a href="ADR-026-E2-explained.html">ADR-026-E2</a>:</strong> we measured what apps add to saving a ticket. At most three app functions can react to one event on one kind of ticket, instead of ten.</p>
 <blockquote><strong>The decision.</strong> A customer can add small programs, called apps, that react to tickets. The app's code runs in a closed box with no network, no password and no database. It can only ask our service for things, and our service checks every request. If something crashes, the app is run again with the same ticket text, the same clock and the answers we had already saved.</blockquote>
 
 <h2>1. In plain words</h2>

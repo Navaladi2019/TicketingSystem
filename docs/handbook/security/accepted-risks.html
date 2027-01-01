@@ -4214,7 +4214,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1748-01 (E2-R1, the limit of three app handlers isn't measured everywhere)</td>
 <td>🟡 Low †</td>
 <td>Three handlers per ticket type and event fit the time budget for a large tenant on a test machine. Small tenants, <code>gapless</code> types and the reference machine have no valid time, so a save there could slow down by more than the 2.8 ms that are left. Not built yet.</td>
-<td>Proposed with ADR-026-E2 (PROPOSED 2027-01-01, TICK-1748)</td>
+<td>Accepted with ADR-026-E2 (ACCEPTED 2027-01-01, TICK-1748)</td>
 <td>Postgres &amp; Data Modeling Specialist</td>
 <td>Before the limit is raised, or when saves of a type with apps go over 50 ms p95</td>
 <td><a href="../../../docs/adr/ADR-026-E2-three-handlers-one-statement.md#risks">ADR-026-E2</a></td>
@@ -4223,7 +4223,7 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>AR-TICK-1748-02 (E2-R2, three app handlers may be too few)</td>
 <td>🟡 Low †</td>
 <td>A customer may need more than three, or can't switch an app on again until another one is switched off. Not built yet.</td>
-<td>Proposed with ADR-026-E2 (PROPOSED 2027-01-01, TICK-1748)</td>
+<td>Accepted with ADR-026-E2 (ACCEPTED 2027-01-01, TICK-1748)</td>
 <td>Solution Architect</td>
 <td>The first customer who reaches the limit. Then measure five on the reference machine</td>
 <td><a href="../../../docs/adr/ADR-026-E2-three-handlers-one-statement.md#risks">ADR-026-E2</a></td>
