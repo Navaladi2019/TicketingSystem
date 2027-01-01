@@ -253,7 +253,7 @@ SP-F1 ran both free candidates at a fixed version (critique, Technical Architect
 
 **Another store.** Added after the owner's question on TICK-1998. ADR-033, "Using another store", has the requirements, the gate and the duties of the store's owner. Details:
 
-- **Configuration,** the same for all programs: adapter (`s3`), address (`https` only), region, bucket, path or host style, certificate authority. Each program also gets its own key. None of it can be set by a tenant.
+- **Configuration,** the same for all programs: adapter (`s3`), address (`https` only), region, bucket, path or host style, certificate authority. Each program also gets its own key. None of it can be set by a tenant. One more setting of `nava-core` switches new uploads off for the whole installation: they answer 501, and stored files still open.
 - **Rights for the check:** every program key has the same rights under `check/` as under `t/`. The suite clears its files, under `check/<run id>/` and `t/00000000-…/`, at the start and end of every run. "`nava-files check` runs once on the operator's machine, or inside `files-init`. No running service gets its keys."
 - **The record** is `check/<fingerprint>`. "The record holds a result: `running`, `failed` or `passed`. A run first overwrites it with `running` using `nava-core`'s key, and reads it back. It ends with `passed` only if every rule passed, otherwise with `failed`. `nava-core` accepts only `passed`. Nothing depends on deleting the record. If it can't be overwritten, the command fails and tells the owner to switch attachments off." `nava-core` reads it at start and every 5 minutes.
 - **The record isn't a security control.** It guards against a wrong setup. Whoever holds `nava-core`'s key or controls the store can forge it, but gains nothing new: `nava-core` enforces the gate itself.
@@ -435,7 +435,7 @@ None needs a different store design. Each adds a `purpose` and its own table and
 | **SP-F3 · scanner** | **Done**, functional only. Led to our own archive check |
 | **SP-F2 · shared process** (`Design spike`) | **Open.** Needs a CPU slot from the owner |
 
-**SP-F2 passes if**, with 32 transfers of 25 MiB running and every downloaded block checked, ticket create stays within p95 ≤ 50 ms. It also reports `nava-core`'s memory; the blocks alone need at least 32 MiB.
+**SP-F2 runs on a throwaway version of the content routes. It passes if**, with 32 transfers of 25 MiB running and every downloaded block checked, ticket create stays within p95 ≤ 50 ms. It also reports `nava-core`'s memory; the blocks alone need at least 32 MiB.
 
 **The decision doesn't wait for SP-F2, on two conditions:**
 
@@ -490,7 +490,7 @@ Each operation also gets an HTTP-to-PostgreSQL test for every status it document
 | **CI-16** | HTML renamed to `.png`: refused. All download headers of D12 present |
 | **CI-17** | The store returns B's object for A's key: 503, zero bytes of B's file, an alert. Swapped in a later block: no byte of that block is sent |
 | **CI-18** | The store gives the scanner other bytes than were uploaded: never `ready`. The worker reads the object once per attempt |
-| **CI-19** | 20 internal files on a ticket: an outside user and staff without `internal` can still add exactly 50 public ones. Every answer matches a ticket without internal files. Staff at 50 internal files can still add public ones |
+| **CI-19** | 20 internal files on a ticket: an outside user and staff without `internal` can each still add exactly 50 public ones. Every answer matches a ticket without internal files. Staff at 50 internal files can still add public ones |
 | **CI-20** | Staff uploads don't change any quota answer an outside user gets. Near the limit, every `size_bytes` gets the same answer |
 | **CI-21** | Ticket history is the same, byte for byte, before and after an attachment is created, scanned, downloaded and deleted |
 | **CI-22** | A download writes one audit entry before the first byte. If that write fails: 503, no bytes |

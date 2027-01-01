@@ -2,19 +2,20 @@
 type: adr
 id: ADR-033
 title: "Files on tickets: through our API, checked for viruses first, kept in our own file store, with limits that reveal nothing"
-status: PROPOSED
+status: ACCEPTED
 date: 2027-01-01
+accepted: 2027-01-01 (Solution Architect verdict, TICK-1998, PR #1677)
 issue: TICK-1998
 rfc: "RFC-067 final text (docs/adr/ADR-033/rfc/RFC-067-ticket-attachments.md; rev 0 and rev 1 in rfc/rev-0/ and rfc/rev-1/)"
 supersedes: none
 amends: "ADR-001 A.2 and A.3 (workflow nava.file_scan; rights of nava_purge); ADR-004 (audit subject attachment; action read for downloads); ADR-017 (five operations for outside users); ADR-022 D4, D9, D13, D16 (files in export, deletion and proof)"
 evidence: "docs/adr/ADR-033/spikes/; docs/adr/ADR-033/critique/"
-deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 CHANGES, re-check APPROVE); Technical Architect and Postgres & Data Modeling Specialist (round 1 CHANGES; re-check CHANGES, each with the text that resolves it); CTO (took both texts)"
+deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round 1 CHANGES, re-check APPROVE); Technical Architect and Postgres & Data Modeling Specialist (round 1 CHANGES; re-check CHANGES, each with the text that resolves it; own store: APPROVE); Security on the own store (CHANGES, with two texts that resolve it); CTO (took all these texts as written)"
 ---
 
 # ADR-033: Files on tickets
 
-**Status: PROPOSED.** Security approves. The last two open points, one from the Technical Architect and one from the Postgres specialist, are resolved by texts they supplied and the CTO adopted. Nothing is built yet.
+**Status: ACCEPTED, 2027-01-01,** by the Solution Architect, after the comprehension check. All reviewers' blocking points are resolved by texts they supplied and the CTO adopted. Those texts are quoted word for word below, in quotation marks. Nothing is built yet.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9 ("Invariants", below).
 
@@ -26,7 +27,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 - **Store** = the program that keeps the files; it speaks **S3**, the common protocol for file storage. **Versity** = Versity S3 Gateway, the store we ship. **Port** = the one interface through which our code reaches a store; **adapter** = the code behind it that speaks to one kind of store. **Installation** = one running copy of our product; its **owner** is us, or a client who runs it on its own machines. **Object** = one file in the store; its **object name** is the path it is stored under. A **store key** = a login for the store. **Block** = 1 MiB of a file. **Scanner** = ClamAV, an open-source virus checker. **EICAR** = a harmless test string that every virus checker must detect. **Zip64** = the ZIP format for large archives.
 - **`nava-core`** = our API. **`nava-worker`** = runs background steps for **Temporal**, our workflow engine. **`nava-purge`** = deletes expired rows every hour; its `reconcile` command compares the store with the database. **`nava-offboard`** = the command that removes a tenant ([ADR-022](ADR-022-tenant-offboarding.md), not built yet). **`files-init`** = a one-time job that sets up the store. **Outbox** = our table of work to hand to Temporal.
 - **Tenant** = one customer organisation. **Outside user** = a tenant's own customer ([ADR-017](ADR-017-outside-users.md)). **Group** = staff, or outside users: their limits are kept apart. **Internal** = visible only to staff with the right `internal`. **Legal hold** = an order to keep a tenant's data; users must not notice it.
-- **`file_objects`**, **`attachment_uploads`**, **`attachments`** = the three new tables: what is in the store, uploads not finished yet, and what people see. **Reservation** = the row made before any byte is sent.
+- **`file_objects`**, **`attachment_uploads`**, **`attachments`** = the three new tables: what is in the store, uploads not finished yet, and what people see. **Reservation** = the two rows made before any byte is sent, one in `attachment_uploads` and one in `file_objects` with the state `reserved`. When the upload finishes, the first is replaced by a row in `attachments`, whose state is `scanning`, then `ready` or `blocked`. A retry gets a new `file_objects` row.
 - **D*n*** = a decision here. **R*n*** = a risk and **CI-*n*** = a test, both numbered as in the RFC. **SP-F2** = an open measurement; a **`Design spike`** is one whose result could change the design, and a **CPU slot** is machine time the product's owner allots for it. **The epic** = TICK-25, the original plan for files.
 
 **What is normative.** This file holds the decisions. For everything it leaves out (columns, rights, error codes, settings, tests), the final text of [RFC-067](ADR-033/rfc/RFC-067-ticket-attachments.md) is binding. If the two differ, this file wins.
@@ -46,7 +47,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 | **D8 · files on comments** | Only the comment's author may attach, within 1 hour. A foreign key forces the file to have the comment's visibility. |
 | **D9 · scan first** | The Temporal workflow `nava.file_scan` checks the blocks, opens ZIP archives itself, and sends the file and every member to ClamAV. Only if all are clean does the file open. Anything else stays closed. See "Opening archives". |
 | **D10 · scanner down** | Uploads are still accepted. The scan is retried for 7 days, then the file is blocked. |
-| **D11 · limits apart** | 25 MiB per file. Counted **per group**: files per ticket (50, **and per visibility**, so staff have 50 public and 50 internal), storage (10 GiB for staff, 2 GiB for outside users), how many requests may wait to reserve an upload, and how many uploads and downloads run at once. An outside user is accepted only if a full 25 MiB is left, whatever size they ask for. |
+| **D11 · limits apart** | 25 MiB per file. Counted **per group**: files per ticket (50, **and per visibility**: staff can add 50 public and 50 internal ones, outside users another 50 public ones), storage (10 GiB for staff, 2 GiB for outside users), how many requests may wait to reserve an upload, and how many uploads and downloads run at once. An outside user is accepted only if a full 25 MiB is left, whatever size they ask for. |
 | **D11a · daily limit** | What is uploaded in a day is limited per group, and deleting gives nothing back. See "Daily limit". |
 | **D12 · safe download** | Always sent as an attachment with a neutral type. Our pages never open a downloaded file as a page. |
 | **D13 · logged** | Every download writes one audit entry before its first byte. If that fails, nothing is sent. |
@@ -115,7 +116,7 @@ These are starting values, kept as settings in the existing table `tenant_limits
 - **A pass is required.** The command writes a record into the store, `check/<fingerprint>`. The fingerprint covers adapter, address, bucket and suite version. `nava-core` reads the record at start and every 5 minutes. Without `passed`, new uploads are refused with 501. Files already stored can still be downloaded and deleted.
 - **How the record changes.** "The record holds a result: `running`, `failed` or `passed`. A run first overwrites it with `running` using `nava-core`'s key, and reads it back. It ends with `passed` only if every rule passed, otherwise with `failed`. `nava-core` accepts only `passed`. Nothing depends on deleting the record. If it can't be overwritten, the command fails and tells the owner to switch attachments off."
 - **The record guards against a wrong setup, not an attacker.** Whoever holds `nava-core`'s key can write it, but that gains nothing new, because `nava-core` enforces the gate itself.
-- **Run it again** after every change or upgrade of the store. **We can't detect an upgrade, so this is the owner's duty.** Our own upgrade needs a new run only when the suite's version changed.
+- **Run it again** after every change or upgrade of the store. If the command asks for attachments to be switched off, that means the deployment setting under "Changing the store later". **We can't detect an upgrade, so this is the owner's duty.** Our own upgrade needs a new run only when the suite's version changed.
 
 **What the owner of another store takes over.** The suite can't see these:
 - the files themselves: whoever controls that store can read them (R5), and a lost disk is the owner's loss (R8);
@@ -126,7 +127,7 @@ These are starting values, kept as settings in the existing table `tenant_limits
 - no hidden trash or copies that outlive a delete;
 - running `nava-purge reconcile` after a crash or restore.
 
-**Changing the store later** doesn't move files. The owner switches attachments off, copies the files under the same object names with a tool of its own ("Don't copy `check/`", or the old pass comes along), changes the configuration and runs the check; `reconcile` then reports any that are missing.
+**Changing the store later** doesn't move files. The owner switches new uploads off, with a deployment setting of `nava-core` that answers them with 501 while stored files still open. The owner then copies the files under the same object names with a tool of its own ("Don't copy `check/`", or the old pass comes along), changes the configuration and runs the check; `reconcile` then reports any that are missing.
 
 **This isn't [ADR-023](ADR-023-adapters-and-secrets.md)'s adapter catalogue.** There each tenant chooses an adapter and brings a secret. Here the installation has one store, and its keys are deployment settings.
 
@@ -151,7 +152,7 @@ These are starting values, kept as settings in the existing table `tenant_limits
 
 1. Tables, then store and scanner, then the worker, then the API, then a tenant's administrator can switch attachments on. Without a configured store the routes answer 501. Without a passed store check, only new uploads answer 501.
 2. **The adapter and its test suite come with the store,** before anything uses them.
-3. **SP-F2, a `Design spike`, before the routes that carry content are built.** It asks whether 32 transfers at once slow down the creation of tickets (limit: 50 ms p95). It needs a CPU slot from the owner.
+3. **SP-F2, a `Design spike`, before the routes that carry content are built.** It uses a throwaway version of them that streams and checks blocks as decided here. It asks whether 32 transfers at once slow down the creation of tickets (limit: 50 ms p95). It needs a CPU slot from the owner.
 4. **If SP-F2 fails, only the deployment changes, and SP-F2 runs again:** `…/attachments/{aid}/content` goes to a second deployment of the same program, split by path. Its 4 database connections come from `nava-core`'s 20, so our total stays at 247, all that the database allows.
 5. If this ships before ADR-022, its migration adds `tenants.legal_hold`. **No tenant with files may be removed until the removal step exists.**
 
@@ -180,7 +181,7 @@ Base: `/api/v1/records/{entity}/{id}/attachments`. For every operation: another 
 | Test | Case |
 |---|---|
 | **CI-12** | Upload and delete in a loop, uploads that store their file and never finish, and repeated attempts all stop at the daily limit, with the same answers with and without a hold |
-| **CI-19** | 20 internal files on a ticket: exactly 50 public ones still fit |
+| **CI-19** | 20 internal files on a ticket: each group can still add exactly 50 public ones |
 | **CI-25** | Purge against a finishing upload, in both orders; start and finish after expiry, also under a hold |
 | **CI-14** | The store test suite passes against Versity, and each broken store fails its rule. "A store that passed and then refuses deletes: the next run fails, and new uploads get 501. Versioning turned on after a pass: tenant removal stops." The removal key can read the versioning and lock settings. No test file is left under `check/` or `t/00000000-…/`. Without a pass record, or with one for another address, bucket or suite version: 501 for new uploads, and stored files still open |
 | **CI-24** | A file that comes back: deleted for a tenant whose row says `deleted`; kept and reported for a tenant without a row, in `closing` or `deleting`, or on hold |

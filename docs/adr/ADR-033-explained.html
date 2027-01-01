@@ -24,7 +24,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-033 · issue TICK-1998 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-033 · issue TICK-1998 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
 <h1>Files on tickets</h1>
 <blockquote><strong>The decision.</strong> People can attach files to tickets and comments. Every file goes through our own program, is checked for viruses before anyone can open it, and is kept in a file store that belongs to the installation: the one we deliver, or the client's own. Limits are set up so that a company's customers can't learn from them that staff-only files exist.</blockquote>
 
@@ -36,7 +36,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td><strong>What's new</strong></td><td>A file is added in the ticket, shows "Being checked", and then gets a download button. Our program checks the person's right to see it on every download, so a right that was removed counts at once. We expect this to hold because there is no second way to a file: the file store we deliver can't be reached from the internet. A client with its own store must make sure of that itself.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Staff</strong> and <strong>our clients' own customers</strong> can add and open files. Customers never see, or see counted, a file on a staff-only note. <strong>Our operations team</strong> runs two more programs: one keeps the files, one checks them for viruses. <strong>Companies that don't switch it on</strong> notice nothing.</td></tr>
 <tr><td><strong>Risks</strong></td><td>A virus checker finds only what is known, so a very new virus can pass. The file store we deliver keeps files on one machine only, so a broken disk loses what came in since the last backup. That is also true of our database today.</td></tr>
-<tr><td><strong>How we'll know it worked</strong></td><td>Before we build the upload and download, we measure whether many uploads and downloads at once slow down the creation of tickets. While we build, tests try to open files without the right to, and must fail each time. At the end, someone adds a harmless test file that every virus checker must recognise, and nobody can open it.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>First we try a throwaway version and measure whether many uploads and downloads at once slow down the creation of tickets. If they do, uploads and downloads get their own copy of our program. While we build, tests try to open files without the right to, and must fail each time. At the end, someone adds a harmless test file that every virus checker must recognise, and nobody can open it.</td></tr>
 </table>
 
 <h2>2. Adding a file</h2>

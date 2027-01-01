@@ -28,6 +28,8 @@ supersedes: none
 
 > **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). I2 gains one source, the `support_session` row behind a support key.
 
+> **Amended by [ADR-033](ADR-033-ticket-attachments.md)** (ACCEPTED, 2027-01-01; not built yet). A.2 gains the workflow type `nava.file_scan`, started only through the outbox. A.3: `nava_purge` gains rights and policies on the three attachment tables, and SELECT on `tenants` (`id`, `state`, `legal_hold`).
+
 The body is the decision. **Annex A** holds the binding contracts that Epics 02, 03, 07 and 08 implement against. **Annex B** is the acceptance tests.
 
 > **D-number note.** This ADR uses the TICK-3 numbering, where **D28** is privileged and system-actor access. The TICK-2 gap list numbered differently: its D28 was the real-time channel and its D29 operator access. Human support access is **TICK-40** (D28b).
