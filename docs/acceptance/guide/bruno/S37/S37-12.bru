@@ -1,0 +1,27 @@
+meta {
+  name: S37.12 createAIModel 422: an unknown installation model
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "installation_model": "not-a-model"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('unknown_installation_model', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/installation_model'));
+}

@@ -31,6 +31,7 @@ import (
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/settings"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/authz"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
@@ -101,6 +102,11 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	if cfg.Deps.TemporalAddress == "" || cfg.Deps.DatabaseURL == "" {
 		return errors.New("config: nava-worker needs NAVA_TEMPORAL_ADDRESS and NAVA_DATABASE_URL")
+	}
+	// The agent activities use it from TICK-1354 on; a wrong file stops the
+	// worker already now, as it stops nava-core.
+	if _, err := settings.LoadInstallation(cfg.AIConfigFile); err != nil {
+		return err
 	}
 	log := logging.New(stdout, cfg.Log)
 	telemetry.RouteErrors(log)

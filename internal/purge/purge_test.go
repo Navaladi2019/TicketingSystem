@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"go.opentelemetry.io/otel/metric"
@@ -38,6 +39,13 @@ type script struct {
 	commitErr error
 	// deleted is the rows each successive DELETE reports; past its end, 0.
 	deleted []int64
+	// keys is what each successive search for keys finds; past its end, none.
+	keys     [][]runID
+	queryErr error
+	// refused are the runs whose key a text still needs, by the last byte of
+	// their id; savepointErr fails every savepoint.
+	refused      []byte
+	savepointErr error
 }
 
 type batchDB struct {
@@ -46,6 +54,8 @@ type batchDB struct {
 	begins  int
 	deletes int
 	args    [][]any
+	// afters are the runs each search for keys started after.
+	afters  []runID
 	onBegin func(n int)
 }
 
@@ -66,6 +76,48 @@ func (d *batchDB) Begin(context.Context) (pgx.Tx, error) {
 type batchTx struct {
 	pgx.Tx // nil: any method not overridden panics, which fails the test
 	db     *batchDB
+	// savepoint: PostgreSQL refuses a second statement after a failed one.
+	savepoint, failed bool
+}
+
+// Begin is a savepoint.
+func (x *batchTx) Begin(context.Context) (pgx.Tx, error) {
+	if x.failed {
+		return nil, errors.New("current transaction is aborted")
+	}
+	return &batchTx{db: x.db, savepoint: true}, x.db.s.savepointErr
+}
+
+func (x *batchTx) Query(_ context.Context, _ string, args ...any) (pgx.Rows, error) {
+	d := x.db
+	if d.s.queryErr != nil {
+		return nil, d.s.queryErr
+	}
+	r := &runRows{}
+	if n := len(d.afters); n < len(d.s.keys) {
+		r.runs = d.s.keys[n]
+	}
+	d.afters = append(d.afters, runID{args[1].(uuid.UUID), args[2].(uuid.UUID)})
+	return r, nil
+}
+
+type runRows struct {
+	pgx.Rows
+	runs []runID
+	at   int
+}
+
+func (r *runRows) Next() bool          { r.at++; return r.at <= len(r.runs) }
+func (r *runRows) Close()              {}
+func (r *runRows) Err() error          { return nil }
+func (r *runRows) RawValues() [][]byte { return make([][]byte, 2) }
+func (r *runRows) FieldDescriptions() []pgconn.FieldDescription {
+	return make([]pgconn.FieldDescription, 2)
+}
+
+func (r *runRows) Scan(dest ...any) error {
+	*dest[0].(*uuid.UUID), *dest[1].(*uuid.UUID) = r.runs[r.at-1].Tenant, r.runs[r.at-1].Run
+	return nil
 }
 
 func (x *batchTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
@@ -85,6 +137,17 @@ func (x *batchTx) Exec(_ context.Context, _ string, args ...any) (pgconn.Command
 	d := x.db
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if x.savepoint {
+		run := args[1].(uuid.UUID)
+		if slices.Contains(d.s.refused, run[15]) {
+			x.failed = true
+			return pgconn.CommandTag{}, &pgconn.PgError{Code: "23503"}
+		}
+		if d.s.deleteErr != nil {
+			return pgconn.CommandTag{}, d.s.deleteErr
+		}
+		return pgconn.NewCommandTag("DELETE 1"), nil
+	}
 	d.args = append(d.args, args)
 	if d.s.deleteErr != nil {
 		return pgconn.CommandTag{}, d.s.deleteErr
@@ -97,7 +160,12 @@ func (x *batchTx) Exec(_ context.Context, _ string, args ...any) (pgconn.Command
 	return pgconn.NewCommandTag(fmt.Sprintf("DELETE %d", n)), nil
 }
 
-func (x *batchTx) Commit(context.Context) error   { return x.db.s.commitErr }
+func (x *batchTx) Commit(context.Context) error {
+	if x.savepoint {
+		return nil
+	}
+	return x.db.s.commitErr
+}
 func (x *batchTx) Rollback(context.Context) error { return nil }
 
 func newTestPurger(t *testing.T, db Beginner, opts Options) (*Purger, *bytes.Buffer) {
@@ -125,23 +193,25 @@ func TestOnceReportsEachFailingStep(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			c.s.keys = [][]runID{keyRuns(1, 1)}
 			db := &batchDB{s: c.s}
 			p, logs := newTestPurger(t, db, Options{})
 			rs := p.Once(t.Context())
-			if len(rs) != 8 {
+			if len(rs) != 13 {
 				t.Fatalf("%d results, want one per table", len(rs))
 			}
 			for i, table := range []string{TableIdempotencyKeys, TableOutbox, TableWorkflowRef, TableRecordCounters,
-				TableExternalChallenge, TableExternalBotProof, TableExternalSession, TableExternalLogin} {
+				TableExternalChallenge, TableExternalBotProof, TableExternalSession, TableExternalLogin,
+				TableAgentPayload, TableAgentTurn, TableAISuggestion, TableAgentAction, TableAgentRunKey} {
 				r := rs[i]
 				if r.Table != table || !errors.Is(r.Err, errBoom) || r.Err.Error() != c.want || r.Deleted != 0 || r.Skipped {
 					t.Errorf("result %d = %+v, want %s failed with %q", i, r, table, c.want)
 				}
 			}
-			if got := strings.Count(logs.String(), `msg="purge failed"`); got != 8 {
-				t.Errorf("%d failure logs, want 8:\n%s", got, logs)
+			if got := strings.Count(logs.String(), `msg="purge failed"`); got != 13 {
+				t.Errorf("%d failure logs, want 13:\n%s", got, logs)
 			}
-			if db.begins != 8 {
+			if db.begins != 13 {
 				t.Errorf("%d transactions, want one per table (a failure ends the table)", db.begins)
 			}
 		})
@@ -156,7 +226,7 @@ func TestOnceBatchesUntilShort(t *testing.T) {
 	if rs[0].Deleted != 5 || rs[0].Err != nil || slices.ContainsFunc(rs[1:], func(r Result) bool { return r.Deleted != 0 }) {
 		t.Fatalf("results = %+v, want 5 from idempotency_keys and 0 from the rest", rs)
 	}
-	if db.deletes != 10 {
+	if db.deletes != 14 {
 		t.Errorf("%d DELETEs, want 3 for the first table and 1 for each other", db.deletes)
 	}
 	// Each statement got the batch size and the windows, nothing else: no
@@ -170,6 +240,8 @@ func TestOnceBatchesUntilShort(t *testing.T) {
 		// the batch size.
 		{2},
 		// The portal tables: fixed 24-hour and expiry predicates (ADR-017-E2 E2-1).
+		{2}, {2}, {2}, {2},
+		// The AI's texts: which runs are due is the policies' alone (TICK-1348).
 		{2}, {2}, {2}, {2},
 	}
 	if fmt.Sprint(db.args) != fmt.Sprint(want) {
@@ -201,9 +273,9 @@ func TestRunRepeatsUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	db := &batchDB{s: script{locked: true}}
-	// Seven tables per run: the 15th transaction is the third run's.
+	// 13 tables per run: the 27th transaction is the third run's.
 	db.onBegin = func(n int) {
-		if n == 15 {
+		if n == 27 {
 			cancel()
 		}
 	}
@@ -218,7 +290,7 @@ func TestRunRepeatsUntilCancelled(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Run did not return after cancel")
 	}
-	if db.begins < 15 {
+	if db.begins < 27 {
 		t.Errorf("%d transactions, want at least three runs", db.begins)
 	}
 }

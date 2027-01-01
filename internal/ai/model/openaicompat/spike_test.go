@@ -216,7 +216,7 @@ func (r *rig) lastExchange() exchange {
 
 func (r *rig) request(prompt string, maxTokens int) model.ChatRequest {
 	return model.ChatRequest{
-		Model:           model.ModelRef{Origin: model.OriginInstallation, BaseURL: r.proxy, Name: r.name, Price: model.Price{Input: 1_000_000, Output: 1_000_000}},
+		Model:           model.ModelRef{Origin: model.OriginInstallation, BaseURL: r.proxy, Name: r.name, Price: &model.Price{Input: 1_000_000, Output: 1_000_000}},
 		Messages:        []model.Message{{Role: model.RoleUser, Text: prompt}},
 		MaxOutputTokens: maxTokens,
 	}
@@ -679,8 +679,8 @@ func TestSP1_09_Errors(t *testing.T) {
 				want = model.CodeUpstream
 			}
 			wantCode(t, err, want)
-			if resp.Usage != (model.Usage{}) {
-				t.Errorf("usage = %+v for an error status", resp.Usage)
+			if u := resp.Usage; u.InputTokens != 0 || u.OutputTokens != 0 || u.CostMicros == nil || *u.CostMicros != 0 {
+				t.Errorf("usage = %+v for an error status, want none, at a cost of 0", resp.Usage)
 			}
 			r.noProviderText(err, e.errorText())
 		})

@@ -1,0 +1,32 @@
+meta {
+  name: S37.32 createAIModel 201: tenant B's own model for the same job
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_b_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "installation_model": "large"}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s37_model_b', N.json().id);
+  test('version 1, in the configured region', () => expect([N.json().version, N.json().region]).to.eql([1, 'us-east']));
+}
+
+docs {
+  Checks 1 and 5.
+}
