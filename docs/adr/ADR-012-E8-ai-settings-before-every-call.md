@@ -6,7 +6,7 @@ status: ACCEPTED
 date: 2027-01-01
 accepted: 2027-01-01 (Solution Architect verdict, TICK-2004, PR #1678)
 issue: TICK-2004
-rfc: docs/adr/ADR-012/E8/rfc/RFC-068-ai-off-stops-running-agents.md
+rfc: docs/adr/ADR-012/E8/rfc/RFC-069-ai-off-stops-running-agents.md
 supersedes: none
 amends: "[[ADR-012-ai-in-workflows]] D7 (last sentence) and RFC-030 D17; D-13-21 in docs/delivery/plan-adr-012.md"
 evidence: "docs/adr/ADR-012/E8/spikes/request-cancelled/README.md; docs/adr/ADR-012/E8/critique/"

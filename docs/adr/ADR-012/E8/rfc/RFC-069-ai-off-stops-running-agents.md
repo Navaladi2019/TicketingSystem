@@ -1,6 +1,6 @@
 ---
 type: rfc
-id: RFC-068
+id: RFC-069
 title: "Switching AI off, or changing its region, also stops agents that are already running"
 status: ARCHIVED (approved in round 1 without a revision)
 date: 2027-01-01
@@ -8,7 +8,7 @@ issue: TICK-2004
 becomes: ADR-012-E8 (erratum to ADR-012 D7)
 ---
 
-# RFC-068: AI settings are checked before every model call
+# RFC-069: AI settings are checked before every model call
 
 > **Archived.** Posted on TICK-2004 as "RFC-065", and renumbered because ADR-024-A2 uses that number. [ADR-012-E8](../../../ADR-012-E8-ai-settings-before-every-call.md) is the decision and wins where the two differ: a request ends after 120 s, not 130 s, and more tests were added.
 

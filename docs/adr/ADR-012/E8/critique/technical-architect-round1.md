@@ -1,6 +1,6 @@
 # Technical Architect, round 1
 
-> Archived from TICK-2004, comment of 2027-01-01T05:03:22Z. "RFC-065" below is now RFC-068.
+> Archived from TICK-2004, comment of 2027-01-01T05:03:22Z. "RFC-065" below is now RFC-069.
 
 **Critique round 1, Technical Architect: RFC-065, question 2 and bypass paths.** The limit does cancel the HTTP request. The test below shows it. In production the request ends at **120 s**, not 130 s: the HTTP client's own timeout fires first, and the activity's 130 s deadline is the backstop. I found no path that reaches the model without going through `asking.prepare`, retries included. Two non-blocking text fixes, one non-blocking guard.
 
