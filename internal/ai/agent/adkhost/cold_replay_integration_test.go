@@ -16,17 +16,20 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
+// The sizes of the largest agent step, in docs/budgets.md, "Agent loop host".
+const (
+	maxStepEvents  = 950
+	maxStepBytes   = 200 << 10
+	maxStepPayload = 600 << 10
+)
+
 // The largest agent step (docs/budgets.md, "Agent loop host") replays from an
 // empty cache within its budget, and asks no model. By default the step is
 // small, which only keeps the test itself working. NAVA_TEST_COLD_REPLAY=full
 // makes it 50 turns and 100 tool calls: that run is a measurement, and needs
 // the machine for itself.
 func TestColdReplayOfTheHost(t *testing.T) {
-	const (
-		maxEvents = 800
-		maxBytes  = 160 << 10
-		maxReplay = 5 * time.Second
-	)
+	const maxReplay = 5 * time.Second
 	turns, rounds := 5, 1
 	if os.Getenv("NAVA_TEST_COLD_REPLAY") == "full" {
 		turns, rounds = 50, 3
@@ -55,8 +58,8 @@ func TestColdReplayOfTheHost(t *testing.T) {
 		t.Fatalf("%d histories, %d tool calls, %d model calls", len(hs), n, r.wire.count())
 	}
 	events, size := len(hs[0].GetEvents()), proto.Size(hs[0])
-	if events > maxEvents || size > maxBytes {
-		t.Errorf("%d events and %d bytes, want at most %d and %d", events, size, maxEvents, maxBytes)
+	if events > maxStepEvents || size > maxStepBytes {
+		t.Errorf("%d events and %d bytes, want at most %d and %d", events, size, maxStepEvents, maxStepBytes)
 	}
 	for range rounds {
 		began := time.Now()
