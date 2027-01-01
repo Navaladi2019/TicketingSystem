@@ -388,9 +388,9 @@ func isSchemaBackfillID(workflowID string) bool {
 // of the same type, t:<tenant>:<type>:..., may continue as one. An interpreter
 // run of the same tenant cannot run a backfill or a removal around the
 // coordinator's one-at-a-time queue (D10.5, PLAN-007 D-7-12). nava.agent is
-// started by an interpreter run instead (TICK-1339): the parent's id names no
-// other platform type, so no agent, sealer, sweep or backfill run starts an
-// agent. Any other type passes.
+// started by an interpreter run instead (TICK-1339): the parent's id is
+// t:<tenant>:nava.interpreter:..., which checkReservedID keeps for that type
+// (TICK-1977). Any other type passes.
 func checkChildOnlyParent(name, workflowID, target, tenant string, continueAsNew bool) (reason, detail string) {
 	if !inSet(childOnlyWorkflowTypes(), name) {
 		return "", ""
@@ -402,8 +402,7 @@ func checkChildOnlyParent(name, workflowID, target, tenant string, continueAsNew
 		return ReasonWorkflowType, "workflow type " + strconv.Quote(name) + " is child-only: only a run of it may continue as it"
 	}
 	if name == agentWorkflowType {
-		kind := idKind(workflowID, tenant)
-		if kind == interpreterWorkflowType || !inSet(platformWorkflowTypes(), kind) {
+		if strings.HasPrefix(workflowID, "t:"+tenant+":"+interpreterWorkflowType+":") {
 			return checkAgentID(target, tenant)
 		}
 		return ReasonWorkflowType, "workflow type " + strconv.Quote(name) + " is child-only: only an interpreter run may start it"
@@ -433,9 +432,9 @@ func idKind(workflowID, tenant string) string {
 // (TICK-750 security review): wherever a run is created (a start, a
 // signal-with-start, a child) and on continue-as-new, which keeps the id and
 // may name a new type. t:<tenant>:field_index.coordinator is a
-// field_index.coordinator run only, and an id under t:<tenant>:<child-only
-// type>: is a run of that type only, so checkChildOnlyParent can trust the
-// parent's id.
+// field_index.coordinator run only, and an id under t:<tenant>:<type>: is a
+// run of that type only, for nava.interpreter (TICK-1977) and every child-only
+// type, so checkChildOnlyParent can trust the parent's id.
 // An id with no tenant prefix passes here; the callers deny it on their own.
 func checkReservedID(workflowID, name string) (reason, detail string) {
 	tenant, ok := tenantOf(workflowID)
@@ -447,7 +446,9 @@ func checkReservedID(workflowID, name string) (reason, detail string) {
 		return ReasonWorkflowType, "workflow id " + strconv.Quote(truncate(workflowID, maxLoggedName)) +
 			" is reserved for workflow type " + strconv.Quote(fieldIndexCoordinatorWorkflowType)
 	}
-	for wt := range childOnlyWorkflowTypes() {
+	reserved := childOnlyWorkflowTypes()
+	reserved[interpreterWorkflowType] = struct{}{}
+	for wt := range reserved {
 		if strings.HasPrefix(rest, wt+":") && name != wt {
 			return ReasonWorkflowType, "workflow id " + strconv.Quote(truncate(workflowID, maxLoggedName)) +
 				" is reserved for workflow type " + strconv.Quote(wt)

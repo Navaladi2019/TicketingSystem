@@ -1,0 +1,21 @@
+meta {
+  name: S88K.45 Check 4: retry it again: refused
+  type: http
+  seq: 45
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-runs/{{s88k_failed}}:retry
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('already_retried', 409);
+}

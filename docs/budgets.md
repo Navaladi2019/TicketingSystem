@@ -143,7 +143,7 @@ ADR-019 (TICK-1583, SP-2). Not built yet: the SQL was measured from `pgbench`, a
 
 ## Agent loop host (ADR-012)
 
-SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one run on a Windows laptop with PostgreSQL in Docker Desktop. The production host is not built yet (TICK-1354). The cold replay is measured on the production converter (TICK-1353, 2026-12-31). [Report](quality/ai-crash-rollout-spike.md).
+SP-3 (TICK-1340), 2026-12-26: a prototype on Google ADK with a fake model, one run on a Windows laptop with PostgreSQL in Docker Desktop. The production host is `internal/ai/agent/adkhost` (TICK-1354); these rows were not measured on it. The cold replay is measured on the production converter (TICK-1353, 2026-12-31). [Report](quality/ai-crash-rollout-spike.md).
 
 | Budget | Measured as | Limit | Baseline | Source | Owner |
 |---|---|---|---|---|---|
@@ -161,8 +161,9 @@ Not built yet. The limits come from [RFC-052 §5](adr/ADR-026/rfc/RFC-052-apps-p
 | Ticket create with 1 matching handler, `gaps` type, 8 clients | SP-1 | p95 ≤ 50 ms | **Unverified.** 47.2 ms today without apps, on a small tenant | ADR-026 D6 | Postgres & Data Modeling Specialist |
 | Ticket create with 0 matching handlers | SP-1, alternating runs | Within 1 ms of today | **Unverified** | ADR-026 D6 | Postgres & Data Modeling Specialist |
 | One turn of app code; all code of one execution; one execution | SP-2, CI-A7 | 50 ms; 500 ms; 120 s | 50 ms from TICK-705. The other two are **unverified** | ADR-026 D21 | Technical Architect |
-| Engine start with a spare ready, and a handler with 50 fields | SP-2 | p95 ≤ 5 ms | 3.75 ms on Linux (TICK-705), before each execution got a new process | ADR-026 D18, D23 | Technical Architect |
-| Child dead after a turn's limit | SP-2, unpatched engine, 50 runs per script | ≤ 10 ms (PLAN-026 C7) | **Unverified** | ADR-026 D22 | Technical Architect |
-| Replacing a child process under load | SP-2 | p95 ≤ 75 ms | 63 to 71 ms in TICK-705. **Unverified** under load | ADR-026 D23 | Technical Architect |
-| Peak memory of an engine container, with spare and kill | SP-2, 20 `mem-loop` runs | < 450 of 512 MiB | **Unverified** | ADR-026 D18 | Technical Architect |
+| Engine start with a spare ready, and a handler with 50 fields | SP-2 | p95 ≤ 5 ms | 3.54 ms with TLS and both certificates, 1,000 runs, 4-core VM ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D18, D23 | Technical Architect |
+| Child dead after a turn's limit | SP-2, unpatched engine, 50 runs per script, plus the memory cases | ≤ 20 ms (ADR-026-E1; was 10 ms, PLAN-026 C7) | 10.94 ms slowest of 300 kills; 13.6 ms slowest at 214 MiB of heap (`mem-loop`, 500 ms). The supervisor's higher priority made no difference and is not used. 2026-12-31, qjs v0.0.7 with `qjs-refuse-imports.patch`, wazero v1.9.0, Go 1.27.5, 4-vCPU VM ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D22 | Technical Architect |
+| Replacing a child process under load | SP-2, two containers back to back for 5 minutes | p95 ≤ 80 ms, and ≥ 15 executions/s per container | p95 76.7 and 77.1 ms, 33 executions/s per container, 0 wrong. 2026-12-31, same versions, 4-vCPU VM with no core to spare ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D23 | Technical Architect |
+| First turn of an app | SP-2, 200 runs per size | 256 KiB app: p95 ≤ 200 ms for the first turn (later turns 50 ms) | 256 KiB: p95 58.4 ms, slowest 75.9 ms; 128 KiB: p95 20.7 ms. 2026-12-31, same versions ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D1, RFC-052 §8 | Technical Architect |
+| Peak memory of an engine container, with spare and kill | SP-2, 20 runs each of `mem-loop` and `mem-hold` | < 450 of 512 MiB | 266 MiB, no kernel kill ([SP-2](adr/ADR-026/spikes/sp2/README.md)) | ADR-026 D18 | Technical Architect |
 | `request` handlers running at once, per tenant | CI-W11 | 5 | **Unverified**, a proposal | ADR-024-A1 A1-2 | Technical Architect |

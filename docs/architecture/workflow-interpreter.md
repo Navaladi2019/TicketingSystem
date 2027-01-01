@@ -149,7 +149,7 @@ sequenceDiagram
 - **A run without a row** is refused as `run_closed` before the key lookup, also when it repeats a saved step.
 - **A `start_step` that is no step of the version** fails the run with `not_found`.
 
-**Upgrade: no such row may exist until every relay and every worker runs this release.** An old relay marks the row dead. An old worker writes the first step under the new run's own key, so a change that was saved already is saved again. The route that creates these rows (S88) therefore opens one release later. **Rollback:** before an older relay or worker starts, no retried run may be open and no start row with `start_step` may be waiting.
+**Upgrade: no such row may exist until every relay and every worker runs this release.** An old relay marks the row dead. An old worker writes the first step under the new run's own key, so a change that was saved already is saved again. So S90 must run everywhere before the API with the retry route (S88) does; while no installation exists, S90 in `main` is enough (D-24-6). **Rollback:** before an older relay or worker starts, no retried run may be open and no start row with `start_step` may be waiting.
 
 ## How a run ends (ADR-024 D7, TICK-1676)
 

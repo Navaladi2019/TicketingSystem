@@ -481,10 +481,14 @@ services:
       NAVA_SECRETS_INBOUND_PUBLIC_FILE: /run/nava-secrets/inbound-public.pem
       NAVA_SECRETS_OUTBOUND_PUBLIC_FILE: /run/nava-secrets/outbound-public.pem
       NAVA_INBOUND_FINGERPRINT_PEPPER_FILE: /run/nava-secrets/fingerprint-pepper
+      # ADR-012 D7 (TICK-1351): the regions, installation models and currency. nava-core
+      # and nava-worker must read the same file (docs/operator/ai-models.md).
+      NAVA_AI_CONFIG_FILE: /run/nava-ai/ai.yaml
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-core
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     volumes:
+      - ./deploy/compose/ai/ai.yaml:/run/nava-ai/ai.yaml:ro
       - ./deploy/compose/certs/nava-core.pem:/run/temporal-tls/nava-core.pem:ro
       - ./deploy/compose/certs/nava-core.key:/run/temporal-tls/nava-core.key:ro
       - ./deploy/compose/certs/ca.pem:/run/temporal-tls/ca.pem:ro
@@ -539,10 +543,14 @@ services:
       NAVA_DATE_SWEEP_INTERVAL: ${NAVA_DATE_SWEEP_INTERVAL:-}
       # Time between two run.check runs, 1m to 1h; empty is 1h (ADR-024 D7).
       NAVA_RUN_CHECK_INTERVAL: ${NAVA_RUN_CHECK_INTERVAL:-}
+      # ADR-012 D7 (TICK-1351): the regions, installation models and currency. nava-core
+      # and nava-worker must read the same file (docs/operator/ai-models.md).
+      NAVA_AI_CONFIG_FILE: /run/nava-ai/ai.yaml
       NAVA_LOG_FORMAT: json
       OTEL_SERVICE_NAME: nava-worker
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     volumes:
+      - ./deploy/compose/ai/ai.yaml:/run/nava-ai/ai.yaml:ro
       - ./deploy/compose/certs/nava-worker.pem:/run/temporal-tls/nava-worker.pem:ro
       - ./deploy/compose/certs/nava-worker.key:/run/temporal-tls/nava-worker.key:ro
       - ./deploy/compose/certs/ca.pem:/run/temporal-tls/ca.pem:ro
@@ -553,6 +561,24 @@ services:
       pgbouncer: {condition: service_healthy}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # The scripted fake model behind both installation models of
+  # deploy/compose/ai/ai.yaml (TICK-1351). It has no authentication, is on `internal`
+  # only and publishes nothing. It answers what PUT /fake/script loaded, and refuses
+  # every other request. Local stack only.
+  fake-model:
+    build:
+      context: .
+      dockerfile: deploy/compose/fake-model/Dockerfile
+    image: nava/fake-model:${NAVA_IMAGE_TAG:-dev}
+    command: ["-addr", ":8089"]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8089/healthz"]
       interval: 5s
       timeout: 5s
       retries: 20

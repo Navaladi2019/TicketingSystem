@@ -1,0 +1,32 @@
+meta {
+  name: S88K.48 Check 6: a ticket that starts a chain of 9 workflows
+  type: http
+  seq: 48
+}
+
+post {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S88 {{s88k_run}} chain",
+      "flow": "chain"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s88k_chain', N.json().id);
+}

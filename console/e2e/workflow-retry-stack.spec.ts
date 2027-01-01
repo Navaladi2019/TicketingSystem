@@ -9,7 +9,7 @@ import { expect, test } from "./guards/fixture.ts"
 import { signInRequester } from "./portal/stack.ts"
 
 /** A published type and workflow, and one record whose run failed. */
-async function failedRun(): Promise<{ admin: string; record: string; run: string }> {
+async function failedRun(): Promise<{ admin: string; record: string; run: string; workflow: string }> {
   const admin = await token(USERS.fulfiller)
   const me = await userId(admin)
   // Letters only: a number prefix takes nothing else.
@@ -62,7 +62,7 @@ async function failedRun(): Promise<{ admin: string; record: string; run: string
       { message: "the workflow's run fails", timeout: 30_000 },
     )
     .toBe("failed")
-  return { admin, record: `/api/v1/records/${type}/${record.id}`, run }
+  return { admin, record: `/api/v1/records/${type}/${record.id}`, run, workflow: `${type}_close` }
 }
 
 /** Moves the record to `pending`, from where the type allows the workflow's change. No run starts on this. */
@@ -75,7 +75,7 @@ async function allowTheChange(admin: string, record: string) {
 
 test("a tenant admin retries a failed run, lands on the new run, and the old run links to it (stack)", async ({ guard }) => {
   test.slow()
-  const { admin, record, run: old } = await failedRun()
+  const { admin, record, run: old, workflow } = await failedRun()
   await allowTheChange(admin, record)
   const { page } = guard
   const res = await page.request.get("/console/config.json")
@@ -84,6 +84,12 @@ test("a tenant admin retries a failed run, lands on the new run, and the old run
   await signInRequester(page, USERS.fulfiller)
   await page.waitForLoadState("networkidle")
 
+  // The failed run is on the workflow's board, under Failed, which is selected.
+  await page.goto(`/admin/workflows/${workflow}/board`)
+  await expect(page.getByRole("tab", { name: "Failed" })).toHaveAttribute("aria-selected", "true", { timeout: 20_000 })
+  await expect(page.getByRole("tabpanel").getByRole("link", { name: "View run" })).toHaveAttribute("href", `/admin/workflow-runs/${old}`, { timeout: 20_000 })
+
+  await page.waitForLoadState("networkidle")
   await page.goto(`/admin/workflow-runs/${old}`)
   await page.getByRole("button", { name: "Retry", exact: true }).click()
   await page.getByRole("dialog").getByRole("button", { name: "Retry run", exact: true }).click()

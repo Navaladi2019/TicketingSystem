@@ -1,0 +1,35 @@
+meta {
+  name: S88K.32 Check 2: a ticket whose run went past a choice on the salary
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{core_url}}/api/v1/records/s88k_ticket_{{s88k_run}}
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "data": {
+      "title": "S88 {{s88k_run}} past the salary",
+      "flow": "crowd",
+      "queue": "lab",
+      "team": "{{s88k_auditors}}",
+      "salary": "high"
+    }
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+  bru.setVar('s88k_past', N.json().id);
+}

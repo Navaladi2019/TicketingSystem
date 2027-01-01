@@ -1,28 +1,32 @@
 meta {
-  name: S37.28 putAISettings 422: an unknown region
+  name: S37.28 putAIModel 404: tenant A's model, as tenant B
   type: http
   seq: 28
 }
 
 put {
-  url: {{core_url}}/api/v1/ai/settings
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
   body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
+  Authorization: Bearer {{admin_b_token}}
   Idempotency-Key: {{$guid}}
-  If-Match: W/"{{s37_settings}}"
+  If-Match: W/"2"
   Content-Type: application/json
 }
 
 body:json {
-  {"opt_in": true, "residency": "not-a-region", "turn_text_retention_days": 30}
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('unknown_region', 422);
-  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/residency'));
+  N.status(404);
+  test('not_found', () => expect(N.json().code).to.eql('not_found'));
+}
+
+docs {
+  Check 5.
 }

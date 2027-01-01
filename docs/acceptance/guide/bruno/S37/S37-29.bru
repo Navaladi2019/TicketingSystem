@@ -1,28 +1,25 @@
 meta {
-  name: S37.29 putAISettings 400: a member is missing
+  name: S37.29 getAIModel 404: tenant A's model, as tenant B
   type: http
   seq: 29
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/settings
-  body: json
+get {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
-  If-Match: W/"{{s37_settings}}"
-  Content-Type: application/json
-}
-
-body:json {
-  {"opt_in": true}
+  Authorization: Bearer {{admin_b_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('validation_failed', 400);
-  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/residency'));
+  N.status(404);
+  test('not_found', () => expect(N.json().code).to.eql('not_found'));
+}
+
+docs {
+  Check 5.
 }

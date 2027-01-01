@@ -1,8 +1,8 @@
 meta {
   name: S37 AI models and settings
-  seq: 51
+  seq: 52
 }
 
 docs {
-  Story S37, TICK-1330 (ADR-012 D7; TICK-1350): tenant A's admin sets the model for the triage job, changes it, and switches AI on and off. Tenant B sees none of it. No request goes to a model. Needs `tools/seed.sh`. Runs once per stack: a model can't be deleted yet.
+  Story S37, TICK-1330 (ADR-012 D7; TICK-1350, TICK-1351): the admins of tenants A and B set the model for the triage job, tenant A's admin changes it and switches AI on and off, and neither sees the other's. No request goes to a model. Needs `tools/seed.sh` and tenant B's admin (`node docs/acceptance/S18/tools/kit.mjs admin-b`, then a group sync); `scripts/acceptance/s37.sh` does both and runs the folder. Runs once per stack: a model can't be deleted yet. To run it again, delete the volumes (`docs/acceptance/S37/README.md`).
 }

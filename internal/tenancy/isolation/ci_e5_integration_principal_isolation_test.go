@@ -56,9 +56,9 @@ const (
 func ci5PersonOnly(method, path string) bool {
 	switch method + " " + path {
 	case "GET /api/v1/adapters", "PUT /api/v1/adapters/" + TenantB, "POST /api/v1/workflow-runs/" + TenantB + ":stop",
+		"POST /api/v1/workflow-runs/" + TenantB + ":retry",
 		"GET /api/v1/ai/models", "POST /api/v1/ai/models", "GET /api/v1/ai/models/" + TenantB, "PUT /api/v1/ai/models/" + TenantB,
-		"GET /api/v1/ai/model-options", "GET /api/v1/ai/settings", "PUT /api/v1/ai/settings",
-		"POST /api/v1/workflow-runs/" + TenantB + ":retry":
+		"GET /api/v1/ai/model-options", "GET /api/v1/ai/settings", "PUT /api/v1/ai/settings":
 		return true
 	}
 	return false

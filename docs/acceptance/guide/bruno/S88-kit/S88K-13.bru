@@ -1,0 +1,54 @@
+meta {
+  name: S88K.13 Setup: publish the workflow waits
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{core_url}}/api/v1/workflow-definitions/s88k_waits_{{s88k_run}}/versions
+  body: json
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "format": "nava.workflow/v1",
+    "trigger": {
+      "on": "record.created",
+      "entity": "s88k_ticket_{{s88k_run}}",
+      "when": {
+        "field": {
+          "path": "/flow",
+          "op": "eq",
+          "value": "wait"
+        }
+      }
+    },
+    "start": "hold",
+    "steps": [
+      {
+        "key": "hold",
+        "type": "wait_signal",
+        "name": "record_changed",
+        "timeout": "P2D",
+        "on_timeout": "done",
+        "next": "done"
+      },
+      {
+        "key": "done",
+        "type": "end"
+      }
+    ]
+  }
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(201);
+}

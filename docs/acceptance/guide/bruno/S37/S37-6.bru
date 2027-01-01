@@ -1,5 +1,5 @@
 meta {
-  name: S37.6 createAIModel 201
+  name: S37.6 createAIModel 422: the metadata address
   type: http
   seq: 6
 }
@@ -17,24 +17,15 @@ headers {
 }
 
 body:json {
-  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
+  {"role": "triage", "base_url": "https://169.254.169.254/v1", "model": "example-model"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(201);
-  bru.setVar('s37_model', N.json().id);
-  test('version 1, by the admin, with no region and no price', () => {
-    const m = N.json();
-    expect(m.version).to.eql(1);
-    expect(m.state).to.eql('active');
-    expect(m.region).to.eql(null);
-    expect(m.price_input_micros).to.eql(null);
-    expect(Object.keys(m.created_by).sort()).to.eql(['display_name', 'id']);
-    expect(res.getHeader('etag')).to.eql('W/"1"');
-  });
+  N.problem('ai_model_url_refused', 422);
+  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/base_url'));
 }
 
 docs {
-  A model at a provider of tenant A's own. No request is sent to it.
+  Check 2.
 }

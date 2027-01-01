@@ -1,26 +1,25 @@
 meta {
-  name: S37.31 putAISettings 428: no If-Match
+  name: S37.31 listAIModels 200: tenant B has none
   type: http
   seq: 31
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/settings
-  body: json
+get {
+  url: {{core_url}}/api/v1/ai/models
+  body: none
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
-  Idempotency-Key: {{$guid}}
-  Content-Type: application/json
-}
-
-body:json {
-  {"opt_in": true, "residency": null, "turn_text_retention_days": 30}
+  Authorization: Bearer {{admin_b_token}}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('if_match_required', 428);
+  N.status(200);
+  test('empty', () => expect(N.json().items).to.eql([]));
+}
+
+docs {
+  Check 5.
 }

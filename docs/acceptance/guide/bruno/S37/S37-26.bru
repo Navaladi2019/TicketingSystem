@@ -1,22 +1,27 @@
 meta {
-  name: S37.26 getAISettings 200
+  name: S37.26 putAIModel 403: not a tenant admin
   type: http
   seq: 26
 }
 
-get {
-  url: {{core_url}}/api/v1/ai/settings
-  body: none
+put {
+  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+  body: json
   auth: none
 }
 
 headers {
-  Authorization: Bearer {{admin_a_token}}
+  Authorization: Bearer {{alice_token}}
+  Idempotency-Key: {{$guid}}
+  If-Match: W/"2"
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(200);
-  bru.setVar('s37_settings', String(N.json().version));
-  test('AI is off', () => expect(N.json().opt_in).to.eql(false));
+  N.problem('forbidden', 403);
 }

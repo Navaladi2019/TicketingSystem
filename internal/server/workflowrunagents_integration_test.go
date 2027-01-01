@@ -153,8 +153,8 @@ func TestAStopWhileAnAgentIsCreated(t *testing.T) {
 	}
 }
 
-// ADR-012-A3 P16 and "Retry at an AI step". The steps are of types that the
-// parser knows: a run of a version with AI steps can't be opened before TICK-1354.
+// ADR-012-A3 P16 and "Retry at an AI step". The steps have other types,
+// because a version with AI steps can't be published yet.
 // What depends on the type is in TestRetryOfARunWithAISteps.
 // covers: retryWorkflowRun 200 403 404 409
 // covers: getWorkflowRun 200
