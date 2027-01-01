@@ -1,3 +1,6 @@
+# `recheck.txt`
+
+````text
 ######## 08_rev1.sh (uses 01_schema.sql from round 1)
 C=tick1998-recheck-pg
 S() { docker exec -i $C psql -U "$1" -d postgres -qXAt 2>&1; }
@@ -86,3 +89,4 @@ Trigger for constraint comments_tenant_id_record_id_fkey: time=123.770 calls=500
 Trigger for constraint attachment_uploads_tenant_id_record_id_fkey: time=110.621 calls=5000
 Trigger for constraint attachments_tenant_id_record_id_fkey: time=157.329 calls=5000
 Execution Time: 403.687 ms
+````

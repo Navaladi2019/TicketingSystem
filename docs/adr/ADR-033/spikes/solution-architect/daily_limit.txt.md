@@ -1,3 +1,6 @@
+# `daily_limit.txt`
+
+````text
 == A. upload 25 MiB and delete it, 60 times, limit 1 GiB, purge after each
 NOTICE:  tenant 5: accepted 40, last answer: daily limit
 NOTICE:  tenant 6: accepted 40, last answer: daily limit
@@ -27,3 +30,4 @@ D, 00:05 | tenant 6: counted today 0 MiB, on disk 0 MiB
 == E. start or finish after the reservation expired, purge has run; and a finished file keeps counting
 NOTICE:  tenant 5: attempt: expired, finish: expired, counted as stored: 25 MiB
 NOTICE:  tenant 6: attempt: expired, finish: expired, counted as stored: 25 MiB
+````

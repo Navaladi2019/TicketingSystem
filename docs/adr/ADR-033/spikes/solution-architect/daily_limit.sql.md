@@ -1,3 +1,6 @@
+# `daily_limit.sql`
+
+````sql
 -- Functional check of ADR-033 D11a (daily upload limit) and the two expiry rules. PostgreSQL 16.10, simplified tables.
 -- Tenant 5 is on legal hold, tenant 6 is not. Every case runs for both and must answer the same.
 \set ON_ERROR_STOP 1
@@ -90,3 +93,4 @@ SELECT report('D, 00:05');
 CALL reset();
 \echo == E. start or finish after the reservation expired, purge has run; and a finished file keeps counting
 SELECT format('DO $x$ DECLARE u uuid:=gen_random_uuid(); v uuid:=gen_random_uuid(); BEGIN PERFORM set_config(''app.t'',''%s'',false); SET LOCAL ROLE app; PERFORM reserve(%s,26214400,1073741824,u); PERFORM reserve(%s,26214400,1073741824,v); PERFORM write_object(%s,v); PERFORM finish(%s,v); RESET ROLE; UPDATE clock SET t=''2027-01-01 12:00+00''; SET LOCAL ROLE purge; CALL purge(); RESET ROLE; RAISE NOTICE ''tenant %s: attempt: %%, finish: %%, counted as stored: %% MiB'',again(%s,u,1073741824),finish(%s,u),stored_now(%s)>>20; UPDATE clock SET t=''2027-01-01 10:00+00''; END $x$',id,id,id,id,id,id,id,id,id) FROM tenants ORDER BY id \gexec
+````

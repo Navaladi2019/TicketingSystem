@@ -1,3 +1,6 @@
+# `round1.txt`
+
+````text
 ######## 01_schema.sql
 \set ON_ERROR_STOP 1
 CREATE ROLE app LOGIN; CREATE ROLE purge LOGIN; CREATE ROLE offb LOGIN;
@@ -576,3 +579,4 @@ Trigger for constraint attachments_tenant_id_record_id_fkey: time=2730.889 calls
 Execution Time: 3119.398 ms
 == tenants 2-20 untouched: 4750 records, 4750 attachments
 
+````

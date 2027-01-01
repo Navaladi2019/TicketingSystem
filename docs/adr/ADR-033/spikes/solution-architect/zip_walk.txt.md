@@ -1,3 +1,6 @@
+# `zip_walk.txt`
+
+````text
 go1.27.5
 10 entries                                                   0.0 MiB  walk: 10 headers, 0.000 MiB, accepted
 1,000 entries                                                0.1 MiB  walk: 1000 headers, 0.000 MiB, accepted
@@ -13,3 +16,4 @@ text before the archive                                      0.0 MiB  walk: 0 he
 135 entries, long names, directory limit 1 MiB              24.9 MiB  walk: 0 headers, 0.000 MiB, REFUSED: directory too large
 1,000 entries, names of 995 bytes                            2.0 MiB  walk: 1000 headers, 0.000 MiB, accepted
     archive/zip then allocates 2.2 MiB for it
+````
