@@ -2550,7 +2550,7 @@ def s89():
     run = "{{core_url}}/api/v1/workflow-runs/{{s89_wf_run}}"
     unknown = "{{core_url}}/api/v1/workflow-runs/00000000-0000-4000-8000-000000000000"
     key = lambda k: {"Idempotency-Key": "tick1958-s89-{{s89_run}}-" + k}
-    # Starts for this folder's own ticket only, then waits until somebody saves it.
+    # Starts for this folder's own two tickets only, then waits until somebody saves it.
     body = {"format": "nava.workflow/v1",
             "trigger": {"on": "record.created", "entity": "incident",
                         "when": {"field": {"path": "/short_description", "op": "eq", "value": "S89 {{s89_run}}"}}},
@@ -2571,8 +2571,8 @@ def s89():
             r("Publish a workflow that waits for a change: 201", "POST", flow + "/versions", auth=admin, headers=key("flow"), body=body, tests="N.status(201);"),
             r("The admin raises the ticket that starts it: 201", "POST", recs, auth=admin, headers=key("ticket"),
               body={"data": {"short_description": "S89 {{s89_run}}"}}, tests="N.status(201);\nbru.setVar('s89_ticket', N.json().id);"),
-            r("Alice raises a ticket: 201", "POST", recs, auth=alice, headers=key("alice"),
-              body={"data": {"short_description": "S89 {{s89_run}} Alice"}}, tests="N.status(201);\nbru.setVar('s89_alice', N.json().id);"),
+            r("Alice raises a ticket that starts it too: 201", "POST", recs, auth=alice, headers=key("alice"),
+              body={"data": {"short_description": "S89 {{s89_run}}"}}, tests="N.status(201);\nbru.setVar('s89_alice', N.json().id);"),
             r("The ticket's runs: 200, the run is waiting", "GET", runs + "?limit=100", auth=admin,
               desc="Waits up to 90 s for the worker. Other folders' workflows may also have started on this ticket.",
               pre=kits_s90.LOAD_PRE + "await K.until('GET', '/records/incident/{{s89_ticket}}/runs?limit=100', b => b.items.some(i => i.workflow.key === 's89_' + bru.getVar('s89_run') && i.state === 'waiting'));",
