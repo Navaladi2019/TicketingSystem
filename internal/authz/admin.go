@@ -35,9 +35,14 @@ type AdminGroupStore interface {
 
 // RequireTenantAdmin returns nil when p belongs to its tenant's admin group,
 // ErrForbidden when it does not or the tenant has no admin group, and any
-// other store error wrapped (the caller answers 500, never 403, for it).
+// other store error wrapped (the caller answers 500, never 403, for it). Only
+// a person and a host backend can be an admin: every other kind is refused,
+// whatever its groups.
 // Callers that already hold a transaction use RequireTenantAdminTx.
 func RequireTenantAdmin(ctx context.Context, store AdminGroupStore, p identity.Principal) error {
+	if !mayAdminister(p) {
+		return ErrForbidden
+	}
 	id, err := store.AdminGroupID(ctx, p.TenantID)
 	return decide(id, err, p)
 }
@@ -47,12 +52,20 @@ func RequireTenantAdmin(ctx context.Context, store AdminGroupStore, p identity.P
 // scopes it to the tenant of the transaction. A principal of another tenant
 // finds no row there and is refused.
 func RequireTenantAdminTx(ctx context.Context, tx pgx.Tx, p identity.Principal) error {
+	if !mayAdminister(p) {
+		return ErrForbidden
+	}
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, "SELECT group_id FROM tenant_admin_group WHERE tenant_id = $1", p.TenantID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = ErrNoAdminGroup
 	}
 	return decide(id, err, p)
+}
+
+// mayAdminister reports whether a principal of p's kind can be a tenant admin.
+func mayAdminister(p identity.Principal) bool {
+	return p.Kind == identity.PrincipalKindUser || p.Kind == identity.PrincipalKindIntegration
 }
 
 func decide(adminGroup uuid.UUID, err error, p identity.Principal) error {

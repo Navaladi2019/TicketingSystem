@@ -1,0 +1,150 @@
+// To repeat: copy this file and ../e9_test.go.txt to internal/workflowruns/ without .txt (on ae2926c698 or later), then
+// go test ./internal/workflowruns -run TestE9 -v. About 90 seconds: def.Parse compiles its schema on every call.
+package workflowruns
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/Navaladi2019/TicketingSystem/internal/authz"
+	"github.com/Navaladi2019/TicketingSystem/internal/identity"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/def"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/steptype/registry"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
+)
+
+// E9-2. In random workflows: if the AI step isn't a hidden step, then whether a
+// first run reaches it is the same for every value of the hidden fields h0 to
+// h2. The control: for some hidden AI steps it does differ.
+func TestE9SecurityFirstRunReachesTheAIStepWhateverIsHidden(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(1, 2))
+	shown, hiddenDiffer := 0, 0
+	for range 4000 {
+		n := 5 + rnd.IntN(4)
+		ai := 1 + rnd.IntN(n-2)
+		var steps []string
+		for i := range n {
+			to := func() string { return fmt.Sprintf("s%d", i+1+rnd.IntN(n-i)) }
+			key := fmt.Sprintf("s%d", i)
+			switch {
+			case i == ai:
+				steps = append(steps, fmt.Sprintf(`{"key":%q,"type":"agent","agent":{"key":"triage","version":1},"apply":{"actions":["triage"]},"next":%q,"on_rejected":%q,"on_timeout":%q,"on_error":%q}`, key, to(), to(), to(), to()))
+			case rnd.IntN(4) == 0:
+				steps = append(steps, fmt.Sprintf(`{"key":%q,"type":"timer","duration":"PT1H","next":%q}`, key, to()))
+			default:
+				field := fmt.Sprintf("/%c%d", "vh"[rnd.IntN(2)], rnd.IntN(3))
+				steps = append(steps, fmt.Sprintf(`{"key":%q,"type":"condition","field":%q,"op":"eq","value":1,"then":%q,"else":%q}`, key, field, to(), to()))
+			}
+		}
+		steps = append(steps, fmt.Sprintf(`{"key":"s%d","type":"end"}`, n))
+		d, err := def.Parse([]byte(`{"format":"nava.workflow/v1","trigger":{"on":"record.created","entity":"ticket"},"start":"s0","steps":[` + strings.Join(steps, ",") + `]}`))
+		if err != nil {
+			continue // a step that nothing leads to
+		}
+		ids, err := def.AssignStepIDs(d, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := &Version{Version: visibility.Version{Definition: d, StepIDs: ids}}
+		aiKey := fmt.Sprintf("s%d", ai)
+		reaches := func(vis, hid int) bool {
+			for key := d.Start; ; {
+				if key == aiKey {
+					return true
+				}
+				s, _ := d.Step(key)
+				e := s.Edges()
+				if len(e) == 0 {
+					return false
+				}
+				key = e[0].To
+				if s.Type == def.TypeCondition {
+					bits := vis
+					if strings.Contains(steps[indexOf(s.Key)], `"/h`) {
+						bits = hid
+					}
+					var f int
+					at := strings.Index(steps[indexOf(s.Key)], `"field":"/`)
+					f = int(steps[indexOf(s.Key)][at+len(`"field":"/h`)] - '0')
+					want := "/else"
+					if bits>>f&1 == 1 {
+						want = "/then"
+					}
+					for _, x := range e {
+						if strings.HasSuffix(x.Field, want) {
+							key = x.To
+						}
+					}
+				}
+			}
+		}
+		differ := false
+		for vis := range 8 {
+			for hid := 1; hid < 8; hid++ {
+				differ = differ || reaches(vis, hid) != reaches(vis, 0)
+			}
+		}
+		if visible(v, Run{}, "h0", "h1", "h2").seen.StepHidden(aiKey) {
+			if differ {
+				hiddenDiffer++
+			}
+			continue
+		}
+		shown++
+		if differ {
+			t.Fatalf("the AI step %s is shown, but reaching it depends on a hidden field: %s", aiKey, steps)
+		}
+	}
+	t.Logf("workflows with a shown AI step: %d, none differs; control, hidden AI steps where reaching it differs: %d", shown, hiddenDiffer)
+	if shown < 100 || hiddenDiffer < 100 {
+		t.Error("too few cases")
+	}
+}
+
+func indexOf(key string) int { var i int; _, _ = fmt.Sscanf(key, "s%d", &i); return i }
+
+// One level up (AR-TICK-1963-01): a retried run P starts a run C, which has an
+// AI step. C isn't a retry. X and Y are two retries of P; X goes the visible way
+// and starts C at "mark", Y starts behind the hidden choice and starts C at
+// "save". This logs today's answer; it is an accepted risk, not a failure.
+func TestE9SecurityARunStartedByARetriedRun(t *testing.T) {
+	p := versionOf(t, "pause", `
+{"key":"pause","type":"timer","duration":"PT1H","next":"urgent"},
+{"key":"urgent","type":"condition","field":"/a","op":"eq","value":1,"then":"mark","else":"salary"},
+{"key":"mark","type":"update_record","set":{"c":1},"next":"z"},
+{"key":"salary","type":"condition","field":"/b","op":"eq","value":1,"then":"save","else":"z"},
+{"key":"save","type":"update_record","set":{"c":1},"next":"z"},
+{"key":"z","type":"end"}`)
+	c := versionOf(t, "help", `
+{"key":"help","type":"agent","agent":{"key":"triage","version":1},"apply":{"actions":["triage"]},"next":"z","on_rejected":"z","on_timeout":"z","on_error":"z"},
+{"key":"z","type":"end"}`)
+	pol := &authz.Policy{EntityType: "ticket", Document: authz.Document{}}
+	pol.Masks = []authz.Mask{{Field: "b", Read: authz.Subject{Users: []uuid.UUID{uuid.New()}}}}
+	m := visibility.MaskOf(pol, identity.Principal{PrincipalID: uuid.New(), Kind: identity.PrincipalKindUser}, nil)
+	of := func(starter string) (childHidden bool, lvl int) {
+		r := visibility.Of(registry.ByName, &c.Version, m, visibility.Chain{Recorded: true,
+			Starters: []visibility.Starter{{Version: &p.Version, Step: p.StepIDs[starter], Mask: m}}})
+		return r.RunHidden, level(&Visible{Run: &Run{}, Version: c, seen: r}, true)
+	}
+	xHidden, x := of("mark")
+	yHidden, y := of("save")
+	t.Logf("C started by X at mark: run hidden %v, AI run level %d; by Y at save: run hidden %v, level %d", xHidden, x, yHidden, y)
+	if xHidden || x != 2 || !yHidden || y != 1 {
+		t.Error("not as described")
+	}
+	// The AI run tells no more than the page of C itself.
+	if xHidden != (x == 1) || yHidden != (y == 1) {
+		t.Error("the AI run and the run page differ")
+	}
+	// A run that the AI step of a retried run starts is hidden: the AI step is
+	// itself a hidden choice.
+	r := visibility.Of(registry.ByName, &p.Version, m, visibility.Chain{Recorded: true,
+		Starters: []visibility.Starter{{Version: &c.Version, Step: c.StepIDs["help"], Mask: m}}})
+	if !r.RunHidden {
+		t.Error("a run started by an AI step is shown")
+	}
+}

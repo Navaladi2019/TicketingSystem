@@ -33,6 +33,10 @@ type Directive struct {
 	Signal      *uuid.UUID `json:"signal,omitempty"`
 	Next        *uuid.UUID `json:"next,omitempty"`
 	OnTimeout   *uuid.UUID `json:"on_timeout,omitempty"`
+	// DueAt is when a KindAgentWait ends, in Unix milliseconds; 0 for every
+	// other kind (ADR-012-E5 E5-1). A stored moment, so a continue-as-new does
+	// not start the wait again.
+	DueAt int64 `json:"due_at,omitempty"`
 }
 
 // DirectiveActivity is the one activity type whose result may be a Directive:
@@ -71,7 +75,15 @@ const (
 	// KindApply is an update_record step with on_rejected (ADR-024 D14). It
 	// names no next step: ApplyStep's result does.
 	KindApply Kind = "apply"
-	KindEnd   Kind = "end"
+	// KindAgent is an AI step (ADR-012 D1): the run starts the step's agent, or
+	// finds it, and waits until it has ended. It names no next step: what the
+	// run reads then does.
+	KindAgent Kind = "agent"
+	// KindAgentWait is a wait of an external agent's step until DueAt. No step
+	// sends it before S43. It is known since release N because an older guard
+	// would refuse it (ADR-012-E5 E5-1).
+	KindAgentWait Kind = "agent_wait"
+	KindEnd       Kind = "end"
 )
 
 // MinWaitSeconds and MaxWaitSeconds bound the wait a timer or wait_signal
@@ -86,8 +98,11 @@ const (
 // reference is required (true) or must be omitted (false), and whether the
 // wait is MinWaitSeconds..MaxWaitSeconds (true) or 0 (false). Step is always required.
 type directiveRule struct {
-	next, signal, onTimeout, wait bool
+	next, signal, onTimeout, wait, dueAt bool
 }
+
+// maxDueAt is the last millisecond of the year 9999.
+const maxDueAt = 253_402_300_799_999
 
 //nolint:gochecknoglobals // the fixed per-kind table and the type the result rule matches on
 var (
@@ -96,6 +111,8 @@ var (
 		KindWaitSignal:   {next: true, signal: true, onTimeout: true, wait: true},
 		KindUpdateRecord: {next: true},
 		KindApply:        {},
+		KindAgent:        {},
+		KindAgentWait:    {dueAt: true},
 		KindEnd:          {},
 	}
 	directiveType = reflect.TypeFor[Directive]()
@@ -133,12 +150,13 @@ const (
 	fieldSignal      = "signal"
 	fieldNext        = "next"
 	fieldOnTimeout   = "on_timeout"
+	fieldDueAt       = "due_at"
 )
 
 // directiveOK checks the bytes that are recorded, not the Go fields, so a
 // custom MarshalJSON cannot add data past it. The encoding must be one JSON
 // object with:
-//   - only the six Directive keys, each at most once (a repeated key would
+//   - only the seven Directive keys, each at most once (a repeated key would
 //     record a value a decoder that keeps the last one never sees);
 //   - step, kind and wait_seconds present;
 //   - kind one of the Kind constants, and the other fields as its row of
@@ -146,6 +164,7 @@ const (
 //   - every reference a canonical, non-nil UUID string; an optional reference
 //     omitted, never null;
 //   - wait_seconds an integer literal;
+//   - due_at an integer literal from 1 to maxDueAt, or omitted;
 //   - nothing after the object.
 func directiveOK(data []byte) bool {
 	fields, ok := directiveFields(data)
@@ -166,7 +185,11 @@ func directiveOK(data []byte) bool {
 			return false
 		}
 	}
-	wait, ok := waitSeconds(fields[fieldWaitSeconds])
+	due, present := fields[fieldDueAt]
+	if present != rule.dueAt || (present && !dueAtOK(due)) {
+		return false
+	}
+	wait, ok := integer[int32](fields[fieldWaitSeconds])
 	if !ok {
 		return false
 	}
@@ -183,7 +206,7 @@ func directiveFields(data []byte) (map[string]json.RawMessage, bool) {
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		return nil, false
 	}
-	fields := make(map[string]json.RawMessage, 6)
+	fields := make(map[string]json.RawMessage, 7)
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
@@ -218,7 +241,7 @@ func directiveFields(data []byte) (map[string]json.RawMessage, bool) {
 
 func knownField(name string) bool {
 	switch name {
-	case fieldStep, fieldKind, fieldWaitSeconds, fieldSignal, fieldNext, fieldOnTimeout:
+	case fieldStep, fieldKind, fieldWaitSeconds, fieldSignal, fieldNext, fieldOnTimeout, fieldDueAt:
 		return true
 	}
 	return false
@@ -239,13 +262,18 @@ func refOK(raw json.RawMessage) bool {
 	return err == nil && u != uuid.Nil && u.String() == s
 }
 
-// waitSeconds decodes an integer literal: no fraction, no exponent, no
+func dueAtOK(raw json.RawMessage) bool {
+	due, ok := integer[int64](raw)
+	return ok && due > 0 && due <= maxDueAt
+}
+
+// integer decodes an integer literal: no fraction, no exponent, no
 // string, no null. Out-of-range values fail to decode.
-func waitSeconds(raw json.RawMessage) (int32, bool) {
+func integer[T int32 | int64](raw json.RawMessage) (T, bool) {
 	if len(raw) == 0 || bytes.ContainsAny(raw, ".eE\"") || bytes.Equal(raw, []byte("null")) {
 		return 0, false
 	}
-	var n int32
+	var n T
 	if json.Unmarshal(raw, &n) != nil {
 		return 0, false
 	}

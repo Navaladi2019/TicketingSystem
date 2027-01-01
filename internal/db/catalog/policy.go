@@ -180,7 +180,11 @@ func emptiesOnly(table, column string) Policy {
 // (ADR-017-E5 E5-3, TICK-1836) let nava_portal save a changed address, only of
 // people who sign in at a company.
 // group_members_insert and org_unit_members_insert (TICK-1534) refuse an
-// outside user as a member.
+// outside user as a member. Since TICK-1684 (ADR-025) these five name the
+// kinds they admit, user and integration, so group sync neither sees nor
+// changes an app's account, and none is a member of a group or an org unit.
+// principals_app_insert and principals_app_update (TICK-1684) let nava_app
+// create and change accounts of kind app only.
 // workflow_ref_update_app (ADR-024 D11, ADR-024-E1 E1-5, TICK-1957) lets
 // nava_app update only its own tenant's open runs, and close one only as
 // stopped, at now(). A second UPDATE policy for nava_app on workflow_ref would
@@ -301,14 +305,13 @@ func pinnedTenantPolicies() map[string]Policy {
 	// tenant that has none, and only that group (migration 20261104191200).
 	active := " AND (tenant_id IN ( SELECT t.id\n   FROM tenants t\n  WHERE (t.state = 'active'::text)))"
 	auditorsPath := " AND (path = (('/t/'::text || (tenant_id)::text) || '/auditors'::text))"
-	// ADR-017 D2 (TICK-1510): a tenant's principals but its outside users.
-	notExternal := "(" + TenantPred("tenant_id") + " AND (kind <> 'external'::text))"
+	// ADR-017 D2 (TICK-1510), ADR-025 (TICK-1684): a tenant's staff and
+	// integrations, so neither its outside users nor its apps.
+	staff := "(" + TenantPred("tenant_id") + " AND (" + staffKinds + "))"
+	// TICK-1684: a tenant's app and agent accounts only.
+	app := "(" + TenantPred("tenant_id") + " AND (kind = 'app'::text))"
 	// ADR-017 D3 (TICK-1534): a tenant's outside users only.
 	external := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text))"
-	memberNotExternal := func(table string) string {
-		return "(" + TenantPred("tenant_id") + " AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = " + table +
-			".tenant_id) AND (p.id = " + table + ".principal_id) AND (p.kind <> 'external'::text)))))"
-	}
 	companyIdentity := "(" + TenantPred("tenant_id") + " AND (method = 'oidc'::text))"
 	companyPerson := "(" + TenantPred("tenant_id") + " AND (kind = 'external'::text) AND (EXISTS ( SELECT 1\n   FROM external_identity i\n" +
 		"  WHERE ((i.tenant_id = principals.tenant_id) AND (i.principal_id = principals.id) AND (i.method = 'oidc'::text)))))"
@@ -332,17 +335,19 @@ func pinnedTenantPolicies() map[string]Policy {
 			" AND (subject_type = 'external_connection'::text))"},
 		"public.audit_log.audit_log_connection_onboard_select": {"SELECT", "nava_onboard", "(" + TenantPred("tenant_id") +
 			" AND (subject_type = 'external_connection'::text))", ""},
-		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", notExternal, ""},
-		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", notExternal},
-		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", notExternal, notExternal},
+		"public.principals.principals_groupsync_select": {"SELECT", "nava_groupsync", staff, ""},
+		"public.principals.principals_insert":           {"INSERT", "nava_groupsync", "", staff},
+		"public.principals.principals_update":           {"UPDATE", "nava_groupsync", staff, staff},
+		"public.principals.principals_app_insert":       {"INSERT", "nava_app", "", app},
+		"public.principals.principals_app_update":       {"UPDATE", "nava_app", app, app},
 		"public.principals.principals_external_select":  {"SELECT", "nava_portal", external, ""},
 		"public.principals.principals_external_insert":  {"INSERT", "nava_portal", "", external},
 		"public.principals.principals_external_update":  {"UPDATE", "nava_app", external, external},
 		// ADR-017-E5 E5-3 (TICK-1836): the address a company sign-in brings.
 		"public.principals.principals_external_address_update":      {"UPDATE", "nava_portal", companyPerson, companyPerson},
 		"public.external_identity.external_identity_address_update": {"UPDATE", "nava_portal", companyIdentity, companyIdentity},
-		"public.group_members.group_members_insert":                 {"INSERT", "nava_groupsync", "", memberNotExternal("group_members")},
-		"public.org_unit_members.org_unit_members_insert":           {"INSERT", "nava_groupsync", "", memberNotExternal("org_unit_members")},
+		"public.group_members.group_members_insert":                 {"INSERT", "nava_groupsync", "", memberOfKind("group_members", staffKinds)},
+		"public.org_unit_members.org_unit_members_insert":           {"INSERT", "nava_groupsync", "", memberOfKind("org_unit_members", staffKinds)},
 		"public.workflow_ref.workflow_ref_update_app":               {"UPDATE", "nava_app", openRun, openOrStoppedNow},
 		// TICK-1348: an agent's run and its suggestions.
 		"public.agent_run.agent_run_app_stop": {"UPDATE", "nava_app", openRun, "(" + TenantPred("tenant_id") +
@@ -460,6 +465,13 @@ func PolicyProblemsExpecting(ctx context.Context, q Querier, restrictive map[str
 	allow, pinned := AllowList(), PinnedTenantPolicies()
 	if !due {
 		pinned = beforeAbandon(pinned)
+	}
+	kindApp, err := kindAppDue(ctx, q)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !kindApp {
+		pinned = beforeKindApp(pinned)
 	}
 	taken, err := signalTakenDue(ctx, q)
 	if err != nil {

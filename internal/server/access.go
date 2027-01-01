@@ -472,7 +472,8 @@ func (h *handlers) ExplainAccess(ctx context.Context, req api.ExplainAccessReque
 		if err != nil {
 			return err
 		}
-		if !found {
+		// No rule can name an app, so its id is answered as an unknown one.
+		if !found || target.Kind == identity.PrincipalKindApp {
 			return pipeline.ErrNotFound
 		}
 		pol, err := (authz.PolicyStore{}).Current(ctx, tx, req.Params.Entity)

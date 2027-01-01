@@ -149,7 +149,7 @@ func PrincipalOf(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (p identity.P
 
 const (
 	groupsInTenantSQL = `SELECT id FROM groups WHERE tenant_id = $1 AND deleted_at IS NULL AND id = ANY($2::uuid[])`
-	usersInTenantSQL  = `SELECT id FROM principals WHERE tenant_id = $1 AND deleted_at IS NULL AND id = ANY($2::uuid[])`
+	usersInTenantSQL  = `SELECT id FROM principals WHERE tenant_id = $1 AND deleted_at IS NULL AND kind <> 'app' AND id = ANY($2::uuid[])`
 	unitsInTenantSQL  = `SELECT id FROM org_units WHERE tenant_id = $1 AND deleted_at IS NULL AND id = ANY($2::uuid[])`
 )
 
@@ -224,11 +224,12 @@ func NestedUnderUnits(ctx context.Context, tx pgx.Tx, refs []TenantRef) ([]Probl
 
 // NotInTenant returns a Problem for every ref whose id is not a live group,
 // user or org unit (an under {"of": [ids]}, TICK-950) of the transaction's
-// tenant, the same ids the database's acl2_tenant_ids refuses (TICK-947). A tombstoned id is refused like an unknown
-// one. It filters by tenant_id itself, on top of row-level security, and
-// answers the same way for an id that does not exist and an id of another
-// tenant: the publish route must not become an oracle for ids of other
-// tenants.
+// tenant, the same ids the database's acl2_tenant_ids refuses (TICK-947). A
+// tombstoned id is refused like an unknown one, and so is the account of an app
+// or agent (ADR-007-E4 E4-2). It filters by tenant_id itself, on top of
+// row-level security, and answers the same way for an id that does not exist and
+// an id of another tenant: the publish route must not become an oracle for ids
+// of other tenants.
 func NotInTenant(ctx context.Context, tx pgx.Tx, refs []TenantRef) ([]Problem, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
