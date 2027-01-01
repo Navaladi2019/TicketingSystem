@@ -21,7 +21,7 @@
 <p class="badge">In progress: not on main yet</p>
 <article>
 <h1 class="page-title">ADR-032: approvals on tickets</h1>
-<p>Status: <strong>PROPOSED</strong>, 2027-01-01 (TICK-1997), from RFC-066. Nothing is built yet. Normative text: <a href="../../../docs/adr/ADR-032-approvals-on-tickets.md">the ADR-032 record</a>; explainer: <a href="../../../docs/adr/ADR-032-explained.html">ADR-032-explained.html</a>.</p>
+<p>Status: <strong>ACCEPTED</strong>, 2027-01-01 (TICK-1997, PR #1675), from RFC-066. Nothing is built yet. Normative text: <a href="../../../docs/adr/ADR-032-approvals-on-tickets.md">the ADR-032 record</a>; explainer: <a href="../../../docs/adr/ADR-032-explained.html">ADR-032-explained.html</a>.</p>
 <p><em>Summary. The normative text is the linked <code>.md</code>.</em></p>
 <h2 id="problem">Problem</h2>
 <p>A workflow can wait for an event called "approve" that nothing sends. Nothing holds a ticket back until the right people have agreed.</p>
@@ -73,7 +73,7 @@
 </tbody>
 </table>
 <h2 id="accepted-risks">Accepted risks</h2>
-<p>The one rated Medium: someone who holds an integration account's credentials can create or change a ticket with it and approve as themselves. Approvals don't protect a tenant from its own administrators. All risks are in the record.</p>
+<p>AR-TICK-1997-01 to AR-TICK-1997-08. The one Security rated Medium: someone who holds an integration account's credentials can create or change a ticket with it and approve as themselves. Approvals don't protect a tenant from its own administrators. See the <a href="../security/accepted-risks.html">accepted risks register</a>.</p>
 <h2 id="open">Open</h2>
 <p>SP-1, a <code>Design spike</code>, measures the list and its count before they are built.</p>
 <p>It amends <a href="../adr/adr-019-a3.html">ADR-019-A3</a>, <a href="../adr/adr-024.html">ADR-024</a> (D9, D14, D15), <a href="../adr/adr-010-a6.html">ADR-010-A6</a> (A6-5), <a href="../adr/adr-012.html">ADR-012</a> (D11), <a href="../adr/adr-004.html">ADR-004</a> (one audit subject) and <a href="../adr/adr-022.html">ADR-022</a> (four more tables).</p>

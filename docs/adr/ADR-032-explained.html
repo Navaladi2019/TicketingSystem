@@ -24,7 +24,7 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
 <h1>Approvals on tickets</h1>
 <blockquote><strong>The decision.</strong> An administrator can say that a ticket needs approval before it enters a certain state. Then nobody and nothing can move it there without that approval. The last approval moves the ticket by itself. People behind the ticket or the request can't approve it.</blockquote>
 
@@ -33,7 +33,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><th>Question</th><th>Answer</th></tr>
 <tr><td><strong>Goal</strong></td><td>A purchase, a loan or a request for access should go ahead only after the right people have said yes. And we should be able to show later who they were.</td></tr>
 <tr><td><strong>Today</strong></td><td>There are no approvals. A workflow, which is a series of automatic steps, can wait for an event called "approve", but nothing ever sends it. Anyone who may move a ticket can move it to "approved".</td></tr>
-<tr><td><strong>What's new</strong></td><td>An administrator picks a state, such as "approved", and the teams that must agree. Someone asks for approval. The people in those teams see the request in a list and say yes or no. The last yes moves the ticket. We expect this to hold because the check sits in the one place through which every change of a ticket is saved, and the database checks a second time.</td></tr>
+<tr><td><strong>What's new</strong></td><td>An administrator picks a state, which is the stage a ticket is in, such as "approved", and the teams that must agree. Someone asks for approval. The people in those teams see the request in a list and say yes or no. The last yes moves the ticket. We expect this to hold because the check sits in the one place through which every change of a ticket is saved, and the database checks a second time.</td></tr>
 <tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> set the rule. <strong>Staff</strong> ask and approve. <strong>Customers</strong> can't ask or approve; staff or a workflow does it for them. <strong>Companies that set no rule</strong> notice nothing.</td></tr>
 <tr><td><strong>Risks</strong></td><td>An administrator can remove the rule and then move the ticket; that is logged but not prevented. Someone who knows the password of a program's account can raise a ticket with it and then approve it as themselves; approvers are told when such an account was involved.</td></tr>
 <tr><td><strong>How we'll know it worked</strong></td><td>While we build it, tests try every way around the check and must be refused each time. At the end, a purchase request with two approvals in Finance moves by itself, and its history names both people.</td></tr>
@@ -80,7 +80,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <p><strong>For a while after the first step,</strong> a workflow can't ask for approval if an older workflow run started or woke it. We didn't record then who was behind it. The workflow takes its error path, the ticket doesn't move, and a person can ask instead.</p>
 <table>
 <tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
-<tr><td>An administrator can remove the rule and then move the ticket. It is logged</td><td>Not rated</td><td>A customer wants protection from its own administrators</td></tr>
+<tr><td>An administrator can remove the rule and then move the ticket. It is logged</td><td>Accepted for this version</td><td>A customer wants protection from its own administrators</td></tr>
 <tr><td>Someone with the password of a program's account raises or changes a ticket with it and approves as themselves</td><td>Medium</td><td>Each such account has a named owner</td></tr>
 <tr><td>Someone who edited the ticket, but isn't behind it or the request, may approve it</td><td>Low</td><td>A customer wants "nobody who touched it"</td></tr>
 <tr><td>An approver learns that something changed, perhaps in a field hidden from them</td><td>Low</td><td>A customer treats that as confidential</td></tr>

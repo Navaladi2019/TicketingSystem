@@ -4111,6 +4111,78 @@ recorded mitigation does not hold as written; re-decide).</p>
 <td>A customer reports it, or an AI service offers a way to check the account</td>
 <td><a href="../../../docs/adr/ADR-007-E4-agents-before-app-keys.md#risks">ADR-007-E4</a></td>
 </tr>
+<tr>
+<td>AR-TICK-1997-01 (R1, an administrator removes the rule)</td>
+<td>🟠 Medium †</td>
+<td>Approvals on tickets. A tenant's administrator can remove the rule and then move the ticket. It is logged. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant needs separation from its own administrators</td>
+<td><a href="../../../docs/adr/ADR-032-approvals-on-tickets.md#risks-and-residuals">ADR-032</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-02 (R2, too few approvers can read the ticket)</td>
+<td>🟡 Low †</td>
+<td>Approvals on tickets. Enough people are in the team, but too few can read the ticket. The request waits until time runs out. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Solution Architect</td>
+<td>It happens in a pilot</td>
+<td><a href="../../../docs/adr/ADR-032/rfc/RFC-066-approvals-on-tickets.md#13-risks">RFC-066</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-03 (R3, a program's account hides the person)</td>
+<td>🟠 Medium</td>
+<td>Approvals on tickets. Someone who holds an integration account's credentials can create or change a ticket with it and approve as themselves. The request shows approvers that such an account is involved. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>Integration accounts get a named owner</td>
+<td><a href="../../../docs/adr/ADR-032-approvals-on-tickets.md#risks-and-residuals">ADR-032</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-04 (R4, a busy ticket voids its request)</td>
+<td>🟡 Low †</td>
+<td>Approvals on tickets. A ticket that changes often voids its request again and again. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>UX Design Lead</td>
+<td>More than one request in five is asked again</td>
+<td><a href="../../../docs/adr/ADR-032/rfc/RFC-066-approvals-on-tickets.md#13-risks">RFC-066</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-05 (R5, a waiting run is not told)</td>
+<td>🟡 Low †</td>
+<td>Approvals on tickets. A waiting run isn't told that its request is outdated. The card and the list show it. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Solution Architect</td>
+<td>Notifications are connected</td>
+<td><a href="../../../docs/adr/ADR-032/rfc/RFC-066-approvals-on-tickets.md#13-risks">RFC-066</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-06 (R6, an approver learns that something changed)</td>
+<td>🟡 Low</td>
+<td>Approvals on tickets. The refusal of an outdated request tells an approver that something changed, perhaps a field hidden from them. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant treats that as confidential</td>
+<td><a href="../../../docs/adr/ADR-032-approvals-on-tickets.md#risks-and-residuals">ADR-032</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-07 (R7, an editor may approve)</td>
+<td>🟡 Low †</td>
+<td>Approvals on tickets. Someone who edited the ticket, but isn't an excluded person, may approve it. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Security &amp; Multi-Tenancy Reviewer</td>
+<td>A tenant asks for "nobody who touched it"</td>
+<td><a href="../../../docs/adr/ADR-032-approvals-on-tickets.md#risks-and-residuals">ADR-032</a></td>
+</tr>
+<tr>
+<td>AR-TICK-1997-08 (R8, missing directory data blocks approvers)</td>
+<td>🟡 Low †</td>
+<td>Approvals on tickets. Staff without a stored email or logins count as the same person as other staff, so they can't approve and can block others. Not built yet.</td>
+<td>Accepted with ADR-032 (ACCEPTED 2027-01-01, TICK-1997)</td>
+<td>Solution Architect</td>
+<td>Missing directory data causes <code>not_enough_approvers</code></td>
+<td><a href="../../../docs/adr/ADR-032/rfc/RFC-066-approvals-on-tickets.md#13-risks">RFC-066</a></td>
+</tr>
 </tbody>
 </table>
 <h2 id="adding-a-row">Adding a row</h2>
