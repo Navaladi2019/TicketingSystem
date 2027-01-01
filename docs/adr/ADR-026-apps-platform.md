@@ -19,6 +19,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 > **Amended by [ADR-024-A1](ADR-024-A1-workflow-step-calls-an-app.md)** (ACCEPTED 2026-12-26): a workflow can start a handler. D2: a new manifest runtime, `request`, a form without code, and `on.workflow`. D7a: the execution is booked by the workflow's `NextStep`. D14: the check also sets `acted`. D16: `app_engine_slot` gets a second pool, `form`. D17: starts by workflows count too. D24: `nava-worker` runs `request` handlers without the engine. `app_execution` gains `acted` and `unanswered`. **Every place that closes an execution started by a workflow, those in D12, D13, D13a and D14 included, locks the record, the run, its agents and then the execution.**
 
+> **Erratum [ADR-026-E1](ADR-026-E1-engine-limits-after-measurement.md) (ACCEPTED 2027-01-01).** Limits after the measurement SP-2. D21: the first turn of every execution may take 200 ms, compiling included, and apps have no timers. D22, CI-A7: a child is dead at most 20 ms after its limit. D23: a child is replaced within 80 ms (p95) under load, and a container runs at least 15 executions a second. D25: we ship our own build of qjs, which has no `os`, `std` or `bjson`; the patch for sleeps isn't used.
+
 **What changes:** a customer's administrator can add a small program, an app, to their workspace. It runs when a ticket is created or changed, on a schedule, or when an admin starts it. It can read and change tickets and call other systems, such as Jira (a tool for tracking work), once an admin has set up the connection.
 **Why:** today every link to another system needs work from us. Customers can't connect their own Jira or add their own logic. Accounts for apps and connections to outside systems are decided, but not built.
 **What you'll see when it's done:** a new ticket creates an issue in the customer's Jira, and the Jira number appears on the ticket. If our servers crash halfway, there is never a second Jira issue, and the number still arrives. One short moment is the exception: if we crash between getting ready to send and saving Jira's answer, we can't know whether the issue was created. We don't send again, and the app is told that the result is unknown.
@@ -51,8 +53,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 | **D14, D15 · retries** | Every request, reads included, checks again that the installation is enabled and has the scope. A write also checks, in its own transaction, that the attempt is still the newest, so a late attempt can't write to our database (outside calls: R7). A retry gets the stored input, a clock set to the trigger time, random numbers seeded from the execution id, and the stored answers. The details are below. |
 | **D16 · fair use** | At most half of the engines run one tenant's code. A slot is a row in `app_engine_slot`. ▲ **The row also holds the `attempt`. A worker extends or frees a slot only if execution and attempt are its own.** Otherwise a late first attempt could free the slot that the second one is using. |
 | **D17 · loops** | A handler starts once per origin and record. More than 20 executions of one handler on one record in an hour close as `loop_held`. |
-| **D18 to D23 · engine** | One execution at a time, in a new child process. Its own network and its own certificate authority. 50 ms per turn, 500 ms of code in total, 120 s in all, 64 MiB. **The supervisor kills the child 5 ms after the limit.** That kill is part of the main defence, because the engine never looks at the clock inside some built-in functions. |
-| **D24, D25** | Containers for apps are declared in the manifest but refused until TICK-707. Our patch of qjs stays only if SP-2 shows that we need it. |
+| **D18 to D23 · engine** | One execution at a time, in a new child process. Its own network and its own certificate authority. 50 ms per turn (200 ms for the first one, *ADR-026-E1*), 500 ms of code in total, 120 s in all, 64 MiB. No timers and no imports *(ADR-026-E1)*. **The supervisor kills the child 5 ms after the limit.** That kill is part of the main defence, because the engine never looks at the clock inside some built-in functions. |
+| **D24, D25** | Containers for apps are declared in the manifest but refused until TICK-707. Our patch of qjs stays only if SP-2 shows that we need it. *It does: one patch that takes out three modules, in our own build (ADR-026-E1).* |
 | **D26, D27 · databases** | A database behind a public REST or OData address is an ordinary connection. We never open a database connection to a customer. An agent inside the customer's network needs its own RFC, under the rules in RFC-052 §3. |
 
 **I8, clarified (CTO).** I8 says that tenant code uses a scoped token, a key with limited rights. For code that **we run**, the channel takes the token's place: rights, tenant and deadline stay in the worker, so nothing exists that could be stolen. Apps that run elsewhere still need a token. What ADR-012 added to I8 about AI is unchanged.
@@ -151,7 +153,7 @@ CI-A1 to CI-A12 are in RFC-052 §10, and the API scenarios per operation in §4.
 | **R2** | `kv` can hold personal data that erasing one person won't find. The app guide says: store ids, not text | Security & Multi-Tenancy Reviewer | First erasure request in a tenant with apps |
 | **R3** | The second admin approves code that they may not understand | Security & Multi-Tenancy Reviewer | Apps from outside authors |
 | **R4** | A harmless changed setting needs a second admin too | Solution Architect | First complaint |
-| **R5** | We depend on an engine library that hasn't reached 1.0, and perhaps on our own patch of it | Technical Architect | SP-2's result, or a security report |
+| **R5** | We depend on an engine library that hasn't reached 1.0, and on our own patch and build of it *(ADR-026-E1)* | Technical Architect | A security report, a qjs upgrade, or its authors take the patch |
 | **R6** | A busy handler on one ticket can hit the limit of 20 an hour without a loop | Technical Lead | First false `loop_held` |
 | **R7** | A late attempt can still send a `repeatable` or `keyed` call that it had already checked, so an older PUT may arrive after a newer one | Solution Architect | First report of an old value coming back |
 | **R8** | With two engines, two busy tenants can hold both, and a third waits | Technical Lead | Slots are full for more than a minute |
@@ -159,7 +161,7 @@ CI-A1 to CI-A12 are in RFC-052 §10, and the API scenarios per operation in §4.
 
 They are in the [accepted-risks register](../security/accepted-risks.md) as AR-TICK-706-01 to -09.
 
-**Not measured yet:** what apps add to a ticket save (SP-1), and the kill time, container size and restart time (SP-2). The limits in RFC-052 §5 are proposals unless marked "measured"; they are in [budgets](../budgets.md) as unverified.
+**Not measured yet:** what apps add to a ticket save (SP-1). SP-2 measured the kill time, container size and restart time *(ADR-026-E1)*. The limits in RFC-052 §5 are proposals unless marked "measured"; they are in [budgets](../budgets.md) as unverified.
 
 ## Rejected options
 
