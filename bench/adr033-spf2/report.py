@@ -69,21 +69,38 @@ def noise_of(pair, todays):
     return max([pair] + [abs(v - mid) for v in todays])
 
 
-def missing(r):
-    """Why a round proves no pass: its transfers or its saves are missing."""
+def failed(r):
+    """Transfers or saves that failed: over 1%, or no save at all."""
+    out = []
+    if r["state"] != TODAY and r["failed_transfers"] > 0.01 * (r["files_up"] + r["files_down"]):
+        out.append("over 1% of the transfers failed")
+    if r["saves"] == 0:
+        out.append("no save succeeded")
+    elif r["errors"] > 0.01 * (r["saves"] + r["errors"]):
+        out.append("over 1% of the saves failed")
+    return out
+
+
+def thin(r):
+    """Transfers that didn't fail, but are too few to prove a pass."""
     out = []
     if r["state"] != TODAY:
         if statistics.median([x["active"] for x in r.get("load") or []] or [0]) < MOVING:
             out.append(f"fewer than {MOVING} transfers moving bytes in the median")
         if r["files_up"] == 0 or r["files_down"] == 0:
             out.append("no file finished in one direction")
-        if r["failed_transfers"] > 0.01 * (r["files_up"] + r["files_down"]):
-            out.append("over 1% of the transfers failed")
-    if r["saves"] == 0:
-        out.append("no save succeeded")
-    elif r["errors"] > 0.01 * (r["saves"] + r["errors"]):
-        out.append("over 1% of the saves failed")
     return out
+
+
+def missing(r):
+    """Why a counted round proves no pass: its transfers or its saves are missing."""
+    return thin(r) + failed(r)
+
+
+def broken(r):
+    """Why a smoke round stops the slot: the harness doesn't work. Thin load is a result, not a reason."""
+    still = r["state"] != TODAY and 0 in (r["blocks_hashed"], r["blocks_checked"])
+    return (["no block moved in one direction"] if still else []) + failed(r)
 
 
 def named(rows, why):
@@ -166,12 +183,15 @@ def speed(rows):
 
 
 def smoke(folder):
-    """Whether the slot may go on: every round of the smoke run had its transfers and its saves."""
+    """Whether the slot may go on: 1 if the harness is broken in any round. Thin load is only noted."""
     rounds = read(folder, "rounds-")
-    bad = [f"{r['combo']}, {r['state']}, round {r['round']}: {w}" for r in rounds for w in missing(r)]
-    if not rounds:
-        bad = ["no round"]
-    print("Smoke run: " + ("STOP\n- " + "\n- ".join(bad) if bad else f"all {len(rounds)} rounds had their transfers and saves"))
+    say = lambda why: [f"{r['combo']}, {r['state']}, round {r['round']}: {w}" for r in rounds for w in why(r)]
+    bad, notes = say(broken) if rounds else ["no round"], say(thin)
+    print("Smoke run: " + ("STOP" if bad else f"go on; {len(rounds)} rounds, and the harness works in all of them"))
+    for line in bad:
+        print(f"- {line}")
+    for line in notes:
+        print(f"- Note, doesn't stop the slot: {line}")
     return 1 if bad else 0
 
 

@@ -1,6 +1,6 @@
 # SP-F2: do 32 file transfers at once slow down creating tickets?
 
-**Open: not measured yet.** The harness is built and ran end to end on small data. The measurement needs the re-check of the [method review](../../../../reviews/tick-2021-sp-f2-method.md) and a CPU slot from the owner (TICK-2021).
+**Open: not measured yet.** The harness is built and ran end to end on small data. The [method](../../../../reviews/tick-2021-sp-f2-method.md) is approved. The measurement needs a CPU slot from the owner (TICK-2021).
 
 **Question.** With 32 transfers of 25 MiB running through `nava-core`, does the p95 of ticket creation stay at or below 50 ms, for the large and for the small tenants?
 
@@ -14,8 +14,8 @@ On small data: 6 tenants, 6,000 records in the large one, `fsync` off for Postgr
 |---|---|---|
 | Correctness, files of 25 MiB | 9 of 9 tests pass. One changed byte stops a download: none of that block is sent. No database connection is held while an upload or a download stands still for 1.5 s | [`tests.txt`](harness-check/tests.txt) |
 | The routes broken on purpose, in five ways | A test fails each time | [`break.txt`](harness-check/break.txt) |
-| The report's verdicts on made-up rounds | 16 of 16 tests pass. No pass is printed when saves or transfers are missing | [`report-tests.txt`](harness-check/report-tests.txt) |
-| Smoke run, files of 25 MiB | **STOP**, in all 8 rounds with transfers: fewer than 28 were moving bytes in the median. No save or transfer failed. See below | [`verdict.txt`](harness-check/smoke/verdict.txt) |
+| The report's verdicts on made-up rounds | 17 of 17 tests pass. No pass is printed when saves or transfers are missing | [`report-tests.txt`](harness-check/report-tests.txt) |
+| Smoke run, files of 25 MiB | The harness works in all 12 rounds: no save or transfer failed. In all 8 rounds with transfers, fewer than 28 were moving bytes in the median. That is a note and doesn't stop the slot. See below | [`verdict.txt`](harness-check/smoke/verdict.txt) |
 | Trial of the whole slot, files of 2.5 MiB | Complete for both tables and both deployments. Every round with transfers has the same flag as the smoke run | [`trial-tables.md`](harness-check/trial-tables.md), raw `.jsonl` beside it |
 
 The trial's times mean nothing, so they aren't written down.

@@ -165,17 +165,38 @@ class Report(unittest.TestCase):
         todays = [round_(LARGE, TODAY, n, 40) for n in (1, 2, 3, 4)]
         self.assertTrue(report.judge(rows, todays, 0.1)["within"])
 
-    def test_the_smoke_run_stops_the_slot(self):
-        def code(rows):
-            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
-                with open(os.path.join(d, "rounds-x.jsonl"), "w", encoding="utf-8") as f:
-                    f.writelines(json.dumps(r) + "\n" for r in rows)
-                return report.smoke(d)
-        self.assertEqual(code(self.rounds(900, 900, trial=True)), 0)  # its times don't count
-        self.assertEqual(code([]), 1)
+    def smoke(self, rows):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
+            with open(os.path.join(d, "rounds-x.jsonl"), "w", encoding="utf-8") as f:
+                f.writelines(json.dumps(r) + "\n" for r in rows)
+            return report.smoke(d), out.getvalue()
+
+    def smoke_with(self, state=ONE, **more):
+        """One round 0 is changed: every round of the smoke run counts."""
         rows = self.rounds(40, 40)
-        rows[1]["files_down"] = 0  # round 0 counts here
-        self.assertEqual(code(rows), 1)
+        next(r for r in rows if r["state"] == state and r["round"] == 0).update(more)
+        return self.smoke(rows)
+
+    def test_the_smoke_run_stops_for_a_broken_harness(self):
+        self.assertEqual(self.smoke([])[0], 1)
+        for why, more in {"no block moved": {"blocks_hashed": 0}, "no block moved in": {"blocks_checked": 0}, "transfers failed": {"failed_transfers": 1},
+                          "no save succeeded": {"saves": 0, "errors": 9}, "saves failed": {"errors": 11}}.items():
+            code, text = self.smoke_with(**more)
+            self.assertEqual(code, 1, why)
+            self.assertIn("STOP\n- create, gaps, large tenant, 32 transfers, one process, round 0: ", text)
+            self.assertIn(why, text)
+        self.assertEqual(self.smoke_with(TODAY, saves=0, errors=9)[0], 1)
+
+    def test_the_smoke_run_goes_on_with_thin_load(self):
+        code, text = self.smoke(self.rounds(900, 900, trial=True))  # its times don't count
+        self.assertEqual(code, 0)
+        self.assertNotIn("Note", text)
+        for why, more in {"fewer than 28": {"load": [{"active": 5}]}, "no file finished in one direction": {"files_up": 0}}.items():
+            code, text = self.smoke_with(**more)
+            self.assertEqual(code, 0, why)
+            self.assertIn("go on", text)
+            self.assertIn("Note, doesn't stop the slot: create, gaps, large tenant, 32 transfers, one process, round 0: " + why, text)
 
     def test_a_trial_shows_no_time_and_no_verdict(self):
         text = self.render(self.rounds(60, 45, trial=True), [dict(pair(LARGE), trial=True)])

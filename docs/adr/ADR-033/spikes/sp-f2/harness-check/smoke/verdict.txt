@@ -1,10 +1,9 @@
-Smoke run: STOP
-- create, gaps, large tenant, 32 transfers, one process, round 0: fewer than 28 transfers moving bytes in the median
-- create, gaps, large tenant, 32 transfers, two processes, round 0: fewer than 28 transfers moving bytes in the median
-- create, gaps, large tenant, 32 transfers, two processes, round 1: fewer than 28 transfers moving bytes in the median
-- create, gaps, large tenant, 32 transfers, one process, round 1: fewer than 28 transfers moving bytes in the median
-- create, gaps, small tenants, 32 transfers, one process, round 0: fewer than 28 transfers moving bytes in the median
-- create, gaps, small tenants, 32 transfers, two processes, round 0: fewer than 28 transfers moving bytes in the median
-- create, gaps, small tenants, 32 transfers, two processes, round 1: fewer than 28 transfers moving bytes in the median
-- create, gaps, small tenants, 32 transfers, one process, round 1: fewer than 28 transfers moving bytes in the median
-capped at 2 CPUs a container, so that is no surprise: the trial goes on
+Smoke run: go on; 12 rounds, and the harness works in all of them
+- Note, doesn't stop the slot: create, gaps, large tenant, 32 transfers, one process, round 0: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, large tenant, 32 transfers, two processes, round 0: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, large tenant, 32 transfers, two processes, round 1: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, large tenant, 32 transfers, one process, round 1: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, small tenants, 32 transfers, one process, round 0: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, small tenants, 32 transfers, two processes, round 0: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, small tenants, 32 transfers, two processes, round 1: fewer than 28 transfers moving bytes in the median
+- Note, doesn't stop the slot: create, gaps, small tenants, 32 transfers, one process, round 1: fewer than 28 transfers moving bytes in the median

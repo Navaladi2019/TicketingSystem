@@ -149,8 +149,8 @@ measure() { # CPUs of a container, then postgres flags
 }
 
 # smoke: small data and short rounds, but files of 25 MiB and the slot's own
-# settings. Stops here if transfers or saves are missing in any round; only the
-# trial goes on, because its CPU limits alone can keep transfers waiting.
+# settings. Stops here if the harness is broken in any round (README.md); only the
+# trial goes on, to show the rest.
 smoke() {
     py -c '' || { echo "the smoke run is judged with Python 3, and there is none" >&2; exit 1; }
     (
@@ -162,7 +162,7 @@ smoke() {
         measure "$@"
         py "$(native "$here")/report.py" --smoke "$(native "$out")" || {
             mv "$out" "$out.failed-$(date -u +%Y%m%dT%H%M%S)" # so that the next start runs it again
-            [ "${1:-}" = 0 ] || { echo "capped at $1 CPUs a container, so that is no surprise: the trial goes on"; exit 0; }
+            [ "${1:-}" = 0 ] || { echo "capped at $1 CPUs a container, and only a trial: it goes on"; exit 0; }
             exit 1
         }
     )

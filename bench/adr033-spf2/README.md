@@ -10,7 +10,7 @@ All are `sh bench/adr033-spf2/run.sh <command>`. They need Docker; the tables ne
 |---|---|---|
 | `check` | Correctness tests with 25 MiB files on small data | No |
 | `break` | Breaks the routes in five ways; each time a test must fail | No |
-| `trial` | The whole slot on small data, with at most 2 CPUs for each container: the smoke run with 2 clients, then 2.5 MiB files, 2 clients and 2 rounds of 4 s. A STOP of the smoke run is printed, but the trial goes on. Its times mean nothing and aren't printed | No |
+| `trial` | The whole slot on small data, with at most 2 CPUs for each container: the smoke run with 2 clients, then 2.5 MiB files, 2 clients and 2 rounds of 4 s. A STOP of the smoke run is printed, but doesn't end the trial. Its times mean nothing and aren't printed | No |
 | `build` | Test binary and images | No |
 | `slot` | The smoke run, the measurement, then the tables | **Yes**; refuses without `NAVA_SPF2_SLOT=1` |
 | `status` | What is missing | No |
@@ -20,7 +20,16 @@ All are `sh bench/adr033-spf2/run.sh <command>`. They need Docker; the tables ne
 
 **In the slot:** `NAVA_SPF2_SLOT=1 sh bench/adr033-spf2/run.sh slot`, after `build`. After a cut, the same command goes on with what is missing. A file gets its final name only when it is complete, and the rounds of one table are one file, because they are compared with "today" of the same database. What a cut left of a file is kept as `<file>.cut-<time>`: the table runs again as a whole, and the rows already measured stay on record.
 
-**Smoke run:** `slot` starts with small data, 2 rounds of 10 s per state, 8 clients, files of 25 MiB and the slot's own PostgreSQL and CPU settings, in the folder `smoke`. It stops the slot if transfers or saves are missing in any round (see "Pass line"). Its times aren't used. A failed smoke run is kept as `smoke.failed-<time>` and runs again at the next start.
+**Smoke run:** `slot` starts with small data, 2 rounds of 10 s per state, 8 clients, files of 25 MiB and the slot's own PostgreSQL and CPU settings, in the folder `smoke`. Its times aren't used. It stops the slot only if the harness is broken in any round:
+
+| In a smoke round | Slot |
+|---|---|
+| No save succeeded, over 1% of the saves or transfers failed, or there are no rounds | Stops |
+| No block moved in one direction | Stops |
+| The median of `active` is under 28 | Goes on, prints a note |
+| No file finished in one direction, but blocks moved: 10 s can be too short for a slow upload | Goes on, prints a note |
+
+The counted rounds are judged more strictly (see "Pass line"). A failed smoke run is kept as `smoke.failed-<time>` and runs again at the next start.
 
 **CPU limits:** the slot sets none. `run.sh` reads each container's real limit back from Docker, writes it to `machine.txt` and stops if it isn't the one asked for.
 
