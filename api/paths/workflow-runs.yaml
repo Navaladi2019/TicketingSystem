@@ -275,7 +275,7 @@ components:
           description: Null once the run was deleted, 30 days after it ended.
     WorkflowRunStep:
       type: object
-      required: [key, label, type, status, at, exit, exit_label, waiting_until]
+      required: [key, label, type, status, at, exit, exit_label, waiting_until, ai_run_id]
       properties:
         key:
           type: string
@@ -300,3 +300,7 @@ components:
         waiting_until:
           type: [string, "null"]
           format: date-time
+        ai_run_id:
+          type: [string, "null"]
+          format: uuid
+          description: The step's AI run, for `getAIRun`. Null for a step without one, and for a caller without the permission `ai.runs.read`.

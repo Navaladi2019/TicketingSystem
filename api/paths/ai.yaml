@@ -1,5 +1,6 @@
-# Path group /api/v1/ai (TICK-1350, S37; ADR-012 D7, D-13-21, D-13-22). Shared
-# schemas (Problem) are in ../openapi.yaml.
+# Path group /api/v1/ai (TICK-1350, S37; ADR-012 D7, D-13-21, D-13-22; the runs:
+# TICK-1357, S39; ADR-012-A3 P11). Shared schemas (Problem) are in
+# ../openapi.yaml.
 paths:
   /api/v1/ai/models:
     get:
@@ -357,8 +358,369 @@ paths:
           $ref: "../openapi.yaml#/components/responses/Problem"
         "501":
           $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/ai/runs:
+    get:
+      operationId: listAIRuns
+      summary: The AI runs of one workflow run (tenant admin)
+      description: >
+        For a caller with the permission `ai.runs.read`, which only tenant
+        admins have; everyone else gets 403 `forbidden`. One item for each AI
+        step that the workflow run reached, oldest first, not paged. A run that
+        `getAIRun` would answer with 404 is missing, and nothing says so. An
+        unknown workflow run and another tenant's give an empty list.
+      parameters:
+        - name: workflow_id
+          in: query
+          required: true
+          description: The id of the workflow run, as in `getWorkflowRun`.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The AI runs the caller may see.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIRunList"
+        "400":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+  /api/v1/ai/runs/{id}:
+    get:
+      operationId: getAIRun
+      summary: One AI run, with what the AI said and did (tenant admin)
+      description: >
+        For a caller with the permission `ai.runs.read`, which only tenant
+        admins have; everyone else gets 403 `forbidden`. It opens no record: the
+        caller's own access rules and field masks decide what they get.
+
+
+        If a mask hides any field of the record's type from the caller,
+        `outcome_hidden` is true and the answer has only the members that are
+        always there. Otherwise it has all of them.
+
+
+        The 404 is the same, byte for byte, for an unknown run, another
+        tenant's, one on a record the caller may not read, one whose workflow
+        run or AI step is hidden from them, one of a retried workflow run with a
+        choice hidden from them, and one for which it isn't known what started it
+        or whether it is a retry.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The AI run's id. Anything that is not an id answers 404.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The AI run.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIRun"
+        "401":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "403":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "404":
+          $ref: "../openapi.yaml#/components/responses/ProblemNoInstance"
+        "429":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "500":
+          $ref: "../openapi.yaml#/components/responses/Problem"
+        "501":
+          $ref: "../openapi.yaml#/components/responses/Problem"
 components:
   schemas:
+    AIRunList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIRunItem"
+    AIRunItem:
+      type: object
+      required: [id, workflow_id, step_id, agent, created_at, outcome_hidden]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow_id:
+          type: string
+          format: uuid
+          description: The id of the workflow run, as in `getWorkflowRun`. That run is deleted 30 days after it ended; the AI run stays.
+        step_id:
+          type: string
+          description: The key of the AI step, as in the `steps` of `getWorkflowRun`.
+        agent:
+          type: object
+          required: [key, version]
+          properties:
+            key:
+              type: string
+            version:
+              type: integer
+        created_at:
+          type: string
+          format: date-time
+        outcome_hidden:
+          type: boolean
+          description: True when a mask hides something from the caller. Then the members that are not always there are missing.
+        status:
+          type: string
+          enum: [starting, running, waiting, succeeded, failed, cancelled]
+          x-enum-varnames: [AIRunStarting, AIRunRunning, AIRunWaiting, AIRunSucceeded, AIRunFailed, AIRunCancelled]
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null while the run is open.
+        exit:
+          type: [string, "null"]
+          description: The way out of the AI step, `next`, `on_rejected`, `on_timeout` or `on_error`; null while the run is open and for a stopped one.
+        applied:
+          type: [boolean, "null"]
+          description: Whether an action of the run ran. Null means not recorded, as for a stopped run.
+        cost_micros:
+          type: [integer, "null"]
+          format: int64
+          description: In millionths of `currency`. Null means unknown, because the model had no price; 0 means free.
+        currency:
+          type: [string, "null"]
+          description: The installation's currency, null if it has none.
+    AIRun:
+      type: object
+      required: [id, workflow_id, step_id, agent, created_at, outcome_hidden]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workflow_id:
+          type: string
+          format: uuid
+          description: The id of the workflow run, as in `getWorkflowRun`. That run is deleted 30 days after it ended; the AI run stays.
+        step_id:
+          type: string
+          description: The key of the AI step, as in the `steps` of `getWorkflowRun`.
+        agent:
+          type: object
+          required: [key, version]
+          properties:
+            key:
+              type: string
+            version:
+              type: integer
+        created_at:
+          type: string
+          format: date-time
+        outcome_hidden:
+          type: boolean
+          description: True when a mask hides something from the caller. Then the members that are not always there are missing.
+        status:
+          type: string
+          enum: [starting, running, waiting, succeeded, failed, cancelled]
+          x-enum-varnames: [AIRunStarting, AIRunRunning, AIRunWaiting, AIRunSucceeded, AIRunFailed, AIRunCancelled]
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null while the run is open.
+        exit:
+          type: [string, "null"]
+          description: The way out of the AI step, `next`, `on_rejected`, `on_timeout` or `on_error`; null while the run is open and for a stopped one.
+        applied:
+          type: [boolean, "null"]
+          description: Whether an action of the run ran. Null means not recorded, as for a stopped run.
+        cost_micros:
+          type: [integer, "null"]
+          format: int64
+          description: In millionths of `currency`. Null means unknown, because the model had no price; 0 means free.
+        currency:
+          type: [string, "null"]
+          description: The installation's currency, null if it has none.
+        autonomy:
+          type: string
+          enum: [suggest, apply, act]
+          x-enum-varnames: [AIRunSuggest, AIRunApply, AIRunAct]
+        model_version:
+          type: integer
+          description: The version of the model, as in `getAIModel`.
+        model:
+          type: [string, "null"]
+          description: The model's name; null for a model of the installation.
+        installation_model:
+          type: [string, "null"]
+          description: The installation's name for the model; null for the tenant's own.
+        usage:
+          type: object
+          description: The sums over the turns.
+          required: [input_tokens, output_tokens]
+          properties:
+            input_tokens:
+              type: integer
+              format: int64
+            output_tokens:
+              type: integer
+              format: int64
+        text_expired:
+          type: boolean
+          description: True when the texts of the turns were deleted, after the tenant's `turn_text_retention_days`.
+        turns:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIRunTurn"
+        actions:
+          type: array
+          description: What the AI proposed or did.
+          items:
+            $ref: "#/components/schemas/AIRunAction"
+        suggestions:
+          type: array
+          description: The actions that waited for a person.
+          items:
+            $ref: "#/components/schemas/AIRunSuggestion"
+        chain_head:
+          type: [string, "null"]
+          description: The hash of the last turn, in hex; null for a run without turns.
+        chain_verified:
+          type: boolean
+          description: False when a turn is missing or a stored value of one was changed. The texts themselves are not checked.
+    AIRunTurn:
+      type: object
+      required: [turn_no, role, created_at, tokens_in, tokens_out, latency_ms, cost_micros, reported, messages, reply, finish, failure]
+      properties:
+        turn_no:
+          type: integer
+          description: From 0.
+        role:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        tokens_in:
+          type: integer
+          format: int64
+        tokens_out:
+          type: integer
+          format: int64
+        latency_ms:
+          type: integer
+          format: int64
+        cost_micros:
+          type: [integer, "null"]
+          format: int64
+          description: Null means unknown.
+        reported:
+          type: boolean
+          description: >
+            True for a turn that an outside agent reported about itself; false for
+            one that we recorded.
+        messages:
+          type: [array, "null"]
+          description: What was sent to the model before its reply; null once the text has expired.
+          items:
+            $ref: "#/components/schemas/AIRunMessage"
+        reply:
+          description: What the model answered. Null when there was no answer, or the text has expired.
+          oneOf:
+            - $ref: "#/components/schemas/AIRunMessage"
+            - type: "null"
+        finish:
+          type: [string, "null"]
+          description: Why the model stopped.
+        failure:
+          type: [string, "null"]
+          description: Why the run failed with this turn, a fixed word; null if it did not.
+    AIRunMessage:
+      type: object
+      required: [role, text, tool_call_id, tool_calls]
+      properties:
+        role:
+          type: string
+        text:
+          type: [string, "null"]
+        tool_call_id:
+          type: [string, "null"]
+          description: For the result of a tool, the call it answers.
+        tool_calls:
+          type: array
+          items:
+            $ref: "#/components/schemas/AIRunToolCall"
+    AIRunToolCall:
+      type: object
+      required: [id, name, arguments]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        arguments:
+          description: What the model sent, any JSON value.
+    AIRunAction:
+      type: object
+      required: [call_no, name, title, status, policy, gate, created_at]
+      properties:
+        call_no:
+          type: integer
+        name:
+          type: string
+          description: The key of the action.
+        title:
+          type: [string, "null"]
+          description: From the newest version of the record type's actions; null if it has no such action, or the action no title.
+        status:
+          type: string
+          enum: [staged, applied, void]
+          x-enum-varnames: [AIActionStaged, AIActionApplied, AIActionVoid]
+        policy:
+          type: string
+          enum: [auto, auto_above_threshold, needs_approval]
+          x-enum-varnames: [AIActionAuto, AIActionAutoAboveThreshold, AIActionNeedsApproval]
+        gate:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+    AIRunSuggestion:
+      type: object
+      required: [id, call_no, status, expires_at, decided_at, decided_by]
+      properties:
+        id:
+          type: string
+          format: uuid
+        call_no:
+          type: integer
+          description: The action it is about.
+        status:
+          type: string
+          enum: [pending, accepted, rejected, timed_out]
+          x-enum-varnames: [AISuggestionPending, AISuggestionAccepted, AISuggestionRejected, AISuggestionTimedOut]
+        expires_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        decided_by:
+          type: [object, "null"]
+          required: [id, display_name]
+          properties:
+            id:
+              type: string
+              format: uuid
+            display_name:
+              type: [string, "null"]
     AIModelRequest:
       type: object
       description: >

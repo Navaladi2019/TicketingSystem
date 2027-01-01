@@ -217,7 +217,7 @@ type counter struct {
 
 func (c *counter) count(ctx context.Context) error {
 	var err error
-	if c.baseSeen, err = c.judge(ctx, c.base); err != nil {
+	if c.baseSeen, err = c.judgeVersion(ctx, c.base); err != nil {
 		return err
 	}
 	c.choice = c.baseSeen.AnyHiddenChoice
@@ -275,7 +275,7 @@ func (c *counter) count(ctx context.Context) error {
 		return err
 	}
 	for _, v := range versions {
-		seen, err := c.judge(ctx, v)
+		seen, err := c.judgeVersion(ctx, v)
 		if err != nil {
 			return err
 		}
@@ -390,7 +390,7 @@ func (c *counter) newestShowing(ctx context.Context, id uuid.UUID) (*Version, er
 		if !ok {
 			continue
 		}
-		seen, err := c.judge(ctx, v)
+		seen, err := c.judgeVersion(ctx, v)
 		if err != nil {
 			return nil, err
 		}
@@ -411,7 +411,7 @@ func (v *Visible) underHidden() bool {
 	if v.hiddenRetry() || v.step == nil {
 		return true
 	}
-	key, ok := v.Version.key(*v.step)
+	key, ok := v.Version.StepKey(*v.step)
 	return !ok || v.hides(key)
 }
 
@@ -424,12 +424,12 @@ func (v *Version) find(id uuid.UUID) (at int, ok bool) {
 	return at, at >= 0
 }
 
-// judge is what the reader may see of a version, without a run.
-func (r *Reader) judge(ctx context.Context, v *Version) (visibility.Result, error) {
+// judgeVersion is what the reader may see of a version, without a run.
+func (r *Reader) judgeVersion(ctx context.Context, v *Version) (visibility.Result, error) {
 	if v == nil {
 		return visibility.OfDefinition(r.Types, nil, visibility.Mask{}), nil
 	}
-	mask, err := r.mask(ctx, v.Entity)
+	mask, err := r.MaskOf(ctx, v.Entity)
 	if err != nil {
 		return visibility.Result{}, err
 	}
@@ -546,7 +546,7 @@ func (r *Reader) exact(ctx context.Context, wfs ...*Workflow) (map[uuid.UUID]boo
 			}
 			every[w.Entity] = rule.AllRows
 		}
-		seen, err := r.judge(ctx, r.versions[w.current])
+		seen, err := r.judgeVersion(ctx, r.versions[w.current])
 		if err != nil {
 			return nil, err
 		}
@@ -852,7 +852,7 @@ func (r *Reader) hiddenSteps(ctx context.Context, wf *Workflow) (steps []uuid.UU
 	}
 	shown, hidden := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
 	for _, v := range versions {
-		seen, err := r.judge(ctx, v)
+		seen, err := r.judgeVersion(ctx, v)
 		if err != nil {
 			return nil, false, err
 		}

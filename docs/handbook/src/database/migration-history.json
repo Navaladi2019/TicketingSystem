@@ -2626,6 +2626,25 @@
     },
     {
       "file": "20270101064529_agent_run_is_retry.sql",
+      "on_main": true,
+      "commit": "30e9d74ed9",
+      "date": "2027-01-01",
+      "pr": "1673",
+      "story": "",
+      "tickets": [
+        "TICK-1357"
+      ]
+    },
+    {
+      "file": "20270101105600_ai_run_view.sql",
+      "on_main": false
+    },
+    {
+      "file": "20270101105700_agent_run_workflow_index.sql",
+      "on_main": false
+    },
+    {
+      "file": "20270101105800_agent_run_record_index.sql",
       "on_main": false
     }
   ]

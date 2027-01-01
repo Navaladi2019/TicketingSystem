@@ -161,7 +161,7 @@ func TestTICK1348TenantIsolation(t *testing.T) {
 	exec(t, super, insertAISettings, tenantB)
 	exec(t, super, "RESET session_replication_role")
 	readers := map[string][]string{
-		"nava_app":    {"tenant_ai_settings", "ai_model_config", "agent_version", "agent_run", "ai_suggestion"},
+		"nava_app":    {"tenant_ai_settings", "ai_model_config", "agent_version", "agent_run", "ai_suggestion", "agent_turn", "agent_action"},
 		"nava_worker": {"tenant_ai_settings", "ai_model_config", "agent_version", "agent_run", "ai_suggestion", "agent_turn", "agent_action", "agent_run_key", "agent_payload"},
 	}
 	for role, tables := range readers {
@@ -248,9 +248,10 @@ func TestTICK1348Rights(t *testing.T) {
 		"nava_app": {
 			// ADR-012-E6 E6-6, and the least the API needs.
 			"SELECT key FROM agent_run_key", "SELECT run_id FROM agent_run_key", "DELETE FROM agent_run_key",
-			"SELECT bytes FROM agent_payload", "SELECT content FROM agent_turn", "SELECT target FROM agent_action",
+			"SELECT bytes FROM agent_payload", "SELECT target FROM agent_action", "SELECT idempotency_key FROM agent_action", "SELECT * FROM agent_action",
 			"SELECT payload FROM ai_suggestion", "SELECT * FROM ai_suggestion",
-			"UPDATE agent_turn SET content = NULL",
+			"UPDATE agent_turn SET content = NULL", "DELETE FROM agent_turn", "INSERT INTO agent_turn (tenant_id) VALUES (NULL)",
+			"UPDATE agent_action SET status = 'void'", "DELETE FROM agent_action", "INSERT INTO agent_action (tenant_id) VALUES (NULL)",
 			// ADR-012-A3 CI-7.
 			"UPDATE agent_run SET exit = 'next'", "UPDATE agent_run SET applied_count = 1", "UPDATE agent_run SET cost_micros = 0",
 			"UPDATE agent_run SET status = 'cancelled', closed_at = now(), exit = NULL",
@@ -831,7 +832,9 @@ func TestTICK1348Indexes(t *testing.T) {
 		"agent_run_key_pkey (tenant_id, run_id)",
 		"agent_run_open (tenant_id, workflow_id) WHERE (closed_at IS NULL)",
 		"agent_run_pkey (tenant_id, id)",
+		"agent_run_record (tenant_id, subject_record_id)",
 		"agent_run_run_key_key (tenant_id, run_key)",
+		"agent_run_workflow (tenant_id, workflow_id, created_at)",
 		"agent_turn_pkey (tenant_id, run_id, turn_no)",
 		"agent_turn_purge_content (tenant_id, run_id) WHERE (content IS NOT NULL)",
 		"agent_version_id_key (tenant_id, id)",
@@ -917,5 +920,40 @@ func TestTICK1348UpDownUp(t *testing.T) {
 	}
 	if got := publicSchema(t, super); !slices.Equal(got, upgraded) {
 		t.Errorf("schema after up again:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(upgraded, "\n"))
+	}
+}
+
+// TICK-1357: the API finds a workflow run's and a record's AI runs by an index,
+// under row-level security.
+func TestTICK1357AIRunsAreFoundByIndex(t *testing.T) {
+	super := seedAI(t)
+	exec(t, super, "SET session_replication_role = replica")
+	exec(t, super, `INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version, model_config_id, model_config_version, autonomy)
+		SELECT $1, gen_random_uuid(), 'k' || n, 'w' || n / 2, $1, md5((n / 3)::text)::uuid, 'triage', 1, $1, 1, 'suggest' FROM generate_series(1, 5000) n`, tenantA)
+	exec(t, super, "RESET session_replication_role")
+	exec(t, super, "ANALYZE agent_run")
+	app := asRole(t, "nava_app")
+	for index, where := range map[string]string{"agent_run_workflow": "workflow_id = 'w7'", "agent_run_record": "subject_record_id = md5('7')::uuid"} {
+		tx, err := app.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(t.Context(), "SELECT set_config('app.tenant_id', $1, true)", tenantA); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := tx.Query(t.Context(), "EXPLAIN (COSTS OFF) SELECT id FROM agent_run WHERE tenant_id = '"+tenantA+"' AND "+where+" ORDER BY created_at, id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(plan, "\n"); !strings.Contains(got, index+" ") || strings.Contains(got, "Seq Scan") {
+			t.Errorf("plan does not use %s:\n%s", index, got)
+		}
+		if err := tx.Rollback(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

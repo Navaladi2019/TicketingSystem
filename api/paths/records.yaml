@@ -674,8 +674,12 @@ paths:
         any other caller gets getRecord's 404, byte for byte, with no
         `instance`. One item for each `action_run` audit entry of the record
         (ADR-019 D12), newest first, cursor-paged. The cursor is bound to the
-        tenant, the principal, the route and the record. An empty list means
-        that no action ran.
+        tenant, the principal, the route and the record.
+        What a workflow or an AI agent did is left out, without a hint that
+        something is missing, for a caller from whom a mask hides any field of
+        the record's type; so is the entry of an AI run that the caller may
+        not see in full. Erased entries are left out with them. So an empty
+        list does not mean that no action ran.
         An input is hidden, as `{"name": ..., "hidden": true}` without
         `value`, when the caller may not read one of the record's fields that
         it sets, when it sets no field, or when the type's current version no

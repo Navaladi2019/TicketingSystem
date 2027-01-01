@@ -21,7 +21,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
+	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
 // refusalOp is one tenant operation as a request (PATCH sends If-Match W/"1").
@@ -101,6 +103,8 @@ func refusalOps(e *etEnv, id string) []refusalOp {
 		{id: "getWorkflowRun", method: http.MethodGet, path: "/api/v1/workflow-runs/" + run, want: http.StatusOK},
 		{id: "stopWorkflowRun", method: http.MethodPost, path: "/api/v1/workflow-runs/" + run + ":stop", write: true, want: http.StatusOK},
 		{id: "retryWorkflowRun", method: http.MethodPost, path: "/api/v1/workflow-runs/" + failed + ":retry", write: true, want: http.StatusOK},
+		{id: "listAIRuns", method: http.MethodGet, path: "/api/v1/ai/runs?workflow_id=" + run, want: http.StatusOK},
+		{id: "getAIRun", method: http.MethodGet, path: "/api/v1/ai/runs/" + e.refusedAIRun(id), want: http.StatusOK},
 		// A check writes nothing and takes no key.
 		{id: "checkWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:check", want: http.StatusOK},
 		{id: "publishWorkflowDefinitionDraft", method: http.MethodPost, path: "/api/v1/workflow-definitions/refused_publish/draft:publish", write: true,
@@ -134,6 +138,32 @@ FROM v, (VALUES ($4::uuid, NULL::timestamptz, NULL, NULL), ($6::uuid, now(), 'fa
 		panic(err)
 	}
 	return open, failed
+}
+
+// refusedAIRun inserts an AI run of the workflow of refusedRuns on tenant A's
+// record, with its model and without the agent it names.
+func (e *etEnv) refusedAIRun(record string) string {
+	id, model := uuid.NewString(), uuid.NewString()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{sql: "SET session_replication_role = replica"},
+		{`INSERT INTO ai_model_config (tenant_id, id, version, role, adapter, installation_model, created_by)
+			VALUES ($1, $2, 1, 'refused', 'ai.openai_compatible', 'standard', $3)`, []any{e.a.id, model, e.a.admin.PrincipalID}},
+		{`INSERT INTO agent_run (tenant_id, id, run_key, workflow_id, step_id, subject_record_id, agent_key, agent_version, model_config_id, model_config_version, autonomy,
+				definition_version_id, starter_version_ids, starter_step_ids, is_retry)
+			SELECT $1, $2, 'refused', $4, (v.step_ids->>'wait')::uuid, $3, 'triage', 1, $5, 1, 'suggest', v.id, '{}', '{}', false
+			FROM workflow_definition_versions v JOIN workflow_definitions d ON d.tenant_id = v.tenant_id AND d.id = v.definition_id
+			WHERE d.tenant_id = $1 AND d.key = 'refused_run'`,
+			[]any{e.a.id, id, record, workerguard.WorkflowID(e.a.id, outbox.InterpreterKind, uuid.New()), model}},
+		{sql: "RESET session_replication_role"},
+	} {
+		if _, err := e.super.Exec(context.Background(), q.sql, q.args...); err != nil {
+			panic(err)
+		}
+	}
+	return id
 }
 
 // draftETag is the ETag of tenant A's draft, read from its row because the API
@@ -276,6 +306,8 @@ func checkRefusals(t *testing.T, e *etEnv, status int, code problem.Code, token 
 // covers: retryWorkflowRun 401
 // covers: checkWorkflowDefinitionDraft 401
 // covers: publishWorkflowDefinitionDraft 401
+// covers: listAIRuns 401
+// covers: getAIRun 401
 func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	checkRefusals(t, e, http.StatusUnauthorized, problem.InvalidToken, "", func() {}, func() {})
@@ -317,6 +349,8 @@ func TestEveryTenantOperationWithoutATokenIs401AndWritesNothing(t *testing.T) {
 // covers: retryWorkflowRun 429
 // covers: checkWorkflowDefinitionDraft 429
 // covers: publishWorkflowDefinitionDraft 429
+// covers: listAIRuns 429
+// covers: getAIRun 429
 func TestEveryTenantOperationOverTheLimitIs429AndWritesNothing(t *testing.T) {
 	e := newRecEnv(t)
 	checkRefusals(t, e, http.StatusTooManyRequests, problem.RateLimited, "admin-a",
@@ -370,6 +404,8 @@ func withoutIdempotencyKeys(counts []string) []string {
 // covers: retryWorkflowRun 500
 // covers: checkWorkflowDefinitionDraft 500
 // covers: publishWorkflowDefinitionDraft 500
+// covers: listAIRuns 500
+// covers: getAIRun 500
 func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.T) {
 	// The table each operation reads or writes first in its own store;
 	// renaming it is a database failure in the middle of the request.
@@ -412,6 +448,8 @@ func TestEveryTenantOperationOnADatabaseFailureIs500AndWritesNothing(t *testing.
 		"retryWorkflowRun":                 "workflow_ref",
 		"checkWorkflowDefinitionDraft":     "workflow_drafts",
 		"publishWorkflowDefinitionDraft":   "workflow_drafts",
+		"listAIRuns":                       "agent_run",
+		"getAIRun":                         "agent_run",
 	}
 	e := newRecEnv(t)
 	r := e.mustCreateRec(t, "user-a", "ticket", "seed", `{"short_description": "seed"}`)

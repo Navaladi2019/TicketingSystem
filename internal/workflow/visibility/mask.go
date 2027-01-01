@@ -56,8 +56,8 @@ func MaskOfAnyone(pol *authz.Policy, fixed map[string]string) Mask {
 // property reports whether the reader may not see the property.
 func (m Mask) property(name string) bool { return m.hidden == nil || m.hidden(name) }
 
-// anything reports whether anything at all is hidden from the reader.
-func (m Mask) anything() bool { return m.hidden == nil || m.some }
+// Anything reports whether anything at all is hidden from the reader.
+func (m Mask) Anything() bool { return m.hidden == nil || m.some }
 
 // column reports whether the reader may not see a record column. A column that
 // no property maps to can't be judged by its name, so any hidden field hides it.
@@ -72,7 +72,7 @@ func (m Mask) column(name string) bool {
 		}
 		mapped = true
 	}
-	return !mapped && m.anything()
+	return !mapped && m.Anything()
 }
 
 // policy reports whether the answer of a policy test tells something hidden: a

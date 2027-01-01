@@ -64,6 +64,12 @@ func (r Result) StepHidden(key string) bool { return r.RunHidden || !r.shown[key
 // failed there.
 func (r Result) HiddenChoice(key string) bool { return r.choices[key] }
 
+// HiddenRetry reports whether the reader may see no step of the run because it
+// retries a failed one (retried) and the definition has a choice hidden from
+// them. Where such a run starts, and so each step it reaches, can tell which way
+// the failed run went at that choice (ADR-024-E4 E4-7, ADR-012-E9).
+func (r Result) HiddenRetry(retried bool) bool { return retried && r.AnyHiddenChoice }
+
 // Of judges a run of version v, with the reader's mask m of its record type.
 func Of(types StepTypes, v *Version, m Mask, chain Chain) Result {
 	r := judge(types, v, m)
@@ -177,7 +183,7 @@ func hiddenChoice(types StepTypes, s *def.Step, m Mask) bool {
 		return true
 	}
 	reads := t.Reads(s)
-	if reads.AllFields && m.anything() {
+	if reads.AllFields && m.Anything() {
 		return true
 	}
 	if reads.Policy != nil && m.policy(*reads.Policy, s.Who) {
@@ -197,7 +203,7 @@ func hiddenChoice(types StepTypes, s *def.Step, m Mask) bool {
 func (m Mask) pointer(ptr string) bool {
 	rest, ok := strings.CutPrefix(ptr, "/")
 	if !ok {
-		return m.anything()
+		return m.Anything()
 	}
 	first, _, _ := strings.Cut(rest, "/")
 	return m.property(condition.Unescape(first))

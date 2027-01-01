@@ -178,6 +178,10 @@ roles:
       # (agent_run_app_stop) and decides an open suggestion
       # (ai_suggestion_app_decide). Never a run's exit, a text or a key.
       agent_run: { SELECT: [], UPDATE: [status, closed_at] }
+      # TICK-1357 (ADR-012-A3 P11): the AI run view. Not what an action aims at, nor
+      # its key: what the AI proposed is in the turn's tool call.
+      agent_turn: { SELECT: [] }
+      agent_action: { SELECT: [tenant_id, run_id, call_no, attempt, input_round, kind, policy, gate, status, created_at] }
       # Not payload, the AI's reason and inputs: TICK-1360 adds it with its check
       # on who may read it.
       ai_suggestion: { SELECT: [tenant_id, id, run_id, call_no, status, decided_by, decided_at, expires_at, row_version], UPDATE: [status, decided_by, decided_at] }

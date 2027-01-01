@@ -34,7 +34,7 @@ const LONG_RESULT = { key: "approved_with_conditions_by_the_finance1", label: nu
 const at = (day: number, time: string) => `2026-12-${String(day).padStart(2, "0")}T${time}:00Z`
 
 function step(key: string, label: string, type: string, status: RunStep["status"] = "done", over: Partial<RunStep> = {}): RunStep {
-  return { key, label, type, status, at: at(8, "09:14"), exit: null, exit_label: null, waiting_until: null, ...over }
+  return { key, label, type, status, at: at(8, "09:14"), exit: null, exit_label: null, waiting_until: null, ai_run_id: null, ...over }
 }
 const IS_NETWORK = step("is_network", "Is it a network incident?", "condition", "done", { exit: "then", exit_label: "If yes" })
 const ASSIGN = step("assign", "Assign to the network team", "update_record", "done", { exit: "next" })

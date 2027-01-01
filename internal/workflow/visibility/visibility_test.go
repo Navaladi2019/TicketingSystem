@@ -103,6 +103,9 @@ func check(t *testing.T, r visibility.Result, v *visibility.Version, hidden, cho
 	if !slices.Equal(gotChoices, choices) {
 		t.Errorf("hidden choices %v, want %v", gotChoices, choices)
 	}
+	if r.HiddenRetry(false) || r.HiddenRetry(true) != r.AnyHiddenChoice {
+		t.Errorf("HiddenRetry = %v, %v, want false and %v", r.HiddenRetry(false), r.HiddenRetry(true), r.AnyHiddenChoice)
+	}
 	if want := len(choices) > 0; r.AnyHiddenChoice != want {
 		t.Errorf("AnyHiddenChoice = %v, want %v", r.AnyHiddenChoice, want)
 	}
