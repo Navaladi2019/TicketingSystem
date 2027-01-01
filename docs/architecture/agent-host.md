@@ -103,10 +103,14 @@ run can wait 30 days. Such a change needs one of these:
 
 - `workflow.GetVersion` around the change. The old order stays for the runs that
   started with it.
-- A new queue: a suffix on `Pin`, such as `-h2`. The old queue drains first.
+- A new queue: a suffix on `Pin`, such as `-h2`. The old queue drains first
+  ([agent-versions.md](../operator/agent-versions.md)).
 
 Recorded runs in `internal/ai/agent/adkhost/testdata/histories` guard this.
 `TestReplayRecordedRuns` replays them, and fails if a change would strand them.
+`TestReplayNoticesOneChangedEvent` shows that one changed event is enough.
+Among them are the runs of `TestA3CI3` and `TestA3CI4`, the rules for ADK.
+`TestAgentPinIsWhatWeBuild` fails if `go.mod` and the pin name other versions.
 Each new path gets a new recording (`make agent-record-histories`). Recordings
 that are on `main` are never changed or removed. The histories hold only
 references, so each file also has the texts and the run's key, all made up.
@@ -114,7 +118,8 @@ references, so each file also has the texts and the run's key, all made up.
 ## Tests on a real Temporal server
 
 Most tests use a fake server, which hands out the whole history with each task.
-Six need the real one (`make agent-temporal-test`, `server_test.go`):
+These need the real one (`make agent-temporal-test`, `server_test.go` and
+`crash_server_test.go`):
 
 - A decision and its wake signal arrive while the run is continuing as new.
 - `on_timeout` comes within 1.5 s of `expires_at` after a run continued as new.
@@ -123,6 +128,15 @@ Six need the real one (`make agent-temporal-test`, `server_test.go`):
 - The interpreter continues as new while its agent is open.
 - The pin is off while a decision is made.
 - The pollers of both queues show the worker's release.
+- **Crashes** (ADR-012 CI-3): a worker dies in each activity, while the run waits,
+  before a decision, and with a decision in its hands. Another one goes on. Each change is made once, a void
+  action never, and only a model call that was cut off is made again. The worker
+  is cut off from the server and never answers again. The server's timeouts for
+  activities and workflow tasks are 5 s in these tests, not 20 to 130 s.
+- The deadline of a run that continued as new halfway, next to the defect that
+  SP-3 found: with a relative timer `on_timeout` comes too late.
+- The largest step, 50 turns and 100 tool calls, stays within the sizes in
+  [budgets.md](../budgets.md).
 
 The command starts its own servers and removes them. It needs Docker. With
 `NAVA_TEST_PG_URL` and `NAVA_TEST_TEMPORAL_ADDR` set it uses those instead. The
@@ -135,5 +149,5 @@ server is a `temporalio/auto-setup` of the version in `docs/pins.md`, with:
   run of the interpreter soon continues as new
 
 The CI job `agent-temporal` runs them when the agent host, the interpreter, the
-worker guard, the outbox or `go.mod` changed. Run them yourself when you upgrade
-the server.
+worker guard, the outbox, `go.mod` or `docs/pins.md` changed. The last one has the
+server's version, so an upgrade of the server runs them too.

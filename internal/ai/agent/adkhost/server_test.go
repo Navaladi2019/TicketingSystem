@@ -47,7 +47,8 @@ const serverVersion = "1.29.7"
 // and reads, as nava-relay's does.
 type onServer struct {
 	*rig
-	c client.Client
+	c           client.Client
+	taskTimeout time.Duration // of the agent's workflow tasks
 }
 
 func newOnServer(t *testing.T, db *aitest.Database, s step, script ...fake.Step) *onServer {
@@ -56,7 +57,7 @@ func newOnServer(t *testing.T, db *aitest.Database, s step, script ...fake.Step)
 	if address == "" {
 		t.Fatal("NAVA_TEST_TEMPORAL_ADDR is not set; run make agent-temporal-test")
 	}
-	r := &onServer{rig: newRows(t, db, s, script...)}
+	r := &onServer{rig: newRows(t, db, s, script...), taskTimeout: time.Minute}
 	r.address, r.queue = address, TaskQueue
 	r.c = r.dialAs(workerguard.WorkerIdentity())
 	info, err := r.c.WorkflowService().GetSystemInfo(t.Context(), &workflowservice.GetSystemInfoRequest{})
@@ -98,7 +99,7 @@ func (r *onServer) dialAs(identity string) client.Client {
 // startAgent starts the agent's workflow with the options its parent uses.
 func (r *onServer) startAgent() {
 	r.T.Helper()
-	if _, err := r.c.ExecuteWorkflow(r.as(), client.StartWorkflowOptions{ID: r.id(), TaskQueue: r.queue, WorkflowTaskTimeout: time.Minute},
+	if _, err := r.c.ExecuteWorkflow(r.as(), client.StartWorkflowOptions{ID: r.id(), TaskQueue: r.queue, WorkflowTaskTimeout: r.taskTimeout},
 		workerguard.AgentWorkflowType, workerguard.AgentInput{RunID: r.run.ID}); err != nil {
 		r.T.Fatal(err)
 	}

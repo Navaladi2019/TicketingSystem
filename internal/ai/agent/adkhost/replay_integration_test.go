@@ -21,6 +21,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/claimcheck"
@@ -47,6 +48,22 @@ var wantRecordings = map[string]int{
 	"continued-while-waiting":   3,
 	"continued-while-settling":  3,
 	"held-for-suspended-tenant": 1,
+	"timed-out":                 1,
+	"wake-after-timeout":        1,
+	// The runs of TestA3CI3 and TestA3CI4: the rules that ADK must keep.
+	"ci3-1-accepted":                                1,
+	"ci3-1-accepted-continued-as-new":               3,
+	"ci3-1-rejected":                                1,
+	"ci3-1-rejected-continued-as-new":               3,
+	"ci3-2-rejected-then-an-answer":                 1,
+	"ci3-2-rejected-then-accepted":                  1,
+	"ci3-2-rejected-twice":                          1,
+	"ci3-2-rejected-continued-as-new-then-accepted": 5,
+	"ci4-a-proposal-then-a-read":                    1,
+	"ci4-a-read-then-a-proposal":                    1,
+	"ci4-two-proposals-dont-use-up-two":             1,
+	"ci4-two-proposals-the-last-allowed":            1,
+	"ci4-two-reads":                                 1,
 }
 
 const recordingsDir = "testdata/histories"
@@ -166,7 +183,7 @@ func TestReplayRecordedRuns(t *testing.T) {
 			for i, h := range rec.load(db) {
 				if err := replayRecorded(db, rec, h); err != nil {
 					t.Errorf("history %d no longer replays: %v\nA change to nava.agent altered the commands of a recorded run. Runs in flight would be stranded."+
-						" See \"Versions\" in docs/architecture/agent-host.md.", i+1, err)
+						" Don't change the pin or the workflow in place: a new version gets a new queue, and the old one drains (docs/operator/agent-versions.md).", i+1, err)
 				}
 				// The gate works: without the step that looks for what is left,
 				// a history that has it doesn't replay.
@@ -183,6 +200,54 @@ func TestReplayRecordedRuns(t *testing.T) {
 	if !settled {
 		t.Errorf("no recorded history has %s", LeftActivity)
 	}
+}
+
+// The gate notices one changed event, whichever it is (TICK-1355): each event
+// that a command of the workflow made is changed on its own, and the history
+// must no longer replay.
+func TestReplayNoticesOneChangedEvent(t *testing.T) {
+	db := aitest.Migrated(t)
+	for name, rec := range readRecordings(t) {
+		t.Run(name, func(t *testing.T) {
+			db.T = t
+			for i, h := range rec.load(db) {
+				changed := 0
+				for at, e := range h.GetEvents() {
+					c, _ := proto.Clone(h).(*historypb.History)
+					what := changeEvent(c.GetEvents()[at])
+					if what == "" {
+						continue
+					}
+					changed++
+					if err := replayRecorded(db, rec, c); err == nil {
+						t.Errorf("history %d replays with another %s in event %d, %s", i+1, what, at+1, e.GetEventType())
+					}
+				}
+				t.Logf("history %d: changed %d events, one at a time", i+1, changed)
+				if changed == 0 {
+					t.Errorf("history %d has no event to change", i+1)
+				}
+			}
+		})
+	}
+}
+
+// changeEvent changes an event that a command made, and says what. Of a timer it
+// is the id: the SDK doesn't compare how long it runs.
+func changeEvent(e *historypb.HistoryEvent) string {
+	if a := e.GetActivityTaskScheduledEventAttributes(); a != nil {
+		a.ActivityType.Name += "Changed"
+		return "activity"
+	}
+	if a := e.GetTimerStartedEventAttributes(); a != nil {
+		a.TimerId += "0"
+		return "timer"
+	}
+	if a := e.GetTimerCanceledEventAttributes(); a != nil {
+		a.TimerId += "0"
+		return "timer"
+	}
+	return ""
 }
 
 func schedules(h *historypb.History, name string) bool {

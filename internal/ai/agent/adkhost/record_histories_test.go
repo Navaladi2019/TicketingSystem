@@ -10,17 +10,24 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/aitest"
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/model/fake"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
 )
 
 // recordedKey is the key of every recorded run: no secret, and it looks like none.
 const recordedKey = "made-up key of a recorded run..."
+
+// fileName makes a test case's name a file's: "1, rejected" of ci3 is ci3-1-rejected.
+func fileName(test, name string) string {
+	return test + "-" + strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(name, ",", ""), "'", ""), " ", "-")
+}
 
 // TestRecordHistories (`make agent-record-histories`) writes the recordings that
 // TestReplayRecordedRuns needs and that aren't there yet.
@@ -28,16 +35,18 @@ func TestRecordHistories(t *testing.T) {
 	db := aitest.Migrated(t)
 	seed(db)
 	accept := func(r *rig) { r.start().decide(true); r.ended(workerguard.ExitNext, 1) }
-	for name, c := range map[string]struct {
+	type recorded struct {
 		step
-		answers bool // instead of proposing
-		run     func(*rig)
-	}{
-		"accepted":                 {step{}, false, accept},
-		"rejected":                 {step{}, false, func(r *rig) { r.start().decide(false); r.ended(workerguard.ExitOnRejected, 0) }},
-		"continued-while-waiting":  {step{history: 12}, false, accept},
-		"continued-while-settling": {step{history: 24}, true, func(r *rig) { r.store(7); accept(r) }},
-		"held-for-suspended-tenant": {step{}, false, func(r *rig) {
+		script []fake.Step
+		run    func(*rig)
+	}
+	one := []fake.Step{propose("a")}
+	all := map[string]recorded{
+		"accepted":                 {step{}, one, accept},
+		"rejected":                 {step{}, one, func(r *rig) { r.start().decide(false); r.ended(workerguard.ExitOnRejected, 0) }},
+		"continued-while-waiting":  {step{history: 12}, one, accept},
+		"continued-while-settling": {step{history: 24}, []fake.Step{says("Nothing to do.")}, func(r *rig) { r.store(7); accept(r) }},
+		"held-for-suspended-tenant": {step{}, one, func(r *rig) {
 			r.start().f.AwaitTimer()
 			r.tenantIs("suspended")
 			r.decide(true)
@@ -45,17 +54,32 @@ func TestRecordHistories(t *testing.T) {
 			r.tenantIs("active")
 			r.ended(workerguard.ExitNext, 1)
 		}},
-	} {
+		"timed-out": {step{}, one, func(r *rig) {
+			r.start().f.AwaitTimer()
+			r.Unchecked("UPDATE ai_suggestion SET expires_at = now() WHERE run_id = $1", r.run.ID)
+			r.f.FireTimers()
+			r.ended(workerguard.ExitOnTimeout, 0)
+		}},
+		"wake-after-timeout": {step{}, one, func(r *rig) {
+			r.start().f.AwaitTimer()
+			r.Unchecked("UPDATE ai_suggestion SET expires_at = now() WHERE run_id = $1", r.run.ID)
+			r.wake()
+			r.ended(workerguard.ExitOnTimeout, 0) // and no timer fired
+		}},
+	}
+	for name, c := range ci3Cases() {
+		all[fileName("ci3", name)] = recorded{c.step, c.script, c.play}
+	}
+	for name, c := range ci4Cases() {
+		all[fileName("ci4", name)] = recorded{c.step, c.script, c.play}
+	}
+	for name, c := range all {
 		t.Run(name, func(t *testing.T) {
 			file := filepath.Join(recordingsDir, name+".json")
 			if _, err := os.Stat(file); !errors.Is(err, fs.ErrNotExist) {
 				t.Skip("it is there")
 			}
-			script := propose("a")
-			if c.answers {
-				script = says("Nothing to do.")
-			}
-			r := newRig(t, db, c.step, script)
+			r := newRig(t, db, c.step, c.script...)
 			r.Unchecked("UPDATE agent_run_key SET key = $2 WHERE run_id = $1", r.run.ID, []byte(recordedKey))
 			c.run(r)
 			rec := recording{RunID: r.run.ID, MaxHistory: c.history, Key: recordedKey}

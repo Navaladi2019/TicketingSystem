@@ -10,8 +10,8 @@ import (
 )
 
 // TICK-1354: the agent-temporal job runs when the agent host, the interpreter,
-// the worker guard, the outbox, go.mod or the job itself changed. The other
-// rules are the sdk job's (TestSDKChanged).
+// the worker guard, the outbox, go.mod, the server's version in docs/pins.md or
+// the job itself changed. The other rules are the sdk job's (TestSDKChanged).
 func TestAgentTemporalChanged(t *testing.T) {
 	t.Parallel()
 	dir, base := stagesClone(t)
@@ -23,6 +23,7 @@ func TestAgentTemporalChanged(t *testing.T) {
 		"internal/workerguard/guard.go":         yes,
 		"internal/outbox/outbox.go":             yes,
 		"go.mod":                                yes,
+		"docs/pins.md":                          yes,
 		"scripts/ci/agent-temporal-test.sh":     yes,
 		".github/workflows/ci.yml":              yes,
 		"internal/ai/settings/store.go":         no,

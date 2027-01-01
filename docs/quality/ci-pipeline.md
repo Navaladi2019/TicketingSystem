@@ -38,8 +38,8 @@ the agent host's tests on a real Temporal server of the version in
 ([agent-host.md](../architecture/agent-host.md#tests-on-a-real-temporal-server)).
 `make ci-agent-temporal-changed` (`scripts/ci/agent-temporal-changed.sh`) runs it
 only when `internal/ai/agent/`, `internal/workflow/interp/`,
-`internal/workerguard/`, `internal/outbox/`, `go.mod`, its scripts,
-`make/workflow.mk` or `ci.yml` changed, with the rules of the `sdk` job.
+`internal/workerguard/`, `internal/outbox/`, `go.mod`, `docs/pins.md` (the
+server's version, TICK-1355), its scripts, `make/workflow.mk` or `ci.yml` changed, with the rules of the `sdk` job.
 `full-suite` accepts a skipped one only when that step said `false`.
 
 In GitHub, the `temporal-server` job runs the module's tests, its PostgreSQL
@@ -223,7 +223,7 @@ and the 7 green push runs of story branch `TICK-334/workflow-interpreter`
 | `isolation-not-needed` (check name `isolation`) | a pull request with a docs-only diff and no suite run (TICK-1193): one `make isolation-not-needed`, seconds | | | | 5 |
 | `isolation` | full runs and every `ci:run`/`ci:full` pull request run (TICK-1003, TICK-1146): the suite 148 s and `test-integration-cleanup` 50 to 76 s in run 44604840061; measured job times in the TICK-1003 pull request | | | | 15 |
 | `temporal-server` | about 4 min (run 42169424211, PR #484: tests 143 s, golangci-lint 19 s cold) | | | | 10 |
-| `agent-temporal` | not measured in GitHub yet; the 6 tests took 36 s in a container on a laptop (TICK-1354) | | | | 10 |
+| `agent-temporal` | 2 min 22 s with 6 tests (PR #1693). The crash tests add about 3.5 min, measured on a 4-core VM (TICK-1355): most of it is waiting for the server to notice a dead worker | | | | 15 (was 10), `go test -timeout` 12m (was 8m) |
 | `sdk` | about 1 min (npm ci, gen, type-check, tests, pack; TICK-827) | | | | 10 |
 | `commit-check-budget` | | 120 s, cold Go cache (run 41673342312; the test itself 13 s) | | | 10 |
 | `changes` | under 1 min | | | | 5 |

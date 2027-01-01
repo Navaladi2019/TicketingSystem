@@ -198,7 +198,7 @@ a runtime role, and no query looks up runs by record yet.
 | `…010400_ai_suggestion` | `principals`: the same |
 | `…010500_workflow_ref_ai_applied` | `workflow_ref`: a catalogue change, no rewrite |
 | `…010600`, `…010700` | Validate the two checks; reads and writes go on |
-| `…030000_agent_run_offered_actions`, `…030100` (TICK-1354) | `agent_run`: a catalogue change, then its check is validated |
+| `20270101120000_agent_run_offered_actions`, `20270101120100` (TICK-1354) | `agent_run`: a catalogue change, then its check is validated |
 
 Each file locks one older table, with `lock_timeout` 5 s. Each down refuses
 (`55006`) while there is data to lose.

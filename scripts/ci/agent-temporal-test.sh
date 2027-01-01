@@ -1,6 +1,6 @@
 #!/bin/sh
 # make agent-temporal-test (TICK-1354): the agent host's tests that a fake
-# Temporal server can't decide (internal/ai/agent/adkhost/server_test.go), on a
+# Temporal server can't decide (internal/ai/agent/adkhost/*server_test.go), on a
 # real server of the pinned version. Starts a throwaway PostgreSQL for the tests,
 # a second one for Temporal, because the tests recreate every database of
 # theirs, and Temporal; removes them, also on failure. Needs Docker.
@@ -14,7 +14,7 @@ gopid=""
 tests() {
     # In the background, so a signal reaches the trap at once.
     go run ./tools/ci/suiteran -tags integration,temporalserver -run '^TestServer' -- \
-        go test -json -tags integration,temporalserver -run '^TestServer' -count=1 -timeout 8m "$@" ./internal/ai/agent/adkhost &
+        go test -json -tags integration,temporalserver -run '^TestServer' -count=1 -timeout 12m "$@" ./internal/ai/agent/adkhost &
     gopid=$!
     wait "$gopid"
 }
