@@ -14,6 +14,12 @@ import (
 // wrote.
 func sdkChanged(t *testing.T, dir, base string, env ...string) string {
 	t.Helper()
+	return jobChanged(t, "sdk-changed.sh", dir, base, env...)
+}
+
+// jobChanged is sdkChanged for the script name under scripts/ci.
+func jobChanged(t *testing.T, name, dir, base string, env ...string) string {
+	t.Helper()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("no sh on PATH")
@@ -23,14 +29,14 @@ func sdkChanged(t *testing.T, dir, base string, env ...string) string {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "github-output")
-	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", "sdk-changed.sh")
+	script := filepath.Join(strings.TrimSpace(root), "scripts", "ci", name)
 	cmd := exec.CommandContext(context.Background(), sh, script)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), append([]string{"BASE=" + base, "GITHUB_OUTPUT=" + out, "CI_ALL=", "CI_FULL=", "CI_LINT_ONLY=", "PUSH_BEFORE="}, env...)...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	if _, err := cmd.Output(); err != nil {
-		t.Fatalf("sdk-changed.sh: %v\n%s", err, stderr.String())
+		t.Fatalf("%s: %v\n%s", name, err, stderr.String())
 	}
 	b, err := os.ReadFile(out)
 	if err != nil {

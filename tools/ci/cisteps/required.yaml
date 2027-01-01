@@ -130,6 +130,11 @@ steps:
     artifact: ci5-report
     why: the CI-5 report, uploaded on full runs (the daily run on main, ci:full, a manual run), where the identity_attacks case that writes it runs (TICK-652)
 
+  # The agent host on a real Temporal server (TICK-1354).
+  - job: agent-temporal
+    run: make agent-temporal-test
+    why: what only a real server decides stops being tested, such as a decision that arrives while an agent's run continues as new
+
   # The TypeScript SDK (TICK-827, ADR-007 D10, RFC-017 CI-E10).
   - job: sdk
     run: make check-sdk-generated

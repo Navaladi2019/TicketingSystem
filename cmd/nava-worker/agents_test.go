@@ -69,3 +69,11 @@ func TestNewAgentHost(t *testing.T) {
 		}
 	}
 }
+
+// The SDK's own limit is 1,000 activities at once, on a pool of 10 connections.
+func TestAgentActivitiesAreLimited(t *testing.T) {
+	_, g := newTemporal(t)
+	if n := agentWorkerOptions(g, nil, nil, nil).MaxConcurrentActivityExecutionSize; n != maxAgentActivities {
+		t.Errorf("%d activities of agents at once, want %d", n, maxAgentActivities)
+	}
+}

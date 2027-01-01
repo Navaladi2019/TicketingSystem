@@ -38,10 +38,16 @@ func newAgentHost(runs agent.Runs, tel *telemetry.Telemetry) (*adkhost.Host, err
 	return adkhost.New(agent.Turns{Runs: runs, Provider: provider, Tools: agent.RefuseAll{}}, agent.RefuseAll{})
 }
 
+// maxAgentActivities is how many activities of agents run at once. They share
+// the main pool (workerMaxConns) with the interpreter and the sealer, but an
+// activity holds a connection only for its short transactions, never during the
+// model's call. docs/budgets.md "Agent loop host" has the reason for the number.
+const maxAgentActivities = 50
+
 // agentWorkerOptions are the options of the worker that runs agents: the guard,
 // and inside it the interceptor that encodes every text first.
 func agentWorkerOptions(g *workerguard.Guard, conv *claimcheck.Converter, pool *pgxpool.Pool, fatal chan<- error) worker.Options {
-	return claimcheck.WorkerOptions(worker.Options{OnFatalError: report(fatal)}, g, &adkhost.Interceptor{Converter: conv, Pool: pool})
+	return claimcheck.WorkerOptions(worker.Options{OnFatalError: report(fatal), MaxConcurrentActivityExecutionSize: maxAgentActivities}, g, &adkhost.Interceptor{Converter: conv, Pool: pool})
 }
 
 // registerAgents registers nava.agent and its activities on w, the worker of the

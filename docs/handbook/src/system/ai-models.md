@@ -2,17 +2,17 @@
 title: "AI models and settings"
 section: system
 status: delivered
-sources: [internal/ai/model/model.go, internal/ai/model/check.go, internal/ai/model/errors.go, internal/ai/model/openaicompat/openaicompat.go, internal/ai/model/fake/fake.go, internal/ai/settings/installation.go, internal/ai/settings/store.go, internal/ai/settings/tenant.go, internal/ai/settings/resolve.go, internal/server/ai_models.go, internal/platform/telemetry/egress.go, api/paths/ai.yaml, docs/operator/ai-models.md, docs/quality/model-provider-spike.md, docs/delivery/plan-adr-012.md]
+sources: [internal/ai/model/model.go, internal/ai/model/check.go, internal/ai/model/errors.go, internal/ai/model/openaicompat/openaicompat.go, internal/ai/model/fake/fake.go, internal/ai/settings/installation.go, internal/ai/settings/store.go, internal/ai/settings/tenant.go, internal/ai/settings/resolve.go, internal/ai/agent/turns.go, tools/navalint/modelcall/modelcall.go, internal/server/ai_models.go, internal/platform/telemetry/egress.go, api/paths/ai.yaml, docs/operator/ai-models.md, docs/quality/model-provider-spike.md, docs/delivery/plan-adr-012.md]
 adrs: [ADR-012]
 stories: [S37]
 operations: [listAIModels, createAIModel, getAIModel, putAIModel, getAIModelOptions, getAISettings, putAISettings]
 tables: [ai_model_config, tenant_ai_settings]
 packages: [internal/ai/model, internal/ai/model/openaicompat, internal/ai/model/fake, internal/ai/settings]
 invariants: [I1, I2]
-tests: [TestResolve, TestAIModelVersions, TestAIModelRefusedWritesNothing, TestAIModelRefusedAddressesLookTheSame, TestAIModelPriceNeedsACurrency, TestAINeedsAPersonWhoIsAdmin, TestAITenantsAreIndependent, TestAIThroughAHostApplication, TestAIHostAppCannotChangeRegionOrPrice, TestAIHostAppCannotAcceptAMovedInstallationModel, TestAIHostAppCannotChangeTheRetention, TestAISettingsWithADroppedRegion, TestLoadInstallation, TestParseInstallationRefuses, TestRedirectNotFollowed, TestTenantURLRefused, TestTenantURLRebindingRefused, TestErrorKeepsNoCauseText, TestUsageOfEveryAttempt, TestNoUsageWhenNothingWasSent, TestProviderDataOnTheWire, TestContract]
+tests: [TestResolve, TestE8SettingsBetweenTwoTurns, TestE8OffBeforeARetry, TestE8DecisionWhileOff, TestE8OffDuringACall, TestE8OffAndOnAgain, TestAIModelVersions, TestAIModelRefusedWritesNothing, TestAIModelRefusedAddressesLookTheSame, TestAIModelPriceNeedsACurrency, TestAINeedsAPersonWhoIsAdmin, TestAITenantsAreIndependent, TestAIThroughAHostApplication, TestAIHostAppCannotChangeRegionOrPrice, TestAIHostAppCannotAcceptAMovedInstallationModel, TestAIHostAppCannotChangeTheRetention, TestAISettingsWithADroppedRegion, TestLoadInstallation, TestParseInstallationRefuses, TestRedirectNotFollowed, TestTenantURLRefused, TestTenantURLRebindingRefused, TestErrorKeepsNoCauseText, TestUsageOfEveryAttempt, TestNoUsageWhenNothingWasSent, TestProviderDataOnTheWire, TestContract]
 ---
 
-Which AI model does which job for a customer, whether the customer uses AI at all, and the one piece of code that calls a model. Built by [S37](../stories/s37.md) ([ADR-012](../adr/adr-012.md) D7; PRs #1443, #1474, #1643). **No running feature calls a model yet:** S38 brings the first caller.
+Which AI model does which job for a customer, whether the customer uses AI at all, and the one piece of code that calls a model. Built by [S37](../stories/s37.md) ([ADR-012](../adr/adr-012.md) D7; PRs #1443, #1474, #1643). **No customer's agent calls a model yet:** S38 has the code that does, and publishing an AI step is refused until S40.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,7 @@ flowchart LR
   AD["Tenant admin<br/>/api/v1/ai/..."] --> DB[("ai_model_config<br/>tenant_ai_settings")]
   IN --> AD
   IN --> RS
-  DB --> RS{"Resolve,<br/>when a run starts"}
+  DB --> RS{"Checked when a run starts,<br/>and before every request"}
   RS -- "AI off, no model,<br/>or wrong region" --> NO["refused, never<br/>another model instead"]
   RS -- ok --> PT["model.Provider<br/>(the port)"]
   PT --> M["The model"]
@@ -33,9 +33,17 @@ flowchart LR
 | **Model for a job** | One per job. The only job so far is `triage`. Either a model of the installation, by name, or an address and model name at the customer's own provider |
 | **Region of the model** | Entered for the customer's own address, and not verified. For an installation model the server fills it in; sending one is 422 |
 | **Price** | Optional, only for the customer's own address, and only if the installation has a currency. Millionths of the currency per million tokens. Both prices or neither |
-| **AI on or off** (`opt_in`) | Off until someone switches it on |
-| **Allowed region** (`residency`) | Empty is no limit. With a limit, a model in another region, or without one, is refused when a run starts |
+| **AI on or off** (`opt_in`) | Off until someone switches it on. Checked before every request to a model |
+| **Allowed region** (`residency`) | Empty is no limit. With a limit, a model in another region, or without one, is refused. Checked before every request |
 | **Days that AI texts are kept** | 30 by default, 0 to 36,500. Then [the purge](nava-purge.md#the-ais-texts-and-keys-s37) removes them |
+
+**When AI is switched off, or limited to another region, running agents stop at their next request** (ADR-012-E8). "A request that is already on its way can still finish, for up to about two minutes."
+
+- **The step leaves by `on_error`,** with the reason `not_opted_in` or `no_model` (`TestE8SettingsBetweenTwoTurns`). Each retry is checked too (`TestE8OffBeforeARetry`).
+- **A suggestion that waits stays open.** People can still accept or reject it, and an accepted action runs (`TestE8DecisionWhileOff`).
+- **A late reply is stored and used** (`TestE8OffDuringACall`).
+- **Off and on again between two requests changes nothing** (`TestE8OffAndOnAgain`). An agent that was refused has ended and doesn't come back.
+- **To find when a request was sent:** `agent_turn.created_at` is when the reply was stored. The request was sent at about `created_at` minus `latency_ms`. So a turn stored 55 s after "off" can be one that was already on its way.
 
 - **A change makes a new version.** The old one is kept with its author, and a run keeps the version it started with (`TestAIModelVersions`). `GET` shows the newest 100.
 - **No price means unknown, not free.** A free model has the price 0.
@@ -75,7 +83,10 @@ One YAML file lists the regions, the installation's models and the currency. `na
 |---|---|---|
 | `settings.Installation.Resolve` | when a run starts | Returns the model and its version, or why not: AI off, no model, wrong region, or no longer offered |
 | `settings.Installation.Model` | before every call to an installation model (TICK-1354) | Checks that the model is still offered in that region |
+| `agent.Turns.Ask` | each turn | Reads `opt_in` and `residency` with the run's plan, and sends nothing if they don't allow the run's own model |
 | `model.Provider.Chat` | each call | Sends one turn. `openaicompat` is the one adapter; `fake` is scripted, for tests and the local stack |
+
+**Only `internal/ai/agent` may call `Chat`,** because it makes that check. Only it and `cmd/` may import the adapters `openaicompat` and `a2a`. The lint rule `modelcall` (`tools/navalint/modelcall`) refuses anything else outside tests.
 
 Rules for the caller and the port. One suite, `TestContract`, runs against every implementation and checks the token limits, the error codes, the cost and `ProviderData`:
 

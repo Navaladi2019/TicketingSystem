@@ -23,6 +23,10 @@
 # (needs.changes.outputs.widget), so it may be skipped exactly when widget may
 # (WIDGET=false).
 #
+# And for agent-temporal (TICK-1354): skipped when the changes job found no
+# input of the agent host changed (AGENT_TEMPORAL=false, the
+# needs.changes.outputs.agent_temporal of make ci-agent-temporal-changed).
+#
 # And for isolation (TICK-1003): the tenant isolation suite's job runs when
 # the changes job's full output is true (FULL, from make ci-stages). Since
 # TICK-1031 that output is true on every story-branch pull request, so in
@@ -30,7 +34,7 @@
 # keeps its meaning if the job is ever reused.
 set -eu
 
-want="changes lint unit temporal-server integration integration-solo isolation commit-check-budget stack coverage sdk widget console"
+want="changes lint unit temporal-server agent-temporal integration integration-solo isolation commit-check-budget stack coverage sdk widget console"
 results=" ${RESULTS:-} "
 bad=0
 for job in $want; do
@@ -39,6 +43,8 @@ for job in $want; do
         *" $job=skipped "*)
             if [ "$job" = temporal-server ] && [ "${TEMPORAL_SERVER:-}" = false ]; then
                 echo "full-suite: $job: skipped, the module did not change (TICK-695)"
+            elif [ "$job" = agent-temporal ] && [ "${AGENT_TEMPORAL:-}" = false ]; then
+                echo "full-suite: $job: skipped, no input of the agent host changed (TICK-1354)"
             elif [ "$job" = sdk ] && [ "${SDK:-}" = false ]; then
                 echo "full-suite: $job: skipped, neither the API nor the SDK changed (TICK-827)"
             elif [ "$job" = widget ] && [ "${WIDGET:-}" = false ]; then
@@ -65,7 +71,7 @@ for job in $want; do
     esac
 done
 if [ "$bad" = 1 ]; then
-    echo "full-suite: a pull request into a story branch runs every job; a skipped job is not green (TICK-638; temporal-server only when the module changed, TICK-695; sdk only when the API or SDK changed, TICK-827; widget and console only when a frontend input changed, TICK-832, TICK-1378; isolation only on a full run, TICK-1003)" >&2
+    echo "full-suite: a pull request into a story branch runs every job; a skipped job is not green (TICK-638; temporal-server only when the module changed, TICK-695; agent-temporal only when the agent host changed, TICK-1354; sdk only when the API or SDK changed, TICK-827; widget and console only when a frontend input changed, TICK-832, TICK-1378; isolation only on a full run, TICK-1003)" >&2
     exit 1
 fi
 echo "full-suite: every job succeeded"

@@ -286,8 +286,12 @@ paths:
         whose token comes through a host app of any kind gets 403 too when the
         change switches `opt_in` on, or changes `residency` or
         `turn_text_retention_days`; switching off with the rest unchanged is
-        allowed. With a `residency`, a run starts only with a model whose `region`
-        is exactly that one; saving is allowed either way. A `residency` that
+        allowed. With a `residency`, AI uses only a model whose `region` is
+        exactly that one; saving is allowed either way. `opt_in` and `residency`
+        are checked before every request to a model. After AI is switched off,
+        or limited to another region, running agents stop at their next request.
+        A request that is already on its way can still finish, for up to about
+        two minutes. A `residency` that
         `GET /api/v1/ai/model-options` does not list is 422 `unknown_region`, but
         the stored one may stay while `opt_in` is false. Other refused values are
         422 `ai_settings_invalid`. `If-Match` is always required (428
