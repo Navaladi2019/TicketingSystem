@@ -458,7 +458,7 @@ func TestImageCIFailsWhenAPullFails(t *testing.T) {
 	}
 }
 
-// The stack job runs the verified pull once, before image-ci and every stack
+// Each stack job runs the verified pull once, before image-ci and every stack
 // start, so OPENOBSERVE_REPO is set for all of them.
 func TestStackJobPullsOpenObserveFirst(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
@@ -476,17 +476,22 @@ func TestStackJobPullsOpenObserveFirst(t *testing.T) {
 	if err := yaml.Unmarshal(b, &wf); err != nil {
 		t.Fatal(err)
 	}
-	var order []string
-	for _, s := range wf.Jobs["stack"].Steps {
-		run := strings.TrimSpace(s.Run)
-		if run == "make openobserve-pull" && s.If != "" {
-			t.Errorf("make openobserve-pull has if: %s; the make target decides from COMPOSE_PROFILES", s.If)
+	for job, want := range map[string][]string{
+		"stack":         {"make openobserve-pull", "make image-ci", "make stack-up", "make stack-up"},
+		"stack-stories": {"make openobserve-pull", "make image-ci", "make stack-up"},
+	} {
+		var order []string
+		for _, s := range wf.Jobs[job].Steps {
+			run := strings.TrimSpace(s.Run)
+			if run == "make openobserve-pull" && s.If != "" {
+				t.Errorf("%s: make openobserve-pull has if: %s; the make target decides from COMPOSE_PROFILES", job, s.If)
+			}
+			if slices.Contains([]string{"make openobserve-pull", "make image-ci", "make stack-up"}, run) {
+				order = append(order, run)
+			}
 		}
-		if slices.Contains([]string{"make openobserve-pull", "make image-ci", "make stack-up"}, run) {
-			order = append(order, run)
+		if !slices.Equal(order, want) {
+			t.Errorf("%s job steps %v, want %v", job, order, want)
 		}
-	}
-	if want := []string{"make openobserve-pull", "make image-ci", "make stack-up", "make stack-up"}; !slices.Equal(order, want) {
-		t.Errorf("stack job steps %v, want %v", order, want)
 	}
 }
