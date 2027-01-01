@@ -1,4 +1,4 @@
-//go:build perf
+//go:build ignore
 
 // SP-1 (TICK-2005, RFC-066 section 10): runs "Waiting for my approval" and its
 // count as the product would: pgx in QueryExecModeExec, one transaction per
