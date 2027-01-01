@@ -1,14 +1,17 @@
 import * as React from "react"
-import { useBlocker, useNavigate, useParams } from "@tanstack/react-router"
+import { useBlocker, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 
 import { useApi } from "~/api/context"
-import { useMe } from "~/hooks/useMe"
+import { areasFor, useAreas, useMe } from "~/hooks/useMe"
 import { useT } from "~/i18n/i18n"
 import { tenantLabel } from "~/shell/Shell"
 import { ForbiddenState } from "~/states/states"
 import { createWorkflowClient } from "./api"
+import { createBoardClient } from "./board"
+import { BoardPage, type BoardSelection } from "./BoardPage"
 import { BuilderPage } from "./BuilderPage"
 import type { WorkflowClient } from "./client"
+import { useNarrow } from "./parts"
 import { WorkflowsPage } from "./WorkflowsPage"
 
 /** The version just published, for the list to say once. */
@@ -39,6 +42,35 @@ export function WorkflowsRoute() {
       client={client}
       published={version}
       onOpen={(key) => void navigate({ to: "/admin/workflows/$key" as never, params: { key } as never })}
+      onRuns={(key) => void navigate({ to: "/admin/workflows/$key/board" as never, params: { key } as never })}
+      denied={me.data ? <ForbiddenState admin tenant={tenantLabel(me.data)} /> : null}
+    />
+  )
+}
+
+export function WorkflowBoardRoute() {
+  const { key } = useParams({ strict: false }) as { key: string }
+  const search = useSearch({ strict: false }) as { runs?: unknown; version?: unknown }
+  const navigate = useNavigate()
+  const api = useApi()
+  const client = React.useMemo(() => createBoardClient(api), [api])
+  const me = useMe()
+  const narrow = useNarrow()
+  const areas = useAreas(me.data)
+  const runs = typeof search.runs === "string" ? search.runs : undefined
+  const version = typeof search.version === "number" && Number.isInteger(search.version) && search.version > 0 ? search.version : undefined
+  const selection = React.useMemo(() => ({ runs, version }), [runs, version])
+  // The choice is in the address, so a link opens the same list.
+  const select = React.useCallback((next: BoardSelection) => void navigate({ to: ".", search: next as never, replace: true }), [navigate])
+  return (
+    <BoardPage
+      key={key}
+      workflowKey={key}
+      client={client}
+      selection={selection}
+      onSelect={select}
+      builder={!narrow && me.data !== undefined && areasFor(me.data, false).includes("admin")}
+      workspace={!areas.isPending && !areas.error && areas.areas.includes("workspace")}
       denied={me.data ? <ForbiddenState admin tenant={tenantLabel(me.data)} /> : null}
     />
   )

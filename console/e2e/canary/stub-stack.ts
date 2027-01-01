@@ -184,9 +184,23 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     on_hold: false,
     can_stop: true,
     steps: [{ key: "wait", label: "Wait two days", type: "timer", status: "current", at, exit: null, exit_label: null, waiting_until: "2099-12-01T10:00:00Z" }],
+    retry: null,
+    retry_of: null,
+    retried_by: null,
     earlier_steps_missing: false,
     further_steps_hidden: false,
     failure: null,
+  })
+
+  // S88 (TICK-1970): the board of that workflow, whose one failed run is on the canary record.
+  const board = () => ({
+    workflow: { key: "canary_escalation", name: "Canary escalation", current_version: 1 },
+    failed: { count: 1, not_all_counted: false },
+    steps: [],
+    hidden: { count: 0, not_all_counted: false },
+  })
+  const boardRuns = () => ({
+    items: [{ id: RUN_ID, record: run().record, state: "failed", needs_attention: false, since: null, ended_at: at, failure: null }],
   })
 
   return {
@@ -200,6 +214,10 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
         return { status: 200, body: { items: [{ key: c.type, name: "Canary", number_prefix: "CAN", numbering_mode: "gaps", current_version: 1, updated_at: at }] } }
       }
       if (path === `/api/v1/workflow-runs/${RUN_ID}`) return fixture === "record not loaded" ? { status: 404, body: notFound } : { status: 200, body: run() }
+      if (path === "/api/v1/workflow-definitions/canary_escalation/board") {
+        if (fixture === "record not loaded") return { status: 404, body: notFound }
+        return { status: 200, body: query.get("runs") ? boardRuns() : board() }
+      }
       if (path === "/api/v1/access-change-requests") return { status: 200, body: { items: [changeRequest()] } }
       if (path === `/api/v1/access-change-requests/${REQUEST_ID}`) return { status: 200, body: changeRequest() }
       if (path === `/api/v1/entity-types/${c.type}/access`) return { status: 200, body: { version: 3, rules: rules(), masks: [], published_at: at }, headers: { etag: 'W/"3"' } as Record<string, string> }

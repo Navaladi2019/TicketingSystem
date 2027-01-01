@@ -114,6 +114,8 @@
       label: "API errors and strict JSON bodies"
     - page: system/connectors.md
       label: "Connectors"
+    - page: system/ai-models.md
+      label: "AI models and settings"
     - page: system/id-generation.md
       label: "Id generation (UUIDv7)"
     - page: workflows/outbox-relay-worker.md
@@ -207,6 +209,8 @@
             label: "Idempotency"
           - page: database/secret-store.md
             label: "Secrets and connectors"
+          - page: database/ai.md
+            label: "AI tables"
           - page: database/outbox.md
             label: "Outbox"
           - page: database/workflow-state.md
@@ -404,6 +408,10 @@
             label: "E6: one key per agent run, deleted with the text"
           - page: adr/adr-012-e7.md
             label: "E7: approve wider access only from our own application"
+          - page: adr/adr-012-e9.md
+            label: "E9: the AI run of a retried run"
+          - page: adr/adr-012-e10.md
+            label: "E10: no suggestion from a hidden AI step"
       - page: adr/adr-013.md
         label: "ADR-013 Platform console frontend stack (D13)"
         children:
@@ -432,6 +440,8 @@
         children:
           - page: adr/adr-016-a1.md
             label: "A1: the operator service no longer reaches every customer's data"
+          - page: adr/adr-016-a2.md
+            label: "A2: restores through nava-directory"
           - page: adr/adr-016-e1.md
             label: "E1: the upgrade deletes the retired account"
       - page: adr/adr-017.md
@@ -469,6 +479,8 @@
             label: "A3: actions and rules on each record type"
           - page: adr/adr-019-e2.md
             label: "E2: limits, version check, switched-off workflows, null"
+          - page: adr/adr-019-e3.md
+            label: "E3: a workflow's refused action, and who sees it"
       - page: adr/adr-020.md
         label: "ADR-020 Workflow engine: 512 history shards"
       - page: adr/adr-021.md
@@ -497,6 +509,8 @@
         children:
           - page: adr/adr-024-a1.md
             label: "A1: a workflow step that calls an app"
+          - page: adr/adr-024-a2.md
+            label: "A2: all workflow activity on a ticket"
           - page: adr/adr-024-e1.md
             label: "E1: a stop also ends the agent run"
           - page: adr/adr-024-e2.md
@@ -509,6 +523,9 @@
         label: "ADR-025 App accounts and keys"
       - page: adr/adr-026.md
         label: "ADR-026 Apps platform"
+        children:
+          - page: adr/adr-026-e1.md
+            label: "E1: the engine's limits after the measurement"
       - page: adr/adr-027.md
         label: "ADR-027 Encrypted connections and the outage alert"
       - page: adr/adr-028.md
@@ -520,6 +537,8 @@
         children:
           - page: adr/adr-030-e1.md
             label: "E1: keys, shared texts and the sending cap"
+      - page: adr/adr-031.md
+        label: "ADR-031 Giving a customer an administrator again"
     - page: stories/index.md
       label: "Stories"
       children:
@@ -601,6 +620,8 @@
             label: "Onboarding leaves a platform-only audit record"
           - page: stories/s36.md
             label: "Workflows save their position"
+          - page: stories/s37.md
+            label: "Choose the AI model for a job"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md
@@ -661,6 +682,8 @@
             label: "Stored secrets and connectors (in progress)"
           - page: stories/s87.md
             label: "Build a workflow on the screen"
+          - page: stories/s88.md
+            label: "Find failed workflows, and retry one"
           - page: stories/s89.md
             label: "See a ticket's workflows, and stop one"
           - page: stories/s90.md

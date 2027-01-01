@@ -30,12 +30,12 @@ describe("run page route", () => {
     expect(await axeViolations()).toEqual([])
   })
 
-  it("opens for an auditor, with no link that only an admin can follow", async () => {
+  it("opens for an auditor, with the audit log and no link into the builder", async () => {
     await open(AUDITOR)
     await expect.element(heading()).toHaveTextContent("Network incident escalation")
     await expect.poll(() => breadcrumb().element().textContent).toContain("Network incident escalation")
-    expect(hrefs()).toEqual(["/admin/workflows"])
-    expect(document.querySelector('a[href^="/admin/audit"]')).toBe(null)
+    await expect.poll(hrefs).toEqual(["/admin/workflows"])
+    await expect.element(page.getByRole("main").getByRole("main").getByRole("link", { name: "Open the audit log" })).toHaveAttribute("href", "/admin/audit")
     expect(document.querySelector('a[href^="/admin/workflows/"]')).toBe(null)
   })
 

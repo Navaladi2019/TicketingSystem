@@ -52,9 +52,9 @@ type Type struct {
 	// as hidden (internal/workflow/visibility).
 	Reads func(s *def.Step) Reads
 	// Decision (condition, branch) picks the key of the next step. It is a
-	// pure function of the step, the record and the policy's answer. Call it
-	// through Decide.
-	Decision func(s *def.Step, record map[string]any, policyHolds bool) string
+	// pure function of the step, the record and, for a condition on a policy or
+	// on applied, the answer to that. Call it through Decide.
+	Decision func(s *def.Step, record map[string]any, answer bool) string
 	// Directive (every other type) builds the engine's instruction for a step.
 	// Every value comes from the definition, never from a record.
 	Directive func(s *def.Step, ids IDs) (workerguard.Directive, error)
@@ -71,8 +71,8 @@ type IDs func(key string) (*uuid.UUID, error)
 
 // Decide runs Decision on the part of record that Reads lists, and nothing
 // else, so a field that is read but not listed is never found.
-func (t Type) Decide(s *def.Step, record map[string]any, policyHolds bool) string {
-	return t.Decision(s, t.Reads(s).Of(record), policyHolds)
+func (t Type) Decide(s *def.Step, record map[string]any, answer bool) string {
+	return t.Decision(s, t.Reads(s).Of(record), answer)
 }
 
 // NewDirective is the instruction of kind for s, with the step's id and wait

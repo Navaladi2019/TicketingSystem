@@ -129,6 +129,7 @@ func TestCheckFailsWhenTheGateCannotRun(t *testing.T) {
 		{"current database scan", fault{"SELECT current_database()::text", "scan"}, ""},
 		{"ci1 relations query", fault{"security_invoker", "query"}, "catalogue gate: "},
 		{"ci1 relations scan", fault{"security_invoker", "scan"}, "catalogue gate: "},
+		{"kind app due query", fault{akDue, "query"}, "catalogue gate: "},
 		{"ci1 relations rows", fault{"security_invoker", "rows"}, "catalogue gate: "},
 		{"ci1 policies query", fault{"pg_catalog.pg_policies", "query"}, "catalogue gate: "},
 		{"ci1 policies scan", fault{"pg_catalog.pg_policies", "scan"}, "catalogue gate: "},
@@ -327,9 +328,10 @@ func TestPolicyProblemsComparesPermissive(t *testing.T) {
 	if !slices.Equal(problems, want) {
 		t.Errorf("problems = %q, want %q", problems, want)
 	}
-	// PolicyProblems expects RestrictivePolicies, none today.
-	if len(RestrictivePolicies()) != 0 {
-		t.Errorf("RestrictivePolicies() = %v, want none", RestrictivePolicies())
+	// PolicyProblems expects RestrictivePolicies, the one of TICK-1348.
+	const openRun = "public.agent_run_key.agent_run_key_open_run"
+	if got := RestrictivePolicies(); len(got) != 1 || !got[openRun] {
+		t.Errorf("RestrictivePolicies() = %v, want %s alone", got, openRun)
 	}
 	problems, _, err = PolicyProblems(context.Background(), q)
 	if err != nil {

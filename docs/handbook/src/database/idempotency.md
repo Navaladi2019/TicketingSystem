@@ -4,10 +4,10 @@ section: database
 status: delivered
 tables: [idempotency_keys]
 adrs: [ADR-001, ADR-023, ADR-024, ADR-019-A3]
-stories: [S78, S85, S90, S80, S89]
-operations: [publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionDraft, putEntityTypeActions, runRecordAction, stopWorkflowRun]
-tests: [TestPassTrialsStoresNoKey, TestIsWorkflowTrial, TestStoredRequestHashesDoNotChange, TestWorkflowDraftDiscardKeyBelongsToItsIfMatch, TestWorkflowDraftPublishRefusalsAndReplay, TestWorkflowDraftReplaySavesOnce, TestActionsTrialRunChangesNoRow, TestActionReplaysItsAnswer, TestActionSentSeveralTimesAtOnceRunsOnce, TestStopWorkflowRun]
-sources: [internal/platform/idempotency/idempotency.go, docs/data/idempotency-lease.md, docs/data/idempotency-response-headers.md, docs/data/purge-indexes.md, internal/platform/idempotency/secret.go, internal/platform/idempotency/hash.go, internal/server/entityactions.go, internal/server/records_actions.go, internal/server/workflowruns.go]
+stories: [S78, S85, S90, S80, S89, S88]
+operations: [publishWorkflowDefinitionVersion, checkWorkflowDefinitionDraft, publishWorkflowDefinitionDraft, deleteWorkflowDefinitionDraft, putWorkflowDefinitionDraft, putEntityTypeActions, runRecordAction, stopWorkflowRun, retryWorkflowRun]
+tests: [TestPassTrialsStoresNoKey, TestIsWorkflowTrial, TestStoredRequestHashesDoNotChange, TestWorkflowDraftDiscardKeyBelongsToItsIfMatch, TestWorkflowDraftPublishRefusalsAndReplay, TestWorkflowDraftReplaySavesOnce, TestActionsTrialRunChangesNoRow, TestActionReplaysItsAnswer, TestActionSentSeveralTimesAtOnceRunsOnce, TestStopWorkflowRun, TestRetryWorkflowRun]
+sources: [internal/platform/idempotency/idempotency.go, docs/data/idempotency-lease.md, docs/data/idempotency-response-headers.md, docs/data/purge-indexes.md, internal/platform/idempotency/secret.go, internal/platform/idempotency/hash.go, internal/server/entityactions.go, internal/server/records_actions.go, internal/server/workflowruns.go, internal/server/workflowrunretry.go]
 ---
 
 `idempotency_keys` is the replay cache for the HTTP `Idempotency-Key`
@@ -55,6 +55,15 @@ This table is about requests. A workflow step's own write key is in [`record_wri
 - **A new key** for a run that has ended is 409 `run_closed`.
 
 So a client that got no answer sends the same key again; the console does (`TestStopWorkflowRun`).
+
+## Retrying a workflow run (S88)
+
+`retryWorkflowRun` ([S88](../stories/s88.md), PR #1636) works the same way: the key is completed in the transaction that books the new run.
+
+- **The same key again** gives the first answer and starts nothing more (`TestRetryWorkflowRun`).
+- **A new key** for a run that was retried is 409 `already_retried`.
+
+The key guards the request. That a change isn't saved twice is the work of the step's [write key](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90).
 
 ## Diagram
 

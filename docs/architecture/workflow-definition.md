@@ -21,6 +21,7 @@ Package `internal/workflow/def` (P3-20, TICK-347; PLAN-003 D-3-11, D-3-12, D-3-1
 | `timer` | `duration` | `next` |
 | `wait_signal` | `name`, `timeout` (required in v1) | `next` (signalled), `on_timeout` |
 | `update_record` | `set`: field → literal (1..100) | `next`, `on_rejected` (optional: the change was refused) |
+| `ai_classify`, `ai_decide`, `ai_draft`, `agent` | see [AI steps](#ai-steps-adr-012-tick-1354) | `next`, `on_rejected`, `on_timeout`, `on_error`, all required |
 | `end` | `result` (optional): `^[a-z][a-z0-9_]{0,39}$` | none |
 
 Unknown fields are refused everywhere, so a client cannot send a step `id`, an expression or a field reference in a duration or edge. Durations and edges are literals of the definition (TICK-363).
@@ -30,6 +31,23 @@ Unknown fields are refused everywhere, so a client cannot send a step `id`, an e
 - **Both can be published** (TICK-1883). `workflowdefs.PublishResultAndOnRejected` is the switch; with `false`, publish answers 422 `not_available` at `/steps/<key>/result` and `/steps/<key>/on_rejected`.
 
 > **Deploy note.** Publish may accept `on_rejected` only once **every** worker and API process runs the code of TICK-1881. An older worker refuses such a step, and an older process can't read a `no_write` key row, so a run would fail during a rolling deploy. If a customer installation exists when this ships, the switch stays `false` for one release (PLAN-019 D-19-1).
+
+## AI steps (ADR-012, TICK-1354)
+
+The four types have one shape (`$defs/ai_step`) and run the same way. **Publish refuses all four, and a condition on `applied`, with `not_available`** (release N). S40 turns on `agent`; the others wait for a design (ADR-012-A3 P13).
+
+| Field | Format |
+|---|---|
+| `agent` | required: `{"key", "version"}` of an `agent_version`; its existence isn't checked here |
+| `autonomy` | `suggest` (if missing), `apply` or `act` |
+| `threshold` | 0 to 1; nothing acts on it before S45 |
+| `budget` | `max_turns` (1..50), `max_tool_calls` (0..100), `max_input_tokens` and `max_output_tokens` for each turn (up to the model port's constants), `max_cost` in millionths. A missing limit has its highest value; a missing `max_cost` is no limit |
+| `apply` | required: `{"actions": [...]}`, 1 to 20 different names. There is no `apply.fields` (ADR-019 D13) |
+| `approval_timeout` | a duration of at most 30 days, which is also the value if it is missing |
+
+- **The run leaves an AI step once,** by one of the four paths. `agent.Outcome.Exit` (`internal/ai/agent`) is the table "Which path" of ADR-012-A3.
+- **`{"type": "condition", "applied": "<AI step>"}`** holds if at least one action of that step ran (P15). `workerguard.AppliedActions` answers it from the run's own `agent_run`, else from `workflow_ref.ai_applied` (the copy a Retry makes, P16), else "no". While the agent is open, or if it was stopped, the answer is an error and never "no".
+- **Both read `AllFields`:** what an agent did can depend on any field.
 
 ## Step types (ADR-024 D13, TICK-1881)
 

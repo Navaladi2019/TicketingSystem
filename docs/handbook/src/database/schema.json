@@ -375,6 +375,1436 @@
       ]
     },
     {
+      "name": "agent_action",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "call_no",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "attempt",
+          "type": "integer",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "input_round",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "target",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "policy",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "gate",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false,
+          "default": "'staged'::text"
+        },
+        {
+          "name": "idempotency_key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "run_id",
+        "call_no"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_action_run_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "ref_table": "agent_run",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_action_idempotency_key_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "idempotency_key"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "agent_action_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "call_no"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "agent_action_purge_target",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "include": [],
+          "predicate": "target IS NOT NULL"
+        }
+      ],
+      "policies": [
+        {
+          "name": "agent_action_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "agent_action_purge",
+          "command": "UPDATE",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "((target IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_action.tenant_id) AND (r.id = agent_action.run_id)))))",
+          "check": "(target IS NULL)"
+        },
+        {
+          "name": "agent_action_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_action.tenant_id) AND (r.id = agent_action.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "agent_action_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "agent_action_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "agent_payload",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "mac",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "encoding",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "bytes",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "run_id",
+        "mac"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_payload_key_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "ref_table": "agent_run_key",
+          "ref_columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_payload_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "mac"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "agent_payload_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "agent_payload_purge",
+          "command": "DELETE",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_payload.tenant_id) AND (r.id = agent_payload.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "agent_payload_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_payload.tenant_id) AND (r.id = agent_payload.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "agent_payload_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
+      "name": "agent_run",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "workflow_id",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "step_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "subject_record_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "agent_key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "agent_version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "model_config_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "model_config_version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "loop_pin",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false,
+          "default": "'starting'::text"
+        },
+        {
+          "name": "autonomy",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "exit",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "applied_count",
+          "type": "smallint",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "usage",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'{}'::jsonb"
+        },
+        {
+          "name": "cost_micros",
+          "type": "bigint",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "chain_head",
+          "type": "bytea",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "definition_version_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "starter_version_ids",
+          "type": "uuid[]",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "starter_step_ids",
+          "type": "uuid[]",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "is_retry",
+          "type": "boolean",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_run_agent_version_fkey",
+          "columns": [
+            "tenant_id",
+            "agent_key",
+            "agent_version"
+          ],
+          "ref_table": "agent_version",
+          "ref_columns": [
+            "tenant_id",
+            "agent_key",
+            "version"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "agent_run_model_config_fkey",
+          "columns": [
+            "tenant_id",
+            "model_config_id",
+            "model_config_version"
+          ],
+          "ref_table": "ai_model_config",
+          "ref_columns": [
+            "tenant_id",
+            "id",
+            "version"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "agent_run_record_fkey",
+          "columns": [
+            "tenant_id",
+            "subject_record_id"
+          ],
+          "ref_table": "records",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_run_open",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "workflow_id"
+          ],
+          "include": [],
+          "predicate": "closed_at IS NULL"
+        },
+        {
+          "name": "agent_run_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "agent_run_run_key_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_key"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "agent_run_app_stop",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (closed_at IS NULL))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (status = 'cancelled'::text) AND (closed_at = now()))"
+        },
+        {
+          "name": "agent_run_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (status = 'starting'::text))"
+        },
+        {
+          "name": "agent_run_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "((closed_at + make_interval(days => COALESCE(( SELECT s.turn_text_retention_days\n   FROM tenant_ai_settings s\n  WHERE (s.tenant_id = agent_run.tenant_id)), 30))) <= now())",
+          "check": ""
+        },
+        {
+          "name": "agent_run_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "agent_run_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "agent_run_key",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "key",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "run_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_run_key_run_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "ref_table": "agent_run",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_run_key_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "agent_run_key_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "agent_run_key_open_run",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": false,
+          "using": "",
+          "check": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_run_key.tenant_id) AND (r.id = agent_run_key.run_id) AND (r.closed_at IS NULL))))"
+        },
+        {
+          "name": "agent_run_key_purge",
+          "command": "DELETE",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_run_key.tenant_id) AND (r.id = agent_run_key.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "agent_run_key_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_run_key.tenant_id) AND (r.id = agent_run_key.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "agent_run_key_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
+      "name": "agent_turn",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "turn_no",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "content",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "content_hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "prev_hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "tokens_in",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "tokens_out",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "latency_ms",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "cost_micros",
+          "type": "bigint",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "reported",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "run_id",
+        "turn_no"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_turn_run_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "ref_table": "agent_run",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_turn_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "turn_no"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "agent_turn_purge_content",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "include": [],
+          "predicate": "content IS NOT NULL"
+        }
+      ],
+      "policies": [
+        {
+          "name": "agent_turn_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "agent_turn_purge",
+          "command": "UPDATE",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "((content IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_turn.tenant_id) AND (r.id = agent_turn.run_id)))))",
+          "check": "(content IS NULL)"
+        },
+        {
+          "name": "agent_turn_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = agent_turn.tenant_id) AND (r.id = agent_turn.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "agent_turn_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
+      "name": "agent_version",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "agent_key",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "spec",
+          "type": "jsonb",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "agent_key",
+        "version"
+      ],
+      "foreign_keys": [
+        {
+          "name": "agent_version_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_version_id_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "agent_version_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "agent_key",
+            "version"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "agent_version_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "agent_version_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        }
+      ]
+    },
+    {
+      "name": "ai_model_config",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "role",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "adapter",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "base_url",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "model",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "credential_ref",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "installation_model",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "region",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "price_input_micros",
+          "type": "bigint",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "price_output_micros",
+          "type": "bigint",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false,
+          "default": "'active'::text"
+        },
+        {
+          "name": "created_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id",
+        "version"
+      ],
+      "foreign_keys": [
+        {
+          "name": "ai_model_config_created_by_fkey",
+          "columns": [
+            "tenant_id",
+            "created_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ai_model_config_active_role",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "role"
+          ],
+          "include": [],
+          "predicate": "state = 'active'::text"
+        },
+        {
+          "name": "ai_model_config_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id",
+            "version"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "ai_model_config_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "ai_model_config_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "ai_model_config_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "ai_suggestion",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "run_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "call_no",
+          "type": "integer",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "payload",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "nullable": false,
+          "default": "'pending'::text"
+        },
+        {
+          "name": "decided_by",
+          "type": "uuid",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "row_version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "ai_suggestion_action_fkey",
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "call_no"
+          ],
+          "ref_table": "agent_action",
+          "ref_columns": [
+            "tenant_id",
+            "run_id",
+            "call_no"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "ai_suggestion_decided_by_fkey",
+          "columns": [
+            "tenant_id",
+            "decided_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "ai_suggestion_call_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id",
+            "call_no"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "ai_suggestion_one_open",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "include": [],
+          "predicate": "status = 'pending'::text"
+        },
+        {
+          "name": "ai_suggestion_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "ai_suggestion_purge_payload",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "run_id"
+          ],
+          "include": [],
+          "predicate": "payload IS NOT NULL"
+        }
+      ],
+      "policies": [
+        {
+          "name": "ai_suggestion_app_decide",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (status = 'pending'::text) AND (expires_at > now()))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (status = ANY (ARRAY['accepted'::text, 'rejected'::text])) AND (decided_by IS NOT NULL) AND (decided_at = now()))"
+        },
+        {
+          "name": "ai_suggestion_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (status = 'pending'::text))"
+        },
+        {
+          "name": "ai_suggestion_purge",
+          "command": "UPDATE",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "((payload IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = ai_suggestion.tenant_id) AND (r.id = ai_suggestion.run_id)))))",
+          "check": "(payload IS NULL)"
+        },
+        {
+          "name": "ai_suggestion_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "(EXISTS ( SELECT 1\n   FROM agent_run r\n  WHERE ((r.tenant_id = ai_suggestion.tenant_id) AND (r.id = ai_suggestion.run_id))))",
+          "check": ""
+        },
+        {
+          "name": "ai_suggestion_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "ai_suggestion_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "audit_chain_head",
       "kind": "table",
       "partition_of": "",
@@ -9556,6 +10986,126 @@
       ]
     },
     {
+      "name": "tenant_ai_settings",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "opt_in",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "residency",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "turn_text_retention_days",
+          "type": "integer",
+          "nullable": false,
+          "default": "30"
+        },
+        {
+          "name": "monthly_cost_cap_micros",
+          "type": "bigint",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "row_version",
+          "type": "bigint",
+          "nullable": false,
+          "default": "1"
+        }
+      ],
+      "primary_key": [
+        "tenant_id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "tenant_ai_settings_tenant_fkey",
+          "columns": [
+            "tenant_id"
+          ],
+          "ref_table": "tenants",
+          "ref_columns": [
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "tenant_ai_settings_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "tenant_ai_settings_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "tenant_ai_settings_purge_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_purge"
+          ],
+          "permissive": true,
+          "using": "true",
+          "check": ""
+        },
+        {
+          "name": "tenant_ai_settings_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "tenant_ai_settings_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "tenant_auditor_group",
       "kind": "table",
       "partition_of": "",
@@ -11472,6 +13022,12 @@
           "type": "uuid[]",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "ai_applied",
+          "type": "jsonb",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -11495,6 +13051,18 @@
       ],
       "indexes": [
         {
+          "name": "workflow_ref_failed",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "outbox_id"
+          ],
+          "include": [],
+          "predicate": "outcome = 'failed'::text"
+        },
+        {
           "name": "workflow_ref_open",
           "method": "btree",
           "unique": false,
@@ -11506,6 +13074,18 @@
           ],
           "include": [],
           "predicate": "closed_at IS NULL"
+        },
+        {
+          "name": "workflow_ref_open_retry",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "outbox_id"
+          ],
+          "include": [],
+          "predicate": "closed_at IS NULL AND retry_of IS NOT NULL"
         },
         {
           "name": "workflow_ref_pkey",

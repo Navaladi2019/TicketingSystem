@@ -79,19 +79,24 @@ func TestEnqueueStartPathsRefuseBeforeAnyWrite(t *testing.T) {
 	}
 }
 
-// No Enqueue function takes the start of a retried run (ADR-024 D9): the check
-// every one of them runs refuses its payload, and takes the same without the step.
-func TestNoEntryPointTakesARetryStart(t *testing.T) {
+// Only EnqueueRetryStart takes the start of a retried run (ADR-024 D9): the check
+// every other Enqueue function runs refuses its payload, and the one that function
+// runs refuses a payload without the step.
+func TestOnlyARetryNamesAStartStep(t *testing.T) {
 	e := validEntry()
 	e.Kind, e.Target = InterpreterKind, TargetStart{Kind: InterpreterKind}
 	ref := `"` + uuid.NewString() + `"`
-	e.Payload = json.RawMessage(`{"definition_version_id":` + ref + `,"record_id":` + ref + `}`)
-	if _, err := validate(e); err != nil {
-		t.Fatalf("a normal start = %v", err)
-	}
-	e.Payload = json.RawMessage(`{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `}`)
-	if _, err := validate(e); !errors.Is(err, ErrInvalidEntry) {
-		t.Errorf("the start of a retried run = %v, want ErrInvalidEntry", err)
+	for step, payload := range map[bool]string{
+		false: `{"definition_version_id":` + ref + `,"record_id":` + ref + `}`,
+		true:  `{"definition_version_id":` + ref + `,"record_id":` + ref + `,"start_step":` + ref + `}`,
+	} {
+		e.Payload = json.RawMessage(payload)
+		if _, err := validate(e, step); err != nil {
+			t.Errorf("start step %t = %v", step, err)
+		}
+		if _, err := validate(e, !step); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("start step %t, for the other entry point = %v, want ErrInvalidEntry", step, err)
+		}
 	}
 }
 
@@ -193,7 +198,7 @@ func TestSealDedupeKey(t *testing.T) {
 func TestDepthAtLimitPassesValidation(t *testing.T) {
 	e := validEntry()
 	e.Causation = Causation{OriginID: uuid.New(), Depth: 8}
-	if _, err := validate(e); err != nil {
+	if _, err := validate(e, false); err != nil {
 		t.Fatal(err)
 	}
 }

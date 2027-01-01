@@ -25,7 +25,8 @@ TICK-1534 (`20261224100000`) adds one plain index for each of
 `external_session` `(expires_at)`. `TestT146PurgeStatementsUseTheirIndexes`
 checks that each batch can use its index; nothing has been timed at volume.
 TICK-1639 (`20261225100000`) adds `external_login_state` `(expires_at)`, checked
-the same way.
+the same way. TICK-1348 adds three partial indexes for the AI's texts, checked
+the same way ([AI tables](ai-tables.md#the-purge)).
 
 `outbox` needs both of its indexes. Its predicate is
 `dispatched_at < … OR dead_at < …`, and only a `BitmapOr` of two indexes

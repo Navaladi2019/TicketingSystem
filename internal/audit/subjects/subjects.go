@@ -127,6 +127,22 @@ const (
 	// D11; domain record): subject_id is the run's id, workflow_ref.outbox_id.
 	// The entry names the record, and neither the workflow nor a step.
 	WorkflowRun Type = "workflow_run"
+	// TenantAISettings is a tenant's AI settings, tenant_ai_settings (S37,
+	// TICK-1348, ADR-012 D7; domain config): subject_id is the tenant id,
+	// version_before and version_after are its row_version.
+	TenantAISettings Type = "tenant_ai_settings"
+	// AIModelConfig is a model a tenant has set up and its versions,
+	// ai_model_config (S37, TICK-1348, ADR-012 D7; domain config): subject_id is
+	// the model's id, version_before and version_after are its versions.
+	AIModelConfig Type = "ai_model_config"
+	// AgentVersion is one published version of an agent, agent_version (S37,
+	// TICK-1348, ADR-012 D10; domain config): subject_id is the row's id.
+	AgentVersion Type = "agent_version"
+	// AppInstallation is one installed app or agent and its API keys,
+	// app_installation and scoped_token (S20, TICK-1684, ADR-025 D15; domain
+	// config): subject_id is the installation id, version_before and
+	// version_after are its version.
+	AppInstallation Type = "app_installation"
 )
 
 // All returns every registered subject type, sorted.
@@ -158,6 +174,10 @@ func All() []Type {
 		EntityActions,
 		ActionRun,
 		WorkflowRun,
+		TenantAISettings,
+		AIModelConfig,
+		AgentVersion,
+		AppInstallation,
 	}
 	slices.Sort(out)
 	return out
