@@ -11495,6 +11495,18 @@
       ],
       "indexes": [
         {
+          "name": "workflow_ref_failed",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "outbox_id"
+          ],
+          "include": [],
+          "predicate": "outcome = 'failed'::text"
+        },
+        {
           "name": "workflow_ref_open",
           "method": "btree",
           "unique": false,
@@ -11506,6 +11518,18 @@
           ],
           "include": [],
           "predicate": "closed_at IS NULL"
+        },
+        {
+          "name": "workflow_ref_open_retry",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "definition_id",
+            "outbox_id"
+          ],
+          "include": [],
+          "predicate": "closed_at IS NULL AND retry_of IS NOT NULL"
         },
         {
           "name": "workflow_ref_pkey",
