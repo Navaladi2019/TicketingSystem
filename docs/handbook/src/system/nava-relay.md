@@ -41,7 +41,7 @@ ADR-027 D5 and D6. The [outage alerts](../operations/observability.md#outage-ale
 
 ## The start of a retried run (S90)
 
-Since [S90](../stories/s90.md) (TICK-1884) a start of the workflow interpreter may name the step to begin at, `start_step` ([outbox](../database/outbox.md#the-start-of-a-retried-workflow-run-s90)). The relay moves it from the payload into the run's input (`TestRetryStartRequest`). A normal start is sent byte for byte as before (`TestNormalStartInputIsUnchanged`). No code writes such a row yet; **upgrade every relay before S88 does,** because an older one marks the row dead.
+Since [S90](../stories/s90.md) (TICK-1884) a start of the workflow interpreter may name the step to begin at, `start_step` ([outbox](../database/outbox.md#the-start-of-a-retried-workflow-run-s90)). The relay moves it from the payload into the run's input (`TestRetryStartRequest`). A normal start is sent byte for byte as before (`TestNormalStartInputIsUnchanged`). [S88](../stories/s88.md)'s retry route writes such rows; **every relay must run S90 before that API does,** because an older one marks the row dead.
 
 ## Boundary it enforces
 

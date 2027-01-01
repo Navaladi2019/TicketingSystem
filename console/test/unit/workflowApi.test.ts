@@ -52,7 +52,7 @@ describe("the workflow client", () => {
   })
 
   it("lists every page from the list's own answer, and reads no draft", async () => {
-    const summary = { enabled: true, current_version: 0, published_at: null, trigger: null, entity: null, name: null, draft: { base_version: 0 } }
+    const summary = { enabled: true, current_version: 0, published_at: null, trigger: null, entity: null, name: null, draft: { base_version: 0 }, failed_runs: null }
     const { client, calls } = server(({ path }) => {
       if (path.endsWith("/draft")) return { status: 429, body: { code: "rate_limited" } }
       return { body: { items: [{ ...summary, key: "a_b" }, { ...summary, key: "c_d", name: "Live", current_version: 3, published_at: "2026-01-01T00:00:00Z", entity: "request", trigger: { on: "record.updated" }, draft: null }] } }
@@ -62,6 +62,13 @@ describe("the workflow client", () => {
       { key: "c_d", name: "Live", trigger: { on: "record.updated", entity: "request" }, enabled: true, has_draft: false, published: { version: 3, at: "2026-01-01T00:00:00Z" }, failed_runs: null },
     ])
     expect(calls).toHaveLength(1)
+  })
+
+  it("reads the count of failed runs: a number, capped, or none for a draft", async () => {
+    const summary = { enabled: true, current_version: 1, published_at: "2026-01-01T00:00:00Z", trigger: null, entity: null, name: null, draft: null }
+    const counts = [{ count: 3, not_all_counted: false }, { count: null, not_all_counted: true }, null]
+    const { client } = server(() => ({ body: { items: counts.map((failed_runs, i) => ({ ...summary, key: `w_${i}`, failed_runs })) } }))
+    expect((await client.list()).map((r) => r.failed_runs)).toEqual([3, "capped", null])
   })
 
   it.each([
@@ -88,7 +95,7 @@ describe("the workflow client", () => {
   })
 
   it("shows a row whose draft names a trigger or a record type, but not both", async () => {
-    const row = { enabled: true, current_version: 0, published_at: null, name: null, draft: { base_version: 0 } }
+    const row = { enabled: true, current_version: 0, published_at: null, name: null, draft: { base_version: 0 }, failed_runs: null }
     const { client } = server(() => ({ body: { items: [{ ...row, key: "a_b", entity: null, trigger: { on: "record.created" } }, { ...row, key: "c_d", entity: "incident", trigger: null }] } }))
     expect((await client.list()).map((r) => r.trigger)).toEqual([null, null])
   })
@@ -100,7 +107,7 @@ describe("the workflow client", () => {
   })
 
   it("passes the list's offset on", async () => {
-    const row = { key: "a_b", name: "Dated", enabled: true, current_version: 0, published_at: null, draft: { base_version: 0 }, entity: "contract", trigger: { on: "date.due", field: "end_date", offset: "-P30D" } }
+    const row = { key: "a_b", name: "Dated", enabled: true, current_version: 0, published_at: null, draft: { base_version: 0 }, entity: "contract", trigger: { on: "date.due", field: "end_date", offset: "-P30D" }, failed_runs: null }
     const { client } = server(() => ({ body: { items: [row] } }))
     expect((await client.list())[0]!.trigger).toEqual({ on: "date.due", entity: "contract", field: "end_date", offset: "-P30D" })
   })

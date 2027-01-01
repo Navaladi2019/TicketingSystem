@@ -695,6 +695,11 @@ func TestWorkflowBoardRetriedRuns(t *testing.T) {
 	if got := e.cards(t, "admin-a", "decides", "version=2&runs=hidden", 9); len(got) != 0 {
 		t.Errorf("version 2 has no hidden entry but %d cards", len(got))
 	}
+	// A retried run that hasn't saved its first step isn't on the board, as any
+	// other run without one.
+	e.run(t, runRow{version: v, retry: true, start: "a"})
+	e.wantBoard(t, "no step saved yet", "admin-a", "decides", "", "failed 0 | a 2, b 0, z 0 | hidden 3")
+	e.agrees(t, "no step saved yet", "admin-a", "decides")
 }
 
 // Every case of CI-8 at once: the board and the pages agree.

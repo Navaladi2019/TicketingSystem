@@ -1,11 +1,11 @@
 meta {
-  name: S37.17 putAIModel 422: an unknown job
+  name: S37.17 createAIModel 201: the installation model
   type: http
   seq: 17
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+post {
+  url: {{core_url}}/api/v1/ai/models
   body: json
   auth: none
 }
@@ -13,16 +13,29 @@ put {
 headers {
   Authorization: Bearer {{admin_a_token}}
   Idempotency-Key: {{$guid}}
-  If-Match: W/"2"
   Content-Type: application/json
 }
 
 body:json {
-  {"role": "other", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
+  {"role": "triage", "installation_model": "standard"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('unknown_ai_role', 422);
-  test('the pointer', () => expect(N.json().errors[0].pointer).to.eql('/role'));
+  N.status(201);
+  bru.setVar('s37_model', N.json().id);
+  test('version 1, by the admin, in the configured region, with no address and no price', () => {
+    const m = N.json();
+    expect(m.version).to.eql(1);
+    expect(m.state).to.eql('active');
+    expect(m.installation_model).to.eql('standard');
+    expect(m.region).to.eql('eu-central');
+    expect([m.base_url, m.model, m.price_input_micros, m.price_output_micros]).to.eql([null, null, null, null]);
+    expect(Object.keys(m.created_by).sort()).to.eql(['display_name', 'id']);
+    expect(res.getHeader('etag')).to.eql('W/"1"');
+  });
+}
+
+docs {
+  Check 1.
 }

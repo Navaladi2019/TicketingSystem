@@ -1,25 +1,26 @@
 meta {
-  name: S37.13 getAIModel 200: version 1 is kept
+  name: S37.13 createAIModel 400: a member that does not exist
   type: http
   seq: 13
 }
 
-get {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
-  body: none
+post {
+  url: {{core_url}}/api/v1/ai/models
+  body: json
   auth: none
 }
 
 headers {
   Authorization: Bearer {{admin_a_token}}
+  Idempotency-Key: {{$guid}}
+  Content-Type: application/json
+}
+
+body:json {
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model", "tenant_id": "x"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.status(200);
-  test('both versions, the newest first', () => {
-    const m = N.json();
-    expect(m.model).to.eql('example-model-2');
-    expect(m.versions.map((v) => [v.version, v.state, v.model])).to.eql([[2, 'active', 'example-model-2'], [1, 'superseded', 'example-model']]);
-  });
+  N.problem('unknown_field', 400);
 }

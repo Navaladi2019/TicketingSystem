@@ -1,11 +1,11 @@
 meta {
-  name: S37.18 putAIModel 400: a member that does not exist
+  name: S37.18 createAIModel 409: the job has a model
   type: http
   seq: 18
 }
 
-put {
-  url: {{core_url}}/api/v1/ai/models/{{s37_model}}
+post {
+  url: {{core_url}}/api/v1/ai/models
   body: json
   auth: none
 }
@@ -13,15 +13,14 @@ put {
 headers {
   Authorization: Bearer {{admin_a_token}}
   Idempotency-Key: {{$guid}}
-  If-Match: W/"2"
   Content-Type: application/json
 }
 
 body:json {
-  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model", "version": 3}
+  {"role": "triage", "base_url": "https://203.0.113.10/v1", "model": "example-model"}
 }
 
 tests {
   const N = require('./lib/nava')({ test, expect, res, bru });
-  N.problem('unknown_field', 400);
+  N.problem('ai_role_taken', 409);
 }

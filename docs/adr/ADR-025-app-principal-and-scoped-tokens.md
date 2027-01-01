@@ -27,6 +27,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES, re
 
 > **Amended by [ADR-007-A3](ADR-007-A3-operators-create-no-ticket-sign-in.md)** (ACCEPTED, 2026-12-27). D2: installed apps are the only way a tenant's own program signs in, and AI agents and webhook addresses act as installations too. D3: an agent's installation never has an app key. S92 flags live keys whose issuer is no longer an enabled administrator.
 
+> **Amended by [ADR-007-E4](ADR-007-E4-agents-before-app-keys.md)** (ACCEPTED, 2026-12-31). D2, D3 and the tables of RFC-048 §6: an installation is marked `app` or `agent`, and the database refuses a key for an agent. The agent part ships before the keys.
+
 ## In plain words
 
 - **What changes:** an app that a customer installs gets its own account in that customer's workspace, with its own limited permissions and its own key.

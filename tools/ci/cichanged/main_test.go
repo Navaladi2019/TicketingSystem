@@ -194,6 +194,7 @@ func testStackTriggerScope(t *testing.T, g graph) {
 		stack bool
 	}{
 		{"cmd/nava-worker/main.go", true},
+		{"cmd/fake-model/main.go", true},
 		{"db/migrations/00001_global_revokes.sql", true},
 		{"internal/db/migrate/migrate.go", true},
 		{"internal/platform/config/config.go", true},
@@ -214,7 +215,6 @@ func testStackTriggerScope(t *testing.T, g graph) {
 // here as neither, so a new command cannot skip the stack stage unseen.
 func testEveryCommandIsAStackRoot(t *testing.T, g graph) {
 	notStack := map[string]bool{
-		"cmd/fake-model":       true, // the scripted fake model (TICK-1349): unit-tested; TICK-1351 puts it on the stack
 		"cmd/openapi-compat":   true, // lint's check-openapi
 		"cmd/demo-interpreter": true, // the S11a demo (TICK-352): make demo-interpreter-*, no image or stack test builds it
 		"cmd/nava":             true, // the offline CLI (P5-03, TICK-425): unit-tested, no image or stack test builds it

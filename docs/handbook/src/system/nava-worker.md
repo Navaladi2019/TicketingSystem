@@ -2,13 +2,13 @@
 title: "nava-worker"
 section: system
 status: delivered
-sources: [compose.yaml, cmd/nava-worker/main.go, internal/estimates/estimates.go, deploy/compose/prometheus/rules/authz.yml, docs/data/entity-record-estimates.md, cmd/nava-worker/interp_ports.go, db/grants.yaml, docs/budgets.md, deploy/compose/pgbouncer/pgbouncer.ini]
-adrs: [ADR-001, ADR-024]
+sources: [compose.yaml, cmd/nava-worker/main.go, internal/estimates/estimates.go, deploy/compose/prometheus/rules/authz.yml, docs/data/entity-record-estimates.md, cmd/nava-worker/interp_ports.go, db/grants.yaml, docs/budgets.md, deploy/compose/pgbouncer/pgbouncer.ini, internal/ai/settings/installation.go, docs/operator/ai-models.md]
+adrs: [ADR-001, ADR-024, ADR-012]
 packages: [cmd/nava-worker, internal/workerguard, internal/estimates]
-stories: [S31, S90, S89]
+stories: [S31, S90, S89, S37]
 tables: [entity_record_estimates]
 invariants: [I6]
-tests: [TestEveryTenantGetsItsOwnTransaction, TestFailingTenantIsSkippedAndAgesTheGauge, TestRunDisabledReturnsAtOnce, TestIntervalFromEnv, TestWorkerPoolsFitPgBouncer, TestProductionBuildWiresTheDatabasePorts, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestComposeWorkerPublishesNothing, TestWorkerServiceReadyAndAdminListener, TestRetryCannotBorrowAnotherTenantsKey]
+tests: [TestEveryTenantGetsItsOwnTransaction, TestFailingTenantIsSkippedAndAgesTheGauge, TestRunDisabledReturnsAtOnce, TestIntervalFromEnv, TestWorkerPoolsFitPgBouncer, TestProductionBuildWiresTheDatabasePorts, TestCI6_WorkerCrossTenantSignalExternalDeniedWithAlert, TestComposeWorkerPublishesNothing, TestWorkerServiceReadyAndAdminListener, TestRetryCannotBorrowAnotherTenantsKey, TestAIConfigOfTheStack]
 ---
 
 The Temporal worker: namespace `nava`, task queue `nava-tq`. Its client and worker come only from `internal/workerguard`, and activity code gets no Temporal client.
@@ -50,7 +50,7 @@ the job turned off the alert fires by design.
 
 ## Upgrade before `on_rejected` and retries (S90)
 
-[S90](../stories/s90.md) teaches the worker two things an older one gets wrong. Replace **every** worker first:
+[S90](../stories/s90.md) teaches the worker two things an older one gets wrong. Replace **every** worker before anyone publishes `on_rejected`, and before [S88](../stories/s88.md)'s API, which has **Retry**, runs:
 
 | New | What an older worker does |
 |---|---|
@@ -58,6 +58,10 @@ the job turned off the alert fires by design.
 | The [start of a retried run](../workflows/nava-interpreter.md#the-start-of-a-retried-run-s90) | writes under the new run's own key, so a saved change could be saved twice |
 
 A retried run's borrowed write key always carries the tenant the guard verified (`TestRetryCannotBorrowAnotherTenantsKey`).
+
+## The AI configuration (S37)
+
+Since [S37](../stories/s37.md) (PR #1643) the worker reads `NAVA_AI_CONFIG_FILE` at the start, the same file as [nava-core](nava-core.md#ai-models-and-settings-s37), and doesn't start if it is wrong. Nothing in the worker uses it yet: S38 brings the first agent.
 
 ## Boundary it enforces
 
