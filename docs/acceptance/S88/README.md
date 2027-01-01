@@ -2,7 +2,7 @@
 
 Story TICK-1680 · task TICK-1971 (P24-24) · [ADR-024](../../adr/ADR-024-workflow-builder-and-run-view.md) D8, D9 and [E4](../../adr/ADR-024-E4-a-failed-run-hides-the-choice.md).
 
-**Result: PASS for checks 1 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/53023489005) on `f8e9bd55`. On one fresh stack: checks 1 to 7 twice (67 of 67 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). The final run, with the last canvas fix of TICK-1970, is the one on the last commit of [#1644](https://github.com/Navaladi2019/TicketingSystem/pull/1644).
+**Result: PASS for checks 1 to 7**, 2026-12-31, in [GitHub Actions](https://github.com/Navaladi2019/TicketingSystem/actions/runs/53023489005) on `f8e9bd55`. On one fresh stack: checks 1 to 7 twice (67 of 67 requests each time, and on screen), then the kits of S36, S87, S89 and S90. Transcript: [`fresh-stack-run.txt`](fresh-stack-run.txt). The run with the last canvas fix of TICK-1970 is the one on the last commit of [#1644](https://github.com/Navaladi2019/TicketingSystem/pull/1644). The final run is `acceptance-s88` on the story's pull request into `main`.
 
 ## What you can now do
 

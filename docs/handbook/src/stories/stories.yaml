@@ -755,7 +755,10 @@ stories:
   - id: S88
     issue: TICK-1680
     title: A board of a workflow's runs, and Retry for a failed run
-    status: in-progress
+    status: delivered
+    verdict: ACCEPTED
+    date: 2027-01-01
+    verdict_comment: "TICK-1680 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s88 on the story PR into main"
     bruno: [S88-kit]
     evidence:
       - docs/acceptance/S88/README.md
