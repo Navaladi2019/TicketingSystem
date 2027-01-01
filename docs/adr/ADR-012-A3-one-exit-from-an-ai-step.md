@@ -155,6 +155,8 @@ This amendment states the rule only. It names no table or column for the copy; T
 - **`ai.runs.read`** is still needed first (403). It opens no ticket. Our operators get 404, where RFC D29 gave them metadata and hashes; they keep metrics and traces, which carry no text.
 - **`GET /records/{entity}/{id}/decisions`** leaves out every entry that belongs to an AI run for readers below level 3, without a count. That includes an accepted action, whose source is the person who accepted.
 
+**Changed by [ADR-012-E10](ADR-012-E10-hidden-ai-step-no-decider.md) (PROPOSED 2027-01-01):** nobody from whom the AI step or its run is hidden is a decider, and they get 404.
+
 **Who is a decider:** a person (`principals.kind = 'user'`) who can read the ticket, has the right to make every edit of the action's pinned version, and passes this test:
 
 | Inputs of the action, in the pinned version | Who can be a decider |
