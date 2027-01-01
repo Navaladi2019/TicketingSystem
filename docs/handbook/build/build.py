@@ -363,6 +363,7 @@ GO_PACKAGES = {
     "backfill": "internal/fieldindex/backfill",
     "fieldindex": "internal/fieldindex",
     "schemabackfill": "internal/schemabackfill",
+    "adkhost": "internal/ai/agent/adkhost",
 }
 # The closed kind list: notOwnEntryPointStart's array of {kind, Enqueue* entry point}.
 GO_KIND_FILE = "internal/outbox/outbox.go"
@@ -382,6 +383,8 @@ GO_REGISTER_FUNCS = [
     ("backfill", "func (a *Activities) Register(", "activity"),
     ("schemabackfill", "func (w *Workflow) Register(", "workflow"),
     ("schemabackfill", "func (a *Activities) Register(", "activity"),
+    ("adkhost", "func (h *Host) RegisterWorkflow(", "workflow"),
+    ("adkhost", "func (h *Host) Register(", "activity"),
 ]
 # Workflow types that no outbox kind starts directly, with how they start
 # (TICK-745). Every other registered type must be a kind of GO_KIND_FILE. The
@@ -398,6 +401,7 @@ GO_NON_KIND_WORKFLOWS = {
     "field_index.remove.run": "a child of field_index.coordinator only",
     "field_index.promote.run": "a child of field_index.coordinator only (a field_index.promote outbox row)",
     "field_index.demote.run": "a child of field_index.coordinator only (a field_index.demote outbox row)",
+    "nava.agent": "a child of nava.interpreter only, one for each AI step a run reaches",
 }
 # The worker's package main, scanned so no registration bypasses GO_REGISTER_FUNCS.
 GO_WORKER_DIR = "cmd/nava-worker"
@@ -407,18 +411,18 @@ GO_WORKER_CALL = re.compile(r"(\(&[\w.]+\{[^{}]*\}\)|[A-Za-z_][\w.]*)\.(Register
 def worker_receiver_package(text, pos, recv):
     """The package alias and type of a Register call's receiver: (&pkg.T{...}),
     or a variable declared as `name *pkg.T`, `name := &pkg.T{` or
-    `name := pkg.T{` in the enclosing function, T Activities or Workflow
+    `name := pkg.T{` in the enclosing function, T Activities, Workflow or Host
     (TICK-920: a workflow with settings registers through its own Register).
     (None, None) if it cannot tell."""
-    m = re.match(r"^\(&(\w+)\.(Activities|Workflow)\{", recv)
+    m = re.match(r"^\(&(\w+)\.(Activities|Workflow|Host)\{", recv)
     if m:
         return m.group(1), m.group(2)
     if not re.match(r"^\w+$", recv):
         return None, None
     start = text.rfind("\nfunc ", 0, pos)
     scope = text[start if start >= 0 else 0:pos]
-    m = (re.search(r"\b%s\s+\*?(\w+)\.(Activities|Workflow)\b" % re.escape(recv), scope)
-         or re.search(r"\b%s\s*:?=\s*&?(\w+)\.(Activities|Workflow)\{" % re.escape(recv), scope))
+    m = (re.search(r"\b%s\s+\*?(\w+)\.(Activities|Workflow|Host)\b" % re.escape(recv), scope)
+         or re.search(r"\b%s\s*:?=\s*&?(\w+)\.(Activities|Workflow|Host)\{" % re.escape(recv), scope))
     return (m.group(1), m.group(2)) if m else (None, None)
 
 
@@ -534,7 +538,7 @@ class GoRegistry:
                 line = text.count("\n", 0, m.start()) + 1
                 recv, fn = m.group(1), m.group(2)
                 where = "%s:%d: %s.%s(...)" % (rel, line, recv, fn)
-                if fn == "RegisterWorkflow":
+                if fn == "RegisterWorkflow" and recv in GO_PACKAGES:
                     key = (recv, "workflow")
                 else:
                     pkg, typ = worker_receiver_package(text, m.start(), recv)
@@ -542,7 +546,7 @@ class GoRegistry:
                         problems.append("workflow registry: %s: cannot tell the receiver's type; register through "
                                         "a function the handbook build parses" % where)
                         continue
-                    key = (pkg, "workflow" if typ == "Workflow" else "activity")
+                    key = (pkg, "workflow" if typ == "Workflow" or fn == "RegisterWorkflow" else "activity")
                 if key not in known:
                     problems.append("workflow registry: %s is not one of the Register functions the handbook build "
                                     "parses (GO_REGISTER_FUNCS)" % where)

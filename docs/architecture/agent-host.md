@@ -66,6 +66,32 @@ every history. Run them again at each upgrade ([pins.md](../pins.md)).
 The tools are activities of our own. The add-on's `ActivityAsTool` isn't used,
 because the arguments must come from the stored turn and not from ADK.
 
+## Who starts it
+
+The interpreter does, and then waits:
+[workflow-interpreter.md](workflow-interpreter.md#an-ai-step-adr-012-e4-adr-012-a3).
+It takes the outcome from `agent_run`, never from the child's result.
+
+## A suspended tenant
+
+Every activity of the agent but `Finish` is refused for a suspended tenant
+(ADR-016 D6). The host's interceptor then waits with `await_tenant_active` and
+runs the same activity again, so ADK sees neither. A stop still ends the run
+meanwhile.
+
+## The worker
+
+`nava-worker` runs the agents of a pin on a worker of their own
+(`cmd/nava-worker/agents.go`).
+
+- **The off switch** is `NAVA_AGENT_PINS_OFF`, read when the process starts. The
+  runbook is the handbook page "Switch off agents".
+- **Only what we use is registered.** The add-on also brings an activity that
+  calls MCP servers. It is left out.
+- **The release** is in the Temporal identity of every worker,
+  `nava-worker/r<release>@<pid>@<host>`. `workerguard.WorkerReleaseOf` reads it.
+  Release 1 is the first that knows AI steps.
+
 ## Versions
 
 A run finishes on the versions it started on. They are in the task queue's name

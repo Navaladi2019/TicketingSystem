@@ -18,6 +18,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
 
 const (
@@ -27,8 +28,11 @@ const (
 	TaskQueue = workerguard.AgentTaskQueue
 )
 
-// The activities. The model's is googleadk.InvokeModelActivityName.
+// The activities.
 const (
+	// InvokeModelActivity is the add-on's name: googleadk.InvokeModelActivityName.
+	InvokeModelActivity = "googleadk.InvokeModel"
+
 	PrepareActivity   = "nava.agent.Prepare"
 	ReadActivity      = "nava.agent.Read"
 	ProposeActivity   = "nava.agent.Propose"
@@ -48,6 +52,7 @@ const maxHistory = 2000
 type Host struct {
 	Turns agent.Turns
 	Calls agent.Calls
+	addon *googleadk.Activities
 
 	// maxHistory replaces the constant in tests.
 	maxHistory int
@@ -64,23 +69,30 @@ func New(turns agent.Turns, gate agent.Gate) (*Host, error) {
 	case turns.Pin != Pin:
 		return nil, errors.New("adkhost: runs of another pin")
 	}
-	return &Host{Turns: turns, Calls: agent.Calls{Runs: turns.Runs, Gate: gate, Tools: turns.Tools}, maxHistory: maxHistory}, nil
+	h := &Host{Turns: turns, Calls: agent.Calls{Runs: turns.Runs, Gate: gate, Tools: turns.Tools}, maxHistory: maxHistory}
+	var err error
+	h.addon, err = googleadk.NewActivities(googleadk.Config{Models: map[string]googleadk.ModelFactory{modelName: h.model}})
+	return h, err
 }
 
-// Register puts the workflow and its activities on w, a worker of TaskQueue.
-func (h *Host) Register(w worker.Registry) error {
-	acts, err := googleadk.NewActivities(googleadk.Config{Models: map[string]googleadk.ModelFactory{modelName: h.model}})
-	if err != nil {
-		return err
-	}
-	acts.Register(w)
+// RegisterWorkflow puts nava.agent on w, a worker of TaskQueue.
+func (h *Host) RegisterWorkflow(w worker.WorkflowRegistry) {
 	w.RegisterWorkflowWithOptions(h.Agent, workflow.RegisterOptions{Name: workerguard.AgentWorkflowType})
-	for name, fn := range map[string]any{
-		PrepareActivity: h.prepare, ReadActivity: h.read, ProposeActivity: h.propose, ApplyActivity: h.apply,
-		DecisionsActivity: h.decisions, ExpireActivity: h.expire, AnswerActivity: h.answer, FinishActivity: h.finish,
-		LeftActivity: h.left,
-	} {
-		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
-	}
-	return nil
+}
+
+// Register puts the activities on w, a worker of TaskQueue. Of the add-on's own
+// it takes the model call only: another one calls MCP servers.
+func (h *Host) Register(w worker.ActivityRegistry) {
+	wait := interp.Activities{Tenants: workerguard.TenantStates{Pool: h.Turns.Pool}}
+	w.RegisterActivityWithOptions(h.addon.InvokeModel, activity.RegisterOptions{Name: InvokeModelActivity})
+	w.RegisterActivityWithOptions(h.prepare, activity.RegisterOptions{Name: PrepareActivity})
+	w.RegisterActivityWithOptions(h.read, activity.RegisterOptions{Name: ReadActivity})
+	w.RegisterActivityWithOptions(h.propose, activity.RegisterOptions{Name: ProposeActivity})
+	w.RegisterActivityWithOptions(h.apply, activity.RegisterOptions{Name: ApplyActivity})
+	w.RegisterActivityWithOptions(h.decisions, activity.RegisterOptions{Name: DecisionsActivity})
+	w.RegisterActivityWithOptions(h.expire, activity.RegisterOptions{Name: ExpireActivity})
+	w.RegisterActivityWithOptions(h.answer, activity.RegisterOptions{Name: AnswerActivity})
+	w.RegisterActivityWithOptions(h.finish, activity.RegisterOptions{Name: FinishActivity})
+	w.RegisterActivityWithOptions(h.left, activity.RegisterOptions{Name: LeftActivity})
+	w.RegisterActivityWithOptions(wait.AwaitTenantActive, activity.RegisterOptions{Name: interp.AwaitTenantActiveActivity})
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/claimcheck"
 	"github.com/Navaladi2019/TicketingSystem/internal/workerguard"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
 
 // Interceptor is the innermost interceptor of a worker that runs nava.agent
@@ -21,6 +22,13 @@ type Interceptor struct {
 	interceptor.WorkerInterceptorBase
 	Converter *claimcheck.Converter
 	Pool      *pgxpool.Pool
+}
+
+// exempt are the activities that run for a suspended tenant (ADR-016 D6): the
+// end of a run, and the wait itself. Every other one is held. They are declared
+// in interp.ActivityHolds too.
+func exempt(activity string) bool {
+	return activity == FinishActivity || activity == interp.AwaitTenantActiveActivity
 }
 
 // InterceptActivity implements interceptor.WorkerInterceptor.
@@ -42,10 +50,23 @@ func (a *activityInbound) ExecuteActivity(ctx context.Context, in *interceptor.E
 	if info.WorkflowType == nil || info.WorkflowType.Name != workerguard.AgentWorkflowType {
 		return a.Next.ExecuteActivity(ctx, in)
 	}
+	run, err := workerguard.AgentRunOf(info.WorkflowExecution.ID)
+	if err != nil {
+		return nil, err
+	}
 	// Finish finds the ended run itself: its first answer may have been lost.
 	if info.ActivityType.Name != FinishActivity {
-		if err := a.i.refuseEnded(ctx, info.WorkflowExecution.ID); err != nil {
+		if err := a.i.refuseEnded(ctx, run); err != nil {
 			return nil, err
+		}
+	}
+	if !exempt(info.ActivityType.Name) {
+		state, err := workerguard.TenantStates{Pool: a.i.Pool}.State(ctx, run.Tenant)
+		if err != nil {
+			return nil, err
+		}
+		if state == interp.TenantSuspendedState {
+			return nil, workerguard.TenantSuspended()
 		}
 	}
 	out, err := a.Next.ExecuteActivity(ctx, in)
@@ -58,13 +79,9 @@ func (a *activityInbound) ExecuteActivity(ctx context.Context, in *interceptor.E
 	return a.i.Converter.EncodeInActivity(ctx, out)
 }
 
-func (i *Interceptor) refuseEnded(ctx context.Context, workflowID string) error {
-	run, err := workerguard.AgentRunOf(workflowID)
-	if err != nil {
-		return err
-	}
+func (i *Interceptor) refuseEnded(ctx context.Context, run workerguard.AgentRun) error {
 	var state claimcheck.RunState
-	err = workerguard.InTenantTx(ctx, i.Pool, func(tx pgx.Tx) error {
+	err := workerguard.InTenantTx(ctx, i.Pool, func(tx pgx.Tx) (err error) {
 		state, err = claimcheck.ReadRunState(ctx, tx, run, false)
 		return err
 	})
@@ -130,13 +147,34 @@ func (o *workflowOutbound) ExecuteActivity(ctx workflow.Context, name string, ar
 		s.SetError(workerguard.RunClosed())
 		return f
 	}
-	f := o.Next.ExecuteActivity(ctx, name, args...)
+	out, set := workflow.NewFuture(ctx)
 	workflow.Go(ctx, func(ctx workflow.Context) {
-		if workerguard.IsRunClosed(f.Get(ctx, nil)) {
+		f := o.Next.ExecuteActivity(ctx, name, args...)
+		err := f.Get(ctx, nil)
+		// A refused activity did nothing. It runs again once the tenant is active,
+		// as the interpreter's do, and ADK sees neither.
+		for workerguard.IsTenantSuspended(err) {
+			if err = o.awaitTenantActive(ctx); err != nil {
+				break
+			}
+			f = o.Next.ExecuteActivity(ctx, name, args...)
+			err = f.Get(ctx, nil)
+		}
+		if workerguard.IsRunClosed(err) {
 			o.h.EndRun()
 		}
+		if err != nil {
+			set.SetError(err)
+			return
+		}
+		set.Chain(f)
 	})
-	return f
+	return out
+}
+
+func (o *workflowOutbound) awaitTenantActive(ctx workflow.Context) error {
+	ctx = workflow.WithActivityOptions(ctx, interp.AwaitTenantActiveOptions())
+	return o.Next.ExecuteActivity(ctx, interp.AwaitTenantActiveActivity).Get(ctx, nil)
 }
 
 func (o *workflowOutbound) SideEffect(ctx workflow.Context, f func(workflow.Context) any) converter.EncodedValue {

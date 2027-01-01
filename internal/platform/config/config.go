@@ -34,6 +34,10 @@ type Config struct {
 	// this installation offers for AI (D-13-21). nava-core and nava-worker read
 	// the same file. Empty: none.
 	AIConfigFile string
+	// AgentPinsOff is NAVA_AGENT_PINS_OFF, comma-separated: the versions of the
+	// agent host that nava-worker doesn't run (ADR-012-E4 E4-6). Their agents and
+	// new AI steps wait. Empty: none is off.
+	AgentPinsOff []string
 	// Dev is true when NAVA_ENV is exactly "dev": the one switch that admits
 	// http://localhost origins for an embedding client (ADR-007 D13). Any
 	// other value, or none, is production.
@@ -221,6 +225,7 @@ func Load(lookup LookupFunc) (Config, error) {
 	cfg.CategoriesEnabled = r.strictBool("NAVA_CATEGORIES_ENABLED")
 	cfg.PortalNewCodesPerDay = r.posInt("NAVA_PORTAL_NEW_CODES_PER_DAY", DefaultPortalNewCodesPerDay)
 	cfg.AIConfigFile = r.str("NAVA_AI_CONFIG_FILE")
+	cfg.AgentPinsOff = r.list("NAVA_AGENT_PINS_OFF")
 	cfg.Secrets = Secrets{
 		InboundPublicFile:     r.str("NAVA_SECRETS_INBOUND_PUBLIC_FILE"),
 		OutboundPublicFile:    r.str("NAVA_SECRETS_OUTBOUND_PUBLIC_FILE"),
@@ -411,6 +416,23 @@ func (r *reader) clientIDList(key string) []string {
 		}
 		if s == "" || len(s) > 255 || slices.Contains(out, s) {
 			r.errs = append(r.errs, fmt.Errorf("%s: want comma-separated, unique, non-empty client ids", key))
+			return nil
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// list reads a comma-separated list. An empty entry is an error.
+func (r *reader) list(key string) []string {
+	v := strings.TrimSpace(r.str(key))
+	if v == "" {
+		return nil
+	}
+	var out []string
+	for s := range strings.SplitSeq(v, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			r.errs = append(r.errs, fmt.Errorf("%s: want a comma-separated list with no empty entry", key))
 			return nil
 		}
 		out = append(out, s)

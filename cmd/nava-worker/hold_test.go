@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent/adkhost"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/seal"
 	"github.com/Navaladi2019/TicketingSystem/internal/datesweep"
 	"github.com/Navaladi2019/TicketingSystem/internal/fieldindex/backfill"
@@ -19,17 +20,23 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/workflow/interp"
 )
 
-// registeredActivities is every activity name nava-worker registers, on both
-// of its queues.
-func registeredActivities() []string {
-	w, bw := &recordingRegistry{}, &recordingRegistry{}
-	registerAll(w, bw, registrations{
-		refs: &workerguard.Activities{}, seal: &seal.Activities{}, dateSweep: &datesweep.Activities{},
+// allRegistrations has everything the process can register, with no database.
+func allRegistrations() registrations {
+	return registrations{
+		agents: &adkhost.Host{},
+		refs:   &workerguard.Activities{}, seal: &seal.Activities{}, dateSweep: &datesweep.Activities{},
 		runCheck: &runcheck.Activities{},
 		fields:   &backfill.Activities{}, interp: &interp.Activities{}, schema: &schemabackfill.Activities{},
 		schemaWorkflow: &schemabackfill.Workflow{},
-	}, true)
-	return append(w.activities, bw.activities...)
+	}
+}
+
+// registeredActivities is every activity name nava-worker registers, on all of
+// its queues.
+func registeredActivities() []string {
+	w, bw, aw := &recordingRegistry{}, &recordingRegistry{}, &recordingRegistry{}
+	registerAll(w, bw, aw, allRegistrations(), true)
+	return slices.Concat(w.activities, bw.activities, aw.activities)
 }
 
 // holdProblems compares the registered names with the declarations.
@@ -73,6 +80,7 @@ func TestEveryActivityIsHeldOrExempt(t *testing.T) {
 		}
 	}
 	slices.Sort(held)
+	held = slices.DeleteFunc(held, func(name string) bool { return !strings.HasPrefix(name, interp.WorkflowType) })
 	if want := []string{interp.ApplyStepActivity, interp.NextStepActivity, interp.StartAgentActivity}; !slices.Equal(held, want) {
 		t.Errorf("held %v, want %v", held, want)
 	}

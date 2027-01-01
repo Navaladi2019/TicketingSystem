@@ -361,7 +361,7 @@ func TestHeldActivitiesCheckFirst(t *testing.T) {
 	}
 	n := 0
 	for name, hold := range interp.ActivityHolds() {
-		if hold != interp.Held {
+		if hold != interp.Held || !strings.HasPrefix(name, interp.WorkflowType) {
 			continue
 		}
 		n++

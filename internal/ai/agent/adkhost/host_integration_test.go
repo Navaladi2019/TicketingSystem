@@ -336,9 +336,8 @@ func (r *rig) work(s step) {
 	r.host.parallelTools = s.parallel
 	wo := claimcheck.WorkerOptions(worker.Options{WorkerStopTimeout: time.Second}, guard, &Interceptor{Converter: conv, Pool: r.Worker})
 	w := worker.New(c, "tq", wo)
-	if err := r.host.Register(w); err != nil {
-		t.Fatal(err)
-	}
+	r.host.RegisterWorkflow(w)
+	r.host.Register(w)
 	registerOther(w)
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
@@ -474,9 +473,7 @@ func (r *rig) replay(h *historypb.History) error {
 	if err != nil {
 		return err
 	}
-	if err := r.host.Register(replayRegistry{rp}); err != nil {
-		return err
-	}
+	r.host.RegisterWorkflow(rp)
 	return rp.ReplayWorkflowHistoryWithOptions(tlog.NewStructuredLogger(slog.New(slog.DiscardHandler)), h,
 		worker.ReplayWorkflowHistoryOptions{OriginalExecution: r.execution(h)})
 }
