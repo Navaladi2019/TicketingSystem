@@ -401,7 +401,9 @@ Since S70 administrators write them by API.
 
 [S70](../stories/s70.md) (TICK-1537, [ADR-017-E2](../adr/adr-017-e2.md) E2-2). Each
 change by an administrator writes one entry in the same transaction; a repeat
-that changes nothing writes none (`TestOutsideAccessWritesOneEntryEach`).
+that changes nothing writes none (`TestOutsideAccessWritesOneEntryEach`). Since S72
+staff who replace or cancel a guest's code, and a customer who claims a ticket,
+write one too; it names the person who did it.
 
 | Subject type | Written when | It holds |
 |---|---|---|

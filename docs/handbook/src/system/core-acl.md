@@ -5,8 +5,8 @@ status: delivered
 normative: docs/architecture/record-acl.md
 sources: [docs/architecture/record-acl.md, docs/architecture/access-document-format2.md, internal/authz/acl.go, internal/authz/under.go, internal/authz/policyref.go, internal/authz/shape.go, docs/architecture/access-under-leaf.md, docs/adr/ADR-010-A3-records-driven-region-shape.md, docs/adr/ADR-010-A4-r-count-covering-index.md, docs/adr/ADR-010-A5-filter-driven-region-count.md, docs/quality/acl-perf-region.md, internal/authz/aclstore.go, internal/authz/plan.go, internal/authz/branchbound.go, internal/authz/check.go, internal/authz/document.go, internal/authz/convert.go, internal/authz/registry.go, internal/authz/metrics.go, internal/authz/policycheck.go, internal/authz/publish.go, internal/authz/explain.go, internal/authz/caninternal.go, internal/authz/cantransition.go, docs/adr/ADR-010-A6-transition-rule-op.md, internal/server/access.go, internal/onboard/acl.go, tools/acceptance/acld6/main.go, docs/data/acl-format2-caps.md, internal/authz/writefields.go, internal/authz/upgrade.go, internal/server/capabilities.go, docs/adr/ADR-010-A7-write-field-allow-list.md, internal/authz/classify.go, internal/authz/twoperson.go, internal/authz/changerequest.go, internal/authz/changerequest_read.go, internal/authz/impact.go, internal/server/access_evaluate.go, internal/server/accessrequests.go, docs/data/access-change-request.md, docs/adr/ADR-012-A1-ai-drafted-access-two-person.md, docs/data/acl-tables.md, internal/authz/external.go, internal/server/external_types.go, internal/server/entitytypes_outside.go, internal/server/history_outside.go, internal/metadata/visibleschema.go]
 packages: [internal/authz, internal/server, internal/onboard]
-adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7, ADR-010-E5, ADR-012-A1, ADR-012-E7, ADR-017, ADR-017-E1]
-stories: [S10, S30, S31, S21, S12, S50, S53, S69, S70]
+adrs: [ADR-001, ADR-010, ADR-010-A1, ADR-010-A2, ADR-010-A3, ADR-010-A4, ADR-010-A5, ADR-010-A6, ADR-010-E3, ADR-010-A7, ADR-010-E5, ADR-012-A1, ADR-012-E7, ADR-017, ADR-017-E1, ADR-017-E4]
+stories: [S10, S30, S31, S21, S12, S50, S53, S69, S70, S72]
 invariants: [I5, I1, I8]
 operations: [getEntityTypeAccess, putEntityTypeAccess, explainAccess, getRecord, listRecords, patchRecord, listRecordTransitions, transitionRecord, createRecord, getEntityTypeCapabilities, evaluateEntityTypeAccess, approveAccessChangeRequest]
 tables: [acl_versions, record_shares, entity_definitions, groups, principals, org_units, org_unit_members, org_unit_closure, entity_record_estimates, access_change_request]
@@ -657,7 +657,7 @@ Built by [S72](../stories/s72.md) (TICK-1724, [ADR-017-E4](../adr/adr-017-e4.md)
 
 - **A forgotten method shows less, never more.** Callers built without a session, such as the access explainer's, read the method from `external_identity` (`TestPolicyRefKeepsTheGuestFloor`).
 - **The two conditions are one marked unit.** Moved apart, `created_by` ends up inside the OR of the rules, and the list shows a guest tickets that opening them refuses (`TestGuestFloorListAgreesWithOpening`, in every rule order).
-- **Customers' SQL didn't change** (`TestCustomerSQLGolden`). A tenant's own rules can't name `created_by`.
+- **Customers' SQL didn't change** (`TestCustomerSQLGolden`). A tenant's own rules can't name `created_by` (`TestRulesCannotNameCreatedBy`).
 
 ### Types and fields
 

@@ -491,7 +491,7 @@ another's tickets. An outside user passes these checks in order:
 | Write a field that is not listed | `422 field_not_writable` | `TestExternalUnlistedFieldsAreHiddenAndRefused` |
 | Find out that a type exists but is closed | The same answer as an unknown type | `TestExternalUnlistedTypeAnswersAsUnknown` |
 | Learn a hidden field's name from the type's definition | Not named anywhere in it | `TestExternalEntityTypeNamesNoHiddenField` |
-| Keep reading a ticket after staff gave it to someone else (S72) | 404 for a customer, 401 for a guest | `TestGuestLosesATicketGivenToSomeoneElse` |
+| Keep reading a ticket after staff gave it to someone else (S72) | 404 for a customer, 401 for a guest | `TestExternalFloorHoldsOnEveryWriteAndAfterAMove`, `TestGuestLosesATicketGivenToSomeoneElse` |
 | Learn who the staff are from comments or history | No id; a label instead | `TestExternalCommentsHideStaffIdentity`, `TestExternalHistoryDropsInvisibleEntriesBeforePaging` |
 | Find an old assignee through a renamed field | Hidden | `TestExternalHistoryHidesAnOldVersionsAssignee`, `TestOutsideOldVersionRecordDropsItsOwnPersonFields` |
 | Follow a link to a ticket of a closed type | The link is dropped | `TestExternalHistoryHidesALinkToAHiddenType` |

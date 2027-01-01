@@ -8,7 +8,7 @@
 | TICK-1725 | A guest who already has a ticket always gets 409 `guest_ticket_exists`, before the form is checked. The wait for a second create is at most 2 seconds, then 503 |
 | TICK-1726 | The new code is never stored. A repeated request gets 409 `code_already_issued`, and staff replace the code again |
 | TICK-1726 | Staff can replace and cancel codes while guests are switched off. Cancelling has no screen |
-| TICK-1726 | A claim that moves nothing gives one 404, whatever the reason; the log has the reason |
+| TICK-1726 | A claim that moves nothing gives one 404, whatever the reason; the log has the reason only when the ticket type's rules refused the change |
 | TICK-1727 | A guest starts only by pressing the button, never by opening an address, so a link can't replace a customer's session |
 | TICK-1727 | The page never submits without a code in memory, and checks the session before each save |
 | TICK-1727 | The form stays on screen until a save is answered. A later sign-in waits for a guest start that is still under way, so the later one wins |

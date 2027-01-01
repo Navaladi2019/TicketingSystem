@@ -52,7 +52,7 @@ console. A missing or invalid bundle, or an issuer that is not a plain
 
 [S72](../stories/s72.md), [ADR-017-E4](../adr/adr-017-e4.md).
 
-- **One more query for a guest:** is their ticket still live? If not, this session is deleted and the answer is 401. If the query fails, 503 and the session stays (`TestGuestSessionEndsWithItsTicket`, `TestGuestSessionSurvivesAFailedCheck`). Nobody else pays for it (`TestOnlyAGuestPaysForTheTicketCheck`).
+- **One more query for a guest who has raised their ticket:** is it still live? If not, this session is deleted and the answer is 401. If the query fails, 503 and the session stays (`TestGuestSessionEndsWithItsTicket`, `TestGuestSessionSurvivesAFailedCheck`). Nobody else pays for it (`TestOnlyAGuestPaysForTheTicketCheck`).
 - **One ticket each.** `createRecord` marks the guest as used in the ticket's own transaction. A second create is 409 `guest_ticket_exists`.
 - **`getMe` tells a guest which ticket is theirs,** in `guest_ticket`. For everyone else the member is absent.
 - **Three operations change a code:** `reissueGuestCode` and `revokeGuestCode` for staff who may write the ticket, `claimGuestTicket` for a signed-in customer ([the rules](../../../architecture/guest-tickets.md#replace-cancel-and-claim)).
