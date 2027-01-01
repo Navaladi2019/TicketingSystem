@@ -24,6 +24,8 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 
 > **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). The actions document gets a part `approvals`: which states need approval, and by which teams. Changing it through a host application is refused.
 
+> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). A3-2, A3-4: the actions document gets a part `moves`: who may make a move, or that it is closed. A `closed` rule may name a move that the type does not have yet. Changing `moves` through a host application is refused.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 
 **What changes:** an administrator opens one kind of record, such as "incident", and edits two things there: its named actions, such as "assign to team", and its routing rules, which decide which team or person gets a new record. The plan for one shared document about the whole business is dropped. Three gaps in that plan are closed too: an action could pass a condition on a field the person can't see, nothing checked that a chosen person is in the chosen team, and an AI could start a chain of automatic steps without a person's approval.

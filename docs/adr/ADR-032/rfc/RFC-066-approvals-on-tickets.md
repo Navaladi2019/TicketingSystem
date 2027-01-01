@@ -13,7 +13,7 @@ author: Solution Architect
 
 > **Invariants are missing.** The project description is empty, so the eight invariants I should check against aren't there, and that check is **incomplete**. I checked against [ADR-001](https://github.com/Navaladi2019/TicketingSystem/blob/main/docs/adr/ADR-001-platform-blueprint.md) I1 to I9 instead (section 9).
 >
-> **Final text.** It became [ADR-032](../../ADR-032-approvals-on-tickets.md). The ADR wins where the two differ; this text is binding for the details the ADR leaves out. Earlier versions: [`rev-0`](rev-0/RFC-066-approvals-on-tickets.md), [`rev-1`](rev-1/RFC-066-approvals-on-tickets.md), [`rev-2`](rev-2/RFC-066-approvals-on-tickets.md) (accepted, not merged), [`rev-3`](rev-3/RFC-066-approvals-on-tickets.md) (the workflow builder; withdrawn for [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684)). Section 17 lists what changed after rev 1, section 19 what changed since rev 2, section 20 what changed after the last check.
+> **Final text.** It became [ADR-032](../../ADR-032-approvals-on-tickets.md). The ADR wins where the two differ; this text is binding for the details the ADR leaves out. Earlier versions: [`rev-0`](rev-0/RFC-066-approvals-on-tickets.md), [`rev-1`](rev-1/RFC-066-approvals-on-tickets.md), [`rev-2`](rev-2/RFC-066-approvals-on-tickets.md) (accepted, not merged), [`rev-3`](rev-3/RFC-066-approvals-on-tickets.md) (the workflow builder; withdrawn for [ADR-034](../../ADR-034-one-main-workflow-per-record-type.md)). Section 17 lists what changed after rev 1, section 19 what changed since rev 2, section 20 what changed after the last check.
 
 **What changes:** an administrator can say that a kind of ticket needs approval before it enters a certain state, and which teams must approve. Nobody and nothing can move the ticket there without it. When the last approver says yes, the ticket moves by itself.
 **Why:** companies need approvals for requests, purchases and loans. Today a workflow can only wait for an event called "approve" that nothing ever sends.
@@ -77,7 +77,7 @@ All callers that write tickets go through `Pipeline.Write`: create, edit, transi
 | **D10 · how approvers find out** | A list in the console, "Waiting for my approval", with a count in the menu, and a card on the ticket. No message is sent. | Waiting for the notification product |
 | **D11 · the database refuses too** | A trigger on `records` refuses a change into a state listed in `approval_guard`, unless the approved request is there. Ships in release 1. Details below. | An old or rolled-back service letting the move through |
 | **D12 · asking again is one sequence** | Replace the old request, keep its people, its run and its signal, and wake the run. Section 6. | A run that waits for a request that no longer exists. Losing an excluded person |
-| **D13 to D15** | Withdrawn: [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684) and rev 3, section 18. | |
+| **D13 to D15** | Withdrawn: [ADR-034](../../ADR-034-one-main-workflow-per-record-type.md) and rev 3, section 18. | |
 | **D16 · who gets asked** | Section 18. | One person with all the approvals |
 | **D17 · missing isn't empty** | Section 8. | An unrelated publish that removes every rule |
 | **D18 · a changed ticket says so** | Section 8. | Someone acting on an approval that was given for other content |

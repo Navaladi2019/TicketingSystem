@@ -24,11 +24,17 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 )
 
-// installed adds an installation of kind "app" or "agent" to tenant A, with
-// its account, and returns the account's id. The replica role skips the audit
-// entry that the product writes with an installation, and the trigger that sets
-// records_ever.
+// installed adds an installation to tenant A, as install does.
 func (e apiEnv) installed(t *testing.T, kind string) uuid.UUID {
+	t.Helper()
+	return e.install(t, e.a, kind)
+}
+
+// install adds an installation of kind "app" or "agent" to tn, with its
+// account, and returns the id of both. The replica role skips the audit entry
+// that the product writes with an installation, and the trigger that sets
+// records_ever.
+func (e *etEnv) install(t *testing.T, tn etTenant, kind string) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
 	scopes := map[string]string{"app": "{number_format:read}", "agent": "{entity_type:read,records:read}"}[kind]
@@ -36,11 +42,11 @@ func (e apiEnv) installed(t *testing.T, kind string) uuid.UUID {
 		if _, err := tx.Exec(t.Context(), "SET LOCAL session_replication_role = replica"); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, kind, enabled, display_name, synced_at) VALUES ($1, $2, 'app', true, 'App', now())", e.a.id, id); err != nil {
+		if _, err := tx.Exec(t.Context(), "INSERT INTO principals (tenant_id, id, kind, enabled, display_name, synced_at) VALUES ($1, $2, 'app', true, 'App', now())", tn.id, id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), "INSERT INTO app_installation (tenant_id, id, principal_id, kind, "+kind+"_key, display_name, scopes, records_ever, installed_by) VALUES ($1, $2, $2, $3, 'triage', 'App', $4::text::text[], $3 = 'agent', $5)",
-			e.a.id, id, kind, scopes, e.a.admin.PrincipalID)
+			tn.id, id, kind, scopes, tn.admin.PrincipalID)
 		return err
 	})
 	if err != nil {

@@ -23,6 +23,8 @@ deciders: Solution Architect (author); Technical Architect (round 1 CHANGES; rou
 
 > **Amended by [ADR-029](ADR-029-support-access.md)** (2026-12-26). R2 gains the subject types `support_grant` and `support_session` and the source `support`. R12: `nava_onboard` gains policies on `audit_log` for those two subjects only.
 
+> **Amended by [ADR-033](ADR-033-ticket-attachments.md)** (ACCEPTED, 2027-01-01; not built yet). R2 gains the subject type `attachment`. The action `read` is also used for downloads of files.
+
 ## Decision
 
 1. **One log.** A single append-only table, `audit_log`, holds three domains: `record`, `config` and `audit` (exports, erasures, reseeds).
