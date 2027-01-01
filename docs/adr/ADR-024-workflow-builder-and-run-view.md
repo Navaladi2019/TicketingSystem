@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I9 is amended (D9), the others hold.
 
+> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). D2: the canvas also draws the states and moves of a kind of ticket. Lines that go back must no longer run through boxes.
+
 > **Erratum [ADR-024-E1](ADR-024-E1-stop-ends-agent-run.md) (ACCEPTED 2026-12-26).** D11: a stop also ends the open `agent_run` rows of the stopped run, with a new right for `nava_app`, and `closed_at` must be the current time in both policies. D7: a run whose saved step is an `end` step is closed as `completed`, even if Temporal says it failed.
 
 > **Amended by [ADR-024-A1](ADR-024-A1-workflow-step-calls-an-app.md)** (ACCEPTED 2026-12-26): a new step type, `run_app`, starts an installed app and waits for it. D6: one more fence rule, for a walk that books its own first step. D9: a retry never repeats what the app may have done. D11: a stop also closes the run's app execution. D15: the interpreter gets a fourth port, `AppCalls`.
