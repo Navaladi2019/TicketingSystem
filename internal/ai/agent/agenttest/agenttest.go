@@ -26,13 +26,6 @@ type Tools struct {
 	mu      sync.Mutex
 	outputs []agent.ModelOutput
 	calls   []agent.ToolCall
-	applied map[key]bool
-}
-
-// key is one call of one run.
-type key struct {
-	run agent.RunRef
-	no  int
 }
 
 var (
@@ -71,7 +64,7 @@ func (t *Tools) Tools(context.Context, agent.RunRef) ([]model.ToolSpec, error) {
 
 // Call returns Result. If it is not set, a reading tool has answered and a
 // proposal is applied.
-func (t *Tools) Call(_ context.Context, run agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
+func (t *Tools) Call(_ context.Context, _ agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.calls = append(t.calls, call)
@@ -82,12 +75,6 @@ func (t *Tools) Call(_ context.Context, run agent.RunRef, call agent.ToolCall) (
 		res = agent.ToolResult{Status: agent.ToolAnswered, Content: json.RawMessage(`{"status":"answered"}`)}
 	default:
 		res = agent.ToolResult{Status: agent.ToolApplied, Content: json.RawMessage(`{"status":"applied"}`)}
-	}
-	if res.Status == agent.ToolApplied {
-		if t.applied == nil {
-			t.applied = map[key]bool{}
-		}
-		t.applied[key{run, call.No}] = true
 	}
 	return res, nil
 }
@@ -104,11 +91,4 @@ func (t *Tools) Calls() []agent.ToolCall {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return append([]agent.ToolCall(nil), t.calls...)
-}
-
-// Applied is how many different actions ran.
-func (t *Tools) Applied() int {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return len(t.applied)
 }

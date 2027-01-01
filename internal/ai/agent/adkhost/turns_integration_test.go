@@ -87,6 +87,8 @@ func TestLimitsAndFailures(t *testing.T) {
 		"two equal calls":            {step{}, []fake.Step{same("x"), same("y"), says("ok")}, ""},
 		"another call in between":    {step{}, []fake.Step{same("x"), same("y"), read("a"), again, says("ok")}, ""},
 		"a call id twice":            {step{}, []fake.Step{read("a"), read("a")}, agent.FailSchema},
+		"an empty answer":            {step{}, []fake.Step{{}}, agent.FailNoAnswer},
+		"a tool in the final answer": {step{schema: `{"type":"object"}`}, []fake.Step{says("done"), read("a")}, agent.FailSchema},
 		"no actions":                 {step{none: true}, nil, agent.FailNoActions},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -534,6 +536,18 @@ func TestReadStatus(t *testing.T) {
 				t.Errorf("failed with %q after %d requests", r.failure(), r.wire.count())
 			}
 		})
+	}
+}
+
+// The reply has ended the run with its first call: the second isn't run.
+func TestFailedCallEndsTheReply(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	r := newRig(t, db, step{}, calls(call("a", "get_subject"), call("b", "get_subject")))
+	r.tools.read = agent.ToolFailed
+	r.start().ended(workerguard.ExitOnError, 0)
+	if got := r.toolsInTurn(); !slices.Equal(got, []string{ReadActivity}) {
+		t.Errorf("tools ran as %v, want one read", got)
 	}
 }
 

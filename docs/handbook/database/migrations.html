@@ -1570,42 +1570,42 @@ comment.</p>
 <td><code>20261230020000</code></td>
 <td><code>20261230020000_workflow_ref_stop_starters.sql</code></td>
 <td>TICK-1957 (ADR-024 D7, D8, D11; ADR-024-E1 E1-5): three columns on workflow_ref, and the API's right to stop a run.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1677, TICK-1957, PR #1635 (2026-12-31)</td>
 <td><code>workflow_ref_starters_check</code> NOT VALID, validated in <code>20261230020200</code></td>
 </tr>
 <tr>
 <td><code>20261230020100</code></td>
 <td><code>20261230020100_workflow_walk_log.sql</code></td>
 <td>TICK-1957 (ADR-024 D6, "Storage"): workflow_walk_log, how a run got to where it is.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1677, TICK-1957, PR #1635 (2026-12-31)</td>
 <td>-</td>
 </tr>
 <tr>
 <td><code>20261230020200</code></td>
 <td><code>20261230020200_workflow_ref_starters_validate.sql</code></td>
 <td>TICK-1957: validates 20261230020000's CHECK in a transaction of its own.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1677, TICK-1957, PR #1635 (2026-12-31)</td>
 <td>VALIDATE <code>workflow_ref_starters_check</code> (added in <code>20261230020000</code>)</td>
 </tr>
 <tr>
 <td><code>20261230020300</code></td>
 <td><code>20261230020300_run_check_rollout.sql</code></td>
 <td>TICK-1946 (ADR-024 D7): the first hourly check of tenants that already have workflows.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1677, TICK-1946, PR #1635 (2026-12-31)</td>
 <td>-</td>
 </tr>
 <tr>
 <td><code>20261230030000</code></td>
 <td><code>20261230030000_workflow_run_stop_audit_checks.sql</code></td>
 <td>TICK-1958 (S89 P24-05; ADR-024 D11), 1 of 2: the audit values of the stop of a workflow run: subject type workflow_run (subject_id is the run's id) with action stop.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1677, TICK-1958, PR #1635 (2026-12-31)</td>
 <td><code>audit_log_action_check</code> NOT VALID, validated in <code>20261115090100</code>; <code>audit_log_subject_type_check</code> NOT VALID, validated in <code>20261109130100</code></td>
 </tr>
 <tr>
 <td><code>20261230030100</code></td>
 <td><code>20261230030100_workflow_run_stop_audit_checks_validate.sql</code></td>
 <td>TICK-1958 (S89 P24-05), 2 of 2: validates the two CHECKs on audit_log that 20261230030000 added, in a transaction of its own.</td>
-<td>in progress (not on main)</td>
+<td>TICK-1677, TICK-1958, PR #1635 (2026-12-31)</td>
 <td>VALIDATE <code>audit_log_action_check</code> (added in <code>20261115090000</code>); VALIDATE <code>audit_log_subject_type_check</code> (added in <code>20261109130000</code>)</td>
 </tr>
 <tr>
@@ -1691,6 +1691,20 @@ comment.</p>
 <td>TICK-1969 (ADR-024-E4 E4-7): the open retried runs of one definition.</td>
 <td>in progress (not on main)</td>
 <td>CREATE INDEX CONCURRENTLY</td>
+</tr>
+<tr>
+<td><code>20261231030000</code></td>
+<td><code>20261231030000_agent_run_offered_actions.sql</code></td>
+<td>TICK-1354 (S38 P13-16; ADR-012-A3 "What counts as a change"): the actions an agent's run may propose, asked for once before the first model call.</td>
+<td>in progress (not on main)</td>
+<td><code>agent_run_offered_check</code> NOT VALID, validated in <code>20261231030100</code></td>
+</tr>
+<tr>
+<td><code>20261231030100</code></td>
+<td><code>20261231030100_agent_run_offered_actions_validate.sql</code></td>
+<td>TICK-1354 (S38 P13-16): validates 20261231030000's CHECK in a transaction of its own.</td>
+<td>in progress (not on main)</td>
+<td>VALIDATE <code>agent_run_offered_check</code> (added in <code>20261231030000</code>)</td>
 </tr>
 </tbody>
 </table>

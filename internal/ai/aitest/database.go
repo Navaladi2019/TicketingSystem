@@ -51,8 +51,8 @@ type Database struct {
 	name   string
 }
 
-// Pool connects as role.
-func (d *Database) Pool(role string) *pgxpool.Pool {
+// Pool connects as role. change can change the pool's settings.
+func (d *Database) Pool(role string, change ...func(*pgxpool.Config)) *pgxpool.Pool {
 	d.T.Helper()
 	cfg, err := pgxpool.ParseConfig(os.Getenv("NAVA_TEST_PG_URL"))
 	if err != nil {
@@ -61,6 +61,9 @@ func (d *Database) Pool(role string) *pgxpool.Pool {
 	cfg.ConnConfig.User, cfg.ConnConfig.Database = role, d.name
 	cfg.ConnConfig.Password, _ = testPassword(role)
 	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec // as the worker's, behind PgBouncer
+	for _, f := range change {
+		f(cfg)
+	}
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {
 		d.T.Fatal(err)

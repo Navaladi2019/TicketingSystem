@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -27,10 +28,12 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/googleadk"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent/agenttest"
@@ -62,12 +65,46 @@ type tools struct {
 	read   agent.ToolStatus
 	forget int // the first calls of a proposal report success and write nothing
 	pool   *pgxpool.Pool
+	// flaky: the first call of each kind is a fault, whose text holds the secret.
+	flaky  bool
+	failed sync.Map
+}
+
+func (t *tools) fault(kind string) error {
+	if _, again := t.failed.LoadOrStore(kind, true); again || !t.flaky {
+		return nil
+	}
+	return errors.New(kind + ": " + secretText)
+}
+
+func (t *tools) Check(ctx context.Context, run agent.RunRef, out agent.ModelOutput) (agent.Verdict, error) {
+	if err := t.fault("check"); err != nil {
+		return agent.Verdict{}, err
+	}
+	return t.double.Check(ctx, run, out)
+}
+
+func (t *tools) Offered(ctx context.Context, run agent.RunRef) ([]string, bool, error) {
+	if err := t.fault("offered"); err != nil {
+		return nil, false, err
+	}
+	return t.double.Offered(ctx, run)
+}
+
+func (t *tools) Tools(ctx context.Context, run agent.RunRef) ([]model.ToolSpec, error) {
+	if err := t.fault("tools"); err != nil {
+		return nil, err
+	}
+	return t.double.Tools(ctx, run)
 }
 
 const applySQL = `UPDATE agent_action a SET status = 'applied' WHERE a.tenant_id = $1 AND a.run_id = $2 AND a.call_no = $3 AND a.status = 'staged'
 AND (a.policy = 'auto' OR EXISTS (SELECT 1 FROM ai_suggestion s WHERE s.tenant_id = a.tenant_id AND s.run_id = a.run_id AND s.call_no = a.call_no AND s.status = 'accepted'))`
 
 func (t *tools) Call(ctx context.Context, run agent.RunRef, call agent.ToolCall) (agent.ToolResult, error) {
+	if err := t.fault(call.Name); err != nil {
+		return agent.ToolResult{}, err
+	}
 	if !strings.HasPrefix(call.Name, agent.ProposePrefix) {
 		if t.reading != nil {
 			t.reading()
@@ -302,11 +339,23 @@ func (r *rig) work(s step) {
 	if err := r.host.Register(w); err != nil {
 		t.Fatal(err)
 	}
+	registerOther(w)
 	if err := w.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { w.Stop(); c.Close() })
 	r.opts = worker.WorkflowReplayerOptions{DataConverter: o.DataConverter, FailureConverter: o.FailureConverter, ContextPropagators: o.ContextPropagators, Interceptors: wo.Interceptors}
+}
+
+// otherWorkflow is one that isn't an agent, on the same worker.
+const otherWorkflow = "test.other"
+
+func registerOther(w worker.Registry) {
+	w.RegisterActivityWithOptions(func(context.Context) error { return nil }, activity.RegisterOptions{Name: otherWorkflow})
+	w.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
+		ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+		return workflow.ExecuteActivity(ctx, otherWorkflow).Get(ctx, nil)
+	}, workflow.RegisterOptions{Name: otherWorkflow})
 }
 
 func (r *rig) id() string {
