@@ -7,7 +7,7 @@ date: 2027-01-01
 issue: TICK-2007
 rfc: "RFC-070 rev 1 (docs/adr/ADR-034/rfc/RFC-070-main-workflow.md; first version in rfc/rev-0/)"
 supersedes: none
-amends: "ADR-010-A6 (A6-4, A6-5); ADR-019 D10; ADR-019-A3 (A3-2, A3-4: new part `moves`); ADR-024 D2; ADR-022 (one more table). ADR-032 D13 and D14 (PROPOSED, PR #1675): replaced by D12 here"
+amends: "ADR-010-A6 (A6-4, A6-5); ADR-019 D10; ADR-019-A3 (A3-2, A3-4: new part `moves`); ADR-024 D2; ADR-022 (one more table). ADR-032 D13 and D14, which its accepted text (PR #1675) has withdrawn: replaced by D12 here"
 evidence: "docs/adr/ADR-034/spikes/ (PostgreSQL 16.10; layout code of the workflow builder); docs/adr/ADR-034/critique/"
 deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer, UX Design Lead (round 1 CHANGES, re-check APPROVE); Technical Architect (re-check APPROVE); Postgres & Data Modeling Specialist (round 1 APPROVE); CTO (rulings after round 1 and after the re-check, and check of this text); verdict by the Solution Architect after the comprehension check"
 ---
@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer, UX De
 **Codes used below**
 - **Box** = a state. **Arrow** = an allowed move from one state to another. **Record type** = a kind of ticket. **Drawing** = the picture of its boxes and arrows.
 - **Type version** = the published description of a record type: fields, states and arrows. **Access rules** = who may read and write a ticket ([ADR-010](ADR-010-composable-access-rules.md)). **Actions document** = one JSON document per record type with its named actions (buttons that change a ticket in a set way), its routing rules (which team gets a ticket) and, with ADR-032, its approval rules ([ADR-019-A3](ADR-019-A3-actions-on-the-record-type.md)).
-- **Pipeline** = `internal/records/pipeline`, the one piece of code that saves tickets. **Gate** = [ADR-032's](https://github.com/Navaladi2019/TicketingSystem/pull/1675) check in it that a move into a state has the approval it needs; not accepted or built yet. **Trigger** = PostgreSQL code that runs on a change. **Start event** = what starts a workflow. **Arrival** = a ticket enters a state. **Builder** = our screen for making workflows ([ADR-024](ADR-024-workflow-builder-and-run-view.md)).
+- **Pipeline** = `internal/records/pipeline`, the one piece of code that saves tickets. **Gate** = [ADR-032's](https://github.com/Navaladi2019/TicketingSystem/pull/1675) check in it that a move into a state has the approval it needs; accepted, not built yet. **Trigger** = PostgreSQL code that runs on a change. **Start event** = what starts a workflow. **Arrival** = a ticket enters a state. **Builder** = our screen for making workflows ([ADR-024](ADR-024-workflow-builder-and-run-view.md)).
 - **`move_guard`** = the new table with the arrow rules in force. **Limited arrow** = one that only listed teams or workflows may take. **Proof** = a number the save stores to show the database that it checked the rule.
 - **Run** = one execution of a workflow. **Chain** = a change and everything that workflows do because of it. **Host application** = another company's page that shows our tickets with our script. **Old process** = an API or worker process from before this change, for example after a rollback. **Installed app** = a program of another company that a tenant connects to us. **AI acting alone** = an AI step whose change no person accepted.
 - **Part 1, 2, 3** = what ships in which order ("Order", below). **The check** = the preview before publishing (`dry_run`), which lists changes and warnings.
@@ -41,14 +41,14 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer, UX De
 | **D2 · rules on arrows** | New part `moves` of the actions document: per arrow either `only` (teams and workflows of this type) or `closed`. An arrow without a rule works as today: anyone who may edit the ticket can take it. `only` is a limit on top of today's rights and never gives a right. An unknown team or workflow, an empty `only`, and an arrow from a state to itself get 422. **New: a rule for a move that isn't in the type yet may only be `closed`.** `only` on such a move gets 422 `move_not_in_type`. Publish and `dry_run` answer with a warning `move_not_in_type` for each `closed` rule whose move is missing. |
 | **D3 · `move_guard`** | New table, one row per arrow with a rule, written in the publish transaction. A state change reads it in the same statement as ADR-032's rule. Creates and other saves read nothing. |
 | **D4 · proof for the database** | New column `records.move_checked_version`, written only if the save read a rule. The trigger refuses a limited arrow without a fresh proof, and a closed arrow always. Fresh means equal to the new version number of this save, so a proof works once. |
-| **D5 · one trigger function** | ADR-032's function does this check too. **Closed** becomes 403 `move_not_allowed`. **Not checked** becomes `ErrRetryable`. **New, corrected:** the server doesn't repeat the save itself. The caller gets the code `retryable`, and **the client or the Temporal activity repeats the request**. The repeat reads the new rule. |
+| **D5 · one trigger function** | ADR-032's function does this check too. **Closed** becomes 403 `move_not_allowed`. **Not checked** becomes `ErrRetryable`. **New, corrected:** the server doesn't repeat the save itself. The caller gets the code `retryable`, and **the client or the Temporal activity repeats the request**. ADR-032 settles that this answer is a 5xx, so that the same idempotency key can be used again, and the order of the checks. The repeat reads the new rule. |
 | **D6 · close, don't delete** | A state or an arrow can't be deleted. Closing an arrow stops it for everyone. |
 | **D7 · start on arrival** | New start event `record.entered_state`. It starts a workflow at most once per arrival and chain. It ships in two releases. |
 | **D8 · automatic steps** | A box shows the workflows that start on arrival there. An arrow shows "Can move by itself" if a workflow may take it. Other workflows are in a list under the drawing. |
 | **D9 · drawing or list** | Everything in the drawing can also be read and done in a list of moves, by keyboard and screen reader. `PUT …/actions?dry_run=true` checks and shows each change as a sentence. Publishing uses `If-Match`. There is no stored draft. |
 | **D10 · host applications** | They can't change a limit or get around one: 403, nothing written. [The list](#what-a-host-application-may-not-do-d10). |
 | **D11 · who may read it** | `GET /entity-types/{key}/flow` for administrators and auditors. `GET /records/{entity}/{id}/flow` for staff who can read the ticket. Both 403 through a host application. Staff see no team names. |
-| **D12 · the builder's approval step only shows the rule** | It links to the arrow, where the rule is changed. This replaces ADR-032's D13 (edit the rule in the step) and D14 (publish it with the workflow). |
+| **D12 · the builder's approval step only shows the rule** | It links to the arrow, where the rule is changed. This replaces ADR-032's D13 (edit the rule in the step) and D14 (publish it with the workflow). ADR-032 has withdrawn both. |
 | **D13 · add a state, add a move** | Two forms in our console. [Order and texts](#adding-a-state-or-a-move-d13). |
 | **D14 · missing isn't empty** | If the type has rules and the document has no `moves`: 422 `moves_missing`. Removing every rule takes `"moves": []`. |
 
@@ -111,12 +111,12 @@ flowchart TB
 | Part | What people get | Needs |
 |---|---|---|
 | **1 · see and build** | Both drawings and the list, read only. The two forms. No new table, and no change to how tickets are saved | Screens designed in Stitch |
-| **2 · set rules** | Limits, closing, each state's approval rule shown and set from its arrows, start on arrival. Two releases: first every process knows the rules while publish refuses them, then publish accepts them | **ADR-032 accepted and its gate built;** S82, which changes the same document |
+| **2 · set rules** | Limits, closing, each state's approval rule shown and set from its arrows, approvals on the run page (ADR-032's former D15), start on arrival. Two releases: first every process knows the rules while publish refuses them, then publish accepts them | **ADR-032's gate built;** S82, which changes the same document |
 | **3 · later** | Drawing by hand, own approval rule per arrow, conditions | Part 2. Before conditions ship, R9 and ADR-032's gap "the ticket is changed after its approval" must be closed |
 
 **The first version is parts 1 and 2.** Part 1 can ship alone.
 
-**Condition on ADR-032 (CTO).** Part 2 isn't planned or built until ADR-032 is accepted. If ADR-032's gate or its one rule per state changes, this ADR is amended first. The RFC's assumptions A1 to A4 say what we rely on.
+**Condition on ADR-032 (CTO).** Part 2 isn't planned or built until ADR-032 is accepted. That happened on 2027-01-01; its PR #1675 isn't merged yet. I compared its accepted text with this one: the gate and the one rule per state are as we assumed, so no amendment is needed. If either changes later, this ADR is amended first. The RFC's assumptions A1 to A4 say what we rely on.
 
 ## Consequences
 

@@ -80,7 +80,7 @@ rows too, through `principals_external_update`. Staff rows stay out of reach.
 | `records_ever` never goes back to false | `app_installation_guard`, for every role; a CHECK requires it while a `records:*` scope is present | 42501, 23514 |
 | Every write of an installation has an audit entry | `audit_commit_check` at COMMIT, subject `app_installation` | 23514 |
 | An app or agent is in no group and no org unit | The INSERT policies of both membership tables | 42501 |
-| An access rule or mask names no app or agent | `acl2_tenant_ids()`: the answer is that of an unknown id. TICK-1690 lifts it for agents only | 23514 |
+| An access rule or mask names no app or agent | `acl2_tenant_ids()`: the answer is that of an unknown id. The API refuses it first, with the pointer of the id (`usersInTenantSQL`, TICK-1685). TICK-1690 lifts it for agents only | 23514 |
 
 **What the database does not do:** raise `version` when a key changes. The shared
 function of TICK-1686 does that. `scoped_token` is exempt from the audit check
