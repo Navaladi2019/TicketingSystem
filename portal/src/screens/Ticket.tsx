@@ -9,7 +9,7 @@ import { useServices, useSession } from "../context"
 import { LIVE, useKey, useTypeQueries, type TypeDetail } from "../data"
 import { detailKeys, stateSchema, statusLabel, summaryOf } from "../format"
 import { dateTime, t } from "../i18n"
-import { BackLink, Bone, BusyButton, CARD, ErrorText, Loading, LoadError, StateCard, Title, useTabName } from "../ui"
+import { BackLink, Bone, BusyButton, CARD, ErrorText, isGuest, Loading, LoadError, StateCard, Title, useTabName } from "../ui"
 import { Zone } from "./Tickets"
 
 const is404 = (e: unknown) => e instanceof NavaProblem && e.status === 404
@@ -108,6 +108,7 @@ function Loaded({ type, id, detail, record, comments }: { type: string; id: stri
           <h2 id="replies" className="text-lg font-semibold">
             {t("ticket.replies")}
           </h2>
+          {isGuest(me) ? <p className="mt-2 text-sm text-pretty text-muted-foreground">{t("ticket.guestNote")}</p> : null}
           {replies.length === 0 ? <p className="mt-4 text-muted-foreground">{t("ticket.none")}</p> : null}
           <ol className="mt-4 flex flex-col gap-3">
             {replies.map((c) => (

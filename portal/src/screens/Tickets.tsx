@@ -34,6 +34,7 @@ function useNarrow() {
 
 export function TicketsPage() {
   const { api } = useServices()
+  const { config } = useSession()
   const key = useKey()
   const { types, ready, failed, retry } = useTypes()
   const keys = types.map((x) => x.key)
@@ -144,6 +145,14 @@ export function TicketsPage() {
             {t("tickets.more")}
           </Button>
         </div>
+      ) : null}
+      {config.guest && !broken && !loading ? (
+        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          {t("claim.link.lead")}
+          <Link to={paths.claim()} className="inline-flex min-h-11 items-center text-nava-accent-text underline">
+            {t("claim.link")}
+          </Link>
+        </p>
       ) : null}
       {rows.length > 0 ? <Zone /> : null}
     </div>

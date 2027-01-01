@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { isRecord, schemaPointer, type JsonSchema } from "@nava/forms-core"
-import { NavaProblem, type Capabilities } from "@nava/sdk"
+import { NavaProblem, type Capabilities, type NavaRecord } from "@nava/sdk"
 import { hasUnsupportedRequired, SchemaForm, type FormTranslate, type Values } from "@nava/ui/forms"
 
 import { useServices, useSession } from "../context"
@@ -9,7 +9,7 @@ import { canRaise, useKey, useTypeQueries, useTypes } from "../data"
 import { contactHref, errorText } from "../format"
 import { t } from "../i18n"
 import { Link, navigate, paths } from "../router"
-import { BackLink, Bone, CARD, Loading, LoadError, Spinner, StateCard, Title } from "../ui"
+import { BackLink, Bone, CARD, ErrorBox, Loading, LoadError, Spinner, StateCard, Title } from "../ui"
 
 export function RaisePage({ type }: { type: string | undefined }) {
   const { types, ready, failed, retry } = useTypes()
@@ -55,8 +55,8 @@ function Frame({ plain = false, children }: { plain?: boolean; children: React.R
   )
 }
 
-const FormLoading = () => (
-  <Frame>
+export const FormLoading = ({ frame: Around = Frame }: { frame?: (props: { children: React.ReactNode }) => React.ReactNode }) => (
+  <Around>
     <Loading label={t("raise.loading")}>
       {["h-11", "h-11", "h-32"].map((height, i) => (
         <div key={i} className="flex flex-col gap-2">
@@ -65,7 +65,7 @@ const FormLoading = () => (
         </div>
       ))}
     </Loading>
-  </Frame>
+  </Around>
 )
 
 /** A required value that is a record's internal id: no customer can type one. */
@@ -99,14 +99,22 @@ function ContactSupport() {
   )
 }
 
-const Unavailable = () => (
+const Unavailable = ({ back = <BackLink /> }: { back?: React.ReactNode }) => (
   <div className="flex flex-col gap-6">
-    <div>
-      <BackLink />
-    </div>
+    <div>{back}</div>
     <StateCard page title={t("raise.unavailable.title")} body={<ContactSupport />} />
   </div>
 )
+
+/** What a guest's form does differently: it has no list, and saving may first have to start the guest again. */
+export interface GuestForm {
+  frame: (props: { children: React.ReactNode }) => React.ReactNode
+  /** Saves, then moves the flow on itself. `renewKey` is for a new guest; a rejection is "could not save". */
+  create: (data: Values, key: () => string, renewKey: () => void) => Promise<unknown>
+  /** The guest's session had ended: nothing was saved. */
+  late: boolean
+  back: React.ReactNode
+}
 
 /** Tells the page the form found nothing to ask. */
 function Nothing({ onFound }: { onFound: () => void }) {
@@ -114,7 +122,7 @@ function Nothing({ onFound }: { onFound: () => void }) {
   return null
 }
 
-function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
+export function RaiseForm({ type, caps, guest }: { type: string; caps: Capabilities; guest?: GuestForm }) {
   const { api } = useServices()
   const { zone } = useSession()
   const key = useKey()
@@ -130,9 +138,15 @@ function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
   const [nothing, setNothing] = React.useState(false)
   const foundNothing = React.useCallback(() => setNothing(true), [])
   const create = useMutation({
-    mutationFn: (data: Values) => api.records.create(type, data, { idempotencyKey: (idempotency.current ??= globalThis.crypto.randomUUID()) }),
+    mutationFn: async (data: Values): Promise<NavaRecord | undefined> => {
+      const newKey = () => (idempotency.current ??= globalThis.crypto.randomUUID())
+      if (!guest) return api.records.create(type, data, { idempotencyKey: newKey() })
+      await guest.create(data, newKey, () => (idempotency.current = null))
+      return undefined
+    },
     onSettled: () => (inFlight.current = false),
     onSuccess: (record) => {
+      if (!record) return
       void queryClient.invalidateQueries({ queryKey: ["tickets", ...key] })
       navigate(paths.ticket(type, record.id))
     },
@@ -150,23 +164,36 @@ function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
     },
   })
 
+  const Around = guest?.frame ?? Frame
+  // Focus goes to the button that tries again.
+  const form = React.useRef<HTMLDivElement>(null)
+  const retry = guest !== undefined && !create.isPending && (guest.late || failed)
+  React.useEffect(() => {
+    if (retry) form.current?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus()
+  }, [retry])
+
   if (detail.isError) return <Frame plain>{<LoadError onRetry={() => void detail.refetch()} />}</Frame>
-  if (!detail.data) return <FormLoading />
+  if (!detail.data) return <FormLoading frame={Around} />
   const { schema, categories, layout } = detail.data
   // Missing lists draw no field: a field is never drawn by default.
   const writable = caps.writable ?? []
   const readable = caps.readable ?? []
-  if (nothing || hasUnsupportedRequired(schema, writable) || wantsId(schema, writable)) return <Unavailable />
+  if (nothing || hasUnsupportedRequired(schema, writable) || wantsId(schema, writable)) return <Unavailable {...(guest ? { back: guest.back } : {})} />
   return (
-    <Frame>
-      {failed ? (
+    <Around>
+      {guest?.late && !create.isPending ? (
+        <ErrorBox>{t("guest.late")}</ErrorBox>
+      ) : failed && guest ? (
+        <ErrorBox>{t("guest.saveFailed")}</ErrorBox>
+      ) : failed ? (
         <p role="alert" className="rounded-lg border border-destructive bg-nava-danger-subtle p-4 text-sm text-destructive">
           {t("portal.raise.failed")}
         </p>
       ) : null}
+      <div ref={form} className="contents">
       <SchemaForm
         // The workspace.* ids are asked for only with `groups`, which the support page never passes.
-        t={t as FormTranslate}
+        t={(guest ? (id: Parameters<typeof t>[0], values?: Parameters<typeof t>[1]) => t(id === "portal.raise.submitting" ? "guest.saving" : id, values) : t) as FormTranslate}
         zone={zone}
         schema={schema}
         writable={writable}
@@ -199,8 +226,10 @@ function RaiseForm({ type, caps }: { type: string; caps: Capabilities }) {
           setFailed(false)
           create.mutate(data)
         }}
-        onCancel={() => navigate(paths.tickets())}
+        {...(guest ? {} : { onCancel: () => navigate(paths.tickets()) })}
       />
-    </Frame>
+      </div>
+      {guest && create.isPending ? <p className="text-sm text-muted-foreground">{t("guest.saving.wait")}</p> : null}
+    </Around>
   )
 }

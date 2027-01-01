@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { page, userEvent } from "vitest/browser"
 import { cleanup } from "vitest-browser-react"
 
-import { CONFIG, problem, signedOut, ticket } from "./fake"
+import { CONFIG, problem, signedOut, ticket, type Route } from "./fake"
 import { CODES, DASHED, world } from "./guest-world"
 import { expectAccessible, open, text } from "./harness"
 
@@ -17,6 +17,8 @@ const CODE = CODES[0]!
 const CREATE = "POST /api/v1/records/delivery"
 const LOOKUP = "POST /portal/guest/lookup"
 const START = "POST /portal/guest"
+const FAILED = "We couldn't save your ticket, so you don't have a ticket code yet. Nothing you typed is lost. Try again."
+const LATE = "This page was open for more than an hour, so your ticket wasn't saved. Nothing you typed is lost. Submit it again."
 const lost = () => {
   throw new TypeError("network")
 }
@@ -175,7 +177,7 @@ describe("guest ticket", () => {
     const { server, w } = await toForm()
     w.once(CREATE, answer)
     await fillAndSubmit()
-    await expect.element(page.getByRole("alert")).toHaveTextContent("We couldn't save your ticket, so you don't have a ticket code yet. Nothing you typed is lost. Try again.")
+    await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
     await expect.element(page.getByLabelText(/Summary/)).toHaveValue("Parcel arrived with a broken lid")
     expectNoCode()
     await expectAccessible()
@@ -213,9 +215,7 @@ describe("guest ticket", () => {
       const app = await toForm()
       app.w.expire()
       await fillAndSubmit()
-      await expect.element(page.getByRole("alert")).toHaveTextContent(
-        "This page was open for more than an hour, so your ticket wasn't saved. Nothing you typed is lost. Submit it again.",
-      )
+      await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
       await expect.element(page.getByLabelText(/Summary/)).toHaveValue("Parcel arrived with a broken lid")
       expectNoCode()
       return app
@@ -235,7 +235,7 @@ describe("guest ticket", () => {
       const { w } = await toForm()
       w.once(CREATE, problem(401, "invalid_token"))
       await fillAndSubmit()
-      await expect.element(page.getByRole("alert")).toHaveTextContent("open for more than an hour")
+      await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
       await expect.element(page.getByLabelText(/Summary/)).toHaveValue("Parcel arrived with a broken lid")
     })
 
@@ -248,7 +248,7 @@ describe("guest ticket", () => {
       const { w } = await expireAndSubmit()
       w.once(START, answer)
       await userEvent.click(button("Submit ticket"))
-      await expect.element(page.getByRole("alert")).toHaveTextContent("We couldn't save your ticket")
+      await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
       await expect.element(page.getByLabelText(/Summary/)).toHaveValue("Parcel arrived with a broken lid")
       await userEvent.click(button("Submit ticket"))
       await shownCode(CODES[1])
@@ -263,7 +263,7 @@ describe("guest ticket", () => {
       await expect.element(page.getByLabelText(/Summary/)).toBeVisible()
       w.expire()
       await fillAndSubmit()
-      await expect.element(page.getByRole("alert")).toHaveTextContent("open for more than an hour")
+      await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
       w.config.consent = { version: "2", text: "We keep them longer." }
       w.once(START, problem(422, "consent_required"))
       await userEvent.click(button("Submit ticket"))
@@ -281,10 +281,10 @@ describe("guest ticket", () => {
         const app = await toForm()
         app.w.once(CREATE, (call) => (app.w.real(CREATE, call), lost()))
         await fillAndSubmit()
-        await expect.element(page.getByRole("alert")).toHaveTextContent("We couldn't save your ticket")
+        await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
         app.w.expire()
         await userEvent.click(button("Submit ticket"))
-        await expect.element(page.getByRole("alert")).toHaveTextContent("open for more than an hour")
+        await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
         return app
       }
 
@@ -298,16 +298,16 @@ describe("guest ticket", () => {
         expect(w.saved()).toBe(1)
       })
 
-      it.each([
+      it.each<[string, ...Route[]]>([
         ["refused once more", problem(403, "bot_proof_refused"), problem(403, "bot_proof_refused")],
         ["limited", problem(429, "rate_limited")],
         ["failing", problem(503, "retry_later")],
         ["unreachable", lost],
-      ])("could not save while the lookup is %s, and repeats the lookup", async (_, ...answers) => {
+      ])("could not save while the lookup is %s, and repeats the lookup", async (_, ...answers: Route[]) => {
         const { server, w } = await lostThenExpired()
         w.once(LOOKUP, ...answers)
         await userEvent.click(button("Submit ticket"))
-        await expect.element(page.getByRole("alert")).toHaveTextContent("We couldn't save your ticket")
+        await expect.element(page.getByRole("alert")).toHaveTextContent(FAILED)
         expectNoCode()
         await userEvent.click(button("Submit ticket"))
         await shownCode()
@@ -325,16 +325,18 @@ describe("guest ticket", () => {
     })
 
     it("starts a new guest when the lookup refuses the held code", async () => {
-      const { w } = await toForm()
+      const { w, server } = await toForm()
       w.once(CREATE, lost)
       await fillAndSubmit()
       await expect.element(page.getByRole("alert")).toBeVisible()
       w.expire()
       await userEvent.click(button("Submit ticket"))
-      await expect.element(page.getByRole("alert")).toHaveTextContent("open for more than an hour")
+      await expect.element(page.getByRole("alert")).toHaveTextContent(LATE)
       await userEvent.click(button("Submit ticket"))
       await shownCode(CODES[1])
       expect(w.saved()).toBe(1)
+      const keys = server.of(CREATE).map((c) => c.headers.get("Idempotency-Key"))
+      expect(keys.at(-1)).not.toBe(keys[0])
     })
   })
 
@@ -481,6 +483,14 @@ describe("enter ticket code", () => {
     await expectAccessible()
   })
 
+  it("reads the settings again on 404, which takes the screen away when guests are off", async () => {
+    const w = withTicket()
+    w.once(LOOKUP, () => ((w.config.guest = false), problem(404, "not_found")))
+    await open(w.routes, "/portal/guest/open")
+    await openWith(CODE)
+    await expect.element(h1("Sign in to support")).toBeVisible()
+  })
+
   it("tries the bot check once more", async () => {
     const w = withTicket()
     w.once(LOOKUP, problem(403, "bot_proof_refused"))
@@ -503,7 +513,7 @@ describe("enter ticket code", () => {
     w.once(key, problem(500, "internal_error"))
     await open(w.routes, "/portal/guest/open")
     await openWith(CODE)
-    await expect.element(page.getByRole("alert")).toHaveTextContent("We can't check your code right now.")
+    await expect.element(page.getByRole("alert")).toHaveTextContent("We can't check your code right now. Try again in a few minutes.")
   })
 
   it("shows Checking while it runs", async () => {
@@ -671,4 +681,52 @@ it("changes nothing on Sign in when guests are off", async () => {
   await open(signedOut({ "GET /portal/config": { body: CONFIG } }))
   await expect.element(h1("Sign in to support")).toBeVisible()
   expect(page.getByRole("heading", { level: 2 }).query()).toBeNull()
+})
+
+describe("at 320 px", () => {
+  afterEach(async () => {
+    await page.viewport(1280, 800)
+  })
+
+  /** Nothing scrolls sideways, and every control is at least 44 px high (the checkbox sits in a 44 px label). */
+  function expectFits() {
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
+    const small = [...document.querySelectorAll<HTMLElement>('button, a, input:not([type="checkbox"]), textarea')]
+      .filter((e) => e.checkVisibility() && !e.closest(".sr-only") && !e.classList.contains("sr-only"))
+      // A link inside a sentence is the sentence's size.
+      .filter((e) => e.getBoundingClientRect().height < 44)
+      .map((e) => `${e.tagName} ${e.textContent || e.id}`)
+    expect(small).toEqual([])
+  }
+
+  it("fits on sign in, the form, Your code and the ticket", async () => {
+    await page.viewport(320, 700)
+    const w = world()
+    await open(w.routes)
+    await expect.element(link("I have a ticket code")).toBeVisible()
+    expectFits()
+    await userEvent.click(link("Continue without email"))
+    await expect.element(page.getByLabelText(/Summary/)).toBeVisible()
+    expectFits()
+    await fillAndSubmit()
+    await shownCode()
+    const code = page.getByRole("img", { name: "K 7 M W, 4 Q X R, 9 T D H" }).element()
+    expect(code.scrollWidth).toBeLessThanOrEqual(code.clientWidth)
+    expect(code.getBoundingClientRect().height).toBeLessThan(80)
+    expectFits()
+    await userEvent.click(button("I've kept it, open my ticket"))
+    await expect.element(h1("Parcel arrived with a broken lid")).toBeVisible()
+    expectFits()
+  })
+
+  it("fits on Enter ticket code and Claim a ticket", async () => {
+    await page.viewport(320, 700)
+    await open(world().routes, "/portal/guest/open")
+    await expect.element(h1("Enter your ticket code")).toBeVisible()
+    expectFits()
+    await cleanup()
+    await open(world({ session: "customer" }).routes, "/portal/claim")
+    await expect.element(h1("Add a ticket with its code")).toBeVisible()
+    expectFits()
+  })
 })

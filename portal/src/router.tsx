@@ -4,12 +4,15 @@ import * as React from "react"
 const BASE = "/portal"
 const CHANGED = "nava:navigate"
 
-export type Route = { name: "tickets" } | { name: "raise"; type: string | undefined } | { name: "ticket"; type: string; id: string }
+export type Route = { name: "tickets" } | { name: "raise"; type: string | undefined } | { name: "ticket"; type: string; id: string } | { name: "claim" } | { name: "guestTicket" } | { name: "guestOpen" }
 
 export function routeOf(pathname: string): Route {
   const [first, type, id] = pathname.replace(/^\/portal\/?/, "").split("/").map(decodeSafe)
   if (first === "raise") return { name: "raise", type: type || undefined }
   if (first === "tickets" && type && id) return { name: "ticket", type, id }
+  if (first === "claim") return { name: "claim" }
+  if (first === "guest" && type === "ticket") return { name: "guestTicket" }
+  if (first === "guest" && type === "open") return { name: "guestOpen" }
   return { name: "tickets" }
 }
 
@@ -33,6 +36,10 @@ export const companyPageOf = (pathname: string): CompanyPage | undefined => COMP
 export const paths = {
   company: (page: CompanyPage) => `${BASE}/company/${page}`,
   tickets: () => `${BASE}/`,
+  claim: () => `${BASE}/claim`,
+  // Not /portal/guest: the API answers there.
+  guestTicket: () => `${BASE}/guest/ticket`,
+  guestOpen: () => `${BASE}/guest/open`,
   raise: (type?: string) => (type ? `${BASE}/raise/${encodeURIComponent(type)}` : `${BASE}/raise`),
   ticket: (type: string, id: string) => `${BASE}/tickets/${encodeURIComponent(type)}/${encodeURIComponent(id)}`,
 }

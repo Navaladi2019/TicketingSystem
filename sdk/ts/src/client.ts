@@ -81,6 +81,7 @@ export type TenantAccessTwoPerson = components["schemas"]["TenantAccessTwoPerson
 export type CreateEntityTypeBody = components["schemas"]["CreateEntityTypeRequest"];
 
 export type Me = components["schemas"]["Me"];
+export type ClaimedTicket = components["schemas"]["ClaimedTicket"];
 export type PrincipalName = components["schemas"]["PrincipalName"];
 export type GroupList = components["schemas"]["GroupList"];
 export type TenantTimeZone = components["schemas"]["TenantTimeZone"];
@@ -146,6 +147,10 @@ export interface NavaClient {
      * on a retry. A stale ETag is a 412 NavaProblem, a bad zone a 422.
      */
     setTimeZone(zone: string | null, o: { etag: string; idempotencyKey?: string }): Promise<MyTimeZone>;
+  };
+  guestTickets: {
+    /** A signed-in customer moves a guest's ticket into their account. One `Idempotency-Key` per code: pass the same one on a retry. */
+    claim(code: string, opts?: { idempotencyKey?: string }): Promise<ClaimedTicket>;
   };
   principals: {
     /** Display names for up to 100 ids; ids that do not resolve in the caller's tenant are absent. */
@@ -337,6 +342,15 @@ export function createClient(opts: ClientOptions): NavaClient {
           body: { time_zone: zone },
         });
         return { ...check(r).data, etag: r.response.headers.get("ETag") ?? "" };
+      },
+    },
+    guestTickets: {
+      async claim(code, o = {}) {
+        const r = await api.POST("/api/v1/guest-tickets:claim", {
+          params: { header: { "Idempotency-Key": o.idempotencyKey ?? globalThis.crypto.randomUUID() } },
+          body: { code },
+        });
+        return check(r).data;
       },
     },
     principals: {

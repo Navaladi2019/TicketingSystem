@@ -7,10 +7,11 @@ import { Button, Input, Label } from "@nava/ui"
 
 import type { Notice } from "../App"
 import { useServices } from "../context"
+import { withProof } from "../proof"
 import { contactHref, safeLink } from "../format"
 import { t } from "../i18n"
-import { startAddress } from "../router"
-import { BusyButton, CARD, ErrorBox, ErrorText, OUTLINE_LINK, Title, useShownAgain } from "../ui"
+import { Link, navigate, paths, startAddress } from "../router"
+import { BusyButton, CARD, ErrorBox, ErrorText, OUTLINE_LINK, PRIMARY_LINK, Title, useShownAgain } from "../ui"
 import { SendingYou } from "./SendingYou"
 
 const LINK = "inline-flex min-h-11 items-center text-nava-accent-text underline"
@@ -35,9 +36,9 @@ export function Card({ config, notice, title, describedBy, children }: { config:
     <main className="mx-auto w-full max-w-md px-4 pt-8 pb-12 sm:pt-24">
       {config.banner ? <p className="mb-4 rounded-lg border border-nava-warning-border bg-nava-warning-subtle p-4 text-sm break-words">{config.banner}</p> : null}
       <section className={`${CARD} p-5 sm:p-8`}>
-        {notice === "ended" ? (
+        {notice ? (
           <p role="status" className="mb-6 rounded-lg border border-primary bg-accent p-4 text-sm">
-            {t("signin.ended")}
+            {t(notice === "guest-ended" ? "ticketCode.ended" : "signin.ended")}
           </p>
         ) : null}
         <p className="text-sm font-semibold break-words text-muted-foreground">{config.tenant_name}</p>
@@ -80,7 +81,7 @@ export function Card({ config, notice, title, describedBy, children }: { config:
 
 type Step = { name: "email"; notice: Notice } | { name: "code" } | { name: "pending" }
 
-export function SignedOut({ config, notice, onSignedIn }: { config: PortalConfig; notice: Notice; onSignedIn: () => void }) {
+export function SignedOut({ config, notice, onSignedIn, onRaiseAsGuest }: { config: PortalConfig; notice: Notice; onSignedIn: () => void; onRaiseAsGuest?: () => void }) {
   const [step, setStep] = React.useState<Step>({ name: "email", notice })
   const [email, setEmail] = React.useState("")
   if (step.name === "code") return <EnterCode config={config} email={email} onChange={() => setStep({ name: "email", notice: undefined })} onPending={() => setStep({ name: "pending" })} onSignedIn={onSignedIn} />
@@ -92,12 +93,45 @@ export function SignedOut({ config, notice, onSignedIn }: { config: PortalConfig
       </Card>
     )
   }
-  return <SignIn config={config} notice={step.notice} email={email} onEmail={setEmail} onSent={() => setStep({ name: "code" })} />
+  // A company's consent page that fell back to here has no guest buttons: it passes no `onRaiseAsGuest`.
+  const raise = config.guest ? onRaiseAsGuest : undefined
+  if (raise && !config.emailed_code && !config.company_sign_in) {
+    return (
+      <Card config={config} notice={step.notice} title={t("guest.only.title")}>
+        <p className="mt-2 text-pretty text-muted-foreground">{t("guest.only.body")}</p>
+        <div className="mt-6 flex flex-col gap-3">
+          <RaiseAsGuest className={PRIMARY_LINK} label={t("guest.raise")} onRaise={raise} />
+          <Link to={paths.guestOpen()} className={OUTLINE_LINK}>
+            {t("guest.haveCode")}
+          </Link>
+        </div>
+      </Card>
+    )
+  }
+  return <SignIn config={config} notice={step.notice} email={email} onEmail={setEmail} onSent={() => setStep({ name: "code" })} onRaiseAsGuest={raise} />
+}
+
+/** The button that starts a guest: only a press does, never the address it leads to. */
+function RaiseAsGuest({ className, label, onRaise }: { className: string; label: string; onRaise: () => void }) {
+  return (
+    <a
+      href={paths.guestTicket()}
+      className={className}
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        onRaise()
+        navigate(paths.guestTicket())
+      }}
+    >
+      {label}
+    </a>
+  )
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConfig; notice: Notice; email: string; onEmail: (v: string) => void; onSent: () => void }) {
+function SignIn({ config, notice, email, onEmail, onSent, onRaiseAsGuest }: { config: PortalConfig; notice: Notice; email: string; onEmail: (v: string) => void; onSent: () => void; onRaiseAsGuest: (() => void) | undefined }) {
   const { portal, solve, leave } = useServices()
   const queryClient = useQueryClient()
   const [busy, setBusy] = React.useState(false)
@@ -115,15 +149,7 @@ function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConf
   const inFlight = React.useRef(false)
 
   async function send(address: string) {
-    const attempt = async () => {
-      const { puzzle, bits } = await portal.puzzle()
-      return portal.requestCode({ email: address, puzzle, solution: await solve(puzzle, bits) })
-    }
-    // A puzzle lives five minutes and is good once: a refused proof gets one fresh puzzle.
-    return attempt().catch((e: unknown) => {
-      if (e instanceof NavaProblem && e.code === "bot_proof_refused") return attempt()
-      throw e
-    })
+    return withProof(portal, solve, (proof) => portal.requestCode({ email: address, ...proof }))
   }
 
   /** To the company's page. With a consent text the answer is our consent page, so nothing is said first. */
@@ -228,6 +254,18 @@ function SignIn({ config, notice, email, onEmail, onSent }: { config: PortalConf
             ))}
           </div>
         </>
+      ) : null}
+      {onRaiseAsGuest ? (
+        <div className="mt-6 border-t pt-6">
+          <h2 className="font-semibold">{t("guest.noEmail")}</h2>
+          <p className="mt-1 text-sm text-pretty text-muted-foreground">{t("guest.noEmail.body")}</p>
+          <div className="mt-4 flex flex-col items-center gap-2">
+            <RaiseAsGuest className={OUTLINE_LINK} label={t("guest.continue")} onRaise={onRaiseAsGuest} />
+            <Link to={paths.guestOpen()} className={LINK}>
+              {t("guest.haveCode")}
+            </Link>
+          </div>
+        </div>
       ) : null}
     </Card>
   )

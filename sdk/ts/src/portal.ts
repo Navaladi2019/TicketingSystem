@@ -11,6 +11,7 @@ export type PortalPuzzle = Schemas["PortalPuzzle"];
 export type PortalSignIn = Schemas["PortalSignIn"];
 export type PortalConnection = Schemas["PortalConnection"];
 export type PortalLocation = Schemas["PortalLocation"];
+export type PortalGuest = Schemas["PortalGuest"];
 
 export interface PortalClient {
   config(): Promise<PortalConfig>;
@@ -22,6 +23,10 @@ export interface PortalClient {
   /** `signed_in` sets the session cookie, which script can't read. */
   verifyCode(body: Schemas["PortalVerifyRequest"]): Promise<PortalSignIn>;
   logout(): Promise<void>;
+  /** A new guest and their session. The code is answered here only: keep it in memory and show it once the ticket exists. */
+  startGuest(body: Schemas["PortalGuestRequest"]): Promise<PortalGuest>;
+  /** Comes back to a guest's ticket: `signed_in` sets the session cookie. A 401 says nothing about why. */
+  lookUpGuest(body: Schemas["PortalGuestLookup"]): Promise<PortalSignIn>;
 }
 
 export interface PortalClientOptions {
@@ -57,6 +62,8 @@ export function createPortalClient(opts: PortalClientOptions): PortalClient {
     },
     startCompanySignIn: async (body) => (await send("POST", "/portal/sso/start", body)).json() as Promise<PortalLocation>,
     verifyCode: async (body) => (await send("POST", "/portal/code/verify", body)).json() as Promise<PortalSignIn>,
+    startGuest: async (body) => (await send("POST", "/portal/guest", body)).json() as Promise<PortalGuest>,
+    lookUpGuest: async (body) => (await send("POST", "/portal/guest/lookup", body)).json() as Promise<PortalSignIn>,
     async logout() {
       await send("POST", "/portal/logout");
     },

@@ -3,8 +3,12 @@ import * as React from "react"
 import { Button, Skeleton } from "@nava/ui"
 import { Loader2Icon } from "lucide-react"
 
+import { SessionContext } from "./context"
 import { t } from "./i18n"
 import { Link, paths } from "./router"
+
+/** `getMe` carries `guest_ticket` for a guest only, null until they have raised it (ADR-017-E4 E4-2). */
+export const isGuest = (me: object) => "guest_ticket" in me
 
 /** The name the tab carries after the screen's H1. Without one (no portal here) the tab says only "Support". */
 export const TabName = React.createContext<string | undefined>(undefined)
@@ -94,11 +98,16 @@ export function LoadError({ title = t("load.title"), onRetry, page = true }: { t
   )
 }
 
-export const BackLink = () => (
-  <Link to={paths.tickets()} className="inline-flex min-h-11 items-center text-sm text-nava-accent-text underline">
-    {t("back")}
-  </Link>
-)
+/** A guest has no list to go back to. */
+export function BackLink() {
+  const session = React.useContext(SessionContext)
+  if (session && isGuest(session.me)) return null
+  return (
+    <Link to={paths.tickets()} className="inline-flex min-h-11 items-center text-sm text-nava-accent-text underline">
+      {t("back")}
+    </Link>
+  )
+}
 
 /** A skeleton block that shows against the page's own colour. */
 export const Bone = ({ className }: { className: string }) => <Skeleton className={`bg-border/40 motion-reduce:animate-none ${className}`} />
