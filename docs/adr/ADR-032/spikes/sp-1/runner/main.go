@@ -5,7 +5,7 @@
 // request with a transaction-local app.tenant_id, as nava_app, with the access
 // predicate of authz.CompileRead for each of the three record types. Bench only.
 //
-//	runner -mode explain|bench|cost|ids|check [-variant asis] [-dsn ...]
+//	runner -mode explain|bench|cost|final|least|ids|check [-variant asis] [-dsn ...]
 package main
 
 import (
@@ -59,6 +59,12 @@ type variant struct {
 	twins, lateral, array, accessFirst, keysFirst bool
 	// At most this many requests are examined, nearest deadline first; 0: all.
 	examine int
+	// Ask one person first (04_asked.sql): the team sees a request from
+	// share_at on, the asked person at once.
+	asked bool
+	// Same rows, less work: the teams' keys are cut to the cap before the
+	// UNION, and logins are compared by containment instead of a join.
+	tuned bool
 }
 
 var variants = map[string]variant{
@@ -80,6 +86,12 @@ var variants = map[string]variant{
 	"capped-2000":   {keysFirst: true, examine: 2000},
 	"capped-3000":   {keysFirst: true, examine: 3000},
 	"capped-100000": {keysFirst: true, examine: 100000}, // for -mode ids: examines everything
+	"tuned-500":     {keysFirst: true, examine: 500, asked: true, tuned: true},
+	"tuned-100000":  {keysFirst: true, examine: 100000, asked: true, tuned: true}, // for -mode ids
+	"asked-300":     {keysFirst: true, examine: 300, asked: true},
+	"asked-500":     {keysFirst: true, examine: 500, asked: true},
+	"asked-100000":  {keysFirst: true, examine: 100000, asked: true}, // for -mode ids
+	"asked-asis":    {asked: true},                                   // for -mode ids: the rule written out plainly
 	"array":         {twins: true, array: true},
 	"array-lateral": {twins: true, array: true, lateral: true},
 }
@@ -121,6 +133,17 @@ const samePerson = `(e.id = me.id OR CASE e.kind
                ON a ->> 'identityProvider' = b ->> 'identityProvider'
               AND (a ->> 'userId' = b ->> 'userId' OR COALESCE(a ->> 'userId', '') = '' OR COALESCE(b ->> 'userId', '') = '')) END)`
 
+// sharedLogin is samePerson's comparison of logins; fastLogin is the same rule
+// without a join (same_login_check.sql compares them case by case).
+const sharedLogin = `EXISTS (SELECT 1 FROM jsonb_array_elements(e.federated_links) a JOIN jsonb_array_elements(me.federated_links) b
+               ON a ->> 'identityProvider' = b ->> 'identityProvider'
+              AND (a ->> 'userId' = b ->> 'userId' OR COALESCE(a ->> 'userId', '') = '' OR COALESCE(b ->> 'userId', '') = ''))`
+
+const fastLogin = `EXISTS (SELECT 1 FROM jsonb_array_elements(e.federated_links) a
+               WHERE me.federated_links @> jsonb_build_array(jsonb_build_object('identityProvider', a -> 'identityProvider', 'userId', a -> 'userId'))
+                  OR a ->> 'identityProvider' = ANY (me.blank)
+                  OR COALESCE(a ->> 'userId', '') = '' AND me.federated_links @> jsonb_build_array(jsonb_build_object('identityProvider', a -> 'identityProvider')))`
+
 const person = `SELECT p.id, p.kind, lower(btrim(COALESCE(p.email, ''))) AS mail, p.federated_links FROM principals p WHERE p.tenant_id = $1`
 
 // build returns the SQL of op ("list" or "count") and its arguments.
@@ -136,6 +159,14 @@ func build(op string, r reader, v variant, tenant string) (string, []any) {
 	with := "WITH me AS MATERIALIZED (" + person + " AND p.id = $2)"
 	excluded := `NOT EXISTS (SELECT 1 FROM approval_excluded x JOIN LATERAL (` + person + ` AND p.id = x.principal_id) e ON true, me
       WHERE x.tenant_id = $1 AND x.request_id = q.id AND ` + samePerson + `)`
+	if v.tuned {
+		with = `WITH me AS MATERIALIZED (SELECT m.*, ARRAY(SELECT b ->> 'identityProvider' FROM jsonb_array_elements(m.federated_links) b
+      WHERE COALESCE(b ->> 'userId', '') = '') AS blank FROM (` + person + ` AND p.id = $2) m)`
+		if !strings.Contains(excluded, sharedLogin) {
+			panic("samePerson no longer has sharedLogin's text")
+		}
+		excluded = strings.Replace(excluded, sharedLogin, fastLogin, 1)
+	}
 	if v.twins {
 		with += `, twin AS MATERIALIZED (SELECT e.id FROM (` + person + `) e, me WHERE ` + samePerson + `)`
 		excluded = `NOT EXISTS (SELECT 1 FROM approval_excluded x WHERE x.tenant_id = $1 AND x.request_id = q.id AND x.principal_id IN (SELECT id FROM twin))`
@@ -144,9 +175,14 @@ func build(op string, r reader, v variant, tenant string) (string, []any) {
 		excluded = `NOT (q.excluded && ARRAY(SELECT id FROM twin))`
 	}
 	match := func(group string) string {
+		visible := ""
+		if v.asked {
+			visible = ` AND (q.share_at <= now() OR EXISTS (SELECT 1 FROM approval_asked a WHERE a.tenant_id = $1 AND a.request_id = q.id
+       AND a.stage = q.current_stage AND a.principal_id = $2 AND a.ended_at IS NULL AND a.expires_at > now()))`
+		}
 		return `
     FROM approval_request q JOIN records r ON r.tenant_id = q.tenant_id AND r.id = q.record_id
-   WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = ` + group + ` AND q.expires_at > now()
+   WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = ` + group + ` AND q.expires_at > now()` + visible + `
      AND NOT EXISTS (SELECT 1 FROM approval_decision d WHERE d.tenant_id = $1 AND d.request_id = q.id AND d.principal_id = $2)
      AND ` + excluded + `
      AND ` + pred
@@ -186,10 +222,32 @@ func build(op string, r reader, v variant, tenant string) (string, []any) {
 	}
 	if v.examine > 0 {
 		n := strconv.Itoa(v.examine)
-		with += `, cand AS MATERIALIZED (SELECT c.* FROM unnest($3::uuid[]) g(id), LATERAL (
+		cut := ""
+		if v.tuned {
+			cut = " ORDER BY q.expires_at, q.id LIMIT " + n
+		}
+		if v.asked { // the Solution Architect's text, TICK-2005
+			with += `, cand AS MATERIALIZED (
+  SELECT c.* FROM (
+    (SELECT q.* FROM unnest($3::uuid[]) g(id), LATERAL (
+       SELECT q.id, q.record_id, q.expires_at FROM approval_request q
+        WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = g.id
+          AND q.expires_at > now() AND q.share_at <= now()
+        ORDER BY q.expires_at, q.id LIMIT ` + n + `) q` + cut + `)
+    UNION
+    (SELECT q.id, q.record_id, q.expires_at FROM (
+       SELECT a.request_id, a.stage FROM approval_asked a
+        WHERE a.tenant_id = $1 AND a.principal_id = $2 AND a.ended_at IS NULL AND a.expires_at > now()
+        ORDER BY a.expires_at, a.request_id LIMIT ` + n + `) a
+       JOIN approval_request q ON q.tenant_id = $1 AND q.id = a.request_id
+        AND q.state = 'pending' AND q.current_stage = a.stage AND q.current_group_id = ANY ($3::uuid[]))
+  ) c ORDER BY c.expires_at, c.id LIMIT ` + n + ")"
+		} else {
+			with += `, cand AS MATERIALIZED (SELECT c.* FROM unnest($3::uuid[]) g(id), LATERAL (
       SELECT q.id, q.record_id, q.expires_at FROM approval_request q
        WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = g.id AND q.expires_at > now()
        ORDER BY q.expires_at, q.id LIMIT ` + n + `) c ORDER BY c.expires_at, c.id LIMIT ` + n + ")"
+		}
 		if op == "count" {
 			return with + "\nSELECT count(*), (SELECT count(*) FROM cand) = " + n + " AS more FROM (" + source("1", " LIMIT 100") + ") c", args
 		}
@@ -218,6 +276,25 @@ SELECT p.id, p.expires_at, p.created_at, p.opened_by, p.to_state, p.current_stag
   LEFT JOIN page p ON true`, 1)
 	}
 	return sql, args
+}
+
+// leastBusy counts the open asks of n people: the big team's members first,
+// who have most of them.
+func leastBusy(n int) (string, []any) {
+	var people []string
+	for step := range 20 { // the 100 members of team 1 (04_asked.sql), then other teams
+		for j := 30 + step; j <= 5000 && len(people) < n; j += 50 {
+			people = append(people, id("1/p/"+strconv.Itoa(j)).String())
+		}
+	}
+	return `SELECT p.id, w.waiting
+  FROM unnest($2::uuid[]) p(id), LATERAL (
+    SELECT count(*) AS waiting FROM (
+      SELECT 1 FROM approval_asked a
+       WHERE a.tenant_id = $1 AND a.principal_id = p.id AND a.ended_at IS NULL AND a.expires_at > now()
+       LIMIT 1000) x) w
+ ORDER BY w.waiting, md5(p.id::text || $3::text)
+ LIMIT 10`, []any{id("t1"), people, id("request").String()}
 }
 
 // tail2 repeats the order and limit over the teams' partial results.
@@ -327,6 +404,8 @@ func main() {
 	warm := flag.Duration("warm", 10*time.Second, "")
 	run := flag.Duration("run", 20*time.Second, "")
 	repeats := flag.Int("repeats", 3, "")
+	dbs := flag.String("dbs", "half,worst", "the databases of -mode final")
+	counts := flag.Bool("counts", false, "-mode final: only the count, and the tuned count and list")
 	more := flag.Bool("extra", false, "only the readers that are reported, not scored")
 	only := flag.Int("only", -1, "bench one cell, without headings: 0 the control, then the readers' list and count in order")
 	flag.Parse()
@@ -393,6 +472,47 @@ func main() {
 					fmt.Printf("| %s | %s | %s | %.1f | %.1f | %.1f | %s |\n", n, r.name, op, slices.Min(plan), slices.Min(exec), sum[100], buffers)
 				}
 			}
+		}
+	case "final": // one repeat of the deciding cells: nava_half, then nava_worst
+		conn.Release()
+		for _, db := range strings.Split(*dbs, ",") {
+			c := cfg.Copy()
+			c.ConnConfig.Database = "nava_" + db
+			pl, err := pgxpool.NewWithConfig(ctx, c)
+			die(err)
+			line := func(what, reader string, sql string, args []any) {
+				s, err := bench(ctx, pl, *clients, *warm, *run, sql, args)
+				die(err)
+				fmt.Printf("| %s | %s | %s | %d | %s | %s | %s | %.0f | %s |\n", db, what, reader, s.n, ms(s.p50), ms(s.p95), ms(s.p99), s.perSecond,
+					time.Now().UTC().Add(-*run).Format(time.TimeOnly))
+			}
+			line("control: one ticket by id", "-", "SELECT number FROM records WHERE tenant_id = $1 AND id = (SELECT record_id FROM approval_request WHERE tenant_id = $1 LIMIT 1)", []any{id("t1")})
+			for _, q := range []struct{ name, op, v string }{{"count", "count", "asked-500"}, {"list", "list", "asked-500"}, {"my teams", "list", "capped-500"}, {"count, tuned", "count", "tuned-500"}, {"list, tuned", "list", "tuned-500"}} {
+				if *counts != (q.v == "tuned-500") && !(*counts && q.name == "count") {
+					continue
+				}
+				for _, r := range readers {
+					if db == "half" || q.name != "my teams" {
+						sql, args := build(q.op, r, variants[q.v], "1")
+						line(q.name, r.name, sql, args)
+					}
+				}
+			}
+			for _, n := range []int{50, 500} {
+				if *counts {
+					break
+				}
+				sql, args := leastBusy(n)
+				line("least busy of "+strconv.Itoa(n), "-", sql, args)
+			}
+			pl.Close()
+		}
+		return
+	case "least": // plan and answer of "least busy"
+		for _, n := range []int{50, 500} {
+			sql, args := leastBusy(n)
+			fmt.Printf("\n=== least busy of %d: %d answers\n%s\n---\n", n, len(one("1", sql, args)), sql)
+			fmt.Println(strings.Join(one("1", "EXPLAIN (ANALYZE, BUFFERS) "+sql, args), "\n"))
 		}
 	case "ids": // every variant must return what the first returns
 		for _, r := range readers {

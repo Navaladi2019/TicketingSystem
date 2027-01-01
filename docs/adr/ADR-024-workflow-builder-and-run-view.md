@@ -15,7 +15,7 @@ deciders: "Solution Architect (author); Technical Architect, Security & Multi-Te
 
 **Status: ACCEPTED, 2026-12-25** by the Solution Architect, after the CTO closed the debate and the comprehension check. The CTO read this text, agreed with four additions beyond the rulings, and tightened the update policy. The CTO's five rulings and the reviewers' last points are written in below. SP-3, the storage test, hasn't run yet (TICK-1654). It decides one index and must pass before the step log is built.
 
-> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (PROPOSED, 2027-01-01; not built yet). D9: a retry carries the people behind the failed run, plus whoever retried. D14: `on_rejected` also covers a move that needs approval. D15: a new port, `Approvals`, and the step `request_approval`. "Wait for an event" accepts only `record_changed`.
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). D9: a retry carries the people behind the failed run, plus whoever retried. D14: `on_rejected` also covers a move that needs approval. D15: a new port, `Approvals`, and the step `request_approval`. "Wait for an event" accepts only `record_changed`.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1–I9 instead: I9 is amended (D9), the others hold.
 

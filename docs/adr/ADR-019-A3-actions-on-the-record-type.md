@@ -22,7 +22,7 @@ evidence: "Read from main at 7b9b96ac5 and from PR #1315 as it stood on 2026-12-
 >
 > **Erratum [ADR-019-E2](ADR-019-E2-limits-version-check-switched-off-null.md) (ACCEPTED 2026-12-30).** A3-14: more limits, with the full list in [`docs/architecture/entity-actions.md`](../architecture/entity-actions.md). "Order of checks": for a person, 428 and 412 come between steps 1 and 2. A3-4: publish refuses `null` in a condition.
 
-> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (PROPOSED, 2027-01-01; not built yet). The actions document gets a part `approvals`: which states need approval, and by which teams. Changing it through a host application is refused.
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). The actions document gets a part `approvals`: which states need approval, and by which teams. Changing it through a host application is refused.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against ADR-001 I1–I9 instead.
 

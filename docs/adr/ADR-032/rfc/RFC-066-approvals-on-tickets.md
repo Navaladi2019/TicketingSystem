@@ -2,7 +2,7 @@
 type: rfc
 id: RFC-066
 title: "Approvals on tickets: a guarded state, a request decided by people, and the last approval moves the ticket"
-status: PROPOSED (rev 4); becomes ADR-032
+status: FINAL (rev 5); accepted as ADR-032
 date: 2027-01-01
 issue: TICK-1997
 amends: "ADR-019-A3 (new part `approvals` in the record type's document); ADR-024 D9 (a retry carries the people behind the run), D14 (one more refusal) and D15 (a new port); ADR-019-A1 A1-1 (the "available" switch); ADR-010-A6 A6-5 (the transition formula); ADR-012 D11 (one exception, stated in D3); ADR-004 (new audit subject)"
@@ -13,7 +13,7 @@ author: Solution Architect
 
 > **Invariants are missing.** The project description is empty, so the eight invariants I should check against aren't there, and that check is **incomplete**. I checked against [ADR-001](https://github.com/Navaladi2019/TicketingSystem/blob/main/docs/adr/ADR-001-platform-blueprint.md) I1 to I9 instead (section 9).
 >
-> **Final text.** It became [ADR-032](../../ADR-032-approvals-on-tickets.md). The ADR wins where the two differ; this text is binding for the details the ADR leaves out. Earlier versions: [`rev-0`](rev-0/RFC-066-approvals-on-tickets.md), [`rev-1`](rev-1/RFC-066-approvals-on-tickets.md), [`rev-2`](rev-2/RFC-066-approvals-on-tickets.md) (accepted, not merged), [`rev-3`](rev-3/RFC-066-approvals-on-tickets.md) (the workflow builder; withdrawn for [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684)). Section 17 lists what changed after rev 1, section 19 what changed since rev 2.
+> **Final text.** It became [ADR-032](../../ADR-032-approvals-on-tickets.md). The ADR wins where the two differ; this text is binding for the details the ADR leaves out. Earlier versions: [`rev-0`](rev-0/RFC-066-approvals-on-tickets.md), [`rev-1`](rev-1/RFC-066-approvals-on-tickets.md), [`rev-2`](rev-2/RFC-066-approvals-on-tickets.md) (accepted, not merged), [`rev-3`](rev-3/RFC-066-approvals-on-tickets.md) (the workflow builder; withdrawn for [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684)). Section 17 lists what changed after rev 1, section 19 what changed since rev 2, section 20 what changed after the last check.
 
 **What changes:** an administrator can say that a kind of ticket needs approval before it enters a certain state, and which teams must approve. Nobody and nothing can move the ticket there without it. When the last approver says yes, the ticket moves by itself.
 **Why:** companies need approvals for requests, purchases and loans. Today a workflow can only wait for an event called "approve" that nothing ever sends.
@@ -25,7 +25,7 @@ author: Solution Architect
 - **Actions document** = `nava.actions/v1`, one per record type, with named actions and routing rules ([ADR-019-A3](https://github.com/Navaladi2019/TicketingSystem/blob/main/docs/adr/ADR-019-A3-actions-on-the-record-type.md)).
 - **Run** = one execution of a workflow; `workflow_ref` has one row per run. **`NextStep`** = the activity that picks a run's next step. **Signal** = the message that wakes a run. **`workflow_cause`** = one row per start or wake-up of a run.
 - **ADR-009** = the job that fills new default values into existing tickets. **ADR-010** = access rules; its A6 = who may make a move. **ADR-012** = AI steps and the two-person rule (A1); its E5 = waits with a stored end. **ADR-024** = the workflow builder: D9 retry, D14 the way out of a refused change, D15 what a run may reach; A1 = steps that call an app; E3 = a repeated step keeps its first answer. **ADR-022** = removing a tenant. **I1 to I9** = ADR-001's ground rules.
-- **D*n*** = a decision here, **CI-*n*** = a test, **R*n*** = a risk, **SP-1** = an open measurement. **F*n***, **SEC-B*n***, **PG-B*n*** = review findings from the Technical Architect, Security and Postgres, answered in section 16.
+- **D*n*** = a decision here, **CI-*n*** = a test, **R*n*** = a risk, **SP-1** = the speed test of the approvals list. **F*n***, **SEC-B*n***, **PG-B*n*** = review findings from the Technical Architect, Security and Postgres, answered in section 16.
 
 ## 1. Summary
 
@@ -80,6 +80,7 @@ All callers that write tickets go through `Pipeline.Write`: create, edit, transi
 | **D13 to D15** | Withdrawn: [ADR-034](https://github.com/Navaladi2019/TicketingSystem/pull/1684) and rev 3, section 18. | |
 | **D16 · who gets asked** | Section 18. | One person with all the approvals |
 | **D17 · missing isn't empty** | Section 8. | An unrelated publish that removes every rule |
+| **D18 · a changed ticket says so** | Section 8. | Someone acting on an approval that was given for other content |
 
 ### D3: what the proof is, and what it replaces
 
@@ -112,6 +113,8 @@ CREATE TRIGGER records_approval_guard BEFORE UPDATE OF state ON records
 ```
 
 - **One function for two checks.** ADR-034 D5 later replaces this function with one that also checks the arrow. Each refusal has its own SQLSTATE, so the pipeline answers 409 `approval_required` here and ADR-034's codes there. An old process answers 500.
+- **The checks run in a fixed order,** so the same save always gets the same error: tenant, closed arrow (403), arrow not checked (retryable), not approved (409). The two in the middle come with ADR-034. **"Retryable" must be answered with a 5xx,** for example 503: the idempotency layer stores every answer below 500 (`internal/platform/idempotency/idempotency.go:626`), so a 409 would be given back for 24 hours to a client that repeats its request with the same key.
+- **ADR-034 D5's migration replaces the function and must keep the approval check.** CI-10 runs after both migrations.
 - **The version must go up by exactly 1** (`NEW.version = OLD.version + 1`), as ADR-034 D4 asks for its proof too.
 - **It first checks the tenant.** It raises an error if `current_setting('app.tenant_id', true)` is missing or isn't `NEW.tenant_id`. Row security returns no rows instead of an error, so without this check a wrong setting would make the guard look empty and let the move through.
 - **It then refuses** if `approval_guard` has (tenant, record type, new state) and there is no `approval_request` for this ticket with `state = 'approved'`, this `from_state` and `to_state`, `applied_version = NEW.version` and `closed_at = now()`.
@@ -171,7 +174,7 @@ sequenceDiagram
 | Who | Lock on the ticket |
 |---|---|
 | Ask, ask again, approve, refuse, withdraw (`nava-core`) | `FOR UPDATE` from the start, because booking a signal takes that lock anyway (`internal/outbox/outbox.go:182`) |
-| A run that opens or expires a request (`NextStep`) | `FOR SHARE`, before it locks its own run |
+| A run that opens, replaces or expires a request (`NextStep`) | `FOR UPDATE`, before it locks any run, its own or another's |
 
 If the pipeline refuses the move, for example because a field became required, everything is rolled back: the approver gets 409 `move_refused`, and the request stays open. The answer never names a field that is hidden from the approver.
 
@@ -201,7 +204,7 @@ They are stored with the request when it is opened, in `approval_excluded`, each
 | The ticket's creator | `records.created_by`, which never changes. Empty only if no account created it |
 | The opener | Who asked. Must be `kind = 'user'`: an integration account gets 403 `opener_not_a_person` |
 | For a workflow's request: everyone behind any start or wake-up of the run | New column `workflow_cause.people` |
-| Everyone excluded on the request it replaces | Copied (D12) |
+| Everyone excluded before, for the same ticket and target state | A new request copies the excluded people from the newest earlier request for the same ticket and target state, **however it ended**, unless it was approved. (D12) |
 
 **Security's text, word for word:**
 
@@ -286,7 +289,7 @@ Anyone who may make the move can ask again once the request is dead. One transac
 1. **Lock** the ticket `FOR UPDATE`, then the old request's run, then the old request.
 2. **Check** the caller: a person, can read the ticket, `If-Match` holds, may make the move. Check that the old request is dead; if it is alive: 409 `approval_pending`.
 3. **Close** the old request as `replaced`.
-4. **Insert** the new one: first stage, new hash, new `expires_at`, and the same asked people if they can still be asked (section 18). Excluded people = the old ones, plus the new opener, plus the ticket's creator and its requester now. Too few approvers left: 409, and everything is rolled back.
+4. **Insert** the new one: first stage, new hash, new `expires_at`, and the same asked people if they can still be asked (section 18). Excluded people = the old ones, plus the new opener (who from then on is checked as in D3, also if a workflow asked first), plus the ticket's creator and its requester now. Too few approvers left: 409, and everything is rolled back.
 5. **If the run is open and still at this step,** the new request keeps the run, the step and the signal id, and a signal is booked. The run wakes, reads `wait` and moves its timer. If not, the new request has no run, but keeps the people.
 
 **If the old request belongs to another run,** the new one doesn't take over that run or its signal. The other run gets a signal and leaves by `on_error`.
@@ -297,11 +300,11 @@ If the timer fires at the same moment, the ticket's lock decides: either the run
 
 Otherwise a ticket that comes back, as in a loop "Not approved → Being checked → Waiting", would find its old request still open and couldn't ask for a new one. Or an old approval would count for the new visit.
 
-- **The save that changes the state ends the request** as `moved_away`, in its own transaction, and books the signal. After the ticket's row is updated and so locked, it reads the pending request, locks its run, then the request. That is the usual order.
+- **The save that changes the state ends the request** as `moved_away`, in its own transaction, and books the signal. After the ticket's row is updated, and **before** it reads the pending request, it locks the ticket `FOR UPDATE` (the lock that booking the signal takes anyway, `outbox.lockRecordSQL`). Only then does it lock the request's run, then the request. So the ticket's strongest lock always comes before any run lock, as in the event sink.
 - **It must be a second read.** The gate's read comes before the lock, so a request opened in between would be missed. The gate's read says whether the type has any approval rule. If not, the second read isn't sent.
 - **The last approval** closes its own request as `approved` first, so nothing is left to end.
 - **A save by an old process** doesn't end it. While the ticket is elsewhere, the request counts as dead because `from_state` doesn't match. If the ticket comes back before anyone asks again, the request is open again. Its content check still holds. This can only happen during an upgrade or after a rollback.
-- **Excluded people are kept:** the next request for the same target state copies them from a request that ended this way, as from a replaced one. Otherwise moving a ticket away and back would clear them.
+- **Excluded people are kept.** A new request copies the excluded people from the newest earlier request for the same ticket and target state, **however it ended**, unless it was approved. Otherwise moving a ticket away and back, or letting a request expire, would clear them.
 
 ### What ends a request
 
@@ -340,13 +343,13 @@ Otherwise a ticket that comes back, as in a loop "Not approved → Being checked
 
 | | `approval_asked` | `approval_turn` |
 |---|---|---|
-| Columns | `tenant_id`, `request_id`, `stage`, `principal_id`, `asked_at`, `expires_at` (the request's), `ended_at` (they decided, the stage ended or the request closed) | `tenant_id`, `entity_definition_id`, `state`, `stage`, `group_id`, `last_principal_id` |
+| Columns | `tenant_id`, `request_id`, `stage`, `principal_id`, `asked_at`, `expires_at` (the request's), `ended_at` (they decided, the stage ended or the request closed). Every way a request ends sets it in the same transaction, also `moved_away`, `replaced` and expired. | `tenant_id`, `entity_definition_id`, `state`, `stage`, `group_id`, `last_principal_id` |
 | Keys | Primary `(tenant_id, request_id, stage, principal_id)`; foreign keys to the request and `principals`, each with `tenant_id` | Primary: the first five; foreign keys to `entity_definitions`, `groups` and `principals`, each with `tenant_id` |
 | Index | `(tenant_id, principal_id, expires_at, request_id) WHERE ended_at IS NULL`, for the list and for `least_busy` | The primary key |
 | Protection | Forced row security | Forced row security |
 | Rights | `nava_app`, `nava_worker`: read, insert, update of `ended_at` only | `nava_app`, `nava_worker`: read, insert, update of `last_principal_id` only |
 | Audit | The request's entry names who was asked | Exempt: it says nothing that the requests don't |
-| Kept | As long as the request | As long as the rule |
+| Kept | As long as the request | Until the tenant is removed |
 
 Plus one nullable column: `workflow_cause.people uuid[]`.
 
@@ -364,7 +367,8 @@ They hold ids, states, field names and a hash, no field values. The pattern come
 |---|---|
 | `internal/records/pipeline` | The gate; ending the open request when the ticket leaves its state (section 6); a command field for the request's id; a save with proof stores no defaults, and its audit entry reads the ticket under the schema version it keeps |
 | `records` | The trigger (D11). Adding it takes a short lock that blocks writes, with a lock timeout |
-| `internal/entityactions`, `PUT …/actions` | Part `approvals`, written to `approval_guard`; refused through a host application if it changes; the report lists workflows that write a guarded state, removed teams, and fields a team can't see. **New:** D17, and the warning `editable_after_approval`, both below |
+| `internal/entityactions`, `PUT …/actions` | Part `approvals`, written to `approval_guard`; refused through a host application if it changes; the report lists workflows that write a guarded state, removed teams, and fields a team can't see. D17, D18 and the warning `editable_after_approval`, all below |
+| `PUT /entity-types/{key}/access`, and `:approve` of an access change request | Run the check of `editable_after_approval` and return the warning (D18) |
 | `internal/outbox`, `eventsink`, `actionrun`, `datesweep`, retry | Write `workflow_cause.people` |
 | `internal/authz` | The one condition for "same person" |
 | `db/grants.yaml` | The six tables, and the three columns of `principals` for `nava_worker` (section 7) |
@@ -381,9 +385,19 @@ They hold ids, states, field names and a hash, no field values. The pattern come
 **Missing isn't empty (D17).** A process older than release 2 refuses `approvals` as an unknown part. So after a rollback, a client can only publish the document without it, and the rows in `approval_guard` stay. The next publish by a new process, for an unrelated change, would have found no `approvals` in either document and deleted the rows. An outdated client has the same effect. Therefore:
 - **`approval_guard` has rows for the type, and the document has no `approvals`:** 422 `approvals_missing`. Removing all rules takes `"approvals": {}`.
 - **Through a host application:** 403 if `approvals` differs from the newest document, or if its states differ from the rows in `approval_guard`. This is checked first.
+- **The publish report names every state in `approval_guard` that loses its rule.**
 - **Until an administrator publishes again,** the rows still refuse the move. Asking answers 409 `rule_missing`, a step leaves by `on_error`, and open requests count as outdated.
 
-**Edits after the approval (R10).** For each guarded state, publish warns `editable_after_approval` if some write rule may match a ticket in that state and covers a field that counts for D5. It names the rule and up to 10 fields. If it can't tell whether the rule matches, it warns. Publishing access rules later doesn't repeat the check.
+**Edits after the approval (D18, R10).** Security's text, word for word:
+
+> **An approval shows when it no longer matches the ticket.** When someone opens the ticket's approvals, the newest approved request is compared with the ticket's current content, using the hash and the rules of D5. If they differ, the answer has `changed_since_approval: true`, and the ticket card says "Changed after approval" beside the approvers' names. This holds in every later state and for every kind of save, also by a workflow. It names no field. It is worked out when read, so no save gets slower.
+>
+> If publish would warn `editable_after_approval` for a state, approvers see "This ticket can still be changed after approval" before they decide. Publishing access rules runs the same check and returns the same warning.
+
+- **Where:** `changed_since_approval` is on the answer of `GET /records/{entity}/{id}/approval-requests`, and is left out if no request of the ticket was ever approved. The warning for approvers is `editable_after_approval: true` on the open request in the same answer.
+- **A false alarm is possible:** if the fill job adds a default value after the approval, and the default is changed after that, the ticket shows as changed. D5 ignores a new field only while it holds the current default.
+
+**When publish warns.** For each guarded state, publish warns `editable_after_approval` if some write rule may match a ticket in that state and covers a field that counts for D5. It names the rule and up to 10 fields. If it can't tell whether the rule matches, it warns.
 
 **Running workflows:** unaffected until then. Afterwards, a run that writes the guarded state is refused, which is why publish lists those workflows.
 
@@ -416,13 +430,14 @@ For every route: another tenant's id is 404 and writes nothing, invalid input wr
 | Operation | Scenarios |
 |---|---|
 | `POST /records/{entity}/{id}/approval-requests` `{to}` (also asks again) | 201; 403 may not make the move, or `opener_not_a_person`; 404 unreadable; 409 `approval_pending`, `not_guarded`, `rule_missing`, `not_enough_approvers`; 412 and 428 for `If-Match` |
-| `GET` of the same | 200 with stages, decisions, who was asked, and whether it is expired, outdated or dead for another reason; 403 customer; 404 |
+| `GET` of the same | 200 with stages, decisions, who was asked, whether it is expired, outdated or dead for another reason, `changed_since_approval` and `editable_after_approval`; 403 customer; 404 |
 | `GET /approval-requests?view=to_decide`, `my_teams` or `opened_by_me` | 200, only tickets the caller can read. `to_decide`: what they may decide, and were asked or the whole team was. `my_teams`: everything they may decide. A page examines at most 500 requests; it can be short or empty and still have a next page |
 | `GET /approval-requests/count` | 200 `{count, more}`, the rules of `to_decide`, from at most 500 requests. `more`: there may be others |
 | `POST /approval-requests/{id}:approve` | 200 `recorded` or `moved`; 412 and 428 for `If-Match`; 403 `same_person`, `not_an_approver`, or a host application; 404; 409 `request_closed`, `request_expired`, `request_outdated`, `already_decided`, `run_ended`, `opener_cannot_move`, `move_refused` |
 | `POST /approval-requests/{id}:refuse` | 200 `refused`; the same refusals, except 412, 428, `opener_cannot_move` and `move_refused` |
 | `POST /approval-requests/{id}:withdraw` | 200; 403 neither opener nor admin; 404; 409 `request_closed` |
 | `PUT /entity-types/{key}/actions` | Changing `approvals`: 403 through a host application, 200 by the same administrator through our own. 422 `approvals_missing`; 200 for `{}`. 422 for an unknown `ask.by`, or a `share_after` outside its limits |
+| `PUT /entity-types/{key}/access`, `POST /access-change-requests/{id}:approve` | 200, with the warning `editable_after_approval` if it applies |
 | `PATCH` record, `POST …/transitions`, `POST …/actions/{key}` | 409 `approval_required`, nothing written |
 
 **What the list shows.** Nearest deadline first. Expired requests and ones the reader has decided are left out. Whether a request is outdated or its run has ended is checked **only for the page shown**, and those rows say "Needs asking again". The count doesn't check that, so it can be slightly too high.
@@ -440,16 +455,17 @@ For every route: another tenant's id is 404 and writes nothing, invalid input wr
 | **CI-7** | Recorded histories replay unchanged, including one recorded at `347af55b` with `wait_signal` and `apply` | Broken replay |
 | **CI-8** | Statement counts: a create and a save that keeps the state send exactly what they send today; a state change sends one more, and two if the type has an approval rule | Save cost creeping up |
 | **CI-9** | Tenant A can't read, decide, withdraw, list, count or open anything of tenant B, as `nava_app` and `nava_worker`. Neither role can insert an approved request; the worker can't approve | Leaks, forged approvals |
-| **CI-10** | **A service without the gate code is refused by the trigger.** The test sends the update that today's code sends. A tenant setting that doesn't match the ticket is refused too | An unsafe rollout or rollback |
+| **CI-10** | **A service without the gate code is refused by the trigger.** The test sends the update that today's code sends. A tenant setting that doesn't match the ticket is refused too. It runs against the function as it stands after this migration and after ADR-034's | An unsafe rollout or rollback |
 | **CI-11** | Opener disabled, removed from the team, deleted, or **no longer able to read the ticket** before the last approval: 409, nothing written, and someone else can ask | A move nobody may make |
-| **CI-12** | Ask, ask again, approve, refuse, withdraw and expire, each against a save and against a late step attempt: no deadlock | PG-B1 |
+| **CI-12** | Ask, ask again, approve, refuse, withdraw and expire, each against a save and against a late step attempt: no deadlock. Also a save that moves the ticket away, against a late attempt of an earlier step of the waiting run: no deadlock. Two runs on one ticket, where one replaces the other's request while that run expires it: no deadlock. | PG-B1, B1, B2 |
 | **CI-13** | A new default is published while a request is open, and the ticket is reassigned: the request stays valid. The last approval stores only the state, and the fill job still adds the default later | Voided requests, values nobody saw |
 | **CI-14** | Opened at 10,000, changed to 100, the approver loads the page, changed back, approve: 412, no decision | Approving something else than what was on the screen |
 | **CI-15** | The list, its count, `not_enough_approvers`, the decision and the candidates for a pick agree for every pair in section 5's table, run as `nava_app` and as `nava_worker` | Four rules that drift apart |
-| **CI-16** | Picking. 50 requests at once for 10 equally busy people: 5 each, for `round_robin` and `least_busy`. Never picked: someone excluded, the same person under another account, disabled, away, already decided, or unable to read the ticket. Too few left: the whole team sees it at once. The same key twice: one pick. Asked again, after an edit, a refusal or a withdrawal: the same people, and the turn hasn't moved. A colleague approves before `share_after`: accepted. The asked person leaves the team: not in their list, refused. A second stage picks when it starts. As `nava_app` and as `nava_worker` | An unfair share, choosing your approver, a pick that becomes a right |
-| **CI-17** | An old process publishes without `approvals`. Then a new one: 422, and the rows are still there; through a host application 403; with `{}` the rows are gone. In between, the move is refused and asking answers `rule_missing` | Rules that vanish |
-| **CI-18** | The ticket leaves and comes back: the request is `moved_away`, a new one can be asked, people excluded before still are. A request opened while the move is being saved is ended too | A ticket that can't ask again |
+| **CI-16** | Picking. 50 requests at once for 10 equally busy people: 5 each, for `round_robin` and `least_busy`. Never picked: someone excluded, the same person under another account, disabled, away, already decided, or unable to read the ticket (`CanRead`, with that person's own shares). Too few left: the whole team sees it at once. The same key twice: one pick. Asked again, after an edit, a refusal or a withdrawal: the same people, and the turn hasn't moved. A colleague approves before `share_after`: accepted. The asked person leaves the team: not in their list, refused. A second stage picks when it starts. The pick's lock is held for longer than 500 ms: the request is saved with a pick by `least_busy`, and for `round_robin` the turn hasn't moved. As `nava_app` and as `nava_worker` | An unfair share, choosing your approver, a pick that becomes a right |
+| **CI-17** | An old process publishes without `approvals`. Then a new one: 422, and the rows are still there; through a host application 403; with `{}` the rows are gone. Published again with one of two states: the report names the one that loses its rule. In between, the move is refused and asking answers `rule_missing` | Rules that vanish |
+| **CI-18** | The ticket leaves and comes back: the request is `moved_away`, a new one can be asked, people excluded before still are, also if the earlier request expired or was refused. A request opened while the move is being saved is ended too | A ticket that can't ask again |
 | **CI-19** | A run reaches the step after the ticket has moved on: no request, `on_error`. Its request was replaced by another run's and its time is up: `on_error`, not `on_timeout` | One visit's run moving the next visit's ticket |
+| **CI-20** | 400 is approved, then set to 10,000 in the guarded state, in the next state, and by a workflow: `changed_since_approval` is true each time. Reassigned, or only a field from `ignore_changes` edited: false. An access rule published later that opens the field: the warning appears. | Acting on an approval of other content |
 
 **Speed limits**
 
@@ -458,16 +474,17 @@ For every route: another tenant's id is 404 and writes nothing, invalid input wr
 | Create, 8 clients | 50 ms p95 (unchanged) | 47.2 ms at worst. No statement is added |
 | Save that changes the state | One more statement (CI-8). Its p95 is measured before and after in the task that builds the gate, trigger included | **No baseline exists** |
 | `:approve`, `:refuse` | 250 ms p95 (my proposal, **unverified**), measured in the task that builds them | Not built |
-| "Waiting for my approval", and "My teams" | 150 ms p95, as for other lists | SP-1: 41 to 167 ms with at most 500 examined, on a busy machine. Before the change 804 to 3,845 ms |
-| Its count | 50 ms p95 (my proposal) | SP-1: 23 to 213 ms with at most 500; 5 of 24 runs pass. **Open until the repeat run** |
-| `least_busy`, team of 50 | 50 ms p95 (my proposal) | Not measured. In the repeat run |
+| "Waiting for my approval", and "My teams" | 150 ms p95, as for other lists | SP-1: at most 39 ms and 24 ms (the second not timed in the worst case) |
+| Its count | 50 ms p95 | SP-1: at most 34 ms |
+| `least_busy`, team of 50 | 50 ms p95 | SP-1: at most 5 ms. With 500 people 16 ms, no limit set |
 
-**SP-1 (`Design spike`, TICK-2005): the first design failed.** Scripts, plans and every run: [`spikes/sp-1`](../spikes/sp-1/).
+**SP-1 (`Design spike`, TICK-2005): passed in the repeat run.** Scripts, plans and every run: [`spikes/sp-1`](../spikes/sp-1/).
 - **Data:** 800,000 tickets; 10,000 live requests, 10,000 expired but still `pending`, 1 million closed; 3 excluded people each. Readers in 1, 5 and 20 teams, and one who can read almost nothing. 8 clients, as `nava_app`, row security on.
-- **Cause:** the same-person check ran for every live request of the reader's teams before the access check.
-- **Changed:** the order, and the cap of 500. No table and no index. `approval_excluded` stays a table.
+- **Machine:** InstaBox, 4 vCPUs, 8 GB, PostgreSQL 16.10, nothing else running. Slowest p95 of 3 repeats.
+- **The first design failed:** list 267 to 384 ms; count 88 to 279 ms for three of the four readers, 24 ms for the one in 20 teams. The same-person check ran for every live request of the reader's teams before the access check.
+- **Changed:** the order, and the cap of 500. No table and no index. `approval_excluded` stays a table. `INCLUDE (share_at)` isn't needed.
 - **Price (R11):** someone whose first 500 requests are mostly unreadable sees a low number with "+", possibly "0+".
-- **Open:** the machine was 60 to 100% busy. In the calmest repeat everything passed. A repeat run of about 10 minutes needs a quiet machine from the owner. It also times section 18's queries. If the count misses, the cap goes down or the count goes.
+- **Not measured:** HTTP and sign-in, more than 3 record types with approvals, a second page, `round_robin`.
 
 ## 11. Not in this version
 
@@ -502,8 +519,9 @@ The tenant's own logic for who gets asked ([future enhancements](../../../future
 | R6 | `request_outdated` tells an approver that something changed, perhaps a field hidden from them. Security accepts it as Low | Security & Multi-Tenancy Reviewer | A tenant treats that as confidential |
 | R7 | Someone who edited the ticket, but isn't its creator, its requester or behind the request or the run, may approve it | Security & Multi-Tenancy Reviewer | A tenant asks for "nobody who touched it" |
 | R8 | Staff accounts without an email or synced logins count as the same person as other staff, so they can't approve and can block others | Solution Architect | A tenant's `not_enough_approvers` comes from missing directory data |
-| R10 | After the approval someone may still change the ticket: 400 is approved, then the amount becomes 10,000. Access rules for the approved state can prevent it (ADR-010-A7), and publish warns. A general lock would also stop ordinary edits. CTO's decision; Security may overrule it. **Medium †** | Security & Multi-Tenancy Reviewer | Before conditions ship (ADR-034, part 3) |
+| R10 | After the approval someone may still change the ticket. It isn't prevented, but the ticket shows it. An administrator can prevent it with access rules. A workflow or an app that acts on an approved ticket doesn't check it. Medium. Look again before conditions ship (ADR-034, part 3), or before a workflow or app places orders or pays from an approved ticket. | Security & Multi-Tenancy Reviewer | As stated in the text |
 | R11 | The count and the pages look at 500 requests at most, so some readers see "0+" | Solution Architect | A tenant reports it |
+| R12 | Someone who asks often could guess from the picks who has fewer approvals waiting, also in teams they don't know. The numbers are never shown. Security accepts it as Low | Security & Multi-Tenancy Reviewer | A tenant treats workload as confidential |
 
 ## 14. What I checked, and what I didn't
 
@@ -539,7 +557,9 @@ The tenant's own logic for who gets asked ([future enhancements](../../../future
 
 **Correction to rev 3.** Its lock test assumed that an audit entry locks the tenant's audit chain. At `a645bd9cd8`, `audit.Append` takes no such lock; only the job that seals the chain does. So the 115 deadlocks came from my test tables, not from a danger in our code. That design is withdrawn, and nothing here relies on it.
 
-**Not verified:** anything in Temporal, the real pipeline with the gate and trigger, the "same person" condition in SQL, the cost of a state change, the speed of picking, and the count's limit.
+**Not verified:** anything in Temporal, the real pipeline with the gate and trigger, the "same person" condition in SQL, and the cost of a state change.
+
+**Lock order of the last two fixes** (section 20), run by the reviewers on PostgreSQL 16.10 with simplified tables: as written before, B1 deadlocked in 7 of 10 and in 10 of 10 rounds, B2 in 10 of 10. With the fixes, in none. See [`critique`](../critique/).
 
 ## 15. Questions
 
@@ -608,7 +628,7 @@ The Technical Architect and Postgres approved rev 1. Security left three items o
 | Part | Values | If left out |
 |---|---|---|
 | `ask.by`, per stage | `anyone`, `round_robin`, `least_busy` | `anyone` |
-| `share_after`, per state | 15 minutes up to less than `expires_after` | 1 day, or half of `expires_after` if that is shorter |
+| `share_after`, per state | 15 minutes up to less than `expires_after` | 1 day, or half of `expires_after` if that is shorter. Counted from the start of the stage |
 
 It is called `least_busy` and not `least_open`, because ADR-019's `least_open` counts tickets. `ask` is an object, so that an app can be named in it later.
 
@@ -635,12 +655,12 @@ type Answer struct {
 }
 ```
 
-- **The core makes the candidates and checks the answer.** It drops anyone not in `Candidates`, then takes the first `Need` people who can read the ticket (`authz.PrincipalOf`, then `CanRead`). It looks at no more than 10.
+- **The core makes the candidates and checks the answer.** It drops anyone not in `Candidates`, then takes the first `Need` people who can read the ticket (`authz.PrincipalOf`, then `CanRead`, with **that person's own** shares). It looks at no more than 10.
 - **Fewer than `Need`:** those found are asked, and `share_at` is now, so the whole team sees it too.
 - **`anyone`** returns `Team`. `round_robin` and `least_busy` return up to 10 people.
 - **An error in an adapter** rolls the request back, as any other error does. The three adapters only read and write our own tables.
 
-**The fourth adapter, later: the tenant's own logic.** It returns `Later`. The request is saved with no one asked and a short `share_at`, for example 5 minutes. After the commit an installed app (ADR-026) gets the ids of the request and the candidates, and answers through a call that goes through the same check. No answer, a late one or one without a valid person: the team sees the request. Nothing in the tables has to change. Open for that design: whether the app may learn from the list who is excluded, and what it may know about the ticket.
+**The fourth adapter, later: the tenant's own logic.** It returns `Later`. The request is saved with no one asked and a short `share_at`, for example 5 minutes. After the commit an installed app (ADR-026) gets the ids of the request and the candidates, and answers through a call that goes through the same check. No answer, a late one or one without a valid person: the team sees the request. Nothing in the tables has to change. **Three conditions for that design:** (1) The answer is checked again when it arrives, under the ticket's lock, against candidates worked out then, not against the list that was sent. (2) It is bound to the request and the stage, and accepted only while the request is `pending` at that stage, and only once: the first valid answer wins. (3) The app adapter never sees `tx`; for example `Pick` only reads, and the core writes `approval_turn`. Still open: whether the app may learn from the list who is excluded, and what it may know about the ticket.
 
 ### Candidates
 
@@ -652,8 +672,8 @@ Exactly the people that `not_enough_approvers` counts for the stage (D6, SEC-B1,
 
 One transaction, after the ticket, the run and the request are locked and the request is written:
 
-1. **Reuse.** Take the newest earlier request for this ticket and target state whose stage has the same team. People asked there who are still candidates are asked again. This holds after an edit, a refusal, a withdrawal and a move away. If that is enough people, stop: the turn doesn't move.
-2. **Lock:** `pg_advisory_xact_lock` on "approval_pick" and the tenant, in a statement of its own. The next statement then sees what the previous holder committed.
+1. **Reuse.** Take the newest earlier request for this ticket and target state whose stage has the same team. People asked there who are still candidates are asked again. This holds after an edit, a refusal, a withdrawal and a move away. If that is enough people, stop: the turn doesn't move. This holds for one ticket. Someone can still influence the pick with other tickets. That gains nothing, because anyone who may approve can do so without being picked. Picking spreads work; it isn't a control against collusion. One exception: if the 500 ms wait for the pick's lock ran out, asking again on the same ticket may give another person.
+2. **Lock:** `pg_advisory_xact_lock` on "approval_pick" and the tenant, in a statement of its own. The next statement then sees what the previous holder committed. Wait at most 500 ms for this lock, inside a savepoint (`tenancy.QueueUnderLockTimeout`). If the time runs out, go back to the savepoint and pick by `least_busy` without the lock. For `round_robin`, the turn then doesn't move. The result may be less even, but being picked gives no right.
 3. **Choose.** `least_busy` counts each candidate's rows in `approval_asked` with `ended_at IS NULL` and `expires_at > now()`, up to 1,000, and orders equal counts by `md5(principal_id || request_id)`. `round_robin` takes the next ids after `last_principal_id` and starts again from the lowest.
 4. **Check, store, commit.** Write `approval_asked`, `share_at` and, for `round_robin`, the last person taken. Someone skipped because they can't read the ticket doesn't get the turn back.
 
@@ -691,7 +711,7 @@ UNION
     AND q.current_stage = a.stage AND q.current_group_id = ANY ($3::uuid[]))
 ```
 
-Both parts together are cut to 500 again. Requests still held back for a colleague are passed over and don't count towards the 500, so a big team with many of them costs more. The repeat run measures that.
+Both parts together are cut to 500 again. Requests still held back for a colleague are passed over and don't count towards the 500, so a big team with many of them costs more. SP-1's worst case reads past about 5,900 of them and stays within the limits.
 
 ### Options that lost
 
@@ -719,3 +739,18 @@ Both parts together are cut to 500 again. Requests still held back for a colleag
 **Lock per state or per arrow?** Other approvers for one of two arrows could be added later without changing release 1's tables, because a request stores both states and a copy of its rule. "No approval on this arrow" needs one column on ADR-034's `move_guard`.
 
 **When ADR-034's limits exist,** the last approval also checks that the opener, or the workflow that asked, may still take the arrow (ADR-034, RFC-070 section 5).
+
+## 20. What changed after the last check
+
+Three reviewers checked rev 4. The CTO took every fix, the blocking ones word for word. There was no further round.
+
+| From | Change | Where |
+|---|---|---|
+| Security, R10 | The ticket shows that it changed after its approval. A warning to the administrator alone isn't enough | D18, section 8, R10, CI-20 |
+| Technical Architect, B1 | A save that moves the ticket away locks it `FOR UPDATE` before any run | Section 6, CI-12 |
+| Postgres, B2 | `NextStep` locks the ticket `FOR UPDATE`, not `FOR SHARE` | Section 3, CI-12 |
+| Security, N1 to N3 | Excluded people are copied however the earlier request ended; whose shares count for a pick; the report names a lost rule | Sections 5, 6, 8, 18, CI-16 to CI-18 |
+| Security | What steering the pick can and can't do; R12 | Section 18, section 13 |
+| Postgres | At most 500 ms for the pick's lock; `ended_at`; how long `approval_turn` is kept | Sections 7, 18, CI-16 |
+| Technical Architect | Order of the trigger's checks; "retryable" is a 5xx; CI-10 after both migrations; three conditions for the tenant's own logic | D11, section 18, CI-10 |
+| SP-1 | Passed | Section 10 |

@@ -24,11 +24,10 @@ figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);bor
 figure svg{width:100%;min-width:620px;height:auto;display:block}
 figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </style></head><body><main>
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">ADR-032 · issue TICK-1997 · nothing is built yet · if this page and the decision disagree, the decision wins</span>
 <h1>Approvals on tickets</h1>
 <blockquote><strong>The decision.</strong> An administrator can say that a ticket needs approval before it enters a certain state. Then nobody and nothing can move it there without that approval. The last approval moves the ticket by itself. People behind the ticket or the request can't approve it. <strong>Each request can go to one person first: in turn, or to whoever has the fewest approvals waiting.</strong></blockquote>
-<p><strong>New since the first version:</strong> section 3, the list of open requests in sections 6 and 7, and two risks. Everything else was reviewed and accepted before.</p>
-<p><strong>Where do I set this up?</strong> In the drawing of the main workflow, on the arrow into the state. That drawing is a decision of its own, <a href="https://github.com/Navaladi2019/TicketingSystem/pull/1684">ADR-034</a>. Until it is built, rules are set by a program through our interface, without a screen.</p>
+<p><strong>Where do I set this up?</strong> In the drawing of the main workflow, on the arrow into the state. That drawing is a decision of its own, <a href="https://github.com/Navaladi2019/TicketingSystem/pull/1684">ADR-034</a>. Until it is built, there is no screen for it: rules can only be set by a program.</p>
 
 <h2>1. In plain words</h2>
 <table>
@@ -59,7 +58,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>What does "least busy" count?</td><td>The approvals a person still has waiting, in all teams. Not their tickets, because someone with few tickets can have many approvals</td></tr>
 <tr><td>What if many requests come at once?</td><td>They are shared out one after the other. In our test, 50 requests at the same moment gave each of 10 people exactly 5</td></tr>
 <tr><td>What if that person is away or doesn't react?</td><td>After a day, or half the time limit if that is shorter, the whole team has it in their list. The administrator can set another time. Under "My teams" they can see and approve it from the start</td></tr>
-<tr><td>Can I ask again until I get the approver I like?</td><td>No. The same person is asked again, if they still can be</td></tr>
+<tr><td>Can I ask again until I get the approver I like?</td><td>Not on the same ticket: the same person is asked again, if they still can be. There is a rare exception when very many requests arrive at once. Opening other tickets can influence who is next, but that gains nothing: anyone who may approve can do so without being chosen</td></tr>
 <tr><td>Can a company use its own logic?</td><td>Later, with its own app. The place for it is ready. The app will only be able to choose from our list, never approve, and if it doesn't answer, the whole team is asked</td></tr>
 </table>
 
@@ -78,6 +77,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>Use one approval twice</td><td>Refused. It belongs to one ticket, one move and one version</td></tr>
 <tr><td>Remove the rule with a stolen sign-in from another company's web page that shows our tickets</td><td>Refused. The rule can be changed only in our own application</td></tr>
 <tr><td>Move the ticket away and back, to use an old approval or to clear the list of people who are shut out</td><td>Refused. Leaving the state ends the request, and those people stay shut out</td></tr>
+<tr><td>Change the amount after the approval</td><td><strong>Possible,</strong> unless the access rules forbid it. But the ticket then says "Changed after approval"</td></tr>
 <tr><td>See or approve another customer's requests</td><td>Not possible. Our security reviewer looked for a way and found none</td></tr>
 </table>
 
@@ -91,19 +91,21 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 <tr><td>A switch that staff turn on after an upgrade</td><td><span class="bad">Rejected.</span> It doesn't help when an old version comes back</td></tr>
 <tr><td>Approve first, move the ticket later by hand</td><td><span class="bad">Rejected.</span> The ticket can change in between</td></tr>
 <tr><td>Only the chosen person may approve</td><td><span class="bad">Rejected.</span> One absence would stop the ticket</td></tr>
+<tr><td>Lock every ticket after its approval</td><td><span class="bad">Rejected.</span> It would also stop ordinary changes, such as adding the order number</td></tr>
 <tr><td>Count tickets instead of waiting approvals</td><td><span class="bad">Rejected.</span> It says nothing about who has approvals waiting</td></tr>
 <tr><td>Choose the approvers inside each workflow</td><td><span class="bad">Rejected.</span> A second workflow could pick easier ones</td></tr>
 </table>
 
 <h2>6. What changes, and what we accept</h2>
 <p><strong>Existing tickets stay as they are.</strong> Nothing changes until an administrator sets a rule, and then it applies to every later move. We ship in two steps: first the checks, then the possibility to set rules. So every running version knows the check before the first rule is set. If an older version comes back later, the database still refuses.</p>
-<p><strong>For a while after the first step,</strong> a workflow can't ask for approval if an older workflow run started or woke it. We didn't record then who was behind it. The workflow takes its error path, the ticket doesn't move, and a person can ask instead.</p>
+<p><strong>For a while after the first step,</strong> a workflow can't ask for approval if an older workflow run started or woke it. We didn't record then who was behind it. The workflow goes on with the steps set for an error, the ticket doesn't move, and a person can ask instead.</p>
 <table>
 <tr><th>We accept</th><th>How serious</th><th>We look again when</th></tr>
 <tr><td>An administrator can remove the rule and then move the ticket. It is logged</td><td>Accepted for this version</td><td>A customer wants protection from its own administrators</td></tr>
 <tr><td>Someone with the password of a program's account raises or changes a ticket with it and approves as themselves</td><td>Medium</td><td>Each such account has a named owner</td></tr>
-<tr><td><strong>New:</strong> after the approval, someone can still change the ticket: 400 is approved, then the amount becomes 10,000. An administrator can forbid that in the access rules, and we warn them if they haven't</td><td>Medium</td><td>Rules such as "under 500 needs no approval" are added</td></tr>
-<tr><td><strong>New:</strong> someone who can't see most of their team's requests gets a number that is too low, such as "0+"</td><td>Low</td><td>A customer reports it</td></tr>
+<tr><td>After the approval, someone can still change the ticket: 400 is approved, then the amount becomes 10,000. <strong>The ticket then says "Changed after approval" next to the approvers' names.</strong> An administrator can forbid such changes in the access rules. We warn them if they haven't, and approvers see that warning before they decide. An automatic step that acts on the approved ticket doesn't check it</td><td>Medium</td><td>Rules such as "under 500 needs no approval" are added, or automatic steps place orders or pay</td></tr>
+<tr><td>Someone who can't see most of their team's requests gets a number that is too low, such as "0+"</td><td>Low</td><td>A customer reports it</td></tr>
+<tr><td>Someone who asks often could guess who has fewer approvals waiting. We never show the numbers</td><td>Low</td><td>A customer treats that as confidential</td></tr>
 <tr><td>Someone who edited the ticket, but isn't behind it or the request, may approve it</td><td>Low</td><td>A customer wants "nobody who touched it"</td></tr>
 <tr><td>An approver learns that something changed, perhaps in a field hidden from them</td><td>Low</td><td>A customer treats that as confidential</td></tr>
 <tr><td>A request waits until time runs out, because too few of the approvers can see the ticket</td><td>Low</td><td>It happens in a trial with a customer</td></tr>
@@ -113,25 +115,26 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 </table>
 
 <h2>7. The evidence</h2>
-<p>Tried on the database version we use, with simplified tables.</p>
+<p>Tried on the database version we use, with simplified tables. Only the speed test used our real ones.</p>
 <table>
 <tr><th>Experiment</th><th>First version</th><th>Final rules</th></tr>
 <tr><td>Two approvers click at the same moment</td><td><span class="good">One counts as the last, the ticket moves once</span></td><td>Same rules</td></tr>
 <tr><td>An edit and the last approval at the same moment</td><td><span class="good">One of them is refused, never both saved</span></td><td>Same rules</td></tr>
 <tr><td>A request and another change block each other</td><td><span class="bad">15 of 20 tries ended in an error</span></td><td><span class="good">None in 120 tries</span></td></tr>
+<tr><td>Two more cases of that, found in the last check</td><td><span class="bad">17 of 20, and 10 of 10 tries ended in an error</span></td><td><span class="good">None</span></td></tr>
 <tr><td>An old program version tries the move</td><td><span class="bad">It would have gone through</span> (found by reading)</td><td><span class="good">Refused by the database</span></td></tr>
 <tr><td>The database doesn't know which customer is asking</td><td>Not covered</td><td><span class="good">Refused</span></td></tr>
 <tr><td>It isn't known who was behind a workflow</td><td>Not covered</td><td><span class="good">It stays "not known" and is never taken for "nobody"</span></td></tr>
 <tr><td>50 requests at once for 10 people</td><td><span class="bad">Without taking turns to choose: 2 to 11 each</span></td><td><span class="good">5 each</span></td></tr>
 </table>
-<p><strong>How fast is the list of open requests?</strong> Tried with 800,000 tickets and 10,000 open requests, while the computer was busy with other work. The time in which 95 of 100 calls are done, for a person in one team:</p>
+<p><strong>How fast is the list of open requests?</strong> Tried with 800,000 tickets and 10,000 open requests, on a computer with nothing else running. The time in which 95 of 100 calls are done, in the slowest case we measured:</p>
 <table>
 <tr><th></th><th>Limit</th><th>First version</th><th>Now: looks at 500 requests at most</th></tr>
-<tr><td>A page of the list</td><td>0.15 seconds</td><td><span class="bad">1.7 to 3.1 seconds</span></td><td><span class="good">0.06 to 0.11 seconds</span></td></tr>
-<tr><td>The number in the menu</td><td>0.05 seconds</td><td><span class="bad">1.3 to 2.6 seconds</span></td><td><span class="warn">0.03 to 0.10 seconds: still open</span></td></tr>
+<tr><td>A page of the list</td><td>0.15 seconds</td><td><span class="bad">0.38 seconds</span></td><td><span class="good">0.04 seconds</span></td></tr>
+<tr><td>The number in the menu</td><td>0.05 seconds</td><td><span class="bad">0.28 seconds</span></td><td><span class="good">0.03 seconds</span></td></tr>
+<tr><td>Finding the least busy person in a team of 50</td><td>0.05 seconds</td><td>Not there yet</td><td><span class="good">0.005 seconds</span></td></tr>
 </table>
-
-<p><strong>Still open:</strong> whether the number in the menu is fast enough. We measure it again when nothing else runs on the computer, which needs about 10 minutes from the owner. If it isn't, we look at fewer requests or leave the number out. The list for "asked first" is measured in the same run.</p>
+<p>This is the database alone, without the network and the sign-in.</p>
 <p><strong>Not tried yet:</strong> the real program and the waiting workflow, because none of it is built.</p>
 <p class="src">The decision in full: <a href="ADR-032-approvals-on-tickets.md">ADR-032</a>. Proposal, reviews and checks: <code>docs/adr/ADR-032/</code>.</p>
 </main></body></html>
