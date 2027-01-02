@@ -183,7 +183,7 @@ export function stubCanaryStack(fixture: Fixture = "masked", mask?: CategoryMask
     started_by: "record.created",
     on_hold: false,
     can_stop: true,
-    steps: [{ key: "wait", label: "Wait two days", type: "timer", status: "current", at, exit: null, exit_label: null, waiting_until: "2099-12-01T10:00:00Z" }],
+    steps: [{ key: "wait", label: "Wait two days", type: "timer", status: "current", at, exit: null, exit_label: null, waiting_until: "2099-12-01T10:00:00Z", ai_run_id: null }],
     retry: null,
     retry_of: null,
     retried_by: null,

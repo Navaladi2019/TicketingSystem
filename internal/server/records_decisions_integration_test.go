@@ -484,7 +484,7 @@ func TestDecisionsNeverCrossTenants(t *testing.T) {
 	id := uuid.MustParse(mine.ID)
 	for name, tenant := range map[string]uuid.UUID{"A": e.a.id, "B": e.b.id} {
 		want := map[string]int{"A": 1}[name]
-		entries, err := r.RawActionRuns(t.Context(), tenant, id, nil, 10)
+		entries, err := r.RawActionRuns(t.Context(), tenant, id, read.ActionRunFilter{Workflow: true, Erased: true}, nil, 10)
 		if err != nil || len(entries) != want {
 			t.Errorf("the reader in tenant %s: %d entries, %v; want %d", name, len(entries), err, want)
 		}

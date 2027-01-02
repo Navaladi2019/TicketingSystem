@@ -465,6 +465,17 @@ stories:
     evidence:
       - docs/acceptance/S37/README.md
       - docs/acceptance/S37/fresh-stack-run.txt
+  - id: S39
+    issue: TICK-1332
+    title: See what an AI step read, said, did and cost
+    status: delivered
+    verdict: ACCEPTED
+    date: 2027-01-02
+    verdict_comment: "TICK-1332 VERDICT: ACCEPTED; final fresh-stack run is acceptance-s39 on the story PR into main"
+    bruno: [S39, S39-kit]
+    evidence:
+      - docs/acceptance/S39/README.md
+      - docs/acceptance/S39/fresh-stack-run.txt
   - id: S46
     issue: TICK-1369
     title: "Console foundation: sign in, see who you are, sign out"

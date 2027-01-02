@@ -856,7 +856,7 @@ cannot read `env`, so the daily cron string is repeated where a job needs it
 | `isolation` job: `test-ci-isolated-down`, `test-integration-cleanup` | as the suite | yes |
 | `stack` phase 1: `tier=smoke` cases | yes, by area | yes, every area |
 | `stack` phase 1: every other case (CI-5 `identity_attacks`, CI-6 and CI-7 `sdk`, `temporal_custody`, `temporal_handshake`, `temporal_isolation`, `temporal_operator_reach`, `onboard`, `demo_outbox`, `s8_entity_types`, `s9_records`, `s14_*`, `keycloak_restart`, `trace`, `logs`, `redact`, `interpreter`, `pgbouncer`) and the `ci5-report` and `ci6-report` uploads | no (`STACK_TIER=smoke`) | yes (`STACK_TIER=all`) |
-| `stack-stories`: `console_e2e`, `s22_s29_acceptance`, `s78_date_triggers`, `s87_workflow_builder`, `s88_workflow_retry`, `s89_workflow_runs`, `s90_workflow_drafts` | no (job skipped) | yes |
+| `stack-stories`: `console_e2e`, `s22_s29_acceptance`, `s39_ai_run_view`, `s78_date_triggers`, `s87_workflow_builder`, `s88_workflow_retry`, `s89_workflow_runs`, `s90_workflow_drafts` | no (job skipped) | yes |
 | `stack` phase 2 (`stack-db`: `dbroles`, `hba`, `idempotent`) | no | yes |
 | `stack` phase 3 (`stack-internal`: the internal overlay) | no | yes |
 

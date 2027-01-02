@@ -1,0 +1,26 @@
+meta {
+  name: S39K.8 Check 1: the workflow run names the AI run at its AI step
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{core_url}}/api/v1/workflow-runs/{{s39k_run}}-0039-4000-8000-000000000021
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{admin_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const id = (kind, n) => `${N.v('s39k_run')}-0039-4000-8000-0000000000${kind}${n}`;
+  const at = N.v('s39k_at'), later = (s, us = '') => new Date(Date.parse(at) + s * 1000).toISOString().slice(0, 19) + us + 'Z';
+  const shown = (n, hidden) => ({ id: id(1, n), workflow_id: id(2, n), step_id: 'think', agent: { key: 's39k_' + N.v('s39k_run'), version: 3 }, created_at: at, outcome_hidden: hidden });
+  const ended = (b) => { expect(Date.parse(b.closed_at)).to.be.above(Date.parse(at)); return b.closed_at; };
+  test('nothing that nobody gets', () => expect(N.text()).to.not.include('NEVER'));
+  test('at that step only', () => expect(N.json().steps.map(s => [s.key, s.exit, s.ai_run_id])).to.eql([['think', 'next', id(1, 1)], ['done', null, null]]));
+}

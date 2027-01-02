@@ -59,7 +59,7 @@ func (failingMasker) MaskedPaths(context.Context, pgx.Tx, Subject) ([]patchwalk.
 }
 
 func TestRawActionRunsNeedsAPool(t *testing.T) {
-	if _, err := (&Reader{}).RawActionRuns(t.Context(), uuid.New(), uuid.New(), nil, 1); !errors.Is(err, ErrNoPool) {
+	if _, err := (&Reader{}).RawActionRuns(t.Context(), uuid.New(), uuid.New(), ActionRunFilter{}, nil, 1); !errors.Is(err, ErrNoPool) {
 		t.Errorf("err = %v, want ErrNoPool", err)
 	}
 }

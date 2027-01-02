@@ -2637,6 +2637,25 @@
     },
     {
       "file": "20270101160000_app_installation_id_agent_key.sql",
+      "on_main": true,
+      "commit": "61c1356c24",
+      "date": "2027-01-02",
+      "pr": "1700",
+      "story": "",
+      "tickets": [
+        "TICK-1980"
+      ]
+    },
+    {
+      "file": "20270101160100_ai_run_view.sql",
+      "on_main": false
+    },
+    {
+      "file": "20270101160200_agent_run_workflow_index.sql",
+      "on_main": false
+    },
+    {
+      "file": "20270101160300_agent_run_record_index.sql",
       "on_main": false
     }
   ]

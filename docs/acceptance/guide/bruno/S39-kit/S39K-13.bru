@@ -1,0 +1,29 @@
+meta {
+  name: S39K.13 Check 2: the run, accepted
+  type: http
+  seq: 13
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/runs/{{s39k_run}}-0039-4000-8000-000000000011
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{s39k_second_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.status(200);
+  const id = (kind, n) => `${N.v('s39k_run')}-0039-4000-8000-0000000000${kind}${n}`;
+  const at = N.v('s39k_at'), later = (s, us = '') => new Date(Date.parse(at) + s * 1000).toISOString().slice(0, 19) + us + 'Z';
+  const shown = (n, hidden) => ({ id: id(1, n), workflow_id: id(2, n), step_id: 'think', agent: { key: 's39k_' + N.v('s39k_run'), version: 3 }, created_at: at, outcome_hidden: hidden });
+  const ended = (b) => { expect(Date.parse(b.closed_at)).to.be.above(Date.parse(at)); return b.closed_at; };
+  test('nothing that nobody gets', () => expect(N.text()).to.not.include('NEVER'));
+  test('no text of the hidden field', () => expect(N.text()).to.not.match(/salary/i));
+  const same = JSON.stringify(N.json()).replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, 'ID').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'TIME')
+    .replace(/"number":"[^"]*"/g, '"number":"N"').replace(/S39 \w+ (accepted|rejected)/g, 'TITLE');
+  bru.setVar('s39k_same', same);
+}

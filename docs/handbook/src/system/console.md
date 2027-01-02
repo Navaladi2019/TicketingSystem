@@ -3,8 +3,8 @@ title: "The console: the platform's web app"
 section: system
 status: in-progress
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/adr/ADR-013-E1-tenant-display-name.md, docs/delivery/plan-adr-013.md, internal/consolebundle/consolebundle.go, cmd/nava-core/main.go, internal/platform/config/config.go, internal/server/server.go, internal/server/principals.go, internal/server/groups.go, api/paths/groups.yaml, internal/server/capabilities.go, internal/authz/capabilities.go, internal/server/tenantsettings.go, internal/server/mytimezone.go, internal/tenantsettings/principal.go, console/src/hooks/useDisplayTimeZone.ts, console/src/profile/TimeZoneDialog.tsx, docs/adr/ADR-013-A1-per-user-time-zone.md, console/src/auth/session.ts, console/src/reload-guard.ts, console/src/shell/Shell.tsx, tools/ci/consoleembed/main.go, make/console.mk, console/src/main.tsx, console/src/drafts/index.tsx, console/scripts/check-no-drafts.mjs, docs/quality/console-guards.md, console/src/auth/suspension.ts, console/src/states/states.tsx]
-adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7, ADR-016]
-stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67, S89, S88]
+adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-013-E1, ADR-013-E2, ADR-013-E4, ADR-007, ADR-010-A7, ADR-016, ADR-012]
+stories: [S46, S47, S48, S49, S55, S57, S58, S76, S67, S89, S88, S39]
 operations: [getMe, getMyTimeZone, putMyTimeZone, listPrincipals, listGroups, getEntityTypeCapabilities, getTenantDisplayName, putTenantDisplayName, putTenantTimeZone]
 packages: [internal/consolebundle, internal/server, internal/authz, internal/tenantsettings]
 invariants: [I1, I2, I5]
@@ -37,7 +37,7 @@ The console is Epic 26, planned in PLAN-014 ([plan-adr-013.md](../../../delivery
 | Assigning a ticket to any person, people search, a group directory. [S76](../stories/s76.md) has since given tenant admins a picker of every group. | A tenant's workflow needs routing across groups |
 | Free-text ticket search; a dry run of an access change | The owner asks for either; each needs an API design first |
 | Diagnostics screens for tenants (ADR-013 D9) | A diagnostics endpoint a tenant may call, or a support case that needs a run history |
-| The screen that shows an AI run | S39 is accepted |
+| The screen that shows an AI run | TICK-1872 is planned. The API is there ([AI run view](ai-run-view.md), [S39](../stories/s39.md), PR #1689) |
 | Approval and SLA views | Epic 20's first story is accepted |
 | Languages other than English | The first tenant that needs one, or M2 planning |
 | Live updates. An open ticket refreshes every 30 seconds and on focus instead. | No trigger set |

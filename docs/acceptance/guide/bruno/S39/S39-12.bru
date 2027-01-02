@@ -1,0 +1,20 @@
+meta {
+  name: S39.12 listAIRuns 403: an auditor
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{core_url}}/api/v1/ai/runs?workflow_id=00000000-0000-4000-8000-000000000039
+  body: none
+  auth: none
+}
+
+headers {
+  Authorization: Bearer {{auditor_a_token}}
+}
+
+tests {
+  const N = require('./lib/nava')({ test, expect, res, bru });
+  N.problem('forbidden', 403);
+}

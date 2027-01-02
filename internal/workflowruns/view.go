@@ -113,7 +113,7 @@ func (v *Visible) State(privileged bool) State {
 	case v.needsAttention, v.step == nil:
 		return Unknown
 	}
-	if key, ok := v.Version.key(*v.step); ok && v.Version.waits(key) && !v.seen.AnyHiddenChoice {
+	if key, ok := v.Version.StepKey(*v.step); ok && v.Version.waits(key) && !v.seen.AnyHiddenChoice {
 		return Waiting
 	}
 	return Running
@@ -125,7 +125,7 @@ func (v *Visible) Result() *Result {
 	if !v.ended(completed) || v.step == nil || v.hiddenRetry() {
 		return nil
 	}
-	key, ok := v.Version.key(*v.step)
+	key, ok := v.Version.StepKey(*v.step)
 	if !ok || v.seen.StepHidden(key) {
 		return nil
 	}
@@ -136,11 +136,8 @@ func (v *Visible) Result() *Result {
 	return &Result{Key: s.Result, Label: labelOf(v.Version.resultLabels, s.Result)}
 }
 
-// hiddenRetry reports whether v retries a failed run of a definition with a
-// choice hidden from the reader. Where such a run starts, and so each step it
-// reaches, can tell which way the failed run went at that choice (ADR-024-E4
-// E4-7).
-func (v *Visible) hiddenRetry() bool { return v.retryOf != nil && v.seen.AnyHiddenChoice }
+// hiddenRetry is visibility.Result.HiddenRetry of v.
+func (v *Visible) hiddenRetry() bool { return v.seen.HiddenRetry(v.retryOf != nil) }
 
 // StartedBy is what started the run.
 func (v *Visible) StartedBy() string {
@@ -214,7 +211,7 @@ type pageBuilder struct {
 func (b *pageBuilder) reached(walks []Walk) *Step {
 	for i, w := range walks {
 		for j, id := range w.Steps {
-			key, ok := b.v.Version.key(id)
+			key, ok := b.v.Version.StepKey(id)
 			if !ok || b.v.seen.StepHidden(key) {
 				b.FurtherHidden = true
 				return nil
@@ -253,7 +250,7 @@ func (b *pageBuilder) step(key string, at time.Time) Step {
 // wayTo is the one way out of the step that leads to the step next, nil if two
 // do. n is the number of the case, from 1, for a way that is one of a list.
 func (b *pageBuilder) wayTo(key string, next uuid.UUID) (way *steptype.WayOut, n int) {
-	to, ok := b.v.Version.key(next)
+	to, ok := b.v.Version.StepKey(next)
 	s, found := b.v.Version.Definition.Step(key)
 	if !ok || !found {
 		return nil, 0
@@ -317,7 +314,7 @@ func (b *pageBuilder) wayNamed(key string, id uuid.UUID) *steptype.WayOut {
 // meetsHidden reports whether the walk came to a hidden choice or a hidden step.
 func (b *pageBuilder) meetsHidden(w Walk) bool {
 	return slices.ContainsFunc(w.Steps, func(id uuid.UUID) bool {
-		key, ok := b.v.Version.key(id)
+		key, ok := b.v.Version.StepKey(id)
 		return !ok || b.v.hides(key)
 	})
 }
@@ -371,7 +368,7 @@ func (r *Reader) Failure(v *Visible) *Failure {
 	}
 	key, ok := d.Start, true
 	if at != nil {
-		key, ok = v.Version.key(*at)
+		key, ok = v.Version.StepKey(*at)
 	}
 	// walk is where the walk began in which the run may have failed.
 	var walk []string

@@ -7849,6 +7849,19 @@ def s37():
     return kits_s37.s37(req, token, problem_req)
 
 
+# S39 (TICK-1357): docs/acceptance/guide/build/kits_s39.py.
+import kits_s39  # noqa: E402  (build.py puts this folder on sys.path)
+
+
+def s39():
+    return kits_s39.s39(req, token, problem_req)
+
+
+# S39's acceptance checks (TICK-1358), also in kits_s39.py.
+def s39_kit():
+    return kits_s39.s39_kit(req, token)
+
+
 # S85 (TICK-1667): docs/acceptance/guide/build/kits_s85.py.
 import kits_s85  # noqa: E402  (build.py puts this folder on sys.path)
 
@@ -7889,7 +7902,7 @@ def s88_kit():
     return kits_s88.s88_kit(req, token)
 
 
-FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s88_kit, s37, s89, s89_kit, s90, s90_kit, s80, s50, s54, x6, late]
+FOLDERS = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11b, s14, s14_story, s16, s15_seal, s15_kill, s15_idle, s17, s21, s22, s29, s21d, s18_api, s18_tz, s23_embedding, s23, s18_story, s19, s30, x1, x2, x4, x5, x3, s28, s32, s31, s31_after, s12, s46, s58, s59, s63, s67, s70, s71, s75, s77, s78, s85, s88_kit, s37, s39, s39_kit, s89, s89_kit, s90, s90_kit, s80, s50, s54, x6, late]
 
 ENV = [
     ("core_url", "http://127.0.0.1:18080"),
@@ -7971,6 +7984,9 @@ ENV = [
     ("s23_tenant_burst", "100"),
     ("s23_seal_limit_s", "360"),
     ("s23_evidence", ""),
+    # S39 kit (TICK-1358): scripts/acceptance/s39.sh passes these.
+    ("s39k_run", ""), ("s39k_at", ""), ("s39k_head", ""), ("s39k_admin_name", ""),
+    ("s39k_accepted", ""), ("s39k_rejected", ""), ("s39k_other_username", ""), ("s39k_other_password", ""),
 ]
 
 COLLECTION_DOC = """One folder per delivered story (S1–S9), then the API suite (X1–X3) and the expired-token checks (Z). Run top to bottom. Before a full run: stack up, `tools/seed.sh`, `tools/tunnels.sh up`, and `make demo-outbox DEDUPE_KEY=accept` twice. Select the `local` environment. Only the documented dev-only seed credentials appear in the environment; tokens are fetched at run time and kept in runtime variables. Headless: `sh docs/acceptance/guide/tools/api-test.sh` from the repository root."""

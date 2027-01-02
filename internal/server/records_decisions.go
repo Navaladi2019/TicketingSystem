@@ -22,6 +22,7 @@ import (
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/cursor"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/problem"
 	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
+	"github.com/Navaladi2019/TicketingSystem/internal/workflow/visibility"
 )
 
 const listRecordDecisionsRoute = "listRecordDecisions"
@@ -64,7 +65,10 @@ func (h *handlers) ListRecordDecisions(ctx context.Context, req api.ListRecordDe
 	// Two transactions, as in GetRecordHistory: nava_app decides whether the
 	// caller may read the record, and which fields, before the audit reader
 	// reads any entry.
-	var visible func(field string) bool
+	var (
+		visible func(field string) bool
+		filter  read.ActionRunFilter
+	)
 	err = tenancy.InTenantTx(ctx, h.pool, p.TenantID, func(tx pgx.Tx) error {
 		if _, _, err := h.recordForRead(ctx, tx, p, req.Entity, id); err != nil {
 			return err
@@ -78,7 +82,8 @@ func (h *handlers) ListRecordDecisions(ctx context.Context, req api.ListRecordDe
 			return err
 		}
 		visible = visibleFields(def, pol, p)
-		return nil
+		filter, err = h.decisionFilter(ctx, tx, p, visibility.MaskOf(pol, p, def.FixedColumns()), id)
+		return err
 	})
 	if isNotFound(err) {
 		return h.notFound(ctx), nil
@@ -86,7 +91,7 @@ func (h *handlers) ListRecordDecisions(ctx context.Context, req api.ListRecordDe
 	if err != nil {
 		return nil, err
 	}
-	entries, err := h.audit.RawActionRuns(ctx, p.TenantID, id, after, limit+1)
+	entries, err := h.audit.RawActionRuns(ctx, p.TenantID, id, filter, after, limit+1)
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +114,20 @@ func (h *handlers) ListRecordDecisions(ctx context.Context, req api.ListRecordDe
 		out.NextCursor = &next
 	}
 	return api.ListRecordDecisions200JSONResponse(out), nil
+}
+
+// decisionFilter leaves out what would tell the caller something hidden from them
+// (ADR-012-A3, ADR-019-E3 E3-4). If mask, theirs of the record's type, hides
+// anything: every entry of a workflow or an AI agent. Otherwise: those of the AI
+// runs they can't see in full, which another type's mask can hide through what
+// started the run. Erased entries have lost their AI run's id, so they go as soon
+// as one entry might.
+func (h *handlers) decisionFilter(ctx context.Context, tx pgx.Tx, p identity.Principal, mask visibility.Mask, record uuid.UUID) (read.ActionRunFilter, error) {
+	if mask.Anything() {
+		return read.ActionRunFilter{}, nil
+	}
+	full, all, err := h.aiRunReader(tx, p).OfRecord(ctx, record)
+	return read.ActionRunFilter{Workflow: true, AIRuns: full, Erased: all}, err
 }
 
 // visibleFields reports which fields of a record p may see: those of the

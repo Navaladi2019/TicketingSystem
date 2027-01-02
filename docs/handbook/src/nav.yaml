@@ -118,6 +118,8 @@
       label: "Connectors"
     - page: system/ai-models.md
       label: "AI models and settings"
+    - page: system/ai-run-view.md
+      label: "AI run view"
     - page: system/id-generation.md
       label: "Id generation (UUIDv7)"
     - page: workflows/outbox-relay-worker.md
@@ -632,6 +634,8 @@
             label: "Workflows save their position"
           - page: stories/s37.md
             label: "Choose the AI model for a job"
+          - page: stories/s39.md
+            label: "See what an AI step did"
           - page: stories/s46.md
             label: "Console foundation: sign in and out"
           - page: stories/s47.md

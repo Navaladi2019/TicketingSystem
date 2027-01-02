@@ -60,16 +60,20 @@ type runEnv struct {
 
 // newRunEnv is tenants A and B with a record type case. The timer step called
 // peek reads note: a step with one way out that depends on a field, as an app's
-// or an AI's step will.
-func newRunEnv(t *testing.T) *runEnv {
+// or an AI's step will. A definition here may have AI steps.
+func newRunEnv(t *testing.T, extra ...server.Option) *runEnv {
 	t.Helper()
 	types := func() []steptype.Type {
 		all := registry.All()
 		for i := range all {
+			all[i].Publishable = true
 			if all[i].Name == def.TypeTimer {
 				all[i].Reads = func(s *def.Step) steptype.Reads {
 					if s.Key == "peek" {
 						return steptype.Reads{Fields: []string{"/note"}}
+					}
+					if s.Key == "lost" { // nobody can tell what it reads
+						return steptype.Reads{Policy: &def.PolicyRef{EntityType: "gone", Name: "gone"}}
 					}
 					return steptype.Reads{}
 				}
@@ -77,7 +81,7 @@ func newRunEnv(t *testing.T) *runEnv {
 		}
 		return all
 	}
-	e := &runEnv{etEnv: newETEnvWith(t, server.WithStepTypes(types)), ids: map[uuid.UUID]map[string]uuid.UUID{}}
+	e := &runEnv{etEnv: newETEnvWith(t, append(extra, server.WithStepTypes(types))...), ids: map[uuid.UUID]map[string]uuid.UUID{}}
 	e.addAuditor(t)
 	e.addOutsideToken(t)
 	body := strings.Replace(recTypeBody("case", "CASE"), `"group": {`, `"note": {"type": "string"}, "plan": {"type": "string"}, "group": {`, 1)
@@ -111,13 +115,18 @@ func (e *runEnv) policy(t *testing.T, hidden ...string) {
 
 func (e *runEnv) policyFor(t *testing.T, people []uuid.UUID, hidden ...string) {
 	t.Helper()
+	e.policyOf(t, "case", people, hidden...)
+}
+
+func (e *runEnv) policyOf(t *testing.T, entity string, people []uuid.UUID, hidden ...string) {
+	t.Helper()
 	only := authz.Subject{Users: []uuid.UUID{e.a.user.PrincipalID}}
 	masks := make([]authz.Mask, len(hidden))
 	for i, f := range hidden {
 		masks[i] = authz.Mask{Field: f, Read: only, Write: only}
 	}
 	if err := tenancy.InTenantTx(t.Context(), e.pool, e.a.id, func(tx pgx.Tx) error {
-		_, err := acltest.PublishPolicy(t.Context(), tx, "case", []authz.Rule{acltest.AllowUsers(people...)}, masks)
+		_, err := acltest.PublishPolicy(t.Context(), tx, entity, []authz.Rule{acltest.AllowUsers(people...)}, masks)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -126,7 +135,12 @@ func (e *runEnv) policyFor(t *testing.T, people []uuid.UUID, hidden ...string) {
 
 func (e *runEnv) publish(t *testing.T, token, key, steps string) uuid.UUID {
 	t.Helper()
-	id := mustPublishID(t, e.etEnv, token, key, strings.Replace(stepsBody(steps), `"incident"`, `"case"`, 1))
+	return e.publishBody(t, token, key, strings.Replace(stepsBody(steps), `"incident"`, `"case"`, 1))
+}
+
+func (e *runEnv) publishBody(t *testing.T, token, key, body string) uuid.UUID {
+	t.Helper()
+	id := mustPublishID(t, e.etEnv, token, key, body)
 	var ids map[string]uuid.UUID
 	if err := e.super.QueryRow(t.Context(), "SELECT step_ids FROM workflow_definition_versions WHERE id = $1", id).Scan(&ids); err != nil {
 		t.Fatal(err)
@@ -278,6 +292,7 @@ type runPage struct {
 		At           time.Time  `json:"at"`
 		Exit         *string    `json:"exit"`
 		WaitingUntil *time.Time `json:"waiting_until"`
+		AIRunID      *uuid.UUID `json:"ai_run_id"`
 	} `json:"steps"`
 	Missing bool `json:"earlier_steps_missing"`
 	Hidden  bool `json:"further_steps_hidden"`
@@ -548,9 +563,9 @@ func TestWorkflowRunPage(t *testing.T) {
 "record": {"entity": "case", "id": %q, "number": %q, "title": "Laptop won't start"},
 "state": "waiting", "result": null, "started_at": %q, "ended_at": null, "started_by": "record.created", "on_hold": false, "can_stop": true,
 "steps": [
- {"key": "a", "label": null, "type": "condition", "status": "done", "at": %[4]q, "exit": "then", "exit_label": "If yes", "waiting_until": null},
- {"key": "save", "label": null, "type": "update_record", "status": "done", "at": %[4]q, "exit": "next", "exit_label": "Next", "waiting_until": null},
- {"key": "wait", "label": null, "type": "timer", "status": "current", "at": %[5]q, "exit": null, "exit_label": null, "waiting_until": %[6]q}],
+ {"key": "a", "label": null, "type": "condition", "status": "done", "at": %[4]q, "exit": "then", "exit_label": "If yes", "waiting_until": null, "ai_run_id": null},
+ {"key": "save", "label": null, "type": "update_record", "status": "done", "at": %[4]q, "exit": "next", "exit_label": "Next", "waiting_until": null, "ai_run_id": null},
+ {"key": "wait", "label": null, "type": "timer", "status": "current", "at": %[5]q, "exit": null, "exit_label": null, "waiting_until": %[6]q, "ai_run_id": null}],
 "earlier_steps_missing": false, "further_steps_hidden": false, "failure": null,
 "retry": null, "retry_of": null, "retried_by": null}`, id, e.record, e.number, ts(0), ts(1), ts(60))
 	jsonIs := func(name, got, want string) {
