@@ -1,0 +1,27 @@
+=== RUN   TestSPF2
+    records_perf_spf2_integration_test.go:1254: perf: 400 tenants, types and ACLs created through the API
+    records_perf_spf2_integration_test.go:1254: perf: seeded in 1m4s
+    records_perf_spf2_integration_test.go:1271: core serves: pool of 20, GOMAXPROCS 16
+    records_perf_spf2_integration_test.go:1271: core16 serves: pool of 16, GOMAXPROCS 16
+    records_perf_spf2_integration_test.go:1271: files serves: pool of 4, GOMAXPROCS 2
+    records_perf_spf2_integration_test.go:1280: spf2: create, gaps, large tenant: seeded in 3m41s
+    records_perf_spf2_integration_test.go:1295: sums.jsonl is there already
+    records_perf_spf2_integration_test.go:1311: pair-create-gaps-large-tenant.jsonl is there already
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | today | round 0: 3991 saves, p50 34.0 p95 73.2 p99 164.1 ms, 0 files up, 0 down, whole round 24 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, one process | round 0: 635 saves, p50 83.9 p95 1340.9 p99 1675.8 ms, 36 files up, 216 down, whole round 43 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, two processes | round 0: 1724 saves, p50 46.1 p95 104.0 p99 1846.1 ms, 62 files up, 81 down, whole round 31 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg fewer than 28 transfers moving bytes in the median]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, two processes | round 1: 1555 saves, p50 61.1 p95 140.3 p99 1294.8 ms, 65 files up, 72 down, whole round 38 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg fewer than 28 transfers moving bytes in the median]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, one process | round 1: 1851 saves, p50 61.0 p95 117.5 p99 456.9 ms, 55 files up, 120 down, whole round 43 s [slow storage probe other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | today | round 1: 3657 saves, p50 39.3 p95 75.3 p99 100.6 ms, 0 files up, 0 down, whole round 28 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, one process | round 2: 1363 saves, p50 85.3 p95 164.5 p99 1630.1 ms, 40 files up, 101 down, whole round 35 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, two processes | round 2: 1372 saves, p50 61.6 p95 196.1 p99 3199.3 ms, 62 files up, 86 down, whole round 49 s [slow storage probe other containers: tick1354-pg tick1354-temporal tick1354-tpg fewer than 28 transfers moving bytes in the median]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | today | round 2: 5976 saves, p50 22.0 p95 61.8 p99 88.8 ms, 0 files up, 0 down, whole round 28 s [slow storage probe other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, two processes | round 3: 1547 saves, p50 42.9 p95 115.6 p99 1322.3 ms, 56 files up, 75 down, whole round 29 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg fewer than 28 transfers moving bytes in the median]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | today | round 3: 7110 saves, p50 22.0 p95 28.6 p99 32.3 ms, 0 files up, 0 down, whole round 22 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, one process | round 3: 1216 saves, p50 42.8 p95 95.6 p99 5101.9 ms, 43 files up, 127 down, whole round 26 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, one process | round 4: 2610 saves, p50 40.5 p95 73.8 p99 109.6 ms, 64 files up, 141 down, whole round 27 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | today | round 4: 7365 saves, p50 22.0 p95 27.7 p99 31.6 ms, 0 files up, 0 down, whole round 29 s [slow storage probe other containers: tick1354-pg tick1354-temporal tick1354-tpg]
+    records_perf_spf2_integration_test.go:1327: create, gaps, large tenant | 32 transfers, two processes | round 4: 1683 saves, p50 37.9 p95 95.0 p99 3227.0 ms, 58 files up, 79 down, whole round 29 s [other containers: tick1354-pg tick1354-temporal tick1354-tpg fewer than 28 transfers moving bytes in the median]
+    records_perf_spf2_integration_test.go:1317: rounds-create-gaps-large-tenant.jsonl is complete
+--- PASS: TestSPF2 (703.43s)
+PASS

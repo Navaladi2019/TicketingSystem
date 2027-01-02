@@ -1,0 +1,16 @@
+== nofsync
+  32 transfers, two processes p50 70.1 p95 120.8 [119, 122, 144, 101] saves/s 107 MB/s 293 376 busy 89 {'core16': 1.1, 'driver': 0.9, 'files': 4.9, 'pg': 2.9, 'store': 4.2} walsync 9.2 act 16.0 idle s 0 err 0 fail 0 peak {'core16': 79, 'files': 155} wait {'core16': 0.0, 'core16, allocator': 0.0, 'files': 17.9, 'files, allocator': 0.0}
+  32 transfers, one process p50 138.4 p95 234.5 [346, 205, 254, 215] saves/s 55 MB/s 296 504 busy 95 {'core': 6.6, 'driver': 1.0, 'pg': 2.2, 'store': 5.1} walsync 12.5 act 24.25 idle s 0 err 0 fail 0 peak {'core': 181} wait {'core': 0.4, 'core, allocator': 0.0}
+  today p50 21.4 p95 28.9 [48, 29, 27, 29] saves/s 362 MB/s 0 0 busy 38 {'core': 2.2, 'driver': 0.2, 'pg': 3.5} walsync 4.4 act 0.0 idle s 0 err 0 fail 0 peak {'core': 155} wait {'core': 0.0, 'core, allocator': 0.0}
+== memory
+  32 transfers, two processes p50 70.7 p95 116.2 [117, 116, 106, 181] saves/s 108 MB/s 309 397 busy 86 {'core16': 1.1, 'driver': 0.9, 'files': 4.9, 'pg': 2.7, 'store': 4.0} walsync 10.9 act 15.0 idle s 0 err 0 fail 0 peak {'core16': 79, 'files': 153} wait {'core16': 0.0, 'core16, allocator': 0.0, 'files': 18.6, 'files, allocator': 0.0}
+  32 transfers, one process p50 128.8 p95 210.6 [201, 215, 206, 235] saves/s 59 MB/s 320 533 busy 96 {'core': 6.7, 'driver': 1.0, 'pg': 2.1, 'store': 5.2} walsync 11.4 act 24.5 idle s 0 err 0 fail 0 peak {'core': 184} wait {'core': 0.2, 'core, allocator': 0.0}
+  today p50 20.4 p95 24.8 [25, 25, 24, 28] saves/s 392 MB/s 0 0 busy 39 {'core': 2.2, 'driver': 0.3, 'pg': 3.6} walsync 4.0 act 0.0 idle s 0 err 0 fail 0 peak {'core': 150} wait {'core': 0.0, 'core, allocator': 0.0}
+== cap
+  32 transfers, two processes p50 52.0 p95 128.0 [140, 196, 116, 95] saves/s 72 MB/s 68 90 busy 27 {'core16': 0.7, 'driver': 0.3, 'files': 1.0, 'pg': 1.5, 'store': 0.8} walsync 20.0 act 15.25 idle s 21 err 0 fail 0 peak {'core16': 77, 'files': 134} wait {'core16': 0.0, 'core16, allocator': 0.0, 'files': 17.3, 'files, allocator': 0.0}
+  32 transfers, one process p50 51.9 p95 106.6 [118, 165, 96, 74] saves/s 68 MB/s 56 137 busy 44 {'core': 2.5, 'driver': 0.4, 'pg': 2.3, 'store': 1.4} walsync 16.8 act 31.0 idle s 18 err 0 fail 0 peak {'core': 174} wait {'core': 1.1, 'core, allocator': 0.0}
+  today p50 22.0 p95 45.2 [75, 62, 29, 28] saves/s 327 MB/s 0 0 busy 40 {'core': 2.2, 'driver': 0.2, 'pg': 3.7} walsync 5.1 act 0.0 idle s 0 err 0 fail 0 peak {'core': 156} wait {'core': 0.0, 'core, allocator': 0.0}
+== memory-cap
+  32 transfers, two processes p50 33.5 p95 51.7 [53, 51, 81, 39] saves/s 219 MB/s 147 166 busy 64 {'core16': 2.0, 'driver': 0.6, 'files': 2.0, 'pg': 3.9, 'store': 1.5} walsync 5.4 act 13.5 idle s 5 err 0 fail 0 peak {'core16': 79, 'files': 132} wait {'core16': 0.0, 'core16, allocator': 0.0, 'files': 20.7, 'files, allocator': 0.0}
+  32 transfers, one process p50 33.7 p95 50.5 [57, 52, 47, 49] saves/s 223 MB/s 154 212 busy 67 {'core': 3.9, 'driver': 0.6, 'pg': 3.9, 'store': 2.0} walsync 5.3 act 31.25 idle s 0 err 0 fail 0 peak {'core': 174} wait {'core': 0.0, 'core, allocator': 0.0}
+  today p50 25.0 p95 37.8 [55, 32, 33, 43] saves/s 285 MB/s 0 0 busy 29 {'core': 1.6, 'driver': 0.2, 'pg': 2.7} walsync 7.4 act 0.0 idle s 0 err 0 fail 0 peak {'core': 154} wait {'core': 0.0, 'core, allocator': 0.0}

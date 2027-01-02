@@ -6,6 +6,7 @@
 #   sh bench/adr033-spf2/run.sh trial   the whole slot, smoke run included, on small data; its times mean nothing
 #   sh bench/adr033-spf2/run.sh build   test binary and images, before the slot
 #   sh bench/adr033-spf2/run.sh slot    THE MEASUREMENT. Only in the slot, with NAVA_SPF2_SLOT=1
+#   sh bench/adr033-spf2/run.sh probe NAME  after the slot's run, in the slot: one cause changed, not scored
 #   sh bench/adr033-spf2/run.sh status  what is missing
 #   sh bench/adr033-spf2/run.sh report  tables from the raw output
 # After a cut, run slot again: only what is missing in NAVA_SPF2_OUT runs.
@@ -62,6 +63,8 @@ program() {
         -v /var/run/docker.sock:/var/run/docker.sock -w /spf2/src/internal/server \
         "$golang" /spf2/spf2.test -test.v -test.count=1 -test.timeout 8h -test.run "$1"
 }
+# A probe limits only what carries the transfers.
+cpus_of() { case "$1" in store|files) echo "${probe_cpus:-$cpus}" ;; *) echo "$cpus" ;; esac; }
 stack() { # CPUs of a container (0: no limit), then postgres flags
     cpus=$1
     shift
@@ -84,21 +87,22 @@ ENV
     program driver 2 --rm -- '^TestSPF2Cert$' >/dev/null
     docker run -d --name "$name-pg" --network "$name" --cpus "$cpus" --shm-size=3g -e POSTGRES_USER=pgadmin -e POSTGRES_PASSWORD=bench \
         "postgres:$pgtag" -c track_io_timing=on -c track_wal_io_timing=on "$@" >/dev/null
-    docker run -d --name "$name-store" --network "$name" --network-alias store --cpus "$cpus" -v "$name-files:/data" \
+    # shellcheck disable=SC2086 # words on purpose
+    docker run -d --name "$name-store" --network "$name" --network-alias store --cpus "$(cpus_of store)" ${probe_data:--v $name-files:/data} \
         -v "$(native "$root/bin/spf2/run/tls"):/tls:ro" -e ROOT_ACCESS_KEY=spf2root -e ROOT_SECRET_KEY=spf2-throwaway \
-        "$store" --port :7070 --cert /tls/store.pem --key /tls/store.key --quiet posix --fsync /data >/dev/null
+        "$store" --port :7070 --cert /tls/store.pem --key /tls/store.key --quiet posix ${probe_posix:---fsync} /data >/dev/null
     until docker exec "$name-pg" pg_isready -h 127.0.0.1 -U pgadmin -d postgres >/dev/null 2>&1; do sleep 1; done
 }
 serve() { # the same program three times; only two of them work in any state
     program core "$cpus" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=20 -- '^TestSPF2Serve$' >/dev/null
     program core16 "$cpus" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=16 -- '^TestSPF2Serve$' >/dev/null
-    program files "$cpus" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=4 -- '^TestSPF2Serve$' >/dev/null
+    program files "$(cpus_of files)" -d -e NAVA_SPF2_SERVE=/spf2/run/serve.json -e NAVA_SPF2_POOL=4 -- '^TestSPF2Serve$' >/dev/null
 }
 limits() { # the CPUs each container really may use, on record; stops if one isn't as asked
     for p in pg store core core16 files; do
         got=$(docker inspect -f '{{.HostConfig.NanoCpus}}' "$name-$p")
         echo "CPU limit of $p: $((got / 1000000000)) (0: none)"
-        [ "$got" = "$((cpus * 1000000000))" ] || { echo "$name-$p has a limit of $got ns, not $cpus CPUs" >&2; exit 1; }
+        [ "$got" = "$(($(cpus_of "$p") * 1000000000))" ] || { echo "$name-$p has a limit of $got ns, not $(cpus_of "$p") CPUs" >&2; exit 1; }
     done
 }
 small() { # small data, for check and trial
@@ -230,6 +234,22 @@ slot)
     smoke "$@"
     measure "$@"
     ;;
+probe)
+    [ "${NAVA_SPF2_SLOT:-}" = 1 ] || { echo "only in the slot; then set NAVA_SPF2_SLOT=1" >&2; exit 1; }
+    case "${2:-}" in
+    nofsync) probe_posix=" " ;;                # the store doesn't flush its files
+    memory) probe_data="--tmpfs /data:size=8g --tmpfs /meta" probe_posix="--sidecar /meta" ;; # files never reach the disk
+    cap) probe_cpus=2 ;;                       # 2 CPUs for the store, 2 for the second process
+    memory-cap) probe_cpus=2 probe_data="--tmpfs /data:size=8g --tmpfs /meta" probe_posix="--sidecar /meta" ;;
+    *) echo "probe nofsync | memory | cap | memory-cap" >&2; exit 2 ;;
+    esac
+    outdir "probe-$2"
+    NAVA_PERF_SECONDS=${NAVA_PERF_SECONDS:-20}
+    export NAVA_PERF_SECONDS
+    # Only the large tenant's rounds: the other units count as done.
+    touch "$out/sums.jsonl" "$out/pair-create-gaps-large-tenant.jsonl" "$out/pair-create-gaps-small-tenants.jsonl" "$out/rounds-create-gaps-small-tenants.jsonl"
+    measure 0 -c shared_buffers=2GB -c effective_cache_size=6GB -c max_wal_size=8GB
+    ;;
 status)
     outdir slot
     docker ps --format '{{.Names}} {{.Status}}' | grep "^$name-" || echo "not running"
@@ -240,5 +260,5 @@ report)
     outdir slot
     py "$(native "$here")/report.py" "$(native "${2:-$out}")"
     ;;
-*) sed -n '2,15p' "$0"; exit 2 ;;
+*) sed -n '2,16p' "$0"; exit 2 ;;
 esac

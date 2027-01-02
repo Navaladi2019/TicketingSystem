@@ -13,6 +13,7 @@ All are `sh bench/adr033-spf2/run.sh <command>`. They need Docker; the tables ne
 | `trial` | The whole slot on small data, with at most 2 CPUs for each container: the smoke run with 2 clients, then 2.5 MiB files, 2 clients and 2 rounds of 4 s. A STOP of the smoke run is printed, but doesn't end the trial. Its times mean nothing and aren't printed | No |
 | `build` | Test binary and images | No |
 | `slot` | The smoke run, the measurement, then the tables | **Yes**; refuses without `NAVA_SPF2_SLOT=1` |
+| `probe NAME` | After `slot`: the large tenant's rounds of 20 s with one cause changed (`nofsync`, `memory`, `cap`, `memory-cap`). Not scored | **Yes** |
 | `status` | What is missing | No |
 | `report [DIR]` | Tables from the raw output | No |
 
