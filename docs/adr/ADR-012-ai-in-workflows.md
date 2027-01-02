@@ -17,6 +17,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 CHANGES TA-
 
 **Status: ACCEPTED** on 2026-12-08 by the Solution Architect (TICK-1311), under the merge and close policy set by vknavaladi, after the comprehension Goldfish. Security approved rev-2.2 in full (commit `94a0b19a0`), and the Technical Architect confirmed every item. The founder's defaults stand (CTO ruling). History: Round 1: the Technical Architect and Security returned CHANGES, with 9 blocking items. Round 2: Security APPROVE (SEC-B1 to B6 closed); the Technical Architect closed TA-B1 to B3 and asked for the D11 ordering rules, which are now folded in. After round 2, at the founder's request, D1a (Google ADK as the preferred loop host, decided by SP-0) and its claim-check codec were added (RFC-030 rev-2.1). The narrow checks of that addition returned text fixes (Technical Architect: guards, child target, pins and drain, SP-0; Security: claim-check tenant, storage, fail-closed). They are folded in as rev-2.2, and both reviewers confirmed them. The founder confirms the autonomy rule (D8) and the I8 rewording (D12).
 
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). D11: the last approval of a ticket does change the ticket and its version. Approvals of AI suggestions still don't.
+
 > **Invariants source.** [[ADR-001-platform-blueprint]] §1, I1–I9 (CTO ruling on TICK-1311).
 
 > **Amended by [[ADR-024-workflow-builder-and-run-view]] D11:** what S38 must do when a run is stopped: stop its open child runs too, let no child start under a closed run, cancel an external agent's task, and refuse a suggestion of a stopped run.

@@ -1,0 +1,39 @@
+1 gate: a guarded move without approval, edit that leaves the state alone
+approval_required
+saved
+2 two-of-three, two approvers at once (20 rounds): each round's answers, sorted
+     20 approved|v2|approved|2|2
+     20 moved recorded
+3 need 1, two approvers at once (20 rounds)
+     20 approved|v2|approved|2|1
+     20 moved request_closed
+4 an edit of a watched field against the last approval, at once (30 rounds)
+      8 edit:saved request_outdated
+     22 edit:version_conflict moved
+5 edit first, then approve; then the value is put back
+saved
+request_outdated
+saved
+moved
+approved|v4|approved|4|1
+6 the approval works once: back to draft, then the same approval again
+approval_required
+7 a closed request can't be changed; a decision can't be changed
+ERROR:  closed request
+CONTEXT:  PL/pgSQL function once() line 2 at RAISE
+ERROR:  permission denied for table approval_decision
+8 same person twice
+recorded
+already_decided
+draft|v1|pending||1
+9 stop of the run against the approval, at once (30 rounds)
+     20 moved stopped
+     10 run_ended stopped
+10 another tenant: reads, decides, opens on a foreign ticket
+0
+not_found
+ERROR:  insert or update on table "approval_request" violates foreign key constraint "approval_request_tenant_id_record_id_fkey"
+DETAIL:  Key is not present in table "records".
+ERROR:  new row violates row-level security policy for table "approval_request"
+11 a second open request on one ticket
+ERROR:  duplicate key value violates unique constraint "one_pending"

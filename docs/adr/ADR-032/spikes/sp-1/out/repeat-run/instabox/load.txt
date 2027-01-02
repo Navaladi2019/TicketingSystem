@@ -1,0 +1,72 @@
+                                                       version                                                        
+----------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+         state          |  count  
+------------------------+---------
+ closed                 | 1000000
+ expired, still pending |   10001
+ live                   |    9999
+                        | 1020000
+(4 rows)
+
+ live_for_team_1 
+-----------------
+            6042
+(1 row)
+
+ excluded_per_request 
+----------------------
+                 3.00
+(1 row)
+
+           relname            |  rows   |  size   
+------------------------------+---------+---------
+ approval_decision            | 1116412 | 108 MB
+ approval_decision_pkey       | 1116412 | 94 MB
+ approval_excluded            | 3450178 | 287 MB
+ approval_excluded_pkey       | 3450178 | 226 MB
+ approval_request             | 1150659 | 487 MB
+ approval_request_one_pending |   36860 | 1864 kB
+ approval_request_pkey        | 1150659 | 98 MB
+ approval_request_record      | 1150659 | 74 MB
+ approval_request_waiting     |   36860 | 2896 kB
+ principals                   |    9500 | 1728 kB
+ records                      |  890000 | 869 MB
+ records_pkey                 |  890000 | 76 MB
+ workflow_ref                 |   19000 | 3312 kB
+(13 rows)
+
+ prewarmed 
+-----------
+        17
+(1 row)
+
+NOTICE:  table "approval_asked" does not exist, skipping
+NOTICE:  table "sp1_member" does not exist, skipping
+NOTICE:  table "sp1_pick" does not exist, skipping
+ live_big_team | held_back 
+---------------+-----------
+          6041 |       102
+(1 row)
+
+  asks  | open_asks | reader_1 
+--------+-----------+----------
+ 993614 |     10000 |      300
+(1 row)
+
+         relname          |  size   
+--------------------------+---------
+ approval_asked           | 116 MB
+ approval_asked_open      | 1448 kB
+ approval_asked_pkey      | 116 MB
+ approval_request_waiting | 5288 kB
+(4 rows)
+
+ prewarmed 
+-----------
+        20
+(1 row)
+
+LOADED
