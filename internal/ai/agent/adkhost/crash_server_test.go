@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,6 +25,9 @@ import (
 	"go.temporal.io/sdk/workflow"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protopath"
+	"google.golang.org/protobuf/reflect/protorange"
+	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/known/durationpb"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/agent"
@@ -472,11 +476,42 @@ func shortWait(d time.Duration) string {
 		CREATE TRIGGER short_wait BEFORE INSERT ON ai_suggestion FOR EACH ROW EXECUTE FUNCTION short_wait()`, d.Milliseconds())
 }
 
+// sizeAnywhere is the size of h with the same names on every machine: most events
+// have the worker's identity, and its sticky queue has the host's name.
+func sizeAnywhere(t *testing.T, h *historypb.History) int {
+	t.Helper()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fixed = "worker.internal"
+	same := strings.NewReplacer(workerguard.WorkerIdentity(), fmt.Sprintf("nava-worker/r%d@1000000@%s", workerguard.WorkerRelease, fixed), host+":", fixed+":")
+	h, _ = proto.Clone(h).(*historypb.History)
+	named := 0
+	if err := protorange.Range(h.ProtoReflect(), func(p protopath.Values) error {
+		last, field := p.Index(-1), p.Index(-1).Step.FieldDescriptor
+		if last.Step.Kind() != protopath.FieldAccessStep || field().Kind() != protoreflect.StringKind || field().IsList() || field().IsMap() {
+			return nil
+		}
+		if old := last.Value.String(); old != same.Replace(old) {
+			p.Index(-2).Value.Message().Set(field(), protoreflect.ValueOfString(same.Replace(old)))
+			named++
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if named < len(h.GetEvents())/2 {
+		t.Errorf("only %d names in %d events were replaced, so the size depends on the machine", named, len(h.GetEvents()))
+	}
+	return proto.Size(h)
+}
+
 // --- the largest step ---------------------------------------------------------
 
 // The largest agent step, 50 turns and 100 tool calls, stays within the sizes of
 // docs/budgets.md, "Agent loop host", in one run of the workflow. Sizes don't
-// depend on the machine. How long the replay may take is
+// depend on the machine (sizeAnywhere). How long the replay may take is
 // TestColdReplayOfTheHost's business.
 func TestServerLargestStep(t *testing.T) {
 	const turns = 50
@@ -504,7 +539,7 @@ func TestServerLargestStep(t *testing.T) {
 	if len(hs) != 1 || n != 2*turns || r.wire.count() != turns || scheduledIn(hs, ReadActivity) != n {
 		t.Fatalf("%d histories, %d tool calls, %d model calls", len(hs), scheduledIn(hs, ReadActivity), r.wire.count())
 	}
-	events, size := len(hs[0].GetEvents()), proto.Size(hs[0])
+	events, size := len(hs[0].GetEvents()), sizeAnywhere(t, hs[0])
 	stored := r.Count("SELECT coalesce(sum(octet_length(bytes)), 0)::int FROM agent_payload WHERE run_id = $1", r.run.ID)
 	t.Logf("%d events, %d bytes of history, %d bytes in agent_payload", events, size, stored)
 	if events > maxStepEvents || size > maxStepBytes || stored > maxStepPayload {

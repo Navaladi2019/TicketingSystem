@@ -20,7 +20,7 @@ import (
 const (
 	maxStepEvents  = 950
 	maxStepBytes   = 200 << 10
-	maxStepPayload = 600 << 10
+	maxStepPayload = 40 << 10
 )
 
 // The largest agent step (docs/budgets.md, "Agent loop host") replays from an
