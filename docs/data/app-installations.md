@@ -93,6 +93,20 @@ for that reason (`db/audited-tables.yaml`).
 `tenants.address_label` is `t` and 20 hexadecimal digits, drawn by the column's
 DEFAULT. Only `nava_app` reads it, and no runtime role may write it.
 
+## The lock on the AI model
+
+While the two-person rule is on and an agent is installed, a switched-off one
+included, one administrator can't change which AI service gets the ticket text
+([ADR-007-E4](../adr/ADR-007-E4-agents-before-app-keys.md), E4-6): 409
+`agent_installed`. Only the prices may change. Two functions in
+`internal/appinstall`:
+
+- `Lock` takes an advisory lock per tenant until the transaction ends. Every
+  write of a model calls it first, before it reads anything that the decision
+  depends on. The install route (TICK-1686) and the storing of a model key
+  (TICK-1671) must do the same.
+- `AgentLocksModel` reads the setting and the agents.
+
 ## Indexes
 
 Measured with `scratch/tick-1684/explain.sql`: PostgreSQL 16.10 in Docker on a
@@ -116,6 +130,10 @@ run each, so read the buffers rather than the times.
 - **Every index but two is a key the rules above need.** The two are
   `scoped_token_installation`, for the key list, and `scoped_token_expires_at`,
   for the purge.
+- **`(tenant_id, id, agent_key)` came after the measurement** (TICK-1980), so it
+  is not in the table: a sixth index and a fifth entry per insert. It is for the
+  foreign key of `agent_run.installation_id` (TICK-1361), so that a run can't
+  point to another agent's installation or to an app's.
 - **No index on `installed_by` or `issued_by`.** Principals are marked deleted,
   never deleted, so no foreign-key check looks from that side.
 - `last_used_at` is in no index, so writing it can stay a heap-only update.
@@ -129,6 +147,7 @@ run each, so read the buffers rather than the times.
 | `20261231200200_app_principals.sql` | Admits kind `app`; the policies and `acl2_tenant_ids()` | `ACCESS EXCLUSIVE` on `principals`, `group_members`, `org_unit_members`; no scan | while an app account exists |
 | `20261231200300_app_tables.sql` | Creates the two tables | `SHARE ROW EXCLUSIVE` on `principals`; no scan | while an app account exists |
 | `20261231200400_app_checks_validate.sql` | Validates the three checks | `SHARE UPDATE EXCLUSIVE` during the scans; reads and writes go on | never: nothing to undo |
+| `20270101160000_app_installation_id_agent_key.sql` | Adds the unique key `(tenant_id, id, agent_key)`. `nava-db` will take it as the sign that the model lock below was installed first (TICK-1690) | `ACCESS EXCLUSIVE` on `app_installation` while it builds the index of an empty table | never |
 
 Each waits at most 5 s for a lock. No tenant needs DDL of its own. Kind `app` and
 the refusals that keep such an account out of groups and access rules arrive in

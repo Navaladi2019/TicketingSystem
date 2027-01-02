@@ -2626,6 +2626,17 @@
     },
     {
       "file": "20270101064529_agent_run_is_retry.sql",
+      "on_main": true,
+      "commit": "30e9d74ed9",
+      "date": "2027-01-01",
+      "pr": "1673",
+      "story": "",
+      "tickets": [
+        "TICK-1357"
+      ]
+    },
+    {
+      "file": "20270101160000_app_installation_id_agent_key.sql",
       "on_main": false
     }
   ]

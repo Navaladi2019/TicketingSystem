@@ -1,0 +1,47 @@
+1 rev 0 order, run opens a request (run, then ticket by foreign key) against a save
+        5 ERROR:  deadlock detected|open ok
+        5 open ok|save ok
+2 rev 0 order, approve (ticket FOR NO KEY UPDATE, signal FOR UPDATE) against a late attempt
+        5 approve ok|ERROR:  deadlock detected
+        5 ERROR:  deadlock detected|late attempt ok
+3 rev 1 order, each writer against a save, then against a late attempt (10 rounds each)
+ run opens
+       10 run opens ok|save ok
+       10 late attempt ok|run opens ok
+ approve
+       10 approve ok|save ok
+       10 approve ok|late attempt ok
+ refuse
+       10 refuse ok|save ok
+       10 late attempt ok|refuse ok
+ withdraw
+       10 save ok|withdraw ok
+       10 late attempt ok|withdraw ok
+ ask again
+       10 ask again ok|save ok
+       10 ask again ok|late attempt ok
+ run expires
+       10 run expires ok|save ok
+       10 late attempt ok|run expires ok
+4 trigger: service without the gate code
+ plain move, app: ERROR:  approval_required
+ plain move, worker: ERROR:  approval_required
+ edit that keeps the state: saved
+ move to an unguarded state: saved
+5 trigger: the last approval, then reuse
+ approve: approved
+ same approval again: ERROR:  approval_required
+ approved in an earlier transaction: ERROR:  approval_required
+ approval for another version: ERROR:  approval_required
+6 policies
+ insert an approved request, app: ERROR:  new row violates row-level security policy for table "approval_request"
+ same, worker: ERROR:  new row violates row-level security policy for table "approval_request"
+ worker approves: ERROR:  new row violates row-level security policy for table "approval_request"
+ another tenant sees guards, requests: 0|0
+7 content check; known field amount, current default priority=3
+ default filled in: still valid
+ new field, other value: outdated
+ amount changed: outdated
+ reassigned: still valid
+ amount removed: outdated
+ 100.0 for 100: outdated

@@ -32,6 +32,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Amended by [ADR-031](ADR-031-restore-an-administrator.md)** (ACCEPTED, 2027-01-01; not built yet). The table `admin_restore` is exported and deleted with the tenant, without the two references and the operators' addresses in the export.
 
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). The tables `approval_request`, `approval_decision`, `approval_excluded`, `approval_guard`, `approval_asked` and `approval_turn` are exported and deleted with the tenant.
+
 > **Amended by [ADR-033](ADR-033-ticket-attachments.md)** (ACCEPTED, 2027-01-01; not built yet). D4: the export contains the clean files. D9 and D13: the job deletes the tenant's files from the file store, checks the store's versioning and lock settings, and requires an empty listing. D16: three more tables. `reconcile` later deletes files that come back, only if the tenant's row says `deleted`.
 
 > **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). The table `move_guard` is exported and deleted with the tenant.

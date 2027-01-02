@@ -1,0 +1,5 @@
+# Overlay for relay.sh: the dev stack turns durability off, a relay's rate needs it on.
+services:
+  postgres:
+    command: ["postgres", "-c", "hba_file=/etc/postgresql/pg_hba.conf", "-c", "max_connections=250",
+              "-c", "shared_buffers=1GB", "-c", "fsync=on", "-c", "synchronous_commit=on", "-c", "full_page_writes=on"]

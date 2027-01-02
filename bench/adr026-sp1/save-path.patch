@@ -1,0 +1,493 @@
+diff --git a/internal/records/pipeline/batch.go b/internal/records/pipeline/batch.go
+index 3ab0aef5..2f3f045a 100644
+--- a/internal/records/pipeline/batch.go
++++ b/internal/records/pipeline/batch.go
+@@ -142,6 +142,9 @@ func (p *Pipeline) queuePrefetch(ctx context.Context, tx pgx.Tx, b *pgx.Batch, t
+ 			}
+ 		}
+ 	}
++	if h, ok := p.sink.(SaveHook); ok {
++		h.QueueSaveReads(tx, b, tenant, cmd.EntityKey, cmd.Op)
++	}
+ 	// Remembered once the last read has run, so a failed batch leaves
+ 	// nothing behind.
+ 	afterLast(b, func() { tenancy.Remember(tx, keyOf(cmd), pre) })
+@@ -286,6 +289,9 @@ func (w *write) writeCreate(ctx context.Context, rec *store.Record, after []byte
+ 			return nil, mapAppendError(err)
+ 		}
+ 		wrapLast(b, func(err error) error { return &mappedErr{mapAppendError(err)} })
++		if w.plan.Queue != nil {
++			w.plan.Queue(b)
++		}
+ 		return b, nil
+ 	}
+ 	b, err := queue()
+@@ -355,6 +361,9 @@ func (w *write) writeCreate(ctx context.Context, rec *store.Record, after []byte
+ 			return Result{}, fmt.Errorf("pipeline: event sink: %w", err)
+ 		}
+ 	}
++	if err := w.runPlanOwn(ctx); err != nil {
++		return Result{}, err
++	}
+ 	// Get of this record later in tx answers with the row as stored, with
+ 	// no round trip (TICK-648).
+ 	tenancy.Remember(w.tx, storedKey{rec.ID}, rec)
+@@ -373,6 +382,9 @@ func (w *write) atCommit() bool {
+ 	if !w.sinkQuiet {
+ 		return false
+ 	}
++	if w.plan.Run != nil {
++		return false
++	}
+ 	_, ok := tenancy.QueueAtCommit(w.tx)
+ 	return ok
+ }
+@@ -415,6 +427,9 @@ func (w *write) writeCreateAtCommit(ctx context.Context, rec *store.Record, afte
+ 		return Result{}, mapAppendError(err)
+ 	}
+ 	wrapLast(b, func(err error) error { return &mappedErr{mapAppendError(err)} })
++	if w.plan.Queue != nil {
++		w.plan.Queue(b)
++	}
+ 	// The stored payload is the preview (the INSERT asserts it): the
+ 	// record's data from here on, as writeCreate decodes it.
+ 	data, err := store.DecodeObject(after)
+diff --git a/internal/records/pipeline/eventsink/apps.go b/internal/records/pipeline/eventsink/apps.go
+new file mode 100644
+index 00000000..a250df47
+--- /dev/null
++++ b/internal/records/pipeline/eventsink/apps.go
+@@ -0,0 +1,273 @@
++package eventsink
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"reflect"
++	"slices"
++	"sync"
++
++	"github.com/google/uuid"
++	"github.com/jackc/pgx/v5"
++
++	"github.com/Navaladi2019/TicketingSystem/internal/condition"
++	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
++	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
++)
++
++// AppShape is how a save books the app handlers it matches (ADR-026 SP-1).
++type AppShape int
++
++const (
++	// AppEach is RFC-052 D6 as written, in the way cascade.ClaimStart and
++	// outbox.EnqueueStart work today: per handler, one INSERT that claims the
++	// execution and one that writes its outbox row, each a round trip.
++	AppEach AppShape = iota
++	// AppOne is fallback (a): one statement inserts every execution and its
++	// outbox row, in a round trip the save sends anyway.
++	AppOne
++	// AppEvent is fallback (b): one outbox row per save if the entity type has
++	// any handler for the event. The worker does the matching.
++	AppEvent
++)
++
++// AppSink is Sink plus app handlers. Throwaway, bench only.
++type AppSink struct {
++	Sink
++	Shape AppShape
++}
++
++var (
++	_ pipeline.EventSink           = AppSink{}
++	_ pipeline.CreateTriggerQueuer = AppSink{}
++	_ pipeline.SaveHook            = AppSink{}
++)
++
++const (
++	appKind      = "nava.app"
++	appMatchKind = "nava.app.match"
++
++	// AppHandlersSQL finds the handlers of one event on one entity type.
++	AppHandlersSQL = `SELECT t.app_id, t.installation_id, t.handler_key, t.app_version, t."when", t.fields
++FROM entity_definitions e JOIN app_trigger t ON t.tenant_id = e.tenant_id AND t.entity_definition_id = e.id
++WHERE e.tenant_id = $1 AND e.key = $2 AND t.tenant_id = $1 AND t.event = $3
++ORDER BY t.installation_id, t.handler_key`
++
++	// AppAnySQL is fallback (b)'s read: is there any handler at all?
++	AppAnySQL = `SELECT EXISTS (SELECT 1 FROM entity_definitions e
++JOIN app_trigger t ON t.tenant_id = e.tenant_id AND t.entity_definition_id = e.id
++WHERE e.tenant_id = $1 AND e.key = $2 AND t.tenant_id = $1 AND t.event = $3)`
++
++	appExecutionColumns = `tenant_id, id, app_id, installation_id, handler_key, app_version, trigger_kind,
++    record_id, origin_id, depth, trigger_at, changed_fields`
++	appOutboxColumns = `id, tenant_id, kind, kind_version, dedupe_key, target_key, target_seq,
++    causation_id, causation_depth, payload`
++	appClaimConflict = `ON CONFLICT (tenant_id, installation_id, handler_key, record_id, origin_id)
++    WHERE trigger_kind = 'event' DO NOTHING RETURNING id`
++
++	// AppClaimSQL and AppOutboxSQL are AppEach's two statements.
++	AppClaimSQL = `INSERT INTO app_execution (` + appExecutionColumns + `)
++VALUES ($1, $2, $3, $4, $5, $6, 'event', $7, $8, $9, now(), $10)
++` + appClaimConflict
++	AppOutboxSQL = `INSERT INTO outbox (` + appOutboxColumns + `)
++VALUES ($1, $2, '` + appKind + `', 1, '` + appKind + `:' || $1::uuid, '` + appKind + `:' || $1::uuid, $3, $4, $5, '{}')`
++
++	// AppOneSQL is AppOne's statement. An execution whose key is already
++	// claimed gets no outbox row.
++	AppOneSQL = `WITH x AS (
++    INSERT INTO app_execution (` + appExecutionColumns + `)
++    SELECT $1::uuid, h.id, h.app_id, h.installation_id, h.handler_key, h.app_version, 'event',
++           $7::uuid, $8::uuid, $9::smallint, now(), $10::text[]
++    FROM unnest($2::uuid[], $3::uuid[], $4::uuid[], $5::text[], $6::integer[])
++         AS h(id, app_id, installation_id, handler_key, app_version)
++    ` + appClaimConflict + `
++)
++INSERT INTO outbox (` + appOutboxColumns + `)
++SELECT x.id, $1::uuid, '` + appKind + `', 1, '` + appKind + `:' || x.id, '` + appKind + `:' || x.id, $11::bigint, $8::uuid, $9::smallint, '{}'
++FROM x`
++
++	// AppEventSQL is AppEvent's statement: the worker finds the record and
++	// its version from the row.
++	AppEventSQL = `INSERT INTO outbox (` + appOutboxColumns + `)
++VALUES ($1, $2, '` + appMatchKind + `', 1, '` + appMatchKind + `:' || $1::uuid, '` + appMatchKind + `:' || $1::uuid, $3, $4, $5,
++    jsonb_build_object('record_id', $6::uuid))`
++)
++
++// handler is one app_trigger row.
++type handler struct {
++	app, installation uuid.UUID
++	key               string
++	version           int32
++	when              []byte
++	fields            []string
++}
++
++type appReadsKey struct{}
++
++// appReads is what the prefetch read for one write.
++type appReads struct {
++	handlers []handler
++	any      bool
++}
++
++// QueueSaveReads implements pipeline.SaveHook.
++func (s AppSink) QueueSaveReads(tx pgx.Tx, b *pgx.Batch, tenant uuid.UUID, entityKey string, op pipeline.Op) {
++	event := onUpdated
++	switch op {
++	case pipeline.OpCreate:
++		event = onCreated
++	case pipeline.OpMaterialize:
++		return
++	}
++	got := &appReads{}
++	if s.Shape == AppEvent {
++		b.Queue(AppAnySQL, tenant, entityKey, event).QueryRow(func(row pgx.Row) error {
++			tenancy.Remember(tx, appReadsKey{}, got)
++			return row.Scan(&got.any)
++		})
++		return
++	}
++	b.Queue(AppHandlersSQL, tenant, entityKey, event).Query(func(rows pgx.Rows) error {
++		var err error
++		got.handlers, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (handler, error) {
++			var h handler
++			err := r.Scan(&h.app, &h.installation, &h.key, &h.version, &h.when, &h.fields)
++			return h, err
++		})
++		tenancy.Remember(tx, appReadsKey{}, got)
++		return err
++	})
++}
++
++// PlanSave implements pipeline.SaveHook.
++func (s AppSink) PlanSave(ctx context.Context, tx pgx.Tx, ev pipeline.Event) (pipeline.SavePlan, error) {
++	v, ok := tenancy.Recall(tx, appReadsKey{})
++	if !ok {
++		return pipeline.SavePlan{}, errors.New("eventsink: the app handlers were not read")
++	}
++	reads := v.(*appReads) //nolint:forcetypeassert // only QueueSaveReads stores under appReadsKey
++	if len(reads.handlers) == 0 && !reads.any {
++		return pipeline.SavePlan{}, nil
++	}
++	tenant, err := tenancy.TenantOf(ctx, tx)
++	if err != nil {
++		return pipeline.SavePlan{}, fmt.Errorf("eventsink: %w", err)
++	}
++	if s.Shape == AppEvent {
++		id, err := uuid.NewV7()
++		if err != nil {
++			return pipeline.SavePlan{}, fmt.Errorf("eventsink: new outbox id: %w", err)
++		}
++		return pipeline.SavePlan{Queue: func(b *pgx.Batch) {
++			b.Queue(AppEventSQL, id, tenant, ev.Version, ev.Causation.OriginID, ev.Causation.Depth, ev.RecordID)
++		}}, nil
++	}
++	fired, changed, err := match(ev, reads.handlers)
++	if err != nil || len(fired) == 0 {
++		return pipeline.SavePlan{}, err
++	}
++	ids := make([]uuid.UUID, len(fired))
++	for i := range ids {
++		if ids[i], err = uuid.NewV7(); err != nil {
++			return pipeline.SavePlan{}, fmt.Errorf("eventsink: new execution id: %w", err)
++		}
++	}
++	if s.Shape == AppOne {
++		return pipeline.SavePlan{Queue: func(b *pgx.Batch) { queueOne(b, tenant, ev, ids, fired, changed) }}, nil
++	}
++	return pipeline.SavePlan{Run: func(ctx context.Context, tx pgx.Tx) error {
++		return bookEach(ctx, tx, tenant, ev, ids, fired, changed)
++	}}, nil
++}
++
++// whens holds every condition parsed so far, by its JSON, so a save parses none.
++// A parsed Node is only read. Bench only: the real one needs a size limit.
++var whens sync.Map
++
++func parsed(when []byte) (condition.Node, error) {
++	if n, ok := whens.Load(string(when)); ok {
++		return n.(condition.Node), nil //nolint:forcetypeassert // only parsed stores here
++	}
++	var n condition.Node
++	if err := json.Unmarshal(when, &n); err != nil {
++		return n, err
++	}
++	whens.Store(string(when), n)
++	return n, nil
++}
++
++// match returns the handlers ev fires, and the names of the fields it changed.
++// It compares the values only for a handler that names fields or fires.
++func match(ev pipeline.Event, hs []handler) ([]handler, []string, error) {
++	before, after, err := values(ev)
++	if err != nil {
++		return nil, nil, err
++	}
++	changed := sync.OnceValue(func() []string { return changedFields(before, after) })
++	var fired []handler
++	for _, h := range hs {
++		if len(h.fields) > 0 && !slices.ContainsFunc(h.fields, func(f string) bool { return slices.Contains(changed(), f) }) {
++			continue
++		}
++		if len(h.when) > 0 {
++			n, err := parsed(h.when)
++			if err != nil {
++				return nil, nil, fmt.Errorf("eventsink: read the condition of handler %s of installation %s: %w", h.key, h.installation, err)
++			}
++			if !n.Holds(after) {
++				continue
++			}
++		}
++		fired = append(fired, h)
++	}
++	if len(fired) == 0 {
++		return nil, nil, nil
++	}
++	return fired, changed(), nil
++}
++
++func changedFields(before, after map[string]any) []string {
++	out := []string{}
++	for k, v := range after {
++		if old, ok := before[k]; !ok || !reflect.DeepEqual(old, v) {
++			out = append(out, k)
++		}
++	}
++	for k := range before {
++		if _, ok := after[k]; !ok {
++			out = append(out, k)
++		}
++	}
++	slices.Sort(out)
++	return out
++}
++
++func queueOne(b *pgx.Batch, tenant uuid.UUID, ev pipeline.Event, ids []uuid.UUID, hs []handler, changed []string) {
++	// Ids go as text: in QueryExecModeExec pgx can't encode a []uuid.UUID.
++	execs, apps, insts := make([]string, len(hs)), make([]string, len(hs)), make([]string, len(hs))
++	keys, versions := make([]string, len(hs)), make([]int32, len(hs))
++	for i, h := range hs {
++		execs[i], apps[i], insts[i], keys[i], versions[i] = ids[i].String(), h.app.String(), h.installation.String(), h.key, h.version
++	}
++	b.Queue(AppOneSQL, tenant, execs, apps, insts, keys, versions, ev.RecordID, ev.Causation.OriginID, ev.Causation.Depth, changed, ev.Version)
++}
++
++func bookEach(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ev pipeline.Event, ids []uuid.UUID, hs []handler, changed []string) error {
++	for i, h := range hs {
++		var got uuid.UUID
++		err := tx.QueryRow(ctx, AppClaimSQL, tenant, ids[i], h.app, h.installation, h.key, h.version,
++			ev.RecordID, ev.Causation.OriginID, ev.Causation.Depth, changed).Scan(&got)
++		if errors.Is(err, pgx.ErrNoRows) {
++			continue // Already claimed for this origin and record (D17).
++		}
++		if err != nil {
++			return fmt.Errorf("eventsink: claim execution: %w", err)
++		}
++		if _, err := tx.Exec(ctx, AppOutboxSQL, got, tenant, ev.Version, ev.Causation.OriginID, ev.Causation.Depth); err != nil {
++			return fmt.Errorf("eventsink: enqueue execution: %w", err)
++		}
++	}
++	return nil
++}
+diff --git a/internal/records/pipeline/pipeline.go b/internal/records/pipeline/pipeline.go
+index 4b980540..ade269f7 100644
+--- a/internal/records/pipeline/pipeline.go
++++ b/internal/records/pipeline/pipeline.go
+@@ -846,6 +846,8 @@ type write struct {
+ 	// sinkQuiet: a create the EventSink said, in the prefetch, it has
+ 	// nothing to do for (CreateTriggerQueuer). RecordChanged is not called.
+ 	sinkQuiet bool
++	// plan is what a SaveHook sink writes for this save (SP-1).
++	plan SavePlan
+ 	// actorUnit and actorUnitRead are the prefetch's read of the actor's
+ 	// primary unit; unitResolved: rec.OrgUnitID was set before the write
+ 	// check, and the preview keeps it (resolveUnit).
+@@ -961,6 +963,13 @@ func (w *write) create(ctx context.Context, after map[string]any) (Result, error
+ 		// created_at, midnight included.
+ 		rec.CreatedAt, rec.UpdatedAt = alloc.Instant, alloc.Instant
+ 	}
++	// The hook decides on the payload preview, which the INSERT must match, so
++	// a create it has nothing for, or only queued statements, still writes in
++	// the commit's round trip.
++	if err := w.planSave(ctx, Event{Op: w.cmd.Op, EntityDefinitionID: rec.EntityDefinitionID, RecordID: rec.ID, Version: rec.Version,
++		Causation: w.cmd.Causation, Values: effectiveValues(w.def, nil, preview)}); err != nil {
++		return Result{}, err
++	}
+ 	if w.atCommit() {
+ 		return w.writeCreateAtCommit(ctx, rec, preview)
+ 	}
+@@ -1349,6 +1358,12 @@ func (w *write) finish(ctx context.Context, rec *store.Record, prev *prior) (Res
+ 			return Result{}, fmt.Errorf("pipeline: event sink: %w", err)
+ 		}
+ 	}
++	if err := w.planSave(ctx, ev); err != nil {
++		return Result{}, err
++	}
++	if err := w.runPlan(ctx); err != nil {
++		return Result{}, err
++	}
+ 	return Result{RecordID: rec.ID, Number: rec.Number, Version: rec.Version, SchemaVersion: rec.SchemaVersion, Written: w.cmd.Op == OpMaterialize}, nil
+ }
+ 
+diff --git a/internal/records/pipeline/savehook.go b/internal/records/pipeline/savehook.go
+new file mode 100644
+index 00000000..27049c4d
+--- /dev/null
++++ b/internal/records/pipeline/savehook.go
+@@ -0,0 +1,74 @@
++package pipeline
++
++import (
++	"context"
++	"fmt"
++
++	"github.com/google/uuid"
++	"github.com/jackc/pgx/v5"
++
++	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
++)
++
++// SaveHook is ADR-026 SP-1's addition to an EventSink (throwaway, bench only).
++// A sink without it writes exactly as before.
++//
++// QueueSaveReads adds the sink's read to the write's prefetch batch, so it
++// costs no round trip. PlanSave decides on the values as they will be stored,
++// before a create's INSERT and after an update's UPDATE; it sends nothing.
++type SaveHook interface {
++	QueueSaveReads(tx pgx.Tx, b *pgx.Batch, tenant uuid.UUID, entityKey string, op Op)
++	PlanSave(ctx context.Context, tx pgx.Tx, ev Event) (SavePlan, error)
++}
++
++// SavePlan is what the sink writes for one save. The zero value is nothing.
++type SavePlan struct {
++	// Queue adds statements that need no answer. They follow the record's
++	// own statements in a round trip that is sent anyway: the write batch or
++	// the commit.
++	Queue func(b *pgx.Batch)
++	// Run sends statements of its own, one round trip each, after the
++	// record's write. A create that has one doesn't write at commit.
++	Run func(ctx context.Context, tx pgx.Tx) error
++}
++
++func (w *write) planSave(ctx context.Context, ev Event) error {
++	h, ok := w.p.sink.(SaveHook)
++	if !ok || ev.Op == OpMaterialize {
++		return nil
++	}
++	plan, err := h.PlanSave(ctx, w.tx, ev)
++	if err != nil {
++		return fmt.Errorf("pipeline: save hook: %w", err)
++	}
++	w.plan = plan
++	return nil
++}
++
++// runPlan sends an update's plan: queued on the commit's round trip when
++// there is one, else in a batch of its own.
++func (w *write) runPlan(ctx context.Context) error {
++	if w.plan.Queue != nil {
++		b, atCommit := tenancy.QueueAtCommit(w.tx)
++		if !atCommit {
++			b = &pgx.Batch{}
++		}
++		w.plan.Queue(b)
++		if !atCommit {
++			if err := w.tx.SendBatch(ctx, b).Close(); err != nil {
++				return fmt.Errorf("pipeline: save hook: %w", err)
++			}
++		}
++	}
++	return w.runPlanOwn(ctx)
++}
++
++func (w *write) runPlanOwn(ctx context.Context) error {
++	if w.plan.Run == nil {
++		return nil
++	}
++	if err := w.plan.Run(ctx, w.tx); err != nil {
++		return fmt.Errorf("pipeline: save hook: %w", err)
++	}
++	return nil
++}
+diff --git a/internal/server/api.go b/internal/server/api.go
+index 3d9b3f31..180f1d94 100644
+--- a/internal/server/api.go
++++ b/internal/server/api.go
+@@ -260,7 +260,11 @@ func newAPI(log *slog.Logger, tel *telemetry.Telemetry, resolver identity.Identi
+ 			return nil, nil, err
+ 		}
+ 		runner := pipeline.PoolRunner{Pool: opts.allocPool, Metrics: allocMetrics, FieldIndex: fieldIndexMetrics}
+-		h.pipe = pipeline.New(h.acl, h.store, eventsink.Sink{}, runner, pipeline.SystemClock{})
++		var sink pipeline.EventSink = eventsink.Sink{}
++		if opts.eventSink != nil {
++			sink = opts.eventSink
++		}
++		h.pipe = pipeline.New(h.acl, h.store, sink, runner, pipeline.SystemClock{})
+ 	}
+ 	api.HandlerWithOptions(
+ 		api.NewStrictHandlerWithOptions(h, nil, api.StrictHTTPServerOptions{
+diff --git a/internal/server/operator.go b/internal/server/operator.go
+index 2d125405..7c941c1e 100644
+--- a/internal/server/operator.go
++++ b/internal/server/operator.go
+@@ -46,6 +46,8 @@ type Onboarder interface {
+ type Option func(*options)
+ 
+ type options struct {
++	// eventSink replaces eventsink.Sink (WithEventSink, ADR-026 SP-1).
++	eventSink pipeline.EventSink
+ 	// embedBundle serves /embed/v1/ (WithEmbedBundle, TICK-837).
+ 	embedBundle http.Handler
+ 	// console serves the browser console at "/" (WithConsole, TICK-1376).
+@@ -167,6 +169,9 @@ func WithFirstPartyClients(ids []string) Option { return func(o *options) { o.fi
+ // writes also need it for the Idempotency-Key store.
+ func WithPool(p *pgxpool.Pool) Option { return func(o *options) { o.pool = p } }
+ 
++// WithEventSink replaces the record pipeline's event sink. SP-1 bench only.
++func WithEventSink(s pipeline.EventSink) Option { return func(o *options) { o.eventSink = s } }
++
+ // WithDevOrigins lets a tenant admin list http://localhost[:port] among an
+ // embedding client's allowed origins. It is set when NAVA_ENV=dev and never
+ // otherwise: production origins are https only (ADR-007 D13).

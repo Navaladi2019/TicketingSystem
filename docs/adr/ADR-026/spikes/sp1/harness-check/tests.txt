@@ -1,0 +1,96 @@
+# TestSP1Order, TestSP1Resume and TestSP1Correct with the Linux binary on a 4-CPU, 8 GB container, 31 Dec 2026
+    pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl is complete
+    pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl is there already
+    pair-create-gaps-large-tenant-vs-today.jsonl is complete
+    pair-create-gaps-large-tenant-vs-today.jsonl is there already
+    pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl is complete
+    pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl is there already
+    rounds-create-gaps-large-tenant.jsonl is complete
+    rounds-create-gaps-large-tenant.jsonl is there already
+    costs-create-gaps-large-tenant.jsonl is complete
+    costs-create-gaps-large-tenant.jsonl is there already
+    rounds-create-gaps-large-tenant.jsonl is complete
+--- PASS: TestSP1Resume (0.00s)
+    create, gaps, large tenant | round 0: 1 one statement (a) > 10 one statement (a) > today > 1 each > 1 outbox row (b) > 10 each
+    create, gaps, large tenant | round 1: 10 each > 10 one statement (a) > 1 one statement (a) > 1 outbox row (b) > today > 1 each
+    create, gaps, large tenant | round 2: 1 one statement (a) > 1 each > 10 each > today > 10 one statement (a) > 1 outbox row (b)
+    create, gaps, large tenant | round 3: 1 each > today > 1 outbox row (b) > 10 each > 1 one statement (a) > 10 one statement (a)
+    create, gaps, large tenant | round 4: 10 one statement (a) > today > 10 each > 1 each > 1 outbox row (b) > 1 one statement (a)
+    create, gaps, small tenants | round 0: 10 one statement (a) > today > 1 one statement (a) > 10 each > 1 each
+    create, gaps, small tenants | round 1: 1 one statement (a) > today > 10 one statement (a) > 10 each > 1 each
+    create, gaps, small tenants | round 2: 10 each > 1 one statement (a) > 1 each > 10 one statement (a) > today
+    create, gaps, small tenants | round 3: 10 each > 10 one statement (a) > 1 each > today > 1 one statement (a)
+    create, gaps, small tenants | round 4: 10 one statement (a) > 1 one statement (a) > 10 each > today > 1 each
+    update, gaps, large tenant | round 0: today > 10 one statement (a) > 0 handlers, no row > 0 handlers, 10 false > 1 each > 1 outbox row (b) > 1 one statement (a) > 10 each
+    update, gaps, large tenant | round 1: 10 one statement (a) > 1 outbox row (b) > 0 handlers, no row > today > 1 one statement (a) > 0 handlers, 10 false > 1 each > 10 each
+    update, gaps, large tenant | round 2: 1 one statement (a) > 1 each > today > 0 handlers, no row > 10 each > 1 outbox row (b) > 0 handlers, 10 false > 10 one statement (a)
+    update, gaps, large tenant | round 3: 0 handlers, 10 false > 1 one statement (a) > 1 outbox row (b) > 1 each > 10 one statement (a) > today > 10 each > 0 handlers, no row
+    update, gaps, large tenant | round 4: 0 handlers, no row > 10 one statement (a) > 1 each > 0 handlers, 10 false > 1 outbox row (b) > 1 one statement (a) > 10 each > today
+    create, gapless, large tenant | round 0: today > 10 one statement (a) > 0 handlers, no row > 0 handlers, 10 false > 1 each > 1 outbox row (b) > 1 one statement (a) > 10 each
+    create, gapless, large tenant | round 1: 10 one statement (a) > 1 outbox row (b) > 0 handlers, no row > today > 1 one statement (a) > 0 handlers, 10 false > 1 each > 10 each
+    create, gapless, large tenant | round 2: 1 one statement (a) > 1 each > today > 0 handlers, no row > 10 each > 1 outbox row (b) > 0 handlers, 10 false > 10 one statement (a)
+    create, gapless, large tenant | round 3: 0 handlers, 10 false > 1 one statement (a) > 1 outbox row (b) > 1 each > 10 one statement (a) > today > 10 each > 0 handlers, no row
+    create, gapless, large tenant | round 4: 0 handlers, no row > 10 one statement (a) > 1 each > 0 handlers, 10 false > 1 outbox row (b) > 1 one statement (a) > 10 each > today
+    update, gapless, large tenant | round 0: today > 10 one statement (a) > 0 handlers, no row > 0 handlers, 10 false > 1 each > 1 outbox row (b) > 1 one statement (a) > 10 each
+    update, gapless, large tenant | round 1: 10 one statement (a) > 1 outbox row (b) > 0 handlers, no row > today > 1 one statement (a) > 0 handlers, 10 false > 1 each > 10 each
+    update, gapless, large tenant | round 2: 1 one statement (a) > 1 each > today > 0 handlers, no row > 10 each > 1 outbox row (b) > 0 handlers, 10 false > 10 one statement (a)
+    update, gapless, large tenant | round 3: 0 handlers, 10 false > 1 one statement (a) > 1 outbox row (b) > 1 each > 10 one statement (a) > today > 10 each > 0 handlers, no row
+    update, gapless, large tenant | round 4: 0 handlers, no row > 10 one statement (a) > 1 each > 0 handlers, 10 false > 1 outbox row (b) > 1 one statement (a) > 10 each > today
+    3 and 5 handlers | round 0: 5 (a) > today > 3 (a) > 5 each > 3 each
+    3 and 5 handlers | round 1: 3 (a) > today > 5 (a) > 5 each > 3 each
+    3 and 5 handlers | round 2: 5 each > 3 (a) > 3 each > 5 (a) > today
+    3 and 5 handlers | round 3: 5 each > 5 (a) > 3 each > today > 3 (a)
+    3 and 5 handlers | round 4: 5 (a) > 3 (a) > 5 each > today > 3 each
+--- PASS: TestSP1Order (0.14s)
+--- PASS: TestSP1Correct (13.17s)
+    --- PASS: TestSP1Correct/gaps_create:_1_matches_book_1,_each (0.06s)
+    --- PASS: TestSP1Correct/gaps_create:_3_matches_book_3,_each (0.03s)
+    --- PASS: TestSP1Correct/gaps_create:_10_matches_book_10,_each (0.05s)
+    --- PASS: TestSP1Correct/gaps_create:_1_matches_book_1,_one_statement_(a) (0.03s)
+    --- PASS: TestSP1Correct/gaps_create:_3_matches_book_3,_one_statement_(a) (0.03s)
+    --- PASS: TestSP1Correct/gaps_create:_10_matches_book_10,_one_statement_(a) (0.03s)
+    --- PASS: TestSP1Correct/gaps_create:_nothing_booked,_today (0.03s)
+    --- PASS: TestSP1Correct/gaps_create:_nothing_booked,_0_handlers,_no_row (0.02s)
+    --- PASS: TestSP1Correct/gaps_create:_nothing_booked,_0_handlers,_10_false (0.03s)
+    --- PASS: TestSP1Correct/gaps_create:_fallback_(b)_writes_one_row (0.04s)
+    --- PASS: TestSP1Correct/gaps_update:_1_matches_book_1,_each (0.07s)
+    --- PASS: TestSP1Correct/gaps_update:_3_matches_book_3,_each (0.08s)
+    --- PASS: TestSP1Correct/gaps_update:_10_matches_book_10,_each (0.12s)
+    --- PASS: TestSP1Correct/gaps_update:_1_matches_book_1,_one_statement_(a) (0.07s)
+    --- PASS: TestSP1Correct/gaps_update:_3_matches_book_3,_one_statement_(a) (0.09s)
+    --- PASS: TestSP1Correct/gaps_update:_10_matches_book_10,_one_statement_(a) (0.08s)
+    --- PASS: TestSP1Correct/gaps_update:_nothing_booked,_today (0.05s)
+    --- PASS: TestSP1Correct/gaps_update:_nothing_booked,_0_handlers,_no_row (0.05s)
+    --- PASS: TestSP1Correct/gaps_update:_nothing_booked,_0_handlers,_10_false (0.04s)
+    --- PASS: TestSP1Correct/gaps_update:_fallback_(b)_writes_one_row (0.04s)
+    --- PASS: TestSP1Correct/gapless_create:_1_matches_book_1,_each (0.03s)
+    --- PASS: TestSP1Correct/gapless_create:_3_matches_book_3,_each (0.04s)
+    --- PASS: TestSP1Correct/gapless_create:_10_matches_book_10,_each (0.05s)
+    --- PASS: TestSP1Correct/gapless_create:_1_matches_book_1,_one_statement_(a) (0.04s)
+    --- PASS: TestSP1Correct/gapless_create:_3_matches_book_3,_one_statement_(a) (0.04s)
+    --- PASS: TestSP1Correct/gapless_create:_10_matches_book_10,_one_statement_(a) (0.03s)
+    --- PASS: TestSP1Correct/gapless_create:_nothing_booked,_today (0.03s)
+    --- PASS: TestSP1Correct/gapless_create:_nothing_booked,_0_handlers,_no_row (0.02s)
+    --- PASS: TestSP1Correct/gapless_create:_nothing_booked,_0_handlers,_10_false (0.02s)
+    --- PASS: TestSP1Correct/gapless_create:_fallback_(b)_writes_one_row (0.02s)
+    --- PASS: TestSP1Correct/gapless_update:_1_matches_book_1,_each (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_3_matches_book_3,_each (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_10_matches_book_10,_each (0.06s)
+    --- PASS: TestSP1Correct/gapless_update:_1_matches_book_1,_one_statement_(a) (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_3_matches_book_3,_one_statement_(a) (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_10_matches_book_10,_one_statement_(a) (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_nothing_booked,_today (0.03s)
+    --- PASS: TestSP1Correct/gapless_update:_nothing_booked,_0_handlers,_no_row (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_nothing_booked,_0_handlers,_10_false (0.04s)
+    --- PASS: TestSP1Correct/gapless_update:_fallback_(b)_writes_one_row (0.04s)
+    --- PASS: TestSP1Correct/1_of_10_handlers_already_claimed:_9_are_booked,_each (0.04s)
+    --- PASS: TestSP1Correct/1_of_10_handlers_already_claimed:_9_are_booked,_one_statement_(a) (0.02s)
+    --- PASS: TestSP1Correct/a_pair_sends_every_block_to_its_own_handler (3.48s)
+    --- PASS: TestSP1Correct/create:_a_save_rolled_back_at_commit_books_nothing,_10_each (0.10s)
+    --- PASS: TestSP1Correct/create:_a_save_rolled_back_at_commit_books_nothing,_10_one_statement_(a) (0.06s)
+    --- PASS: TestSP1Correct/create:_a_save_rolled_back_at_commit_books_nothing,_1_outbox_row_(b) (0.06s)
+    --- PASS: TestSP1Correct/update:_a_save_rolled_back_at_commit_books_nothing,_10_each (0.12s)
+    --- PASS: TestSP1Correct/update:_a_save_rolled_back_at_commit_books_nothing,_10_one_statement_(a) (0.08s)
+    --- PASS: TestSP1Correct/update:_a_save_rolled_back_at_commit_books_nothing,_1_outbox_row_(b) (0.08s)
+    --- PASS: TestSP1Correct/another_tenant's_handlers_never_match (0.06s)
+PASS

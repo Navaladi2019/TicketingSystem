@@ -1,0 +1,37 @@
+2026-12-31T20:18:22Z free 10915 MB, files: 0
+2026-12-31T20:23:23Z free 9484 MB, files: 1
+2026-12-31T20:28:24Z free 7892 MB, files: 1
+2026-12-31T20:33:24Z free 6289 MB, files: 2
+2026-12-31T20:38:25Z free 4687 MB, files: 2
+2026-12-31T20:39:20Z pairs of large-tenant complete, 4374 MB free: fresh database for the rounds
+started; 'status' shows how far it is, /data/workspace/sp1/bin/sp1/slot has the results
+2026-12-31T20:43:30Z free 11043 MB, files: 3
+2026-12-31T20:48:30Z free 9677 MB, files: 3
+2026-12-31T20:53:31Z free 7486 MB, files: 3
+2026-12-31T20:58:31Z free 6431 MB, files: 4
+2026-12-31T21:03:31Z free 10938 MB, files: 5
+2026-12-31T21:08:32Z free 9340 MB, files: 6
+2026-12-31T21:13:32Z free 7604 MB, files: 6
+2026-12-31T21:18:33Z free 5967 MB, files: 7
+2026-12-31T21:23:33Z free 4413 MB, files: 7
+2026-12-31T21:24:08Z pairs of small-tenants complete, 4242 MB free: fresh database for the rounds
+started; 'status' shows how far it is, /data/workspace/sp1/bin/sp1/slot has the results
+2026-12-31T21:28:38Z free 11454 MB, files: 8
+2026-12-31T21:33:39Z free 11665 MB, files: 8
+2026-12-31T21:38:40Z free 11415 MB, files: 9
+2026-12-31T21:43:41Z free 11922 MB, files: 10
+2026-12-31T21:48:42Z free 12162 MB, files: 10
+2026-12-31T21:53:43Z free 12314 MB, files: 10
+2026-12-31T21:58:44Z free 11868 MB, files: 12
+2026-12-31T22:03:44Z free 12045 MB, files: 12
+2026-12-31T22:08:45Z free 12202 MB, files: 12
+2026-12-31T22:13:46Z free 12484 MB, files: 12
+2026-12-31T22:18:46Z free 12352 MB, files: 12
+2026-12-31T22:23:47Z free 15503 MB, files: 14
+2026-12-31T22:28:47Z free 15503 MB, files: 14
+2026-12-31T22:33:47Z free 15503 MB, files: 14
+2026-12-31T22:38:47Z free 15503 MB, files: 14
+2026-12-31T22:43:47Z free 15503 MB, files: 14
+2026-12-31T22:48:47Z free 15503 MB, files: 14
+2027-01-01T00:36:58Z free 14909 MB, files: 14
+2027-01-01T00:39:14Z finished
