@@ -4,8 +4,8 @@ section: system
 status: delivered
 sources: [docs/adr/ADR-013-console-frontend-stack.md, docs/delivery/plan-adr-013.md, docs/acceptance/S48/README.md, console/src/routes/router.tsx, console/src/workspace/queue/Queue.tsx, console/src/workspace/queue/data.ts, console/src/workspace/new/NewTicket.tsx, console/src/workspace/ticket/Ticket.tsx, console/src/workspace/ticket/Activity.tsx, console/src/workspace/ticket/data.ts, console/src/shared/raise/RaiseSubmission.tsx, console/src/shared/raise/SchemaForm.tsx, console/src/shared/raise/data.ts, sdk/ts/src/client.ts, console/e2e/canary/screens.ts, console/e2e/workspace/journey.ts, console/e2e/workspace-stub.spec.ts, console/e2e/workspace-ticket-stub.spec.ts, console/test/component/workspace.test.tsx, console/test/component/ticket.test.tsx, console/test/component/ticket-security.test.tsx, console/test/component/workspace-no-group.test.tsx, console/e2e/workspace-no-group-stub.spec.ts, docs/acceptance/S76/README.md, docs/acceptance/S55/README.md, console/test/component/ticket-layout.test.tsx, console/src/runs/RunsCard.tsx, console/src/runs/client.ts, console/test/component/ticket-runs.test.tsx, console/e2e/s89-kit.spec.ts]
 adrs: [ADR-013, ADR-013-A1, ADR-013-A2, ADR-010-E5, ADR-014, ADR-015, ADR-024]
-stories: [S48, S47, S46, S76, S60, S61, S55, S89, S88]
-operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups, listRecordRuns]
+stories: [S48, S47, S46, S76, S60, S61, S55, S89, S88, S72]
+operations: [getMe, listEntityTypes, getEntityType, getEntityTypeCapabilities, listRecords, createRecord, getRecord, patchRecord, listRecordComments, addRecordComment, getRecordHistory, listPrincipals, listGroups, listRecordRuns, reissueGuestCode]
 packages: [internal/server, internal/authz]
 invariants: [I1, I2, I5, I7]
 ---
@@ -100,6 +100,7 @@ On a type with categories the form follows the category, [as in the portal](cons
 | **Group** menu | `assignment_group` is writable. A tenant admin is offered every live group of the tenant; everyone else their own groups only ([below](#the-admins-group-picker-s76)). A group not in the list reads "Another group". |
 | **State** menu | `state` is readable and writable. It offers only the next states the type publishes. |
 | **Resolve** | `state` is writable and a closing state is a legal next one: `resolved` if it can be, else `closed` or `cancelled`. |
+| **Replace ticket code** | The requester is a guest (`guest: true` in `GET /principals`) and the caller may write the ticket ([below](#replace-a-guests-ticket-code-s72)) |
 | **Work note** | `ops` includes `internal` |
 
 These only decide what is drawn. The server checks every request again.
@@ -232,6 +233,22 @@ Built by [S89](../stories/s89.md). The **Workflows** card is under the dates. It
 
 The card asks once, when the page opens. A run that starts later shows after a reload.
 
+### Replace a guest's ticket code (S72)
+
+Added by [S72](../stories/s72.md) (TICK-1728). A [guest](nava-portal.md#guests-s72) who lost their code phones or visits. Staff check who they are speaking to, press **Replace ticket code** under Requester, and pass the new code on.
+
+| The server answers | The dialog shows |
+|---|---|
+| 201 | The new code, once, with **Copy code**. Only **Done** closes it |
+| 409 `guest_ticket_closed` | This ticket's code can't be replaced: it is finished and hasn't changed for 30 days, or its type is no longer on the support page |
+| 409 `not_a_guest_ticket` | The ticket has no code: its requester didn't raise it as a guest, or it has moved to an account |
+| 409 `code_already_issued` | The code was replaced, but can't be shown. **Replace again** gives another |
+| 403 or 404 | You can't replace this ticket's code. Closing it reads the ticket again |
+| Anything else | We couldn't replace the code. Trying again sends the same `Idempotency-Key` |
+
+- **The code is in the dialog's state only** (`console/src/workspace/ticket/GuestCode.tsx`): never in the query cache, a toast, the address or browser storage.
+- **Cancelling a code without a new one has no screen.** It is an API call ([how](../operations/support-portal.md#a-guests-code-s72)).
+
 ### Masked fields
 
 The server leaves a masked field out of the record, the `PATCH` answer and the history, and it leaves out an empty field too. The page draws what it received, plus a blank field (an empty control, in schema order) when the caller's capabilities say it may read and write it, the type has an edit control for it, and it is neither `x-nava-secret` nor `writeOnly` nor hidden by an `x-nava-rule` (E5-1). A blank yes/no field offers blank, Yes and No. A masked field is not in the capabilities, so it shows no placeholder. The browser canary (CI-C5) checks the queue, the No group tab, New ticket and the ticket, on a stub API and on the real stack (TICK-1389, S49); types with categories have [their own walk](../security/09-acl-masks-read.md#types-with-categories-s60). See [ACL and masks on reads](../security/09-acl-masks-read.md).
@@ -263,6 +280,7 @@ The look comes from the Stitch project `Nava Platform — Unified UX`. It is pri
 | The ticket: history | [History](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=95891c7016014540ac366bf4c96f2506), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=136a345ab4a04792af496415d51fa6b1) |
 | The ticket: conflict | [Record Detail, Edit Conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=742a8259b3de419c9e0ab36407fe15bd), [Edit conflict](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=16b483bcf8a34354ab7c0ce5621d59ee), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d9fbc4bde4664488ad72c2a23ba951f1) |
 | The ticket: workflows (S89) | [Running](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=542cad413b234bbaa2b9d5108238e0ec), [Several runs](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=e4c305f3bfaa454e810b5215a04c2a33), [Card states](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=798b7642743b4d8f964f7b41402cea5d) |
+| The ticket: a guest's code (S72) | [Action shown](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=45d993c76dc146c698811db822f842a2), [Confirm](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=8ad5d9d0f3cd459b85dd16dd56bac57b), [New code](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=d34db6c2a7f145f295bf601c6ec5b4dc), [Ticket finished](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=cb99aaa520244afc8e5b2d65a05d00c8), [Not a guest](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6e0b3e2bb96f41f798ee7ea86c035acf), [Could not replace](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3595c1813bb14a72a5318b24274d2e47), [New code not shown](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=6b40718243cd4d4dac393bb86456e939), [Can't replace](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=bcddf1b29ced4c9da0536aa474a1b593) |
 | The ticket: view only | [View only](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=b19e5a810dc44a668e79008f57e6ec3d), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=54aeae32e6ef4d20bf41059ccf6b2c57) |
 | The ticket: resolving | [Resolve dialog](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=359242f3c3b342abbbaa4a0ee3550d53), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3f94076226e34cb1ab015faace23f5c8) |
 | The ticket: resolved | [Resolved toast](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3099fe907d514cff819e1a2f29c61ac4), [second version](https://stitch.withgoogle.com/projects/4532982388408271109?node-id=3e4232056b1c4df3b2409838355330c6) |
@@ -284,6 +302,7 @@ Differences left for later, by the UX Design Lead's ruling on TICK-1384: the que
 | The layout: pinned bar, sections, a masked section gone, category sections (S55) | `console/test/component/ticket-layout.test.tsx`; on a real stack, step 4 of `console/e2e/s55-kit.spec.ts` |
 | Resolve hidden once resolved, a failed save with a queued edit, lost write access, a hanging save | `console/test/component/ticket-s48-fixes.test.tsx` |
 | The **Workflows** card, every state and who gets it (S89) | `console/test/component/ticket-runs.test.tsx`; on a real stack, `console/e2e/s89-kit.spec.ts` |
+| Replacing a guest's code: every answer, who sees the button, and that the code stays nowhere (S72) | `console/test/component/ticket-guest-code.test.tsx`; on a real stack, `portal/e2e/guest-kit.spec.ts` |
 | A note never becomes a reply; edited text never reaches a URL | `console/test/component/ticket-security.test.tsx` |
 | The fulfiller's journey and the two-session conflict, in three browsers on the stub, with accessibility checks | `console/e2e/workspace-ticket-stub.spec.ts` (CI-C8) |
 | The queue and New ticket, in three browsers on the stub | `console/e2e/workspace-stub.spec.ts` |

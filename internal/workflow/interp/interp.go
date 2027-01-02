@@ -188,6 +188,16 @@ type WaitTracker interface {
 	SavePosition(ctx context.Context, tenantID, recordID uuid.UUID, p workerguard.Position) error
 }
 
+// AppliedSource answers a condition on applied (ADR-012-A3 P15): whether at
+// least one action of the AI step stepID ran in the calling run, or, for a
+// retried run that starts behind the step, in the run it retries (P16). A step
+// the run did not pass is false. A run whose answer is not known yet is an
+// error, never false. The run is the one the workflow id names, never an
+// argument. The real adapter is workerguard.AppliedActions.
+type AppliedSource interface {
+	Applied(ctx context.Context, tenantID, stepID uuid.UUID) (bool, error)
+}
+
 // IdempotencyKey is the key ApplyStep writes a step with (D-3-13). The
 // workflow id stays the same across continue-as-new, so a step keeps its key.
 func IdempotencyKey(workflowID string, step uuid.UUID) string {

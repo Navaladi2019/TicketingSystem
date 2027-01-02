@@ -2570,7 +2570,84 @@
       ]
     },
     {
-      "file": "20270101122217_external_identity_worker_select.sql",
+      "file": "20261231200000_tenants_address_label.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200100_app_audit_check.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200200_app_principals.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200300_app_tables.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20261231200400_app_checks_validate.sql",
+      "on_main": true,
+      "commit": "8c3e890763",
+      "date": "2027-01-01",
+      "pr": "1655",
+      "story": "",
+      "tickets": [
+        "TICK-1684"
+      ]
+    },
+    {
+      "file": "20270101064529_agent_run_is_retry.sql",
+      "on_main": true,
+      "commit": "30e9d74ed9",
+      "date": "2027-01-01",
+      "pr": "1673",
+      "story": "",
+      "tickets": [
+        "TICK-1357"
+      ]
+    },
+    {
+      "file": "20270101160000_app_installation_id_agent_key.sql",
+      "on_main": true,
+      "commit": "61c1356c24",
+      "date": "2027-01-02",
+      "pr": "1700",
+      "story": "",
+      "tickets": [
+        "TICK-1980"
+      ]
+    },
+    {
+      "file": "20270101214922_external_identity_worker_select.sql",
       "on_main": false
     }
   ]

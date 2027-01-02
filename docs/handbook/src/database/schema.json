@@ -840,6 +840,12 @@
           "type": "timestamp with time zone",
           "nullable": true,
           "default": ""
+        },
+        {
+          "name": "is_retry",
+          "type": "boolean",
+          "nullable": true,
+          "default": ""
         }
       ],
       "primary_key": [
@@ -1791,6 +1797,253 @@
           "command": "UPDATE",
           "roles": [
             "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
+      "name": "app_installation",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "nullable": false,
+          "default": "'app'::text"
+        },
+        {
+          "name": "app_key",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "agent_key",
+          "type": "text",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "display_name",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "principal_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "principal_kind",
+          "type": "text",
+          "nullable": false,
+          "default": "'app'::text"
+        },
+        {
+          "name": "scopes",
+          "type": "text[]",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "records_ever",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false,
+          "default": "'enabled'::text"
+        },
+        {
+          "name": "rate_limit_share",
+          "type": "numeric(3,2)",
+          "nullable": false,
+          "default": "0.50"
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "installed_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "app_installation_installed_by_fkey",
+          "columns": [
+            "tenant_id",
+            "installed_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "app_installation_principal_fkey",
+          "columns": [
+            "tenant_id",
+            "principal_id",
+            "principal_kind"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id",
+            "kind"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "app_installation_id_agent_key_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id",
+            "agent_key"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "app_installation_id_principal_kind_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id",
+            "principal_id",
+            "kind"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "app_installation_live_agent_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "agent_key"
+          ],
+          "include": [],
+          "predicate": "state <> 'uninstalled'::text"
+        },
+        {
+          "name": "app_installation_live_app_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "app_key"
+          ],
+          "include": [],
+          "predicate": "state <> 'uninstalled'::text"
+        },
+        {
+          "name": "app_installation_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "app_installation_principal_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "principal_id"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "app_installation_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "app_installation_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app",
+            "nava_worker"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "app_installation_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
           ],
           "permissive": true,
           "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
@@ -5411,7 +5664,8 @@
             "nava_app",
             "nava_erasure",
             "nava_onboard",
-            "nava_portal"
+            "nava_portal",
+            "nava_worker"
           ],
           "permissive": true,
           "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
@@ -6058,7 +6312,7 @@
           ],
           "permissive": true,
           "using": "",
-          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = group_members.tenant_id) AND (p.id = group_members.principal_id) AND (p.kind <> 'external'::text)))))"
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = group_members.tenant_id) AND (p.id = group_members.principal_id) AND (p.kind = ANY (ARRAY['user'::text, 'integration'::text]))))))"
         },
         {
           "name": "group_members_select",
@@ -7028,7 +7282,7 @@
           ],
           "permissive": true,
           "using": "",
-          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = org_unit_members.tenant_id) AND (p.id = org_unit_members.principal_id) AND (p.kind <> 'external'::text)))))"
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (EXISTS ( SELECT 1\n   FROM principals p\n  WHERE ((p.tenant_id = org_unit_members.tenant_id) AND (p.id = org_unit_members.principal_id) AND (p.kind = ANY (ARRAY['user'::text, 'integration'::text]))))))"
         },
         {
           "name": "org_unit_members_select",
@@ -8091,6 +8345,26 @@
       ],
       "policies": [
         {
+          "name": "principals_app_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'app'::text))"
+        },
+        {
+          "name": "principals_app_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'app'::text))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = 'app'::text))"
+        },
+        {
           "name": "principals_external_address_update",
           "command": "UPDATE",
           "roles": [
@@ -8137,7 +8411,7 @@
             "nava_groupsync"
           ],
           "permissive": true,
-          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))",
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = ANY (ARRAY['user'::text, 'integration'::text])))",
           "check": ""
         },
         {
@@ -8148,7 +8422,7 @@
           ],
           "permissive": true,
           "using": "",
-          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))"
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = ANY (ARRAY['user'::text, 'integration'::text])))"
         },
         {
           "name": "principals_select",
@@ -8168,8 +8442,8 @@
             "nava_groupsync"
           ],
           "permissive": true,
-          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))",
-          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind <> 'external'::text))"
+          "using": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = ANY (ARRAY['user'::text, 'integration'::text])))",
+          "check": "((tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid) AND (kind = ANY (ARRAY['user'::text, 'integration'::text])))"
         }
       ]
     },
@@ -10741,6 +11015,210 @@
       ]
     },
     {
+      "name": "scoped_token",
+      "kind": "table",
+      "partition_of": "",
+      "partition_by": "",
+      "partition_bound": "",
+      "rls": {
+        "enabled": true,
+        "forced": true
+      },
+      "columns": [
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "token_hash",
+          "type": "bytea",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "audience",
+          "type": "text",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "installation_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "principal_id",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "installation_kind",
+          "type": "text",
+          "nullable": false,
+          "default": "'app'::text"
+        },
+        {
+          "name": "scopes",
+          "type": "text[]",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "issued_by",
+          "type": "uuid",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": ""
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        },
+        {
+          "name": "last_used_at",
+          "type": "timestamp with time zone",
+          "nullable": true,
+          "default": ""
+        }
+      ],
+      "primary_key": [
+        "tenant_id",
+        "id"
+      ],
+      "foreign_keys": [
+        {
+          "name": "scoped_token_installation_fkey",
+          "columns": [
+            "tenant_id",
+            "installation_id",
+            "principal_id",
+            "installation_kind"
+          ],
+          "ref_table": "app_installation",
+          "ref_columns": [
+            "tenant_id",
+            "id",
+            "principal_id",
+            "kind"
+          ],
+          "on_delete": "NO ACTION"
+        },
+        {
+          "name": "scoped_token_issued_by_fkey",
+          "columns": [
+            "tenant_id",
+            "issued_by"
+          ],
+          "ref_table": "principals",
+          "ref_columns": [
+            "tenant_id",
+            "id"
+          ],
+          "on_delete": "NO ACTION"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "scoped_token_expires_at",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "expires_at"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "scoped_token_installation",
+          "method": "btree",
+          "unique": false,
+          "columns": [
+            "tenant_id",
+            "installation_id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "scoped_token_pkey",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "id"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "scoped_token_token_hash_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "tenant_id",
+            "token_hash"
+          ],
+          "include": [],
+          "predicate": ""
+        }
+      ],
+      "policies": [
+        {
+          "name": "scoped_token_insert",
+          "command": "INSERT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        },
+        {
+          "name": "scoped_token_select",
+          "command": "SELECT",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": ""
+        },
+        {
+          "name": "scoped_token_update",
+          "command": "UPDATE",
+          "roles": [
+            "nava_app"
+          ],
+          "permissive": true,
+          "using": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)",
+          "check": "(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)"
+        }
+      ]
+    },
+    {
       "name": "tenant_adapter",
       "kind": "table",
       "partition_of": "",
@@ -12003,6 +12481,12 @@
           "type": "bigint",
           "nullable": false,
           "default": "1"
+        },
+        {
+          "name": "address_label",
+          "type": "text",
+          "nullable": false,
+          "default": "(('t'::text || \"left\"((gen_random_uuid())::text, 8)) || \"right\"((gen_random_uuid())::text, 12))"
         }
       ],
       "primary_key": [
@@ -12010,6 +12494,27 @@
       ],
       "foreign_keys": [],
       "indexes": [
+        {
+          "name": "tenants_address_label_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "address_label"
+          ],
+          "include": [],
+          "predicate": ""
+        },
+        {
+          "name": "tenants_id_address_label_key",
+          "method": "btree",
+          "unique": true,
+          "columns": [
+            "id",
+            "address_label"
+          ],
+          "include": [],
+          "predicate": ""
+        },
         {
           "name": "tenants_pkey",
           "method": "btree",

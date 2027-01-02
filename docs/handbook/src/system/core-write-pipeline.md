@@ -6,7 +6,7 @@ normative: docs/architecture/record-write-pipeline.md
 sources: [internal/server/history_outside.go, internal/server/person_labels.go, docs/architecture/record-write-pipeline.md, docs/architecture/tenant-tx-batching.md, internal/records/pipeline/pipeline.go, internal/records/pipeline/batch.go, internal/records/pipeline/audit.go, internal/records/pipeline/read.go, internal/records/store/store.go, internal/records/store/batch.go, internal/records/store/unique.go, internal/records/store/list.go, internal/server/records.go, internal/server/records_patch.go, internal/server/records_list.go, api/errors.yaml, internal/records/pipeline/code.go, internal/workflow/recordports/materialize.go, internal/records/pipeline/effective.go, internal/server/records_list_backfill.go, internal/records/pipeline/comments.go, internal/records/store/comments.go, internal/server/records_comments.go, internal/workflow/recordports/recordports.go, internal/records/pipeline/transition.go, internal/server/records_transitions.go, internal/records/pipeline/category.go, internal/records/actionrun/actionrun.go, internal/records/pipeline/actionrun.go]
 packages: [internal/records/pipeline, internal/records/store, internal/server, internal/records/actionrun]
 adrs: [ADR-001, ADR-004, ADR-005, ADR-009, ADR-007-A2, ADR-010-A6, ADR-015, ADR-010-A7, ADR-017-E1, ADR-012, ADR-024, ADR-019, ADR-019-A3]
-stories: [S29, S12, S19, S36, S50, S59, S69, S70, S80]
+stories: [S29, S12, S19, S36, S50, S59, S69, S70, S72, S80]
 invariants: [I1, I4, I5, I6, I7, I9]
 operations: [createRecord, patchRecord, getRecord, listRecords, getRecordHistory, addRecordComment, listRecordComments, addRecordLink, listRecordLinks, listRecordTransitions, transitionRecord, runRecordAction, listRecordDecisions]
 tables: [records, record_write_keys, idempotency_keys, audit_log, record_counters, record_shares, groups, comments, record_links]
@@ -33,7 +33,10 @@ commits, so the record, its write key, its audit entry and whatever the
   and `pipeline.List` in `internal/records/pipeline/read.go`.
 - Other writers (workflows, rules) call the same `Write` with a system
   `Source`; the architecture test `TestRecordWritersOnlyInPipeline` fails on
-  any other writer of `records`.
+  any other writer of `records`. A customer's claim of a guest's ticket (S72,
+  `moveTicket`, `internal/server/guest_codes.go`) is one too: it changes the
+  requester with a system `Source`, so the access policy isn't checked, and the
+  audit entry still names the customer.
 
 ```mermaid
 flowchart TD
@@ -198,10 +201,11 @@ always present and may be null.
 | An outside user | the system's | null | null |
 | An outside user | staff's or an integration's | null | the tenant's support name, else its display name, else `Support` |
 | An outside user | another outside user's | null | `Another person` |
+| An outside user | a guest's, such as on a ticket they claimed (S72) | null | `Guest` |
 
 The support name and `Another person` came with [S70](../stories/s70.md)
-(TICK-1537, `TestOutsideLabelsAfterATicketMoves`). Guests get their own label in
-S72. The console and the widget accept a null id but do not show the label; the
+(TICK-1537, `TestOutsideLabelsAfterATicketMoves`), and `Guest` with
+[S72](../stories/s72.md). The console and the widget accept a null id but do not show the label; the
 support page does.
 
 **History for an outside user** (`server.outsideHistory`) keeps only fields they

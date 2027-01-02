@@ -39,11 +39,13 @@ For a page on a tenant's support address, where a [customer signs in](../stories
 ```js
 import { createClient, createPortalClient } from "@nava/sdk";
 
-const signIn = createPortalClient({ baseUrl: location.origin }); // config, puzzle, requestCode, verifyCode, logout
+const signIn = createPortalClient({ baseUrl: location.origin }); // config, puzzle, requestCode, verifyCode, startGuest, lookUpGuest, logout
 const client = createClient({ baseUrl: location.origin, cookie: true });
 ```
 
 With `cookie: true` the SDK sends the browser's session cookie and no `Authorization` header, and does not retry a 401. A client takes either `getToken` or `cookie`, never both. The sign-in types are generated from `api/portal.openapi.yaml`, a separate contract from the main API.
+
+For [guests](../system/nava-portal.md#guests-s72) (S72): `signIn.startGuest` returns the code, `signIn.lookUpGuest` takes it, and on the main client `guestTickets.claim(code, { idempotencyKey })` is for a signed-in customer and `guestTickets.reissueCode` for staff. Never cache or log what `startGuest` and `reissueCode` return: the code is shown once.
 
 ## Records
 

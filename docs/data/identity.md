@@ -117,18 +117,21 @@ predicate above.
 | Policy | Command, role | Predicate |
 | --- | --- | --- |
 | `principals_select` | SELECT, `nava_app`, `nava_worker` | `T` |
-| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
-| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
-| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
+| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind IN ('user', 'integration')` |
+| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind IN ('user', 'integration')` |
+| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind IN ('user', 'integration')` |
 | `principals_external_select` | SELECT, `nava_portal` | `T AND kind = 'external'` |
 | `principals_external_insert` | INSERT, `nava_portal` | check `T AND kind = 'external'` |
-| `principals_external_update` | UPDATE (`enabled`, `email`, `display_name`), `nava_app` | using and check `T AND kind = 'external'` |
+| `principals_external_update` | UPDATE (`enabled`, `email`, `display_name`, `deleted_at`), `nava_app` | using and check `T AND kind = 'external'` |
 | `principals_external_address_update` (TICK-1836) | UPDATE (`email`), `nava_portal` | using and check `T AND kind = 'external'`, and an `external_identity` of theirs has `method = 'oidc'` |
+| `principals_app_insert` (TICK-1684) | INSERT (`tenant_id`, `id`, `kind`, `enabled`, `display_name`, `synced_at`), `nava_app` | check `T AND kind = 'app'` |
+| `principals_app_update` (TICK-1684) | UPDATE, `nava_app` | using and check `T AND kind = 'app'` |
 
 All but the first are pinned in `internal/db/catalog/policy.go`. The
 `principals_external_*` policies came with the [portal tables](#portal-tables-tick-1534).
 `group_members_insert` and `org_unit_members_insert` also require a principal
-that is not external.
+of kind `user` or `integration`. Accounts of kind `app` belong to
+[installed apps and agents](app-installations.md).
 
 `group_members` has no UPDATE grant or policy. `UPDATE` never covers a key
 column: sync re-keys a row by deleting and inserting it, so a bug cannot
@@ -897,7 +900,7 @@ update must change exactly one row, or the sign-in fails with 500.
   to their own floor ([record ACL](../architecture/record-acl.md)). It never reads
   `subject`, which holds the hash of a guest's code. `nava_app` updates
   `subject` to replace that code. The policy came with
-  `db/migrations/20270101122217_external_identity_worker_select.sql`; tests
+  `db/migrations/20270101214922_external_identity_worker_select.sql`; tests
   `internal/db/dbtest/identity_method_test.go`.
 - **Bot proofs are insert-only.** A replay is `INSERT ... ON CONFLICT DO
   NOTHING` with no conflict target and no `RETURNING`, and 0 affected rows.

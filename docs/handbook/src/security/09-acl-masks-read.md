@@ -473,16 +473,17 @@ own claim; the command does not authenticate it, and it runs only where the
 rules were written for staff, so on their own they would show one customer
 another's tickets. An outside user passes these checks in order:
 
-1. **Operations.** Only the 13 marked `x-nava-external: true`
+1. **Operations.** Only the 14 marked `x-nava-external: true` (13 before S72)
    ([API errors](../system/api-errors.md#outside-user-codes-s69)).
 2. **Types.** Only types the tenant listed, while access is on.
-3. **Rows.** Only tickets they requested: [the floor](../system/core-acl.md#outside-users-the-own-tickets-floor-s69).
+3. **Rows.** Only tickets they requested: [the floor](../system/core-acl.md#outside-users-the-own-tickets-floor-s69). A guest: only the one they raised ([S72](../system/core-acl.md#a-guests-floor-s72)).
 4. **Fields.** Only listed fields that the masks also admit.
 5. **People.** No staff id ([labels](../system/core-write-pipeline.md#person-ids-and-labels-s69)).
 
 | Attack | Result | Test |
 |---|---|---|
 | Read another person's ticket under a rule that lets everyone read | The missing-record 404; absent from lists and totals | `TestExternalReadsOwnTicketOnly`, `TestExternalCallerSeesOnlyItsOwnRecords`, `TestI5FloorAgreement` |
+| As a guest, read a ticket that staff raised in the guest's name (S72) | The same 404; absent from lists and counts | `TestGuestSeesOnlyTheTicketTheyRaised`, `TestGuestFloorHoldsForEveryRuleOrder`, `TestGuestFloorListAgreesWithOpening` |
 | Read another tenant's tickets | Nothing | `TestExternalCallerStaysInItsTenant` |
 | Call any operation that is not marked | `403 external_not_allowed`, body not read, nothing written | `TestExternalCallerIsRefusedEveryUnmarkedOperation`, `TestExternalUnmarkedWritesWriteNothing` |
 | Filter or sort on a hidden field | `400 masked_field`, the same as for a field that doesn't exist (S70) | `TestExternalListSeesOnlyOwnTicketsAndRefusesHiddenFields`, `TestExternalListTellsNoHiddenNameFromUnknown` |
@@ -490,6 +491,7 @@ another's tickets. An outside user passes these checks in order:
 | Write a field that is not listed | `422 field_not_writable` | `TestExternalUnlistedFieldsAreHiddenAndRefused` |
 | Find out that a type exists but is closed | The same answer as an unknown type | `TestExternalUnlistedTypeAnswersAsUnknown` |
 | Learn a hidden field's name from the type's definition | Not named anywhere in it | `TestExternalEntityTypeNamesNoHiddenField` |
+| Keep reading a ticket after staff gave it to someone else (S72) | 404 for a customer, 401 for a guest | `TestExternalFloorHoldsOnEveryWriteAndAfterAMove`, `TestGuestLosesATicketGivenToSomeoneElse` |
 | Learn who the staff are from comments or history | No id; a label instead | `TestExternalCommentsHideStaffIdentity`, `TestExternalHistoryDropsInvisibleEntriesBeforePaging` |
 | Find an old assignee through a renamed field | Hidden | `TestExternalHistoryHidesAnOldVersionsAssignee`, `TestOutsideOldVersionRecordDropsItsOwnPersonFields` |
 | Follow a link to a ticket of a closed type | The link is dropped | `TestExternalHistoryHidesALinkToAHiddenType` |

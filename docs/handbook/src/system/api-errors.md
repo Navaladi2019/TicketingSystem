@@ -279,7 +279,7 @@ A type that breaks both rules answers `external_unique_field`, with both pointer
 in `errors`.
 
 An operation is opened by the extension `x-nava-external: true` in the OpenAPI
-files. `TestExternalMarkedOperationsAreExactlyE16` pins the list to the 13 that
+files. `TestExternalMarkedOperationsAreExactlyE16` pins the list to the 14 (13 before S72) that
 [ADR-017-E1](../adr/adr-017-e1.md) names, so opening another one takes a decision,
 not only an edit. Refusals are counted by `nava.external.refused`, by route.
 
@@ -301,7 +301,6 @@ Added by [S70](../stories/s70.md) ([ADR-017](../adr/adr-017.md)). No body error 
 | Code | Status | When |
 |---|---|---|
 | `invalid_external_access` | 422 | A settings, customer or invitation body has a bad value. `errors[]` names each |
-| `method_not_available` | 422 | Guests, which this release does not serve. Until S71, company sign-in too |
 | `public_domain` | 422 | A public mail provider's domain for a customer, while `public_domains` is off |
 | `domain_taken` | 409 | Another customer of the tenant has the domain |
 | `already_invited` | 409 | The address has a live invitation |
@@ -339,6 +338,22 @@ Added by [S71](../stories/s71.md) ([ADR-017-E3](../adr/adr-017-e3.md)).
 - **`consent_required`** also answers `POST /portal/sso/start`.
 - **503 `retry_later`** answers `POST /portal/code/verify` when an administrator's or operator's change holds the tenant's rules for more than 2 seconds. No try is used (`TestLockHeldTooLong`).
 - **A failed company sign-in has no code.** The browser goes to a fixed page with no reason; the reason is in the log.
+
+## Guest codes (S72)
+
+Added by [S72](../stories/s72.md) ([ADR-017-E1](../adr/adr-017-e1.md), [ADR-017-E4](../adr/adr-017-e4.md)). A refusal writes nothing, except that a refused lookup uses up its puzzle.
+
+| Code | Status | When |
+|---|---|---|
+| `guest_ticket_exists` | 409 | `createRecord`: this guest already has their one ticket. It comes before the body is checked |
+| `not_a_guest_ticket` | 409 | Replace or cancel: no guest raised this ticket and is still its requester, or it was claimed |
+| `guest_ticket_closed` | 409 | Replace: the ticket is finished and hasn't changed for 30 days, or its type is no longer open to outside users |
+| `code_already_issued` | 409 | Replace, sent again with the same `Idempotency-Key`. The new code was in the first answer only (`TestAReplacedCodeIsShownOnce`) |
+
+- **From `nava-portal`:** a lookup answers 401 `code_refused` for every code that opens nothing (`TestRefusedGuestCodesLookAlike`), and a start can answer 422 `consent_required`.
+- **A claim that moves nothing is one 404 `not_found`,** whatever the reason (`TestClaimRefusals`). A guest who claims gets 403 `external_not_allowed`, staff 403 `forbidden`.
+- **429 `rate_limited`:** lookups and claims, each 10 an hour from one network and 1,000 at one tenant.
+- **`method_not_available` is gone.** It refused to switch guests on, and no request can get it any more.
 
 ## Connector and secret codes (S85)
 

@@ -210,6 +210,8 @@ const (
 	AIModelInvalid           Code = "ai_model_invalid"
 	AISettingsInvalid        Code = "ai_settings_invalid"
 	AIRoleTaken              Code = "ai_role_taken"
+	// ADR-007-E4 E4-6 (TICK-1980): an AI agent locks the tenant's AI model.
+	AgentInstalled Code = "agent_installed"
 	// ADR-024 D11 (TICK-1958): stopping a workflow run that has ended.
 	RunClosed Code = "run_closed"
 	// ADR-024 D9 (TICK-1968): retrying a failed workflow run.
@@ -243,7 +245,7 @@ func Codes() []Code {
 		SecretStoreNotAvailable, ChangeTooLarge,
 		DraftTooLarge, TooManyDrafts, VersionChanged,
 		AdapterVersionUnsupported, AdapterConfigInvalid, AdapterDisabled,
-		UnknownAIRole, UnknownRegion, RegionNotAllowed, UnknownInstallationModel, PriceNotAllowed, AIModelURLRefused, AIModelInvalid, AISettingsInvalid, AIRoleTaken,
+		UnknownAIRole, UnknownRegion, RegionNotAllowed, UnknownInstallationModel, PriceNotAllowed, AIModelURLRefused, AIModelInvalid, AISettingsInvalid, AIRoleTaken, AgentInstalled,
 		RunClosed, NotRetryable, AlreadyRetried, WorkflowOff,
 	}
 }

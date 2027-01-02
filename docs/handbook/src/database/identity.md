@@ -4,8 +4,8 @@ section: database
 status: delivered
 tables: [principals, principal_preferences, groups, group_members, tenant_identity_binding, tenant_email_domain, pending_invite, tenant_admin_group, tenant_auditor_group, external_access_settings, portal_address, external_customer, external_customer_domain, external_identity, external_invitation, external_challenge, external_code_day, external_bot_proof, external_session, external_consent, external_connection, external_login_state]
 adrs: [ADR-001, ADR-004-E5, ADR-007, ADR-013-A1, ADR-017, ADR-012-A1, ADR-017-E1, ADR-017-E2, ADR-017-E3, ADR-017-E5]
-stories: [S24, S46, S58, S68, S53, S69, S70, S71]
-sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261224100100_portal_tables_validate.sql, db/migrations/20261224110000_external_session_length.sql, internal/portal/store.go, internal/portaladdress/portaladdress.go, db/migrations/20261225100000_external_connection.sql, db/migrations/20261225100100_external_connection_validate.sql, db/migrations/20261228141500_external_identity_removed_domain.sql]
+stories: [S24, S46, S58, S68, S53, S69, S70, S71, S72]
+sources: [db/migrations/20261210205000_principals_hide_outside_users.sql, internal/db/catalog/policy.go, db/migrations/20261210100000_principals_tenant_id_kind_key.sql, db/migrations/20261210100100_principal_preferences.sql, internal/tenantsettings/principal.go, db/migrations/20261208210000_principal_display_name.sql, internal/identity/keycloak/directory.go, internal/groupsync/apply.go, db/migrations/20261205172632_principal_kind.sql, db/migrations/20261205172634_principal_kind_validate.sql, docs/data/identity.md, docs/data/platform-tables.md, docs/data/groups-tombstone.md, docs/data/principal-tombstone.md, docs/data/access-change-request.md, internal/groupsync/added_at_integration_test.go, db/migrations/20261221170000_external_principals.sql, db/migrations/20261221170100_external_principals_validate.sql, internal/externalaccess/settings.go, internal/externalaccess/externalaccess.go, db/migrations/20261224100000_portal_tables.sql, db/migrations/20261224100100_portal_tables_validate.sql, db/migrations/20261224110000_external_session_length.sql, internal/portal/store.go, internal/portaladdress/portaladdress.go, db/migrations/20261225100000_external_connection.sql, db/migrations/20261225100100_external_connection_validate.sql, db/migrations/20261228141500_external_identity_removed_domain.sql, db/migrations/20261231200200_app_principals.sql]
 ---
 
 These tables are a copy of the identity provider (Keycloak), plus the
@@ -101,9 +101,9 @@ Migration `20261210205000` (TICK-1510) splits the policies on `principals`.
 | Policy | Command, role | Predicate |
 |---|---|---|
 | `principals_select` | SELECT, `nava_app`, `nava_worker` | `T` |
-| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind <> 'external'` |
-| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind <> 'external'` |
-| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind <> 'external'` |
+| `principals_groupsync_select` | SELECT, `nava_groupsync` | `T AND kind IN ('user', 'integration')` |
+| `principals_insert` | INSERT, `nava_groupsync` | check `T AND kind IN ('user', 'integration')` |
+| `principals_update` | UPDATE, `nava_groupsync` | using and check `T AND kind IN ('user', 'integration')` |
 
 - The last three are pinned in `internal/db/catalog`, so the migrator fails if
   one of them changes. `principals_select` is an ordinary tenant policy; a
@@ -124,8 +124,8 @@ create an outside user** (since S70, policy `principals_external_insert`).
 
 | Rule | Enforced by |
 |---|---|
-| An outside user has no Keycloak id; everyone else has one | `principals_external_keycloak_check`: `(kind = 'external') = (keycloak_user_id IS NULL)` |
-| `kind` is `user`, `integration` or `external`, never unset | `principals_kind_check`, `NOT NULL DEFAULT 'user'` |
+| An outside user has no Keycloak id, and nor has an app (S91); everyone else has one | `principals_external_keycloak_check`: `(kind IN ('external', 'app')) = (keycloak_user_id IS NULL)` |
+| `kind` is `user`, `integration`, `external` or `app`, never unset | `principals_kind_check`, `NOT NULL DEFAULT 'user'` |
 | A tenant can hold any number of them | `principals_keycloak_user_key` treats NULLs as distinct |
 | They are in no group and no org unit | Since S70 `group_members_insert` and `org_unit_members_insert` refuse the kind, for every role (`TestTICK1534OutsideUsersJoinNoGroup`); `pgstore.Principal` and `authz.PrincipalOf` give them no groups either |
 | They are never an assignee | The record pipeline answers as for an unknown user (`TestExternalAssigneeAnswersAsAnUnknownUser`) |
@@ -197,6 +197,20 @@ grant list and every rule are in
 **No rollback after the first outside user:** see
 [Upgrade: outside users](../operations/outside-users-upgrade.md#going-back).
 
+### Guests (S72)
+
+[S72](../stories/s72.md) adds no table and no column. A guest is a `principals` row named `Guest`, with no email, and an `external_identity` row with `method = 'guest'`.
+
+| State | Meaning |
+|---|---|
+| `unused` | Started, no ticket yet. The code opens nothing |
+| `active` | The ticket was saved, in the same transaction. The code works while that ticket is live |
+| `retired` | A customer claimed the ticket. The code is dead for good |
+
+- **`subject` holds an HMAC of the code,** made with the tenant's id, so the same code hashes differently in each tenant. Replacing or cancelling a code writes a new value here and deletes the guest's sessions.
+- **`nava_worker` reads `tenant_id`, `principal_id` and `method`,** never `subject` (`TestTICK1724WorkerReadsTheMethodOnly`). A workflow step that tests an access rule needs to know who is a guest.
+- **Unused guests are never cleaned up** (AR-TICK-176-07).
+
 ## Company sign-in tables (S71)
 
 Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
@@ -222,6 +236,8 @@ Built by [S71](../stories/s71.md) (TICK-1639, [ADR-017](../adr/adr-017.md) D11,
   audit entries are never rewritten (`TestTICK1639Down`).
 
 ## Diagram
+
+**No rows yet:** `app_installation` and `scoped_token` belong to S91 (installed apps). Nothing creates an installation or a key until S91 is finished. `nava-core` already checks `app_installation` before an AI model change. What they hold: [`docs/data/app-installations.md`](../../../data/app-installations.md).
 
 <!-- gen:er area=identity -->
 

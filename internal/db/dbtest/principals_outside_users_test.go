@@ -139,7 +139,10 @@ func TestTICK1510OldPoliciesFailTheOldBuild(t *testing.T) {
 	external := "(" + pred + " AND (kind = 'external'::text))" // TICK-1534's, which this Down leaves alone
 	// TICK-1836's, left alone too.
 	address := catalog.PinnedTenantPolicies()["public.principals.principals_external_address_update"]
-	want := "principals_external_address_update UPDATE nava_portal " + address.Qual + " " + address.Check + "\n" +
+	app := "(" + pred + " AND (kind = 'app'::text))" // TICK-1684's, left alone too.
+	want := "principals_app_insert INSERT nava_app  " + app + "\n" +
+		"principals_app_update UPDATE nava_app " + app + " " + app + "\n" +
+		"principals_external_address_update UPDATE nava_portal " + address.Qual + " " + address.Check + "\n" +
 		"principals_external_insert INSERT nava_portal  " + external + "\n" +
 		"principals_external_select SELECT nava_portal " + external + " \n" +
 		"principals_external_update UPDATE nava_app " + external + " " + external + "\n" +

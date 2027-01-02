@@ -108,6 +108,15 @@ func check(t *testing.T, r visibility.Result, v *visibility.Version, hidden, cho
 	}
 }
 
+// ADR-012-A3 P11, P15: an AI step and a condition on applied are hidden choices
+// for a reader from whom any field is hidden, whatever the field.
+func TestADR012A3AIStepsAreHiddenChoices(t *testing.T) {
+	v := version(t, `{"key":"help","type":"agent","agent":{"key":"triage","version":1},"apply":{"actions":["triage"]},"next":"done","on_rejected":"done","on_timeout":"done","on_error":"acted"}`,
+		`{"key":"acted","type":"condition","applied":"help","then":"done","else":"other"}`, end("done"), end("other"))
+	check(t, visibility.Of(registry.ByName, v, reader(), started), v, nil, nil)
+	check(t, visibility.Of(registry.ByName, v, reader("cost"), started), v, []string{"acted", "done", "other"}, []string{"acted", "help"})
+}
+
 func TestStepsBehindAHiddenChoiceAreHidden(t *testing.T) {
 	branch := `{"key":"pick","type":"branch","cases":[{"field":"/a","op":"eq","value":1,"next":"x"},{"field":"/salary/amount","op":"eq","value":2,"next":"y"}],"default":"z"}`
 	for name, tc := range map[string]struct {

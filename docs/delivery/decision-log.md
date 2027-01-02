@@ -6,10 +6,15 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2027-01-02: S72 (guest tickets, TICK-1507): choices the ADR leaves open, and four accepted risks](decisions/2027-01-02-s72-choices-and-risks.md)
 - [2027-01-01: S88 as built: auditors get the audit log on screen, and Retry learns about AI steps in S38](decisions/2027-01-01-s88-as-built.md)
+- [2027-01-01: PLAN-033: ADR-033 (files on tickets) lands as S122, S123 and S124 after S40, and its speed test goes first](decisions/2027-01-01-plan-033-adr-033.md)
 - [2027-01-01: PLAN-031: ADR-031 (a customer gets an administrator again) lands as S102 after S95 and S100](decisions/2027-01-01-plan-031-adr-031.md)
+- [2027-01-01: PLAN-024-A2: ADR-024-A2 (all workflow activity on a ticket) lands as S121, and its first code task ships ahead](decisions/2027-01-01-plan-024-a2-adr-024-a2.md)
+- [2026-12-31: S72 (guest tickets) resumes ahead of S34 (webhooks)](decisions/2026-12-31-s72-before-s34.md)
 - [2026-12-31: Up to five stories may be open at once, and paused work resumes](decisions/2026-12-31-five-open-stories.md)
 - [2026-12-31: AI triage only suggests at first, and AI that acts by itself comes before the freer kind](decisions/2026-12-31-ai-triage-only-suggests-first.md)
+- [2026-12-31: AI triage waits for a small part of S20 and S91, not for both stories](decisions/2026-12-31-agent-part-before-s40.md)
 - [2026-12-30: S89 accepts two small risks, and "needs attention" means five failed tries](decisions/2026-12-30-s89-accepted-risks.md)
 - [2026-12-30: The board and Retry (S88) go before the engine's action and rules steps (S81)](decisions/2026-12-30-s88-before-s81.md)
 - [2026-12-30: PLAN-017-A1 follows ADR-017-A2: the session check with a kept plan comes with S119, as a PR of its own](decisions/2026-12-30-plan-017-a1-follows-adr-017-a2.md)
@@ -23,6 +28,7 @@ Delivery decisions that change a task's contract, newest first.
 - [2026-12-27: PLAN-024-A1: ADR-024-A1 (a workflow step calls an app) lands as S116 and S117, after S94 and S88](decisions/2026-12-27-plan-024-a1-adr-024-a1.md)
 - [2026-12-27: PLAN-016-A1: ADR-016-A1 (operator service without access to customers' data) lands as S95 after S104, token limit first](decisions/2026-12-27-plan-016-a1-adr-016-a1.md)
 - [2026-12-26: Up to three stories may be open at once, and eight Delivery tasks](decisions/2026-12-26-three-open-stories.md)
+- [2026-12-26: S72 (guest tickets, TICK-1507): P17-17 becomes four tasks and P17-18 two](decisions/2026-12-26-s72-task-split.md)
 - [2026-12-26: PLAN-030: ADR-030 (the notification product) lands as S109 to S112 in its own repository, then S113 to S115 in the platform](decisions/2026-12-26-plan-030-adr-030.md)
 - [2026-12-26: PLAN-029: ADR-029 (support access) lands as S100 and S101, consent before reading](decisions/2026-12-26-plan-029-adr-029.md)
 - [2026-12-26: PLAN-028: ADR-028 (environments and database labels) lands as S106, S107 and S108, labels first](decisions/2026-12-26-plan-028-adr-028.md)

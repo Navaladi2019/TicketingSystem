@@ -115,6 +115,7 @@ the content by hand.
 | `<!-- gen:grants -->` | every role, its attributes and its grants | `db/grants.yaml`, `db/audited-tables.yaml` |
 | `<!-- gen:audited -->` | every table, audited or exempt with its reason | `db/audited-tables.yaml` |
 | `<!-- gen:adr-index -->` | every ADR, amendment and erratum with status and date | `docs/adr` |
+| `<!-- gen:completeness -->` | full product % and go-live %, each capability's share, the go-live items, and the history recalculated with today's list | `src/vision/completeness.yaml`, `src/stories/stories.yaml` |
 | `<!-- gen:budgets -->` | each budget with its owner; the numbers stay in the source | `docs/budgets.md` |
 
 The ADR index reads `docs/adr/ADR-NNN(-[AE]N)?-*.md` plus `### [AE]N` headings
@@ -156,6 +157,19 @@ This deviation from a plain `style-src 'self'` was accepted on TICK-719.
 `verdict_comment` (link text only), `bruno` (folder under
 `docs/acceptance/guide/bruno/`) and `evidence` (repository paths, which must
 exist).
+
+## Product completeness
+
+`src/vision/completeness.yaml` lists the product's `capabilities` (each with a
+`weight` of 1 to 5 and its `pieces`), the `go_live` items, and the stories that
+are `not_counted`, each with a reason. A piece is done when the story it names,
+by id or issue, is `delivered` in `stories.yaml`. A `go_live` item that names an
+`issue` is done when it has both `done` (a date) and `evidence` (a repository
+path). Every build checks the file: a delivered story must be in a piece or in
+`not_counted`, never both.
+
+`python -I docs/handbook/build/build.py --completeness` prints the two
+percentages and writes nothing.
 
 ## Pinned Mermaid
 

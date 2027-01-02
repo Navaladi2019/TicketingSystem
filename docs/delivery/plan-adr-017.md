@@ -89,10 +89,15 @@ gantt
 | P17-14b | TICK-1640 | `core-dev` | The sign-in itself, in `nava-portal` | CI-X8, X12, X22, X24 to X28; company sign-in parts of X6, X9, X20 | P17-14a |
 | P17-15 | TICK-1641 | `frontend-dev` | Page and kit | browser parts of X20, X24, X26, X27 | P17-14b, TICK-1635 |
 | P17-16 | TICK-1642 | Technical Lead | Handbook, and two test gaps from Security's review of P17-15 | | P17-14a, P17-14b, P17-15 |
-| **S72** | *written when S71 starts* | | | | |
-| P17-17 | | `backend-dev` | Guest start, lookup, claim, revoke, reissue | CI-X11, X18; guest part of X9 | S71 |
-| P17-18 | | `frontend-dev` | Page and kit | | P17-17 |
-| P17-19 | | Technical Lead | Handbook | | P17-17, P17-18 |
+| **S72** | TICK-1507 | | | | |
+| P17-27 (design) | TICK-1637 | UX Design Lead | Stitch screens of guest tickets; led to erratum E4 | | none |
+| P17-17a | TICK-1723 | `core-dev` | Guest codes, and finding the ticket a code opens: two packages, straight into `main` | CI-X23 (part) | none |
+| P17-17b | TICK-1724 | `core-dev` | A guest sees only the ticket they raised | CI-X29 | S71 |
+| P17-17c | TICK-1725 | `backend-dev` | Start, raise one ticket, come back with the code | CI-X11 (lookup), X18 (create), X23; guest part of X9 | S71, P17-17a |
+| P17-17d | TICK-1726 | `backend-dev` | Replace, cancel and claim a code; switch guests on | CI-X11, X18, X19, X22, X23 | P17-17b, P17-17c |
+| P17-18a | TICK-1727 | `frontend-dev` | Support page | | P17-17c, P17-17d, TICK-1637 |
+| P17-18b | TICK-1728 | `frontend-dev` | Console dialog, and the kit | | P17-17d, P17-18a |
+| P17-19 | TICK-1729 | Technical Lead | Handbook | | all of them |
 | **S73** | *written when S72 starts* | | | | |
 | P17-20 | | `backend-dev` | Ticket, approval and new-registration mail through the outbox; kit | | S72 |
 | P17-21 | | Technical Lead | Handbook | | P17-20 |
@@ -103,6 +108,8 @@ gantt
 The Security & Multi-Tenancy Reviewer reviews every PR but the handbook's; the Postgres & Data Modeling Specialist writes or reviews every migration.
 
 **P17-14 was split in two** (2026-12-25): erratum E3 and S70's leftovers made it too big for one PR. P17-14a holds the tables, the operator's routes and the session check; P17-14b holds everything that talks to a company ([decision](decisions/2026-12-25-s71-p17-14-split.md)).
+
+**P17-17 became four tasks and P17-18 two** (2026-12-26): erratum E4 added a change to the access rules, a migration, and new rules for claiming and replacing a code, and the 33 screen states are in two apps ([decision](decisions/2026-12-26-s72-task-split.md)).
 
 ## Decisions this plan makes
 

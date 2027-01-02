@@ -129,7 +129,8 @@ func TestT09EveryTableForcesRLS(t *testing.T) {
 		"workflow_definitions", "workflow_definition_versions", "workflow_drafts", "workflow_walk_log", "workflow_cause", "entity_record_estimates", "principal_preferences", "tenant_theme", "access_change_request",
 		"date_sweep_head", "date_sweep_state", "date_trigger_fired", "external_access_settings",
 		"external_connection", "external_login_state", "tenant_adapter", "tenant_secret", "tenant_secret_key", "entity_action_versions",
-		"tenant_ai_settings", "ai_model_config", "agent_version", "agent_run", "agent_turn", "agent_action", "agent_run_key", "agent_payload", "ai_suggestion"), append(append(append(append(slices.Clone(fieldIndexTables), portalTables()...), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
+		"tenant_ai_settings", "ai_model_config", "agent_version", "agent_run", "agent_turn", "agent_action", "agent_run_key", "agent_payload", "ai_suggestion",
+		"app_installation", "scoped_token"), append(append(append(append(slices.Clone(fieldIndexTables), portalTables()...), schemaBackfillTables...), "tenant_limits", "embedding_client", "platform_audit_log"), commentLinkTables...)...)), ",")
 	if got != want {
 		t.Fatalf("tables with ENABLE + FORCE RLS = %s, want %s", got, want)
 	}
