@@ -1,0 +1,6 @@
+2027-01-01T04:48:46Z
+base eb553d3d8c34d4dac22b47c13a0599ec4e29ecc2, postgres:16.10, docker 29.8.2
+4 CPUs, 8422617088 bytes, kernel 6.18.60-instabox, cgroup v2
+CPU: AMD EPYC
+disk: 15.0 of 19.5 GB free
+other containers: 
