@@ -13,7 +13,7 @@ import (
 
 // offeredActionsMigration adds agent_run.offered_actions and actions_left_out
 // (TICK-1354).
-const offeredActionsMigration = "20270101120000_agent_run_offered_actions.sql"
+const offeredActionsMigration = "20270102043000_agent_run_offered_actions.sql"
 
 // beforeOfferedActions returns m without nava_worker's UPDATE grant on the two
 // columns when fsys lacks the migration that adds them: the grants applier

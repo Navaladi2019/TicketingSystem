@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/interceptor"
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
 	"go.temporal.io/sdk/workflow"
@@ -72,6 +74,7 @@ type tools struct {
 	// flaky: the first call of each kind is a fault, whose text holds the secret.
 	flaky  bool
 	failed sync.Map
+	wrote  atomic.Int64 // the effects: how often an action's write changed its row
 }
 
 func (t *tools) fault(kind string) error {
@@ -122,18 +125,21 @@ func (t *tools) Call(ctx context.Context, run agent.RunRef, call agent.ToolCall)
 		t.forget--
 		return agent.ToolResult{Status: agent.ToolApplied, Content: json.RawMessage(`{}`)}, nil
 	}
-	n := 0
+	n, wrote := 0, int64(0)
 	if err := workerguard.InTenantTx(ctx, t.pool, func(tx pgx.Tx) error {
 		if err := agent.Hold(ctx, tx, run); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, applySQL, run.Tenant, run.ID, call.No); err != nil {
+		tag, err := tx.Exec(ctx, applySQL, run.Tenant, run.ID, call.No)
+		if err != nil {
 			return err
 		}
+		wrote = tag.RowsAffected()
 		return tx.QueryRow(ctx, "SELECT count(*) FROM agent_action WHERE tenant_id = $1 AND run_id = $2 AND call_no = $3 AND status = 'applied'", run.Tenant, run.ID, call.No).Scan(&n)
 	}); err != nil {
 		return agent.ToolResult{}, err
 	}
+	t.wrote.Add(wrote)
 	if n == 0 {
 		return agent.ToolResult{Status: agent.ToolFailed}, nil
 	}
@@ -178,6 +184,7 @@ type rig struct {
 	definition, parent uuid.UUID
 	address, queue     string // of the Temporal server, and the worker's
 	dial               []grpc.DialOption
+	front              []interceptor.WorkerInterceptor // in front of the worker's own
 }
 
 type lockedBuffer struct {
@@ -368,7 +375,7 @@ func (r *rig) work() (stop func()) {
 		r.host.maxHistory = s.history
 	}
 	r.host.parallelTools = s.parallel
-	wo := claimcheck.WorkerOptions(worker.Options{WorkerStopTimeout: time.Second}, guard, &Interceptor{Converter: conv, Pool: r.Worker})
+	wo := claimcheck.WorkerOptions(worker.Options{WorkerStopTimeout: time.Second, Interceptors: r.front}, guard, &Interceptor{Converter: conv, Pool: r.Worker})
 	w := worker.New(c, r.queue, wo)
 	r.host.RegisterWorkflow(w)
 	r.host.Register(w)
@@ -613,22 +620,19 @@ func after(contains string, s fake.Step) fake.Step {
 
 // --- ADR-012-A3 CI-3 and CI-4 -----------------------------------------------------
 
-// ADR-012-A3 CI-3: after the last allowed proposal the model gets no further
-// request, and before that a rejection goes back to it. It runs again at every
-// upgrade of ADK (docs/pins.md).
-func TestA3CI3(t *testing.T) {
-	db := aitest.Migrated(t)
-	seed(db)
-	const modelCall = googleadk.InvokeModelActivityName
-	for name, c := range map[string]struct {
-		step
-		script  []fake.Step
-		accept  []bool // the person's decisions
-		turns   int
-		want    workerguard.Exit
-		applied int
-		runs    int // least number of runs of the workflow: more than 1 continues as new
-	}{
+type ci3Case struct {
+	step
+	script  []fake.Step
+	accept  []bool // the person's decisions
+	turns   int
+	want    workerguard.Exit
+	applied int
+	runs    int // least number of runs of the workflow: more than 1 continues as new
+}
+
+// ci3Cases are the runs of TestA3CI3. TestRecordHistories records them too.
+func ci3Cases() map[string]ci3Case {
+	return map[string]ci3Case{
 		"1, rejected": {step{proposals: 1}, []fake.Step{propose("a")}, []bool{false}, 1, workerguard.ExitOnRejected, 0, 1},
 		"1, accepted": {step{proposals: 1}, []fake.Step{propose("a")}, []bool{true}, 1, workerguard.ExitNext, 1, 1},
 		"2, rejected, then an answer": {step{proposals: 2}, []fake.Step{propose("a"), after(`"rejected"`, says("Nothing."))},
@@ -643,13 +647,75 @@ func TestA3CI3(t *testing.T) {
 			[]bool{true}, 1, workerguard.ExitNext, 1, 2},
 		"2, rejected, continued as new, then accepted": {step{proposals: 2, history: 12}, []fake.Step{propose("a"), after(`"rejected"`, propose("b"))},
 			[]bool{false, true}, 2, workerguard.ExitNext, 1, 3},
-	} {
+	}
+}
+
+type ci4Case struct {
+	step
+	script  []fake.Step
+	accept  bool
+	tools   []string // the scheduled tool activities, in order
+	actions int
+	want    workerguard.Exit
+	applied int
+}
+
+// ci4Cases are the runs of TestA3CI4. TestRecordHistories records them too.
+func ci4Cases() map[string]ci4Case {
+	return map[string]ci4Case{
+		"two reads": {step{}, []fake.Step{calls(call("a", "get_subject"), call("b", "get_subject")), propose("c")}, true,
+			[]string{ReadActivity, ReadActivity, ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"a read, then a proposal": {step{}, []fake.Step{calls(call("a", "get_subject"), call("b", "propose_triage"))}, true,
+			[]string{ReadActivity, ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"a proposal, then a read": {step{}, []fake.Step{calls(call("a", "propose_triage"), call("b", "get_subject"))}, true,
+			[]string{ProposeActivity, ReadActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"two proposals, the last allowed": {step{proposals: 1}, []fake.Step{calls(call("a", "propose_triage"), call("b", "propose_triage"))}, true,
+			[]string{ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
+		"two proposals don't use up two": {step{proposals: 2}, []fake.Step{calls(call("a", "propose_triage"), call("b", "propose_triage")),
+			after(`"one_at_a_time"`, propose("c"))}, false,
+			[]string{ProposeActivity, ProposeActivity}, 2, workerguard.ExitOnRejected, 0},
+	}
+}
+
+func (c ci3Case) play(r *rig) {
+	r.start()
+	for _, accept := range c.accept {
+		r.decide(accept)
+	}
+	r.ended(c.want, c.applied)
+}
+
+func (c ci4Case) play(r *rig) {
+	r.start().decide(c.accept)
+	if c.actions == 2 {
+		r.decide(false)
+	}
+	r.ended(c.want, c.applied)
+}
+
+// Without WithSequentialToolFanout the calls of one reply run side by side, so
+// TestA3CI4 would notice if it were left out.
+func TestA3CI4NeedsSequentialCalls(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	r := newRig(t, db, step{parallel: true}, calls(call("a", "get_subject"), call("b", "get_subject")), says("ok")).start()
+	r.ended(workerguard.ExitNext, 0)
+	if names, inTurn := toolOrder(r.histories()); inTurn || len(names) != 2 {
+		t.Errorf("%v ran one after the other also without the option", names)
+	}
+}
+
+// ADR-012-A3 CI-3: after the last allowed proposal the model gets no further
+// request, and before that a rejection goes back to it. It runs again at every
+// upgrade of ADK (docs/pins.md).
+func TestA3CI3(t *testing.T) {
+	db := aitest.Migrated(t)
+	seed(db)
+	const modelCall = googleadk.InvokeModelActivityName
+	for name, c := range ci3Cases() {
 		t.Run(name, func(t *testing.T) {
-			r := newRig(t, db, c.step, c.script...).start()
-			for _, accept := range c.accept {
-				r.decide(accept)
-			}
-			r.ended(c.want, c.applied)
+			r := newRig(t, db, c.step, c.script...)
+			c.play(r)
 			if n := r.scheduled(modelCall); n != c.turns {
 				t.Errorf("%d model activities in the history, want %d", n, c.turns)
 			}
@@ -666,34 +732,10 @@ func TestA3CI3(t *testing.T) {
 func TestA3CI4(t *testing.T) {
 	db := aitest.Migrated(t)
 	seed(db)
-	for name, c := range map[string]struct {
-		step
-		script  []fake.Step
-		accept  bool
-		tools   []string // the scheduled tool activities, in order
-		actions int
-		want    workerguard.Exit
-		applied int
-	}{
-		"two reads": {step{}, []fake.Step{calls(call("a", "get_subject"), call("b", "get_subject")), propose("c")}, true,
-			[]string{ReadActivity, ReadActivity, ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
-		"a read, then a proposal": {step{}, []fake.Step{calls(call("a", "get_subject"), call("b", "propose_triage"))}, true,
-			[]string{ReadActivity, ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
-		"a proposal, then a read": {step{}, []fake.Step{calls(call("a", "propose_triage"), call("b", "get_subject"))}, true,
-			[]string{ProposeActivity, ReadActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
-		"two proposals, the last allowed": {step{proposals: 1}, []fake.Step{calls(call("a", "propose_triage"), call("b", "propose_triage"))}, true,
-			[]string{ProposeActivity, ApplyActivity}, 1, workerguard.ExitNext, 1},
-		"two proposals don't use up two": {step{proposals: 2}, []fake.Step{calls(call("a", "propose_triage"), call("b", "propose_triage")),
-			after(`"one_at_a_time"`, propose("c"))}, false,
-			[]string{ProposeActivity, ProposeActivity}, 2, workerguard.ExitOnRejected, 0},
-	} {
+	for name, c := range ci4Cases() {
 		t.Run(name, func(t *testing.T) {
-			r := newRig(t, db, c.step, c.script...).start()
-			r.decide(c.accept)
-			if c.actions == 2 {
-				r.decide(false)
-			}
-			r.ended(c.want, c.applied)
+			r := newRig(t, db, c.step, c.script...)
+			c.play(r)
 			if got := r.toolsInTurn(); !slices.Equal(got, c.tools) {
 				t.Errorf("tools ran as %v, want %v", got, c.tools)
 			}
@@ -706,16 +748,23 @@ func TestA3CI4(t *testing.T) {
 
 // toolsInTurn lists the scheduled tool activities, and fails if one was
 // scheduled before the one before it had completed.
-func (r *rig) toolsInTurn() (names []string) {
+func (r *rig) toolsInTurn() []string {
 	r.T.Helper()
+	names, inTurn := toolOrder(r.histories())
+	if !inTurn {
+		r.T.Errorf("a call of %v was scheduled before the one before it was done", names)
+	}
+	return names
+}
+
+func toolOrder(hs []*historypb.History) (names []string, inTurn bool) {
 	tool := []string{ReadActivity, ProposeActivity, ApplyActivity}
-	for _, h := range r.histories() {
+	inTurn = true
+	for _, h := range hs {
 		var open int64
 		for _, e := range h.GetEvents() {
 			if name := e.GetActivityTaskScheduledEventAttributes().GetActivityType().GetName(); slices.Contains(tool, name) {
-				if open != 0 {
-					r.T.Errorf("%s was scheduled before the call before it was done", name)
-				}
+				inTurn = inTurn && open == 0
 				open, names = e.GetEventId(), append(names, name)
 			}
 			if e.GetActivityTaskCompletedEventAttributes().GetScheduledEventId() == open {
@@ -723,5 +772,5 @@ func (r *rig) toolsInTurn() (names []string) {
 			}
 		}
 	}
-	return names
+	return names, inTurn
 }

@@ -30,6 +30,17 @@ groups:
             The run was left as it is and is asked about again within the hour.
             The kind of error is on the nava-worker "no answer from Temporal"
             log line. See docs/operator/run-check.md.
+      - alert: AgentRunEndedWithoutClosing
+        expr: sum(increase(run_check_agent_failed_total[2h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The run of an AI agent ended without closing itself, and the hourly check closed it (ADR-024-E1).
+          description: >-
+            Its workflow went on by on_error, or had ended before. Find the
+            tenant_id and outbox_id on the nava-worker "closed the run of an AI
+            agent that had ended without closing itself" log line. See
+            docs/operator/run-check.md.
       - alert: RunCheckFailing
         expr: sum(increase(run_check_failures_total[2h])) > 2
         labels:

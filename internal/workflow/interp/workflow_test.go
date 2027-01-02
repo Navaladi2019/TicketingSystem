@@ -502,6 +502,45 @@ func TestKindDefaultFailsWithoutPanic(t *testing.T) {
 	}
 }
 
+// SP-3's TestSP3AIKindOnReleaseNMinus1: a worker that gets a kind of a later
+// release, in a rollout or after a rollback, fails the run at once and applies
+// nothing. Either its guard refuses the activity's result, or, if a newer worker
+// ran the activity, the workflow does.
+func TestKindOfALaterReleaseFailsAtOnce(t *testing.T) {
+	step := uuid.New()
+	for _, kind := range []workerguard.Kind{"ext_start", "ext_poll", "agent_turn"} {
+		if slices.Contains(workerguard.DirectiveKinds(), kind) {
+			t.Fatalf("this release knows %s: take a kind that it doesn't know", kind)
+		}
+		for name, opts := range map[string][]harnessOption{"the activity ran here": nil, "the activity ran on a newer worker": {withoutGuard()}} {
+			t.Run(string(kind)+", "+name, func(t *testing.T) {
+				h := newHarness(t, tenantA, opts...)
+				asked := 0
+				h.env.RegisterActivityWithOptions(func(context.Context, interp.StepRef) (workerguard.Directive, error) {
+					asked++
+					return workerguard.Directive{Step: step, Kind: kind, WaitSeconds: 60, Signal: &step, Next: &step, OnTimeout: &step}, nil
+				}, activity.RegisterOptions{Name: interp.NextStepActivity})
+				h.start(uuid.New(), uuid.New())
+				err := h.env.GetWorkflowError()
+				if app, ok := errors.AsType[*temporal.ApplicationError](err); !ok || !app.NonRetryable() {
+					t.Errorf("ended with %v, want a failure that isn't retried", err)
+				}
+				if asked != 1 {
+					t.Errorf("the step was asked for %d times, want once", asked)
+				}
+				for _, s := range h.scheduledOptions() {
+					if s.activity != interp.NextStepActivity && s.activity != workerguard.CloseWorkflowRefActivity {
+						t.Errorf("%s was scheduled", s.activity)
+					}
+				}
+				if len(h.calls()) != 0 {
+					t.Error("the record was written")
+				}
+			})
+		}
+	}
+}
+
 // TestStartInputRefused: a start payload that is not exactly the two UUIDs
 // fails the run with the fixed rejection.
 func TestStartInputRefused(t *testing.T) {

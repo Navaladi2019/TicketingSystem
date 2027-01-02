@@ -9,7 +9,8 @@
 # agent_temporal=true|false there. Reasons go to stderr.
 #
 # Inputs: the agent host, the interpreter that starts it, the worker guard and
-# the outbox, go.mod (the SDK, ADK and its add-on), and the job itself.
+# the outbox, go.mod (the SDK, ADK and its add-on), docs/pins.md (the server's
+# version, TICK-1355), and the job itself.
 set -eu
 
 say() {
@@ -37,7 +38,7 @@ else
 fi
 
 files=$(git diff --name-only --no-renames "$from" HEAD -- \
-    internal/ai/agent internal/workflow/interp internal/workerguard internal/outbox go.mod \
+    internal/ai/agent internal/workflow/interp internal/workerguard internal/outbox go.mod docs/pins.md \
     make/workflow.mk scripts/ci/agent-temporal-changed.sh scripts/ci/agent-temporal-test.sh scripts/ci/agent-temporal-test.yaml .github/workflows/ci.yml)
 [ -z "$files" ] || say true "changed: $(echo "$files" | paste -s -d ' ' -)"
 say false "no input of the agent host changed since $from"

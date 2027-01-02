@@ -56,6 +56,34 @@ tests:
         alertname: RunCheckNoAnswer
         exp_alerts: []
 
+  # AgentRunEndedWithoutClosing: silent while the counter stands still, fires at
+  # the first such run on any worker, silent again over 2 hours later.
+  - interval: 1m
+    input_series:
+      - series: 'run_check_agent_failed_total{job="nava",instance="nava-worker-1:9090"}'
+        values: '0x209'
+      - series: 'run_check_agent_failed_total{job="nava",instance="nava-worker-2:9090"}'
+        values: '0x9 1x200'
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: AgentRunEndedWithoutClosing
+        exp_alerts: []
+      - eval_time: 11m
+        alertname: AgentRunEndedWithoutClosing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The run of an AI agent ended without closing itself, and the hourly check closed it (ADR-024-E1).
+              description: >-
+                Its workflow went on by on_error, or had ended before. Find the
+                tenant_id and outbox_id on the nava-worker "closed the run of an AI
+                agent that had ended without closing itself" log line. See
+                docs/operator/run-check.md.
+      - eval_time: 140m
+        alertname: AgentRunEndedWithoutClosing
+        exp_alerts: []
+
   # RunCheckFailing: one failed attempt that a retry repairs is silent; a check
   # whose three attempts fail fires.
   - interval: 1m

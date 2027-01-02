@@ -38,11 +38,12 @@ Rules: `deploy/compose/prometheus/rules/runcheck.yml`; tests: `deploy/compose/pr
 |---|---|---|
 | `WorkflowRunNeedsAttention` | `max(run_check_need_attention) > 0` | critical |
 | `RunCheckNoAnswer` | `sum(increase(run_check_no_answer_total[2h])) > 0` | warning |
+| `AgentRunEndedWithoutClosing` | `sum(increase(run_check_agent_failed_total[2h])) > 0` | warning |
 | `RunCheckFailing` | `sum(increase(run_check_failures_total[2h])) > 2` | warning |
 
 `run_check_closed_total{outcome}` counts the runs the check closed. It has no alert: a run that someone terminated by hand is counted too.
 
-`run_check_agent_failed_total` counts the agent runs closed with an alert. No Prometheus rule reads it yet; the log line is `run check: closed the run of an AI agent that had ended without closing itself`, with `tenant_id` and `outbox_id`.
+`run_check_agent_failed_total` counts the agent runs closed with an alert.
 
 ### `WorkflowRunNeedsAttention`
 
@@ -60,6 +61,20 @@ The log line `run check: no answer from Temporal` has the kind of error in `reas
 
 - `PermissionDenied`: the Temporal server image is older than the workers and does not let them ask about a run. Deploy the Temporal image first.
 - `DeadlineExceeded`, `Unavailable`: Temporal is down or slow. After three such answers in a row a check stops, and the next one tries again.
+
+### `AgentRunEndedWithoutClosing`
+
+An AI agent's run always closes its own rows, also when the model, a tool or the agent's loop fails. So one that ended without doing so was ended from outside, or couldn't write to the database. The check has closed both rows. If the workflow was still open, it goes on by `on_error`; nothing has to be repaired for it.
+
+1. Find the run: the `nava-worker` log line `run check: closed the run of an AI agent that had ended without closing itself` has `tenant_id` and `outbox_id`. The workflow id is `t:<tenant_id>:nava.agent:<outbox_id>`.
+2. Look at how it ended in Temporal:
+   - **Terminated or cancelled:** somebody ended it by hand. To stop an agent, stop its workflow's run instead: that closes everything at once.
+   - **Failed:** the activity `nava.agent.Finish` failed ten times. Its error is in the worker's log. The usual cause is the database: a lost connection, a missing right, or a migration that isn't there yet.
+   - **Completed:** the run ended and its rows stayed open. That is a defect: keep the history (`temporal workflow show --output json`) and report it.
+   - **Not found:** Temporal has lost the run, or its retention time is over.
+3. Look at `applied_count` in `agent_run`: that many changes of the agent were made before it ended, and they stay.
+
+The alert goes away two hours after the last such run.
 
 ### `RunCheckFailing`
 
