@@ -36,6 +36,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Amended by [ADR-033](ADR-033-ticket-attachments.md)** (ACCEPTED, 2027-01-01; not built yet). D4: the export contains the clean files. D9 and D13: the job deletes the tenant's files from the file store, checks the store's versioning and lock settings, and requires an empty listing. D16: three more tables. `reconcile` later deletes files that come back, only if the tenant's row says `deleted`.
 
+> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). The table `move_guard` is exported and deleted with the tenant.
+
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [[ADR-001-platform-blueprint]] I1–I9. Touched: I1, I2, I3, I4 (CTO ruling: held, by amending ADR-004 decision 2), I6, I7. The others are unchanged.
 
 **What changes:** our staff can close a customer's account for good. The customer gets one last copy of all its data, then everything is deleted from the live system, and the customer gets a report of what was deleted and when the last backup copies expire.

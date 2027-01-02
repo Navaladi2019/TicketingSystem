@@ -15,6 +15,8 @@ deciders: "Solution Architect (author; verdict); Security & Multi-Tenancy Review
 
 # ADR-010 amendment A6: the `transition` rule op
 
+> **Amended by [ADR-034](ADR-034-one-main-workflow-per-record-type.md)** (ACCEPTED, 2027-01-01; not built yet). A6-4, A6-5: an administrator can limit a move to certain teams or workflows, or close it. The limit comes on top of these rules and never gives a right. It also holds for workflows, which these rules skip.
+
 > **Status: ACCEPTED (2026-12-09)** by the Solution Architect on TICK-1397, with ADR-007-A2, which depends on it. Security proposed the shape (round 1 B2) and approved it in round 2. The Technical Architect approved it with condition C2, which is folded in below. No dissent is outstanding.
 >
 > **Invariants source.** The project description defines no invariants, so the invariant check is **incomplete** against the project. Checked against ADR-001 I1–I9. A6 touches I1 (the tenant wall, through `policycheck`), I5 (one evaluator) and I8 (configuration over code).

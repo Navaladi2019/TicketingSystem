@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Navaladi2019/TicketingSystem/internal/ai/model"
+	"github.com/Navaladi2019/TicketingSystem/internal/appinstall"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit"
 	"github.com/Navaladi2019/TicketingSystem/internal/audit/jsondiff"
 	"github.com/Navaladi2019/TicketingSystem/internal/platform/embedding"
@@ -38,7 +39,13 @@ var (
 	// where a tenant's data goes. A script on a host app's page can copy the
 	// signed-in admin's token (ADR-012-E7).
 	ErrHostApp = errors.New("ai settings: a host app may not change this")
+	// ErrAgentInstalled means the tenant has an AI agent, and one administrator
+	// alone may not change where ticket text goes (ADR-007-E4, E4-6).
+	ErrAgentInstalled = errors.New("ai settings: an AI agent is installed")
 )
+
+// adapterOpenAI is the connector of every model; there is no other yet.
+const adapterOpenAI = "ai.openai_compatible"
 
 // ConflictError means the row is at version Current, which the caller did not
 // name. Nothing was written.
@@ -255,10 +262,31 @@ func RefuseHostApp(ctx context.Context) error {
 	return nil
 }
 
-// CreateModel stores version 1 of a checked input with its audit entry. It
-// returns ErrHostApp or ErrRoleTaken; the transaction is then of no more use.
-func (in *Installation) CreateModel(ctx context.Context, tx pgx.Tx, m ModelInput, by uuid.UUID) (Model, error) {
+// CheckCreate returns why CreateModel would refuse any model now: ErrHostApp or
+// ErrAgentInstalled.
+func CheckCreate(ctx context.Context, tx pgx.Tx) error {
 	if err := RefuseHostApp(ctx); err != nil {
+		return err
+	}
+	return refuseWithAgent(ctx, tx)
+}
+
+func refuseWithAgent(ctx context.Context, tx pgx.Tx) error {
+	locked, err := appinstall.AgentLocksModel(ctx, tx)
+	if err == nil && locked {
+		err = ErrAgentInstalled
+	}
+	return err
+}
+
+// CreateModel stores version 1 of a checked input with its audit entry. It
+// returns what CheckCreate returns, or ErrRoleTaken; the transaction is then of
+// no more use.
+func (in *Installation) CreateModel(ctx context.Context, tx pgx.Tx, m ModelInput, by uuid.UUID) (Model, error) {
+	if err := appinstall.Lock(ctx, tx); err != nil {
+		return Model{}, err
+	}
+	if err := CheckCreate(ctx, tx); err != nil {
 		return Model{}, err
 	}
 	id, err := uuid.NewV7()
@@ -269,8 +297,8 @@ func (in *Installation) CreateModel(ctx context.Context, tx pgx.Tx, m ModelInput
 }
 
 // CheckChange returns why ReplaceModel would refuse the change now: ErrNotFound,
-// ErrHostApp or a *ConflictError. match reports whether the caller's If-Match
-// names a version.
+// ErrHostApp, a *ConflictError or ErrAgentInstalled. match reports whether the
+// caller's If-Match names a version.
 func (in *Installation) CheckChange(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64) bool, m ModelInput) error {
 	_, err := in.checkChange(ctx, tx, id, match, m)
 	return err
@@ -282,16 +310,23 @@ func (in *Installation) checkChange(ctx context.Context, tx pgx.Tx, id uuid.UUID
 		return Model{}, err
 	}
 	// Compared is what would be stored: an installation model's region can have
-	// changed although the input is the same. These decide where data goes and
-	// whether max_cost can stop a run.
-	if m.Role != before.Role || m.BaseURL != value(before.BaseURL) || m.InstallationModel != value(before.InstallationModel) ||
-		in.regionOf(m) != value(before.Region) || !samePrice(m.PriceInput, before.PriceInput) || !samePrice(m.PriceOutput, before.PriceOutput) {
+	// changed although the input is the same.
+	moved := m.Role != before.Role || before.Adapter != adapterOpenAI || m.BaseURL != value(before.BaseURL) ||
+		m.InstallationModel != value(before.InstallationModel) || in.regionOf(m) != value(before.Region)
+	// The price decides whether max_cost can stop a run.
+	if moved || !samePrice(m.PriceInput, before.PriceInput) || !samePrice(m.PriceOutput, before.PriceOutput) {
 		if err := RefuseHostApp(ctx); err != nil {
 			return Model{}, err
 		}
 	}
 	if !match(before.Version) {
 		return Model{}, &ConflictError{Current: before.Version}
+	}
+	// With an agent installed, only the price may change.
+	if moved || m.Model != value(before.Model) {
+		if err := refuseWithAgent(ctx, tx); err != nil {
+			return Model{}, err
+		}
 	}
 	return before, nil
 }
@@ -316,6 +351,9 @@ func samePrice(a, b *int64) bool {
 func (in *Installation) ReplaceModel(ctx context.Context, tx pgx.Tx, id uuid.UUID, match func(int64) bool, m ModelInput, by uuid.UUID) (Model, error) {
 	tenant, err := tenancy.TenantOf(ctx, tx)
 	if err != nil {
+		return Model{}, err
+	}
+	if err := appinstall.Lock(ctx, tx); err != nil {
 		return Model{}, err
 	}
 	// Version 1 always exists, so its row is the model's lock: whoever waited
@@ -344,8 +382,8 @@ func (in *Installation) insert(ctx context.Context, tx pgx.Tx, id uuid.UUID, bef
 	}
 	_, err = tx.Exec(ctx, `
 INSERT INTO ai_model_config (tenant_id, id, version, role, adapter, base_url, model, installation_model, region, price_input_micros, price_output_micros, created_by)
-VALUES ($1, $2, $3, $4, 'ai.openai_compatible', NULLIF($5, ''), NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), $9, $10, $11)`,
-		tenant, id, version, m.Role, m.BaseURL, m.Model, m.InstallationModel, in.regionOf(m), m.PriceInput, m.PriceOutput, by)
+VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, ''), NULLIF($8, ''), NULLIF($9, ''), $10, $11, $12)`,
+		tenant, id, version, m.Role, adapterOpenAI, m.BaseURL, m.Model, m.InstallationModel, in.regionOf(m), m.PriceInput, m.PriceOutput, by)
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "ai_model_config_active_role" {
 		return Model{}, ErrRoleTaken
 	}

@@ -548,6 +548,8 @@
         children:
           - page: adr/adr-033-e1.md
             label: "E1: cleanup under a legal hold, and switches"
+      - page: adr/adr-034.md
+        label: "ADR-034 One main workflow per kind of ticket"
     - page: stories/index.md
       label: "Stories"
       children:

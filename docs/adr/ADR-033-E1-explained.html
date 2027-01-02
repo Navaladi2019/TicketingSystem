@@ -24,7 +24,7 @@ figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2027-01-01</span> <span class="src">ADR-033-E1 · issue TICK-2040 · corrects ADR-033 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill prop" id="status">PROPOSED · 2027-01-01, revised 2027-01-02</span> <span class="src">ADR-033-E1 · issue TICK-2040 · corrects ADR-033 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>Files on tickets: nine details, settled before coding starts</h1>
 
@@ -34,7 +34,7 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dt>Today</dt><dd>Nothing is built. While we checked the plan, we found nine points that the design leaves open or describes differently. Engineers are told that the design wins over their task, so they would undo what we settled.</dd>
 <dt>What’s new</dt><dd>The nine points become part of the design. The most important one is about evidence. Sometimes a company’s data must be kept, for example because of a court case. We call this a hold. A program cleans up deleted files every hour, and a repair command looks for files that our records don’t know. The design hid companies on hold from both. That sounds safe, but the repair command would then have found no record of their files, and deleted them. Now both may see these records, and still can’t change them. The repair command also makes sure that it sees all records before it deletes anything.</dd>
 <dt>Who is affected</dt><dd><strong>Companies on hold:</strong> their files stay. <strong>Their users:</strong> they get the same answers as everyone else, so they can’t notice the hold. <strong>Administrators:</strong> if they switch files off for their company, people can’t add files but can still open the old ones. <strong>Whoever runs an installation:</strong> the name of the place where files are stored must say whether it is for testing or for real use, so that a test program can’t use real files by mistake.</dd>
-<dt>Risks</dt><dd>The cleanup program now knows which companies are on hold. Someone who breaks into it could read that, but no file names or contents. And around midnight (world time, UTC) a person can start up to twice as many uploads in an hour as usual. A daily limit on the amount still applies.</dd>
+<dt>Risks</dt><dd>The cleanup program now knows which companies are on hold. Someone who breaks into it could read that, but no file names or contents. And around midnight (world time, UTC) a person can start up to twice as many uploads in an hour as usual. A daily limit on the amount still applies. Someone can also order that data be kept while the repair command is already deleting. For the files it is deleting at that moment, the order comes too late.</dd>
 <dt>How we’ll know it worked</dt><dd>Before the build: we tried the rules for the records on a small test database, and they held (section 6). During the build: tests put a company on hold, run the cleanup and the repair, and check that every file is still there. At the end: the same steps give a user the same answers with and without a hold.</dd>
 </dl>
 
@@ -49,12 +49,12 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <h2>3. The nine decisions</h2>
 <table><thead><tr><th>Point</th><th>Decision</th><th>Why</th></tr></thead><tbody>
 <tr><td><strong>1. A hold stops changes, not reading</strong></td><td>The cleanup program sees the records of all files, and the database refuses every change for a company on hold. Its searches leave those companies out</td><td>See the picture. And if the searches didn’t leave them out, 1,000 files on hold would fill its list, and nobody’s files would be cleaned</td></tr>
-<tr><td><strong>2. Look before deleting</strong></td><td>Before it deletes, the repair command checks that the database shows it every record. If not, it stops</td><td>When the database hides records, it reports no error. They are just missing</td></tr>
-<tr><td><strong>3. Old, unfinished uploads</strong></td><td>Once its day is over, an unfinished upload is always answered with “not found”. The hourly count of uploads starts again at midnight UTC</td><td>Cleanup removes old uploads, but not under a hold. Different answers would have given the hold away</td></tr>
+<tr><td><strong>2. Look before deleting</strong></td><td>Before it deletes, the repair command checks that the database shows it every record. If not, it stops. It looks at the records and at the rules for seeing them in a fixed order</td><td>When the database hides records, it reports no error. They are just missing. In our tests, looking in another way could show an outdated rule</td></tr>
+<tr><td><strong>3. Old, unfinished uploads</strong></td><td>Once its day is over, an unfinished upload is always answered with “not found”, even while uploads are switched off. The hourly count of uploads starts again at midnight UTC</td><td>Cleanup removes old uploads, but not under a hold. Different answers would have given the hold away</td></tr>
 <tr><td><strong>4. What cleanup knows about a company</strong></td><td>Its number, its state (for example “being closed”), and whether it is on hold. Nothing else</td><td>It must tell “on hold” and “being removed” from “unknown”</td></tr>
 <tr><td><strong>5. An administrator switches files off</strong></td><td>No new files. Old ones can still be opened and deleted</td><td>Switching off shouldn’t take away files that people need</td></tr>
-<tr><td><strong>6. No tested file store, no uploads</strong></td><td>Without a passed test of the file store, an upload can’t be announced or sent, and an administrator can’t switch files on</td><td>A late upload could have gone to an old store while its files were being moved</td></tr>
-<tr><td><strong>7. An upload breaks off</strong></td><td>The person can try again at once, whatever the reason. Each try counts toward the day’s limit. It ends if they lost access or waited too long</td><td>The design said this only for a lost connection</td></tr>
+<tr><td><strong>6. No tested file store, no uploads</strong></td><td>Without a passed test of the file store, an upload can’t be announced or sent, and an administrator can’t switch files on</td><td>A late upload could have gone to an old store while its files were being moved. Before such a move, a command tells the operator whether any upload is still open</td></tr>
+<tr><td><strong>7. An upload breaks off</strong></td><td>The person can try again at once, whatever the reason. Each try counts toward the day’s limit. After 10 tries, or once the day is over (UTC), they have to start a new upload. The same if they lost access, waited too long, or the day’s limit is used up</td><td>The design said this only for a lost connection. Without an end at midnight, tries after it would count for no day, or would give a hold away</td></tr>
 <tr><td><strong>8. Test or real</strong></td><td>The name of the storage place ends in the kind of environment, for example <code>-production</code>. Programs refuse another ending</td><td>The design asked for a label but didn’t say where</td></tr>
 <tr><td><strong>9. Password-protected archives</strong></td><td>People read “Password-protected files can’t be checked”</td><td>The design also named a vaguer reason</td></tr>
 </tbody></table>
@@ -65,14 +65,16 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Hide companies on hold from cleanup</td><td><span class="bad">Rejected.</span> This is the design read word for word. The repair command would delete evidence.</td></tr>
 <tr><td>The repair command only checks that its permission to read exists</td><td><span class="bad">Rejected.</span> In our test, a narrower permission existed and still hid the company on hold.</td></tr>
 <tr><td>Remove old, unfinished uploads under a hold too</td><td><span class="bad">Rejected.</span> Then the rule “nothing is deleted under a hold” would have an exception.</td></tr>
+<tr><td>Unlimited tries for one upload</td><td><span class="bad">Rejected.</span> One person could fill the cleanup’s list and slow it down for everyone.</td></tr>
 <tr><td>One answer, “not available”, for both kinds of switch</td><td><span class="bad">Rejected.</span> People couldn’t tell whether their own administrator can change it.</td></tr>
 </tbody></table>
 
 <h2>5. What changes, and what we accept</h2>
-<p>Nothing is live, so nothing has to be converted. The task that builds the tables waits for this correction. Most tasks already say the same; two need a small change.</p>
+<p>Nothing is live, so nothing has to be converted. The task that builds the tables waits for this correction. Six tasks that are already written need a small change; the correction lists them.</p>
 <table><thead><tr><th>We accept</th><th>We look again when</th></tr></thead><tbody>
 <tr><td>Around midnight UTC a person can start up to twice the hourly number of uploads. The daily limit still holds</td><td>That daily limit is raised or removed</td></tr>
 <tr><td>Whoever breaks into the cleanup program can read which companies are on hold or being closed, and how many files they have. Not the files’ names or contents</td><td>The program is to read more than that</td></tr>
+<tr><td>A hold that is set while the repair command is deleting comes too late for that one group of files. They are older than a day and no record of ours knows them</td><td>The design for cleanup, which accepts the same, changes</td></tr>
 </tbody></table>
 
 <h2>6. The evidence</h2>
@@ -81,7 +83,9 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>1,001 deleted files of a company on hold, and one of another company</td><td><span class="bad">Nothing was cleaned, the other company’s file had to wait</span></td><td><span class="good">The other company’s file was cleaned, the 1,001 stayed</span></td></tr>
 <tr><td>Cleanup can’t read which companies are on hold</td><td><span class="bad">If it asks “is there no hold?”, it picks all 1,003 files</span></td><td><span class="good">If it asks “is this company allowed?”, it picks none</span></td></tr>
 <tr><td>The permission to read the records is missing or too narrow</td><td><span class="bad">Records are missing, and there is no error</span></td><td><span class="good">The gap is recognised before anything is deleted</span></td></tr>
+<tr><td>Someone changes that permission while the repair command is looking</td><td><span class="bad">In one of the database’s modes, the command still sees the old permission and would go on</span></td><td><span class="good">In the mode we now require, it sees the change and stops</span></td></tr>
+<tr><td>An upload started at 23:59 fails again and again after midnight</td><td><span class="bad">All 20 tries were accepted, where the day’s limit has room for 4 uploads</span></td><td><span class="good">It ends at the first failure, with and without a hold</span></td></tr>
 </tbody></table>
-<p><strong>Not tried yet:</strong> points 3 and 5 to 9, and anything with a real file store. Their tests come with the code.</p>
+<p><strong>Not tried yet:</strong> points 3, 5, 6, 8 and 9, and anything with a real file store. Their tests come with the code.</p>
 <p class="src">Normative text: <a href="ADR-033-E1-what-the-plan-check-settled.md">ADR-033-E1</a>. Corrected decision: <a href="ADR-033-explained.html">ADR-033 explained</a>. Checks: <a href="ADR-033/E1/spikes/README.md">what was run</a>.</p>
 </main></body></html>
