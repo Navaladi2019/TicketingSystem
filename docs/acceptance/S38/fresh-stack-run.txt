@@ -1,0 +1,71 @@
+S38 kit, images s38dev, 2027-01-02T07:58:02Z
+== setup: run 0bdb9f4c, two tenants with AI on, each with two agents and their workflows
+NOTICE:  seed: 2 new audit chain heads, 2 first audit.seal rows
+ Container nava-s38-nava-groupsync-run-214aeef8b33d Creating 
+ Container nava-s38-nava-groupsync-run-214aeef8b33d Created 
+== checks 1 and 2: the step runs, and the proposal is accepted
+PASS check 1: the agent asked the model twice, and the second time it had the ticket's title from the reading tool: {"remaining":0,"unexpected":[]}
+PASS check 1: its turns are stored: 2
+PASS check 1: it waits, and nothing is changed yet: running - applied:- | open | - | changes:0
+PASS check 2: the kit's helper accepts: decided
+PASS check 2: accepted: one change, and the way out is next: succeeded next applied:1 | completed | next | changes:1
+PASS check 2: accepting it again: suggestion_closed
+PASS check 2: accepted: the model was not asked again: {"remaining":0,"unexpected":[]}
+== check 2: rejected, and the agent may propose once
+PASS check 2: the kit's helper rejects: decided
+PASS check 2: rejected: no change, and the way out is on_rejected: succeeded on_rejected applied:0 | completed | rejected | changes:0
+PASS check 2: rejected: the model was not asked again: {"remaining":0,"unexpected":[]}
+== check 2: rejected, and the agent may propose twice
+PASS check 2: the kit's helper rejects: decided
+PASS check 2: rejected, twice: no change, and the way out is on_rejected: succeeded on_rejected applied:0 | completed | rejected | changes:0
+PASS check 2: rejected, twice: the model was asked once more, with the result "rejected": {"remaining":0,"unexpected":[]} 3
+== check 3: killed during a model call
+PASS check 3, during a model call: the model had been asked once, and nothing was saved: {"remaining":2,"unexpected":[]} 0
+PASS check 3, during a model call: accept: decided
+PASS check 3, during a model call: one change, and the way out is next: succeeded next applied:1 | completed | next | changes:1
+PASS check 3, during a model call: no model call but the scripted ones: {"remaining":0,"unexpected":[]} 2
+== check 3: killed during a read
+PASS check 3, during a read: the first answer is saved, and no second one: {"remaining":1,"unexpected":[]} 1
+PASS check 3, during a read: accept: decided
+PASS check 3, during a read: one change, and the way out is next: succeeded next applied:1 | completed | next | changes:1
+PASS check 3, during a read: no model call but the scripted ones: {"remaining":0,"unexpected":[]} 2
+== check 3: killed during the wait
+PASS check 3, during the wait: accept while no worker runs: decided
+PASS check 3, during the wait: nothing is changed without a worker: running - applied:- | open | - | changes:0
+PASS check 3, during the wait: one change, and the way out is next: succeeded next applied:1 | completed | next | changes:1
+PASS check 3, during the wait: no model call but the scripted ones: {"remaining":0,"unexpected":[]} 2
+== check 3: killed right after the approval
+PASS check 3, right after the approval: accept: decided
+     at the kill: succeeded next applied:1 | open | - | changes:1
+PASS check 3, right after the approval: one change, and the way out is next: succeeded next applied:1 | completed | next | changes:1
+PASS check 3, right after the approval: no model call but the scripted ones: {"remaining":0,"unexpected":[]} 2
+== check 4: failures, whose texts hold the ticket's title
+PASS check 4: the way out is on_error, and nothing is changed: failed on_error applied:0 | completed | error | changes:0
+PASS check 4: this run's history has failures: 35 events, 1 failures, 0 found
+== check 5: publishing a workflow with an AI step
+PASS check 5: it can be saved as a draft: 200
+PASS check 5: the draft is there: 200 agent
+PASS check 5: publish it: 422 workflow_definition_invalid /steps/ai/type not_available
+PASS check 5: publish the draft: 422 workflow_definition_invalid /steps/ai/type not_available
+PASS check 5: the draft is as it was
+PASS check 5: nothing was published: 0
+== check 6, and tenant B: a run whose agent waits
+PASS tenant B: read tenant A's run: 404
+PASS tenant B: stop it: 404
+PASS tenant B: accept what its agent proposed: suggestion_closed
+PASS tenant B: it still waits, and nothing is changed: running - applied:- | open | - | changes:0
+PASS check 6: stop the run: 200 stopped
+PASS check 6: the run and its agent have ended, with no way out: cancelled - applied:- | stopped | - | changes:0
+PASS check 6: the agent's own row says so too: stopped
+PASS check 6: approve afterwards: suggestion_closed
+PASS check 6: and nothing is changed: cancelled - applied:- | stopped | - | changes:0
+== tenant B: its own agent
+PASS tenant B: accept: decided
+PASS tenant B: one change, and the way out is next: succeeded next applied:1 | completed | next | changes:1
+== check 4: the histories of all these runs
+PASS check 4: the search finds an encoded text
+PASS check 4: the texts are in our database, in every run: 10
+PASS check 4: two histories for each of these runs: 20
+PASS check 4: 20 histories, 1127 events, 4 failures, 0 found
+s38: PASS
+s38-kit: PASS

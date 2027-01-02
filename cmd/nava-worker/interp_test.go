@@ -63,6 +63,14 @@ func TestProductionBuildLinksNoFakes(t *testing.T) {
 	if tagged := goList(t, "-tags", "interptest", "-deps", "./cmd/nava-worker"); !slices.Contains(tagged, interptestPkg) {
 		t.Errorf("the interptest build does not link %s: the gate above proves nothing", interptestPkg)
 	}
+	// The tools of the S38 acceptance kit (TICK-1355).
+	const agentKitPkg = "github.com/Navaladi2019/TicketingSystem/internal/ai/agent/agenttest"
+	if slices.Contains(prod, agentKitPkg) {
+		t.Errorf("the production build of cmd/nava-worker links %s", agentKitPkg)
+	}
+	if tagged := goList(t, "-tags", "agentkit", "-deps", "./cmd/nava-worker"); !slices.Contains(tagged, agentKitPkg) {
+		t.Errorf("the agentkit build does not link %s: the gate above proves nothing", agentKitPkg)
+	}
 
 	// The image builds the untagged binary: the tag ARG defaults to empty,
 	// and the always-on nava-worker service passes no build args.

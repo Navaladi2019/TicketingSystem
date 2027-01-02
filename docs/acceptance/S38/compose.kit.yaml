@@ -1,0 +1,10 @@
+# The S38 kit's nava-worker (TICK-1355): the shipped one, built with the tag agentkit,
+# whose agents have one test tool and one test action (internal/ai/agent/agenttest/kit.go).
+# In the shipped image every agent is refused, until S40. Everything else of the stack is as
+# shipped. docs/acceptance/S38/tools/run-kit.sh puts this file into COMPOSE_FILE.
+services:
+  nava-worker:
+    build:
+      args:
+        NAVA_BUILD_TAGS: agentkit
+    image: nava/nava-worker-agentkit:${NAVA_IMAGE_TAG:-dev}
