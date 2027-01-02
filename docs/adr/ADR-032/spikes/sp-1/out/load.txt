@@ -1,0 +1,49 @@
+                                                       version                                                        
+----------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+         state          |  count  
+------------------------+---------
+ closed                 | 1000000
+ expired, still pending |   10002
+ live                   |    9998
+                        | 1020000
+(4 rows)
+
+ live_for_team_1 
+-----------------
+            6041
+(1 row)
+
+ excluded_per_request 
+----------------------
+                 3.00
+(1 row)
+
+           relname            |  rows   |  size   
+------------------------------+---------+---------
+ approval_decision            | 1116412 | 108 MB
+ approval_decision_pkey       | 1116412 | 94 MB
+ approval_excluded            | 3450095 | 287 MB
+ approval_excluded_pkey       | 3450095 | 226 MB
+ approval_request             | 1150354 | 487 MB
+ approval_request_one_pending |   37349 | 1864 kB
+ approval_request_pkey        | 1150354 | 98 MB
+ approval_request_record      | 1150354 | 74 MB
+ approval_request_waiting     |   37349 | 2896 kB
+ principals                   |    9500 | 1728 kB
+ records                      |  890000 | 869 MB
+ records_pkey                 |  890000 | 76 MB
+ workflow_ref                 |   19000 | 3312 kB
+(13 rows)
+
+ prewarmed 
+-----------
+        17
+(1 row)
+
+
+real	7m27.460s
+user	0m0.840s
+sys	0m1.291s

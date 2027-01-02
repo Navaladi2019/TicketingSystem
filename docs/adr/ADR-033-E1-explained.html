@@ -25,7 +25,7 @@ a{color:var(--acc)}
 dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 </style></head><body><main>
 
-<span class="pill prop" id="status">PROPOSED · 2027-01-01, revised 2027-01-02</span> <span class="src">ADR-033-E1 · issue TICK-2040 · corrects ADR-033 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
+<span class="pill" id="status">ACCEPTED · 2027-01-02</span> <span class="src">ADR-033-E1 · issue TICK-2040 · corrects ADR-033 · nothing is built yet · if this page and the erratum disagree, the erratum wins</span>
 
 <h1>Files on tickets: nine details, settled before coding starts</h1>
 
@@ -33,10 +33,10 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <dl>
 <dt>Goal</dt><dd>People will be able to attach files to a ticket. The design for that should say the same as the plan for building it.</dd>
 <dt>Today</dt><dd>Nothing is built. While we checked the plan, we found nine points that the design leaves open or describes differently. Engineers are told that the design wins over their task, so they would undo what we settled.</dd>
-<dt>What’s new</dt><dd>The nine points become part of the design. The most important one is about evidence. Sometimes a company’s data must be kept, for example because of a court case. We call this a hold. A program cleans up deleted files every hour, and a repair command looks for files that our records don’t know. The design hid companies on hold from both. That sounds safe, but the repair command would then have found no record of their files, and deleted them. Now both may see these records, and still can’t change them. The repair command also makes sure that it sees all records before it deletes anything.</dd>
+<dt>What’s new</dt><dd>The nine points become part of the design. The most important one is about evidence. Sometimes a company’s data must be kept, for example because of a court case. We call this a hold. A program cleans up deleted files every hour, and a repair command looks for files that our records don’t know. The design hid companies on hold from both. That sounds safe, but the repair command would then have found no record of their files, and deleted them. With this correction both may see these records, and still can’t change them. The repair command also makes sure that it sees all records before it deletes anything.</dd>
 <dt>Who is affected</dt><dd><strong>Companies on hold:</strong> their files stay. <strong>Their users:</strong> they get the same answers as everyone else, so they can’t notice the hold. <strong>Administrators:</strong> if they switch files off for their company, people can’t add files but can still open the old ones. <strong>Whoever runs an installation:</strong> the name of the place where files are stored must say whether it is for testing or for real use, so that a test program can’t use real files by mistake.</dd>
 <dt>Risks</dt><dd>The cleanup program now knows which companies are on hold. Someone who breaks into it could read that, but no file names or contents. And around midnight (world time, UTC) a person can start up to twice as many uploads in an hour as usual. A daily limit on the amount still applies. Someone can also order that data be kept while the repair command is already deleting. For the files it is deleting at that moment, the order comes too late.</dd>
-<dt>How we’ll know it worked</dt><dd>Before the build: we tried the rules for the records on a small test database, and they held (section 6). During the build: tests put a company on hold, run the cleanup and the repair, and check that every file is still there. At the end: the same steps give a user the same answers with and without a hold.</dd>
+<dt>How we’ll know it worked</dt><dd>Before we write the program: we tried the rules for cleanup, repair and repeated tries on a small copy of the database, and they held. The other rules are only thought through (section 6). While we write it: tests put a company on hold, run the cleanup and the repair, and check that every file is still there. At the end: the same steps give a user the same answers with and without a hold.</dd>
 </dl>
 
 <h2>2. The main problem: what a program can’t see looks as if it didn’t exist</h2>
@@ -87,6 +87,6 @@ dl dt{font-weight:700;margin-top:8px}dl dd{margin-left:18px}
 <tr><td>Someone changes that permission while the repair command is looking</td><td><span class="bad">In one of the database’s modes, the command still sees the old permission and would go on</span></td><td><span class="good">In the mode we now require, it sees the change and stops</span></td></tr>
 <tr><td>An upload started at 23:59 fails again and again after midnight</td><td><span class="bad">All 20 tries were accepted, where the day’s limit has room for 4 uploads</span></td><td><span class="good">It ends at the first failure, with and without a hold</span></td></tr>
 </tbody></table>
-<p><strong>Not tried yet:</strong> points 3, 5, 6, 8 and 9, and anything with a real file store. Their tests come with the code.</p>
+<p><strong>Not tried yet:</strong> points 5, 6, 8 and 9. Point 3 was only tried in a model. Also not tried: anything with a real file store. Their tests come with the code.</p>
 <p class="src">Normative text: <a href="ADR-033-E1-what-the-plan-check-settled.md">ADR-033-E1</a>. Corrected decision: <a href="ADR-033-explained.html">ADR-033 explained</a>. Checks: <a href="ADR-033/E1/spikes/README.md">what was run</a>.</p>
 </main></body></html>

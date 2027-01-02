@@ -17,7 +17,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer (round
 
 **Status: ACCEPTED, 2027-01-01,** by the Solution Architect, after the comprehension check. All reviewers' blocking points are resolved by texts they supplied and the CTO adopted. Those texts are quoted word for word below, in quotation marks. Nothing is built yet.
 
-> **Erratum [ADR-033-E1](ADR-033-E1-what-the-plan-check-settled.md) (PROPOSED 2027-01-01).** Once accepted, it wins over this text and RFC-067 on: what cleanup may read under a hold (D14, D15), answers for old uploads, the tenant's own switch, what a missing store check closes, failed uploads, the bucket's name, and encrypted archives.
+> **Erratum [ADR-033-E1](ADR-033-E1-what-the-plan-check-settled.md) (ACCEPTED 2027-01-02).** It wins over this text and RFC-067 on: what cleanup may read under a hold (D14, D15), answers for old uploads, the tenant's own switch, what a missing store check closes, failed uploads, the bucket's name, and encrypted archives.
 
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**. Checked against [ADR-001](ADR-001-platform-blueprint.md) I1 to I9 ("Invariants", below).
 

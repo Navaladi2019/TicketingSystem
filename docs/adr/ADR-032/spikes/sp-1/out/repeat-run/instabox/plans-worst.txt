@@ -1,0 +1,1393 @@
+
+=== asked-500 | 1 team | list
+WITH me AS MATERIALIZED (SELECT p.id, p.kind, lower(btrim(COALESCE(p.email, ''))) AS mail, p.federated_links FROM principals p WHERE p.tenant_id = $1 AND p.id = $2), cand AS MATERIALIZED (
+  SELECT c.* FROM (
+    (SELECT q.* FROM unnest($3::uuid[]) g(id), LATERAL (
+       SELECT q.id, q.record_id, q.expires_at FROM approval_request q
+        WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = g.id
+          AND q.expires_at > now() AND q.share_at <= now()
+        ORDER BY q.expires_at, q.id LIMIT 500) q)
+    UNION
+    (SELECT q.id, q.record_id, q.expires_at FROM (
+       SELECT a.request_id, a.stage FROM approval_asked a
+        WHERE a.tenant_id = $1 AND a.principal_id = $2 AND a.ended_at IS NULL AND a.expires_at > now()
+        ORDER BY a.expires_at, a.request_id LIMIT 500) a
+       JOIN approval_request q ON q.tenant_id = $1 AND q.id = a.request_id
+        AND q.state = 'pending' AND q.current_stage = a.stage AND q.current_group_id = ANY ($3::uuid[]))
+  ) c ORDER BY c.expires_at, c.id LIMIT 500), found AS MATERIALIZED (SELECT q.id, q.expires_at FROM (
+    SELECT q.id, q.expires_at FROM (SELECT * FROM cand ORDER BY expires_at, id OFFSET 0) q
+      JOIN records r ON r.tenant_id = $1 AND r.id = q.record_id
+     WHERE ((r.entity_definition_id = $4 AND (((r.requester_id IS NOT NULL AND r.requester_id = $5::uuid) OR (r.assignee_id IS NOT NULL AND r.assignee_id = $6::uuid) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $7::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($8::uuid[]))))) OR (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $9::uuid))) OR (r.entity_definition_id = $10 AND (((r.requester_id IS NOT NULL AND r.requester_id = $11::uuid) OR (r.assignee_id IS NOT NULL AND r.assignee_id = $12::uuid) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $13::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($14::uuid[]))))) OR (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $15::uuid))) OR (r.entity_definition_id = $16 AND (((r.requester_id IS NOT NULL AND r.requester_id = $17::uuid) OR (r.assignee_id IS NOT NULL AND r.assignee_id = $18::uuid) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $19::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($20::uuid[]))))) OR (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $21::uuid)))) ORDER BY q.expires_at, q.id OFFSET 0) q
+   WHERE NOT EXISTS (SELECT 1 FROM approval_decision d WHERE d.tenant_id = $1 AND d.request_id = q.id AND d.principal_id = $2)
+     AND NOT EXISTS (SELECT 1 FROM approval_excluded x JOIN LATERAL (SELECT p.id, p.kind, lower(btrim(COALESCE(p.email, ''))) AS mail, p.federated_links FROM principals p WHERE p.tenant_id = $1 AND p.id = x.principal_id) e ON true, me
+      WHERE x.tenant_id = $1 AND x.request_id = q.id AND (e.id = me.id OR CASE e.kind
+  WHEN 'integration' THEN e.mail <> '' AND (me.mail = '' OR e.mail = me.mail)
+  WHEN 'external' THEN e.mail = '' OR me.mail = '' OR e.mail = me.mail
+  ELSE e.mail = '' OR me.mail = '' OR e.mail = me.mail OR e.federated_links IS NULL OR me.federated_links IS NULL
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(e.federated_links) a JOIN jsonb_array_elements(me.federated_links) b
+               ON a ->> 'identityProvider' = b ->> 'identityProvider'
+              AND (a ->> 'userId' = b ->> 'userId' OR COALESCE(a ->> 'userId', '') = '' OR COALESCE(b ->> 'userId', '') = '')) END)) ORDER BY q.expires_at, q.id LIMIT 51), page AS MATERIALIZED (SELECT q.id, q.expires_at, q.created_at, q.opened_by, q.to_state, q.current_stage, q.content_sha256, q.from_state, q.workflow_ref_id,
+         r.id AS rid, r.number, r.state, r.requester_id, r.data
+    FROM found f JOIN approval_request q ON q.tenant_id = $1 AND q.id = f.id JOIN records r ON r.tenant_id = $1 AND r.id = q.record_id)
+SELECT p.id, p.expires_at, p.created_at, p.opened_by, p.to_state, p.current_stage, p.rid, p.number, p.state, p.data ->> 'title' AS title,
+       p.state <> p.from_state OR p.content_sha256 <> sp1_hash(p.id, p.requester_id, p.data) AS outdated,
+       p.workflow_ref_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM workflow_ref w WHERE w.tenant_id = $1 AND w.outbox_id = p.workflow_ref_id AND w.closed_at IS NULL) AS run_ended, s.examined, s.last_expires_at, s.last_id
+  FROM (SELECT (SELECT count(*) FROM cand) AS examined, c.expires_at AS last_expires_at, c.id AS last_id FROM cand c ORDER BY c.expires_at DESC, c.id DESC LIMIT 1) s
+  LEFT JOIN page p ON true ORDER BY p.expires_at, p.id
+---
+Sort  (cost=120.16..120.17 rows=1 width=228) (actual time=6.480..6.494 rows=7 loops=1)
+  Sort Key: p.expires_at, p.id
+  Sort Method: quicksort  Memory: 27kB
+  Buffers: shared hit=10269
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (actual time=0.015..0.016 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (actual time=0.009..0.009 rows=1 loops=1)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid))
+                Buffers: shared hit=3
+  CTE cand
+    ->  Limit  (cost=25.44..25.45 rows=2 width=40) (actual time=3.635..3.677 rows=416 loops=1)
+          Buffers: shared hit=7575
+          ->  Sort  (cost=25.44..25.45 rows=2 width=40) (actual time=3.635..3.653 rows=416 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: quicksort  Memory: 54kB
+                Buffers: shared hit=7575
+                ->  Unique  (cost=25.41..25.43 rows=2 width=40) (actual time=3.541..3.603 rows=416 loops=1)
+                      Buffers: shared hit=7575
+                      ->  Sort  (cost=25.41..25.42 rows=2 width=40) (actual time=3.541..3.559 rows=416 loops=1)
+                            Sort Key: q.id, q.record_id, q.expires_at
+                            Sort Method: quicksort  Memory: 51kB
+                            Buffers: shared hit=7575
+                            ->  Append  (cost=0.42..25.40 rows=2 width=40) (actual time=0.027..3.458 rows=416 loops=1)
+                                  Buffers: shared hit=7575
+                                  ->  Nested Loop  (cost=0.42..8.47 rows=1 width=40) (actual time=0.026..2.674 rows=116 loops=1)
+                                        Buffers: shared hit=6124
+                                        ->  Function Scan on unnest g  (cost=0.00..0.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+                                        ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.020..2.656 rows=116 loops=1)
+                                              Buffers: shared hit=6124
+                                              ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.020..2.648 rows=116 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=6124
+                                                    ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.017..2.634 rows=116 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                          Filter: (share_at <= now())
+                                                          Rows Removed by Filter: 5921
+                                                          Buffers: shared hit=6124
+                                  ->  Result  (cost=0.85..16.92 rows=1 width=40) (actual time=0.034..0.753 rows=300 loops=1)
+                                        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                        Buffers: shared hit=1451
+                                        ->  Nested Loop  (cost=0.85..16.92 rows=1 width=40) (actual time=0.031..0.726 rows=300 loops=1)
+                                              Buffers: shared hit=1451
+                                              ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.018..0.132 rows=300 loops=1)
+                                                    Buffers: shared hit=251
+                                                    ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.018..0.114 rows=300 loops=1)
+                                                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                          Buffers: shared hit=251
+                                                          ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.016..0.082 rows=300 loops=1)
+                                                                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid) AND (expires_at > now()))
+                                                                Buffers: shared hit=251
+                                              ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.43..8.45 rows=1 width=42) (actual time=0.002..0.002 rows=1 loops=300)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                                    Filter: ((current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[])) AND (state = 'pending'::text) AND (a.stage = current_stage))
+                                                    Buffers: shared hit=1200
+  CTE found
+    ->  Limit  (cost=1.77..68.28 rows=1 width=24) (actual time=0.945..2.435 rows=7 loops=1)
+          Buffers: shared hit=2623
+          ->  Nested Loop Anti Join  (cost=1.77..68.28 rows=1 width=24) (actual time=0.944..2.433 rows=7 loops=1)
+                Buffers: shared hit=2623
+                ->  Nested Loop Anti Join  (cost=1.34..59.81 rows=1 width=24) (actual time=0.930..2.395 rows=7 loops=1)
+                      Buffers: shared hit=2602
+                      ->  Result  (cost=0.49..42.88 rows=1 width=24) (actual time=0.141..2.117 rows=8 loops=1)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=2497
+                            ->  Nested Loop  (cost=0.49..42.88 rows=1 width=24) (actual time=0.140..2.114 rows=8 loops=1)
+                                  Buffers: shared hit=2497
+                                  ->  Sort  (cost=0.05..0.06 rows=2 width=40) (actual time=0.062..0.091 rows=416 loops=1)
+                                        Sort Key: cand.expires_at, cand.id
+                                        Sort Method: quicksort  Memory: 51kB
+                                        ->  CTE Scan on cand  (cost=0.00..0.04 rows=2 width=40) (actual time=0.000..0.025 rows=416 loops=1)
+                                  ->  Index Scan using records_pkey on records r  (cost=0.42..21.39 rows=1 width=16) (actual time=0.005..0.005 rows=0 loops=416)
+                                        Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                        Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR (SubPlan 4) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = 'f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b'::uuid)))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR (SubPlan 6) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = 'f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b'::uuid)))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR (SubPlan 8) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = 'f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b'::uuid)))))
+                                        Rows Removed by Filter: 1
+                                        Buffers: shared hit=2497
+                                        SubPlan 4
+                                          ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=334)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=669
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=334)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                      Rows Removed by Filter: 0
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=669
+                                        SubPlan 6
+                                          ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=82)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=164
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=82)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=164
+                                        SubPlan 8
+                                          ->  Result  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                      Heap Fetches: 0
+                      ->  Result  (cost=0.85..16.91 rows=2 width=16) (actual time=0.034..0.034 rows=0 loops=8)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=105
+                            ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (actual time=0.033..0.033 rows=0 loops=8)
+                                  Join Filter: ((p_2.id = me.id) OR CASE p_2.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail) OR (p_2.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 3)) END)
+                                  Rows Removed by Join Filter: 3
+                                  Buffers: shared hit=105
+                                  ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (actual time=0.002..0.002 rows=1 loops=8)
+                                        Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (actual time=0.010..0.017 rows=3 loops=8)
+                                        Buffers: shared hit=102
+                                        ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (actual time=0.005..0.005 rows=3 loops=8)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                              Heap Fetches: 0
+                                              Buffers: shared hit=33
+                                        ->  Index Scan using principals_pkey on principals p_2  (cost=0.29..0.31 rows=1 width=95) (actual time=0.004..0.004 rows=1 loops=23)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                              Buffers: shared hit=69
+                                  SubPlan 3
+                                    ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (actual time=0.004..0.004 rows=0 loops=21)
+                                          Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                          Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                          Rows Removed by Join Filter: 1
+                                          ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=21)
+                                          ->  Hash  (cost=1.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=21)
+                                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=21)
+                ->  Result  (cost=0.43..4.45 rows=1 width=16) (actual time=0.005..0.005 rows=0 loops=7)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                      Buffers: shared hit=21
+                      ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (actual time=0.004..0.004 rows=0 loops=7)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid))
+                            Heap Fetches: 0
+                            Buffers: shared hit=21
+  CTE page
+    ->  Result  (cost=0.86..9.41 rows=1 width=891) (actual time=0.968..2.493 rows=7 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=2679
+          ->  Nested Loop  (cost=0.86..9.41 rows=1 width=891) (actual time=0.965..2.488 rows=7 loops=1)
+                Buffers: shared hit=2679
+                ->  Nested Loop  (cost=0.43..8.47 rows=1 width=129) (actual time=0.958..2.469 rows=7 loops=1)
+                      Buffers: shared hit=2651
+                      ->  CTE Scan on found f  (cost=0.00..0.02 rows=1 width=16) (actual time=0.946..2.435 rows=7 loops=1)
+                            Buffers: shared hit=2623
+                      ->  Index Scan using approval_request_pkey on approval_request q_2  (cost=0.43..8.45 rows=1 width=129) (actual time=0.004..0.004 rows=1 loops=7)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = f.id))
+                            Buffers: shared hit=28
+                ->  Index Scan using records_pkey on records r_1  (cost=0.42..0.92 rows=1 width=778) (actual time=0.002..0.002 rows=1 loops=7)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = q_2.record_id))
+                      Buffers: shared hit=28
+  ->  Nested Loop Left Join  (cost=0.11..8.70 rows=1 width=228) (actual time=4.789..6.472 rows=7 loops=1)
+        Buffers: shared hit=10269
+        ->  Limit  (cost=0.11..0.11 rows=1 width=32) (actual time=3.799..3.801 rows=1 loops=1)
+              Buffers: shared hit=7575
+              InitPlan 14 (returns $29)
+                ->  Aggregate  (cost=0.04..0.06 rows=1 width=8) (actual time=0.100..0.101 rows=1 loops=1)
+                      ->  CTE Scan on cand cand_1  (cost=0.00..0.04 rows=2 width=0) (actual time=0.000..0.082 rows=416 loops=1)
+              ->  Sort  (cost=0.05..0.06 rows=2 width=32) (actual time=3.798..3.799 rows=1 loops=1)
+                    Sort Key: c.expires_at DESC, c.id DESC
+                    Sort Method: top-N heapsort  Memory: 25kB
+                    Buffers: shared hit=7575
+                    ->  CTE Scan on cand c  (cost=0.00..0.04 rows=2 width=32) (actual time=3.738..3.765 rows=416 loops=1)
+                          Buffers: shared hit=7575
+        ->  CTE Scan on page p  (cost=0.00..0.02 rows=1 width=290) (actual time=0.970..2.504 rows=7 loops=1)
+              Buffers: shared hit=2679
+        SubPlan 12
+          ->  Result  (cost=0.29..8.31 rows=1 width=0) (actual time=0.007..0.007 rows=1 loops=5)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                Buffers: shared hit=15
+                ->  Index Scan using workflow_ref_pkey on workflow_ref w  (cost=0.29..8.31 rows=1 width=0) (actual time=0.006..0.006 rows=1 loops=5)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (outbox_id = p.workflow_ref_id))
+                      Filter: (closed_at IS NULL)
+                      Rows Removed by Filter: 0
+                      Buffers: shared hit=15
+Planning:
+  Buffers: shared hit=26
+Planning Time: 1.773 ms
+Execution Time: 6.749 ms
+
+=== asked-500 | 1 team | count
+WITH me AS MATERIALIZED (SELECT p.id, p.kind, lower(btrim(COALESCE(p.email, ''))) AS mail, p.federated_links FROM principals p WHERE p.tenant_id = $1 AND p.id = $2), cand AS MATERIALIZED (
+  SELECT c.* FROM (
+    (SELECT q.* FROM unnest($3::uuid[]) g(id), LATERAL (
+       SELECT q.id, q.record_id, q.expires_at FROM approval_request q
+        WHERE q.tenant_id = $1 AND q.state = 'pending' AND q.current_group_id = g.id
+          AND q.expires_at > now() AND q.share_at <= now()
+        ORDER BY q.expires_at, q.id LIMIT 500) q)
+    UNION
+    (SELECT q.id, q.record_id, q.expires_at FROM (
+       SELECT a.request_id, a.stage FROM approval_asked a
+        WHERE a.tenant_id = $1 AND a.principal_id = $2 AND a.ended_at IS NULL AND a.expires_at > now()
+        ORDER BY a.expires_at, a.request_id LIMIT 500) a
+       JOIN approval_request q ON q.tenant_id = $1 AND q.id = a.request_id
+        AND q.state = 'pending' AND q.current_stage = a.stage AND q.current_group_id = ANY ($3::uuid[]))
+  ) c ORDER BY c.expires_at, c.id LIMIT 500)
+SELECT count(*), (SELECT count(*) FROM cand) = 500 AS more FROM (SELECT q.id, q.expires_at FROM (
+    SELECT q.id, q.expires_at FROM (SELECT * FROM cand ORDER BY expires_at, id OFFSET 0) q
+      JOIN records r ON r.tenant_id = $1 AND r.id = q.record_id
+     WHERE ((r.entity_definition_id = $4 AND (((r.requester_id IS NOT NULL AND r.requester_id = $5::uuid) OR (r.assignee_id IS NOT NULL AND r.assignee_id = $6::uuid) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $7::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($8::uuid[]))))) OR (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $9::uuid))) OR (r.entity_definition_id = $10 AND (((r.requester_id IS NOT NULL AND r.requester_id = $11::uuid) OR (r.assignee_id IS NOT NULL AND r.assignee_id = $12::uuid) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $13::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($14::uuid[]))))) OR (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $15::uuid))) OR (r.entity_definition_id = $16 AND (((r.requester_id IS NOT NULL AND r.requester_id = $17::uuid) OR (r.assignee_id IS NOT NULL AND r.assignee_id = $18::uuid) OR EXISTS (SELECT 1 FROM record_shares acl_share WHERE acl_share.tenant_id = r.tenant_id AND acl_share.record_id = r.id AND ((acl_share.principal_kind = 'user' AND acl_share.principal_id = $19::uuid) OR (acl_share.principal_kind = 'group' AND acl_share.principal_id = ANY($20::uuid[]))))) OR (r.assignment_group_id IS NOT NULL AND r.assignment_group_id = $21::uuid)))) ORDER BY q.expires_at, q.id OFFSET 0) q
+   WHERE NOT EXISTS (SELECT 1 FROM approval_decision d WHERE d.tenant_id = $1 AND d.request_id = q.id AND d.principal_id = $2)
+     AND NOT EXISTS (SELECT 1 FROM approval_excluded x JOIN LATERAL (SELECT p.id, p.kind, lower(btrim(COALESCE(p.email, ''))) AS mail, p.federated_links FROM principals p WHERE p.tenant_id = $1 AND p.id = x.principal_id) e ON true, me
+      WHERE x.tenant_id = $1 AND x.request_id = q.id AND (e.id = me.id OR CASE e.kind
+  WHEN 'integration' THEN e.mail <> '' AND (me.mail = '' OR e.mail = me.mail)
+  WHEN 'external' THEN e.mail = '' OR me.mail = '' OR e.mail = me.mail
+  ELSE e.mail = '' OR me.mail = '' OR e.mail = me.mail OR e.federated_links IS NULL OR me.federated_links IS NULL
+    OR EXISTS (SELECT 1 FROM jsonb_array_elements(e.federated_links) a JOIN jsonb_array_elements(me.federated_links) b
+               ON a ->> 'identityProvider' = b ->> 'identityProvider'
+              AND (a ->> 'userId' = b ->> 'userId' OR COALESCE(a ->> 'userId', '') = '' OR COALESCE(b ->> 'userId', '') = '')) END)) LIMIT 100) c
+---
+Aggregate  (cost=102.12..102.13 rows=1 width=9) (actual time=6.948..6.957 rows=1 loops=1)
+  Buffers: shared hit=10198
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (actual time=0.030..0.032 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (actual time=0.011..0.012 rows=1 loops=1)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid))
+                Buffers: shared hit=3
+  CTE cand
+    ->  Limit  (cost=25.44..25.45 rows=2 width=40) (actual time=4.315..4.355 rows=416 loops=1)
+          Buffers: shared hit=7575
+          ->  Sort  (cost=25.44..25.45 rows=2 width=40) (actual time=4.315..4.332 rows=416 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: quicksort  Memory: 54kB
+                Buffers: shared hit=7575
+                ->  Unique  (cost=25.41..25.43 rows=2 width=40) (actual time=4.214..4.274 rows=416 loops=1)
+                      Buffers: shared hit=7575
+                      ->  Sort  (cost=25.41..25.42 rows=2 width=40) (actual time=4.213..4.230 rows=416 loops=1)
+                            Sort Key: q.id, q.record_id, q.expires_at
+                            Sort Method: quicksort  Memory: 51kB
+                            Buffers: shared hit=7575
+                            ->  Append  (cost=0.42..25.40 rows=2 width=40) (actual time=0.034..4.133 rows=416 loops=1)
+                                  Buffers: shared hit=7575
+                                  ->  Nested Loop  (cost=0.42..8.47 rows=1 width=40) (actual time=0.033..2.931 rows=116 loops=1)
+                                        Buffers: shared hit=6124
+                                        ->  Function Scan on unnest g  (cost=0.00..0.01 rows=1 width=16) (actual time=0.005..0.006 rows=1 loops=1)
+                                        ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.027..2.911 rows=116 loops=1)
+                                              Buffers: shared hit=6124
+                                              ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.026..2.903 rows=116 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=6124
+                                                    ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.024..2.891 rows=116 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                          Filter: (share_at <= now())
+                                                          Rows Removed by Filter: 5921
+                                                          Buffers: shared hit=6124
+                                  ->  Result  (cost=0.85..16.92 rows=1 width=40) (actual time=0.177..1.171 rows=300 loops=1)
+                                        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                        Buffers: shared hit=1451
+                                        ->  Nested Loop  (cost=0.85..16.92 rows=1 width=40) (actual time=0.173..1.142 rows=300 loops=1)
+                                              Buffers: shared hit=1451
+                                              ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.029..0.368 rows=300 loops=1)
+                                                    Buffers: shared hit=251
+                                                    ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.028..0.350 rows=300 loops=1)
+                                                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                          Buffers: shared hit=251
+                                                          ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.026..0.317 rows=300 loops=1)
+                                                                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid) AND (expires_at > now()))
+                                                                Buffers: shared hit=251
+                                              ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.43..8.45 rows=1 width=42) (actual time=0.002..0.002 rows=1 loops=300)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                                    Filter: ((current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[])) AND (state = 'pending'::text) AND (a.stage = current_stage))
+                                                    Buffers: shared hit=1200
+  InitPlan 3 (returns $5)
+    ->  Aggregate  (cost=0.04..0.06 rows=1 width=8) (actual time=0.034..0.034 rows=1 loops=1)
+          ->  CTE Scan on cand cand_1  (cost=0.00..0.04 rows=2 width=0) (actual time=0.000..0.018 rows=416 loops=1)
+  ->  Limit  (cost=1.77..68.29 rows=1 width=24) (actual time=5.488..6.912 rows=7 loops=1)
+        Buffers: shared hit=10198
+        ->  Nested Loop Anti Join  (cost=1.77..68.29 rows=1 width=24) (actual time=5.487..6.910 rows=7 loops=1)
+              Buffers: shared hit=10198
+              ->  Nested Loop Anti Join  (cost=1.34..59.82 rows=1 width=16) (actual time=5.465..6.866 rows=7 loops=1)
+                    Buffers: shared hit=10177
+                    ->  Result  (cost=0.49..42.88 rows=1 width=24) (actual time=4.529..6.571 rows=8 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=10072
+                          ->  Nested Loop  (cost=0.49..42.88 rows=1 width=24) (actual time=4.526..6.566 rows=8 loops=1)
+                                Buffers: shared hit=10072
+                                ->  Sort  (cost=0.05..0.06 rows=2 width=40) (actual time=4.427..4.462 rows=416 loops=1)
+                                      Sort Key: cand.expires_at, cand.id
+                                      Sort Method: quicksort  Memory: 51kB
+                                      Buffers: shared hit=7575
+                                      ->  CTE Scan on cand  (cost=0.00..0.04 rows=2 width=40) (actual time=4.317..4.387 rows=416 loops=1)
+                                            Buffers: shared hit=7575
+                                ->  Index Scan using records_pkey on records r  (cost=0.42..21.39 rows=1 width=16) (actual time=0.005..0.005 rows=0 loops=416)
+                                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                      Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR (SubPlan 5) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = 'f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b'::uuid)))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR (SubPlan 7) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = 'f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b'::uuid)))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR (SubPlan 9) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = 'f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b'::uuid)))))
+                                      Rows Removed by Filter: 1
+                                      Buffers: shared hit=2497
+                                      SubPlan 5
+                                        ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=334)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=669
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=334)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                    Rows Removed by Filter: 0
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=669
+                                      SubPlan 7
+                                        ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=82)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=164
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=82)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=164
+                                      SubPlan 9
+                                        ->  Result  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                    Heap Fetches: 0
+                    ->  Result  (cost=0.85..16.91 rows=2 width=16) (actual time=0.036..0.036 rows=0 loops=8)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=105
+                          ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (actual time=0.035..0.035 rows=0 loops=8)
+                                Join Filter: ((p.id = me.id) OR CASE p.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail) OR (p.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 4)) END)
+                                Rows Removed by Join Filter: 3
+                                Buffers: shared hit=105
+                                ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (actual time=0.004..0.004 rows=1 loops=8)
+                                      Buffers: shared hit=3
+                                ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (actual time=0.010..0.016 rows=3 loops=8)
+                                      Buffers: shared hit=102
+                                      ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (actual time=0.005..0.006 rows=3 loops=8)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=33
+                                      ->  Index Scan using principals_pkey on principals p  (cost=0.29..0.31 rows=1 width=95) (actual time=0.003..0.003 rows=1 loops=23)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                            Buffers: shared hit=69
+                                SubPlan 4
+                                  ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (actual time=0.004..0.004 rows=0 loops=21)
+                                        Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                        Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                        Rows Removed by Join Filter: 1
+                                        ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=21)
+                                        ->  Hash  (cost=1.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=21)
+                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                              ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=21)
+              ->  Result  (cost=0.43..4.45 rows=1 width=16) (actual time=0.006..0.006 rows=0 loops=7)
+                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                    Buffers: shared hit=21
+                    ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (actual time=0.004..0.004 rows=0 loops=7)
+                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '2b580e7f-8c99-e5ac-0ec4-0f81e946caed'::uuid))
+                          Heap Fetches: 0
+                          Buffers: shared hit=21
+Planning:
+  Buffers: shared hit=11
+Planning Time: 1.588 ms
+Execution Time: 7.118 ms
+
+=== asked-500 | 5 teams | list
+Sort  (cost=254.19..254.20 rows=1 width=228) (actual time=6.225..6.236 rows=38 loops=1)
+  Sort Key: p.expires_at, p.id
+  Sort Method: quicksort  Memory: 39kB
+  Buffers: shared hit=10024
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (actual time=0.011..0.012 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (actual time=0.006..0.007 rows=1 loops=1)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid))
+                Buffers: shared hit=3
+  CTE cand
+    ->  Limit  (cost=59.47..59.48 rows=6 width=40) (actual time=2.740..2.781 rows=429 loops=1)
+          Buffers: shared hit=6450
+          ->  Sort  (cost=59.47..59.48 rows=6 width=40) (actual time=2.740..2.756 rows=429 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: quicksort  Memory: 55kB
+                Buffers: shared hit=6450
+                ->  HashAggregate  (cost=59.33..59.39 rows=6 width=40) (actual time=2.638..2.675 rows=429 loops=1)
+                      Group Key: q.id, q.record_id, q.expires_at
+                      Batches: 1  Memory Usage: 85kB
+                      Buffers: shared hit=6450
+                      ->  Append  (cost=0.42..59.29 rows=6 width=40) (actual time=0.023..2.537 rows=429 loops=1)
+                            Buffers: shared hit=6450
+                            ->  Nested Loop  (cost=0.42..42.33 rows=5 width=40) (actual time=0.023..2.497 rows=429 loops=1)
+                                  Buffers: shared hit=6447
+                                  ->  Function Scan on unnest g  (cost=0.00..0.05 rows=5 width=16) (actual time=0.004..0.004 rows=5 loops=1)
+                                  ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.009..0.492 rows=86 loops=5)
+                                        Buffers: shared hit=6447
+                                        ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.009..0.487 rows=86 loops=5)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                              Buffers: shared hit=6447
+                                              ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.007..0.479 rows=86 loops=5)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                    Filter: (share_at <= now())
+                                                    Rows Removed by Filter: 1185
+                                                    Buffers: shared hit=6447
+                            ->  Result  (cost=0.85..16.93 rows=1 width=40) (actual time=0.010..0.011 rows=0 loops=1)
+                                  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                  Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.85..16.93 rows=1 width=40) (actual time=0.009..0.010 rows=0 loops=1)
+                                        Buffers: shared hit=3
+                                        ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.009..0.009 rows=0 loops=1)
+                                              Buffers: shared hit=3
+                                              ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.008..0.009 rows=0 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=3
+                                                    ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.007..0.007 rows=0 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid) AND (expires_at > now()))
+                                                          Buffers: shared hit=3
+                                        ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.43..8.46 rows=1 width=42) (never executed)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                              Filter: ((state = 'pending'::text) AND (a.stage = current_stage) AND (current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[])))
+  CTE found
+    ->  Limit  (cost=1.92..168.09 rows=1 width=24) (actual time=0.129..2.847 rows=38 loops=1)
+          Buffers: shared hit=3210
+          ->  Nested Loop Anti Join  (cost=1.92..168.09 rows=1 width=24) (actual time=0.128..2.843 rows=38 loops=1)
+                Buffers: shared hit=3210
+                ->  Nested Loop Anti Join  (cost=1.49..159.61 rows=1 width=24) (actual time=0.120..2.751 rows=38 loops=1)
+                      Buffers: shared hit=3096
+                      ->  Result  (cost=0.64..128.82 rows=2 width=24) (actual time=0.061..1.949 rows=40 loops=1)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=2575
+                            ->  Nested Loop  (cost=0.64..128.82 rows=2 width=24) (actual time=0.060..1.943 rows=40 loops=1)
+                                  Buffers: shared hit=2575
+                                  ->  Sort  (cost=0.20..0.21 rows=6 width=40) (actual time=0.042..0.064 rows=429 loops=1)
+                                        Sort Key: cand.expires_at, cand.id
+                                        Sort Method: quicksort  Memory: 51kB
+                                        ->  CTE Scan on cand  (cost=0.00..0.12 rows=6 width=40) (actual time=0.000..0.018 rows=429 loops=1)
+                                  ->  Index Scan using records_pkey on records r  (cost=0.42..21.41 rows=1 width=16) (actual time=0.004..0.004 rows=0 loops=429)
+                                        Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                        Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR (SubPlan 4) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR (SubPlan 6) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR (SubPlan 8) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))))
+                                        Rows Removed by Filter: 1
+                                        Buffers: shared hit=2575
+                                        SubPlan 4
+                                          ->  Result  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=341)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=683
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=341)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))
+                                                      Rows Removed by Filter: 0
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=683
+                                        SubPlan 6
+                                          ->  Result  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=88)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=176
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=88)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=176
+                                        SubPlan 8
+                                          ->  Result  (cost=0.28..4.31 rows=1 width=0) (never executed)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.28..4.31 rows=1 width=0) (never executed)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))
+                                                      Heap Fetches: 0
+                      ->  Result  (cost=0.85..16.91 rows=2 width=16) (actual time=0.020..0.020 rows=0 loops=40)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=521
+                            ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (actual time=0.019..0.019 rows=0 loops=40)
+                                  Join Filter: ((p_2.id = me.id) OR CASE p_2.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail) OR (p_2.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 3)) END)
+                                  Rows Removed by Join Filter: 3
+                                  Buffers: shared hit=521
+                                  ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (actual time=0.000..0.000 rows=1 loops=40)
+                                        Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (actual time=0.005..0.009 rows=3 loops=40)
+                                        Buffers: shared hit=518
+                                        ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (actual time=0.003..0.003 rows=3 loops=40)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                              Heap Fetches: 0
+                                              Buffers: shared hit=161
+                                        ->  Index Scan using principals_pkey on principals p_2  (cost=0.29..0.31 rows=1 width=95) (actual time=0.002..0.002 rows=1 loops=119)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                              Buffers: shared hit=357
+                                  SubPlan 3
+                                    ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (actual time=0.002..0.002 rows=0 loops=112)
+                                          Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                          Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                          Rows Removed by Join Filter: 1
+                                          ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=112)
+                                          ->  Hash  (cost=1.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=112)
+                                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=112)
+                ->  Result  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=38)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                      Buffers: shared hit=114
+                      ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=38)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid))
+                            Heap Fetches: 0
+                            Buffers: shared hit=114
+  CTE page
+    ->  Result  (cost=0.86..9.41 rows=1 width=891) (actual time=0.144..3.039 rows=38 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3514
+          ->  Nested Loop  (cost=0.86..9.41 rows=1 width=891) (actual time=0.142..3.031 rows=38 loops=1)
+                Buffers: shared hit=3514
+                ->  Nested Loop  (cost=0.43..8.47 rows=1 width=129) (actual time=0.136..2.971 rows=38 loops=1)
+                      Buffers: shared hit=3362
+                      ->  CTE Scan on found f  (cost=0.00..0.02 rows=1 width=16) (actual time=0.129..2.854 rows=38 loops=1)
+                            Buffers: shared hit=3210
+                      ->  Index Scan using approval_request_pkey on approval_request q_2  (cost=0.43..8.45 rows=1 width=129) (actual time=0.003..0.003 rows=1 loops=38)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = f.id))
+                            Buffers: shared hit=152
+                ->  Index Scan using records_pkey on records r_1  (cost=0.42..0.92 rows=1 width=778) (actual time=0.001..0.001 rows=1 loops=38)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = q_2.record_id))
+                      Buffers: shared hit=152
+  ->  Nested Loop Left Join  (cost=0.30..8.89 rows=1 width=228) (actual time=3.063..6.209 rows=38 loops=1)
+        Buffers: shared hit=10024
+        ->  Limit  (cost=0.30..0.30 rows=1 width=32) (actual time=2.908..2.909 rows=1 loops=1)
+              Buffers: shared hit=6450
+              InitPlan 14 (returns $29)
+                ->  Aggregate  (cost=0.14..0.15 rows=1 width=8) (actual time=0.097..0.098 rows=1 loops=1)
+                      ->  CTE Scan on cand cand_1  (cost=0.00..0.12 rows=6 width=0) (actual time=0.000..0.079 rows=429 loops=1)
+              ->  Sort  (cost=0.15..0.17 rows=6 width=32) (actual time=2.907..2.908 rows=1 loops=1)
+                    Sort Key: c.expires_at DESC, c.id DESC
+                    Sort Method: top-N heapsort  Memory: 25kB
+                    Buffers: shared hit=6450
+                    ->  CTE Scan on cand c  (cost=0.00..0.12 rows=6 width=32) (actual time=2.840..2.874 rows=429 loops=1)
+                          Buffers: shared hit=6450
+        ->  CTE Scan on page p  (cost=0.00..0.02 rows=1 width=290) (actual time=0.145..3.079 rows=38 loops=1)
+              Buffers: shared hit=3514
+        SubPlan 12
+          ->  Result  (cost=0.29..8.31 rows=1 width=0) (actual time=0.004..0.004 rows=1 loops=20)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                Buffers: shared hit=60
+                ->  Index Scan using workflow_ref_pkey on workflow_ref w  (cost=0.29..8.31 rows=1 width=0) (actual time=0.003..0.003 rows=1 loops=20)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (outbox_id = p.workflow_ref_id))
+                      Filter: (closed_at IS NULL)
+                      Rows Removed by Filter: 0
+                      Buffers: shared hit=60
+Planning:
+  Buffers: shared hit=26
+Planning Time: 1.355 ms
+Execution Time: 6.389 ms
+
+=== asked-500 | 5 teams | count
+Aggregate  (cost=236.06..236.07 rows=1 width=9) (actual time=5.360..5.368 rows=1 loops=1)
+  Buffers: shared hit=9660
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (actual time=0.013..0.015 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (actual time=0.009..0.010 rows=1 loops=1)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid))
+                Buffers: shared hit=3
+  CTE cand
+    ->  Limit  (cost=59.47..59.48 rows=6 width=40) (actual time=2.615..2.656 rows=429 loops=1)
+          Buffers: shared hit=6450
+          ->  Sort  (cost=59.47..59.48 rows=6 width=40) (actual time=2.615..2.631 rows=429 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: quicksort  Memory: 55kB
+                Buffers: shared hit=6450
+                ->  HashAggregate  (cost=59.33..59.39 rows=6 width=40) (actual time=2.521..2.559 rows=429 loops=1)
+                      Group Key: q.id, q.record_id, q.expires_at
+                      Batches: 1  Memory Usage: 85kB
+                      Buffers: shared hit=6450
+                      ->  Append  (cost=0.42..59.29 rows=6 width=40) (actual time=0.016..2.403 rows=429 loops=1)
+                            Buffers: shared hit=6450
+                            ->  Nested Loop  (cost=0.42..42.33 rows=5 width=40) (actual time=0.016..2.361 rows=429 loops=1)
+                                  Buffers: shared hit=6447
+                                  ->  Function Scan on unnest g  (cost=0.00..0.05 rows=5 width=16) (actual time=0.002..0.003 rows=5 loops=1)
+                                  ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.007..0.465 rows=86 loops=5)
+                                        Buffers: shared hit=6447
+                                        ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.007..0.460 rows=86 loops=5)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                              Buffers: shared hit=6447
+                                              ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.006..0.453 rows=86 loops=5)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                    Filter: (share_at <= now())
+                                                    Rows Removed by Filter: 1185
+                                                    Buffers: shared hit=6447
+                            ->  Result  (cost=0.85..16.93 rows=1 width=40) (actual time=0.011..0.012 rows=0 loops=1)
+                                  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                  Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.85..16.93 rows=1 width=40) (actual time=0.010..0.011 rows=0 loops=1)
+                                        Buffers: shared hit=3
+                                        ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.010..0.010 rows=0 loops=1)
+                                              Buffers: shared hit=3
+                                              ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.009..0.010 rows=0 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=3
+                                                    ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.008..0.009 rows=0 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid) AND (expires_at > now()))
+                                                          Buffers: shared hit=3
+                                        ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.43..8.46 rows=1 width=42) (never executed)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                              Filter: ((state = 'pending'::text) AND (a.stage = current_stage) AND (current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[])))
+  InitPlan 3 (returns $5)
+    ->  Aggregate  (cost=0.14..0.15 rows=1 width=8) (actual time=0.035..0.035 rows=1 loops=1)
+          ->  CTE Scan on cand cand_1  (cost=0.00..0.12 rows=6 width=0) (actual time=0.000..0.018 rows=429 loops=1)
+  ->  Limit  (cost=1.92..168.11 rows=1 width=24) (actual time=2.828..5.322 rows=38 loops=1)
+        Buffers: shared hit=9660
+        ->  Nested Loop Anti Join  (cost=1.92..168.11 rows=1 width=24) (actual time=2.827..5.318 rows=38 loops=1)
+              Buffers: shared hit=9660
+              ->  Nested Loop Anti Join  (cost=1.49..159.63 rows=1 width=16) (actual time=2.816..5.227 rows=38 loops=1)
+                    Buffers: shared hit=9546
+                    ->  Result  (cost=0.64..128.82 rows=2 width=24) (actual time=2.744..4.475 rows=40 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=9025
+                          ->  Nested Loop  (cost=0.64..128.82 rows=2 width=24) (actual time=2.741..4.469 rows=40 loops=1)
+                                Buffers: shared hit=9025
+                                ->  Sort  (cost=0.20..0.21 rows=6 width=40) (actual time=2.717..2.740 rows=429 loops=1)
+                                      Sort Key: cand.expires_at, cand.id
+                                      Sort Method: quicksort  Memory: 51kB
+                                      Buffers: shared hit=6450
+                                      ->  CTE Scan on cand  (cost=0.00..0.12 rows=6 width=40) (actual time=2.616..2.687 rows=429 loops=1)
+                                            Buffers: shared hit=6450
+                                ->  Index Scan using records_pkey on records r  (cost=0.42..21.41 rows=1 width=16) (actual time=0.004..0.004 rows=0 loops=429)
+                                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                      Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR (SubPlan 5) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR (SubPlan 7) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR (SubPlan 9) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))))
+                                      Rows Removed by Filter: 1
+                                      Buffers: shared hit=2575
+                                      SubPlan 5
+                                        ->  Result  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=341)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=683
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=341)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))
+                                                    Rows Removed by Filter: 0
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=683
+                                      SubPlan 7
+                                        ->  Result  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=88)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=176
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.28..4.31 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=88)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=176
+                                      SubPlan 9
+                                        ->  Result  (cost=0.28..4.31 rows=1 width=0) (never executed)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.28..4.31 rows=1 width=0) (never executed)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501}'::uuid[]))))
+                                                    Heap Fetches: 0
+                    ->  Result  (cost=0.85..16.91 rows=2 width=16) (actual time=0.019..0.019 rows=0 loops=40)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=521
+                          ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (actual time=0.018..0.018 rows=0 loops=40)
+                                Join Filter: ((p.id = me.id) OR CASE p.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail) OR (p.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 4)) END)
+                                Rows Removed by Join Filter: 3
+                                Buffers: shared hit=521
+                                ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (actual time=0.000..0.000 rows=1 loops=40)
+                                      Buffers: shared hit=3
+                                ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (actual time=0.004..0.008 rows=3 loops=40)
+                                      Buffers: shared hit=518
+                                      ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (actual time=0.002..0.003 rows=3 loops=40)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=161
+                                      ->  Index Scan using principals_pkey on principals p  (cost=0.29..0.31 rows=1 width=95) (actual time=0.002..0.002 rows=1 loops=119)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                            Buffers: shared hit=357
+                                SubPlan 4
+                                  ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (actual time=0.002..0.002 rows=0 loops=112)
+                                        Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                        Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                        Rows Removed by Join Filter: 1
+                                        ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=112)
+                                        ->  Hash  (cost=1.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=112)
+                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                              ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=112)
+              ->  Result  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=38)
+                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                    Buffers: shared hit=114
+                    ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=38)
+                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '97e05b98-1ca1-ddb0-d80e-51c01ba7d935'::uuid))
+                          Heap Fetches: 0
+                          Buffers: shared hit=114
+Planning:
+  Buffers: shared hit=11
+Planning Time: 1.036 ms
+Execution Time: 5.475 ms
+
+=== asked-500 | 20 teams | list
+Sort  (cost=821.95..821.95 rows=1 width=228) (actual time=8.509..8.525 rows=51 loops=1)
+  Sort Key: p.expires_at, p.id
+  Sort Method: quicksort  Memory: 44kB
+  Buffers: shared hit=9939
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (actual time=0.017..0.018 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (actual time=0.008..0.009 rows=1 loops=1)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid))
+                Buffers: shared hit=3
+  CTE cand
+    ->  Limit  (cost=187.21..187.27 rows=21 width=40) (actual time=5.421..5.482 rows=500 loops=1)
+          Buffers: shared hit=7700
+          ->  Sort  (cost=187.21..187.27 rows=21 width=40) (actual time=5.420..5.442 rows=500 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: top-N heapsort  Memory: 84kB
+                Buffers: shared hit=7700
+                ->  HashAggregate  (cost=186.54..186.75 rows=21 width=40) (actual time=4.980..5.185 rows=1627 loops=1)
+                      Group Key: q.id, q.record_id, q.expires_at
+                      Batches: 1  Memory Usage: 217kB
+                      Buffers: shared hit=7700
+                      ->  Append  (cost=0.42..186.38 rows=21 width=40) (actual time=0.027..4.625 rows=1627 loops=1)
+                            Buffers: shared hit=7700
+                            ->  Nested Loop  (cost=0.42..169.30 rows=20 width=40) (actual time=0.027..4.508 rows=1627 loops=1)
+                                  Buffers: shared hit=7697
+                                  ->  Function Scan on unnest g  (cost=0.00..0.20 rows=20 width=16) (actual time=0.005..0.008 rows=20 loops=1)
+                                  ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.007..0.219 rows=81 loops=20)
+                                        Buffers: shared hit=7697
+                                        ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.006..0.214 rows=81 loops=20)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                              Buffers: shared hit=7697
+                                              ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.005..0.207 rows=81 loops=20)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                    Filter: (share_at <= now())
+                                                    Rows Removed by Filter: 297
+                                                    Buffers: shared hit=7697
+                            ->  Result  (cost=0.90..16.98 rows=1 width=40) (actual time=0.013..0.015 rows=0 loops=1)
+                                  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                  Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.90..16.98 rows=1 width=40) (actual time=0.011..0.013 rows=0 loops=1)
+                                        Buffers: shared hit=3
+                                        ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.011..0.012 rows=0 loops=1)
+                                              Buffers: shared hit=3
+                                              ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.010..0.011 rows=0 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=3
+                                                    ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.008..0.009 rows=0 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid) AND (expires_at > now()))
+                                                          Buffers: shared hit=3
+                                        ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.48..8.51 rows=1 width=42) (never executed)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                              Filter: ((state = 'pending'::text) AND (a.stage = current_stage) AND (current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[])))
+  CTE found
+    ->  Limit  (cost=2.75..607.35 rows=1 width=24) (actual time=0.178..2.139 rows=51 loops=1)
+          Buffers: shared hit=1753
+          ->  Nested Loop Anti Join  (cost=2.75..607.35 rows=1 width=24) (actual time=0.177..2.133 rows=51 loops=1)
+                Buffers: shared hit=1753
+                ->  Nested Loop Anti Join  (cost=2.32..598.87 rows=1 width=24) (actual time=0.162..2.028 rows=51 loops=1)
+                      Buffers: shared hit=1600
+                      ->  Result  (cost=1.47..457.17 rows=10 width=24) (actual time=0.082..0.907 rows=57 loops=1)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=882
+                            ->  Nested Loop  (cost=1.47..457.17 rows=10 width=24) (actual time=0.080..0.899 rows=57 loops=1)
+                                  Buffers: shared hit=882
+                                  ->  Sort  (cost=0.88..0.93 rows=21 width=40) (actual time=0.054..0.063 rows=147 loops=1)
+                                        Sort Key: cand.expires_at, cand.id
+                                        Sort Method: quicksort  Memory: 56kB
+                                        ->  CTE Scan on cand  (cost=0.00..0.42 rows=21 width=40) (actual time=0.000..0.021 rows=500 loops=1)
+                                  ->  Index Scan using records_pkey on records r  (cost=0.57..21.70 rows=1 width=16) (actual time=0.005..0.005 rows=0 loops=147)
+                                        Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                        Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR (SubPlan 4) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR (SubPlan 6) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR (SubPlan 8) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))))
+                                        Rows Removed by Filter: 1
+                                        Buffers: shared hit=882
+                                        SubPlan 4
+                                          ->  Result  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=120)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=240
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=120)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=240
+                                        SubPlan 6
+                                          ->  Result  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=27)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=54
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=27)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=54
+                                        SubPlan 8
+                                          ->  Result  (cost=0.33..4.36 rows=1 width=0) (never executed)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.33..4.36 rows=1 width=0) (never executed)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))
+                                                      Heap Fetches: 0
+                      ->  Result  (cost=0.85..16.91 rows=2 width=16) (actual time=0.019..0.019 rows=0 loops=57)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=718
+                            ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (actual time=0.019..0.019 rows=0 loops=57)
+                                  Join Filter: ((p_2.id = me.id) OR CASE p_2.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail) OR (p_2.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 3)) END)
+                                  Rows Removed by Join Filter: 3
+                                  Buffers: shared hit=718
+                                  ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (actual time=0.000..0.000 rows=1 loops=57)
+                                        Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (actual time=0.005..0.009 rows=3 loops=57)
+                                        Buffers: shared hit=715
+                                        ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (actual time=0.002..0.003 rows=3 loops=57)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                              Heap Fetches: 0
+                                              Buffers: shared hit=229
+                                        ->  Index Scan using principals_pkey on principals p_2  (cost=0.29..0.31 rows=1 width=95) (actual time=0.002..0.002 rows=1 loops=162)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                              Buffers: shared hit=486
+                                  SubPlan 3
+                                    ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (actual time=0.002..0.002 rows=0 loops=146)
+                                          Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                          Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                          Rows Removed by Join Filter: 1
+                                          ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=146)
+                                          ->  Hash  (cost=1.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=146)
+                                                Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                                ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=146)
+                ->  Result  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=51)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                      Buffers: shared hit=153
+                      ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (actual time=0.001..0.001 rows=0 loops=51)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid))
+                            Heap Fetches: 0
+                            Buffers: shared hit=153
+  CTE page
+    ->  Result  (cost=0.86..9.41 rows=1 width=891) (actual time=0.305..2.483 rows=51 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=2161
+          ->  Nested Loop  (cost=0.86..9.41 rows=1 width=891) (actual time=0.302..2.472 rows=51 loops=1)
+                Buffers: shared hit=2161
+                ->  Nested Loop  (cost=0.43..8.47 rows=1 width=129) (actual time=0.192..2.291 rows=51 loops=1)
+                      Buffers: shared hit=1957
+                      ->  CTE Scan on found f  (cost=0.00..0.02 rows=1 width=16) (actual time=0.179..2.147 rows=51 loops=1)
+                            Buffers: shared hit=1753
+                      ->  Index Scan using approval_request_pkey on approval_request q_2  (cost=0.43..8.45 rows=1 width=129) (actual time=0.002..0.002 rows=1 loops=51)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = f.id))
+                            Buffers: shared hit=204
+                ->  Index Scan using records_pkey on records r_1  (cost=0.42..0.92 rows=1 width=778) (actual time=0.003..0.003 rows=1 loops=51)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = q_2.record_id))
+                      Buffers: shared hit=204
+  ->  Nested Loop Left Join  (cost=1.01..9.61 rows=1 width=228) (actual time=5.941..8.487 rows=51 loops=1)
+        Buffers: shared hit=9939
+        ->  Limit  (cost=1.01..1.01 rows=1 width=32) (actual time=5.614..5.615 rows=1 loops=1)
+              Buffers: shared hit=7700
+              InitPlan 14 (returns $29)
+                ->  Aggregate  (cost=0.47..0.48 rows=1 width=8) (actual time=0.116..0.117 rows=1 loops=1)
+                      ->  CTE Scan on cand cand_1  (cost=0.00..0.42 rows=21 width=0) (actual time=0.000..0.096 rows=500 loops=1)
+              ->  Sort  (cost=0.53..0.58 rows=21 width=32) (actual time=5.613..5.613 rows=1 loops=1)
+                    Sort Key: c.expires_at DESC, c.id DESC
+                    Sort Method: top-N heapsort  Memory: 25kB
+                    Buffers: shared hit=7700
+                    ->  CTE Scan on cand c  (cost=0.00..0.42 rows=21 width=32) (actual time=5.541..5.574 rows=500 loops=1)
+                          Buffers: shared hit=7700
+        ->  CTE Scan on page p  (cost=0.00..0.02 rows=1 width=290) (actual time=0.307..2.522 rows=51 loops=1)
+              Buffers: shared hit=2161
+        SubPlan 12
+          ->  Result  (cost=0.29..8.31 rows=1 width=0) (actual time=0.005..0.005 rows=1 loops=26)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                Buffers: shared hit=78
+                ->  Index Scan using workflow_ref_pkey on workflow_ref w  (cost=0.29..8.31 rows=1 width=0) (actual time=0.004..0.004 rows=1 loops=26)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (outbox_id = p.workflow_ref_id))
+                      Filter: (closed_at IS NULL)
+                      Rows Removed by Filter: 0
+                      Buffers: shared hit=78
+Planning:
+  Buffers: shared hit=26
+Planning Time: 1.578 ms
+Execution Time: 8.694 ms
+
+=== asked-500 | 20 teams | count
+Aggregate  (cost=803.52..803.53 rows=1 width=9) (actual time=9.201..9.211 rows=1 loops=1)
+  Buffers: shared hit=10839
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (actual time=0.020..0.021 rows=1 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=3
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (actual time=0.013..0.014 rows=1 loops=1)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid))
+                Buffers: shared hit=3
+  CTE cand
+    ->  Limit  (cost=187.21..187.27 rows=21 width=40) (actual time=5.655..5.703 rows=500 loops=1)
+          Buffers: shared hit=7700
+          ->  Sort  (cost=187.21..187.27 rows=21 width=40) (actual time=5.654..5.675 rows=500 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: top-N heapsort  Memory: 84kB
+                Buffers: shared hit=7700
+                ->  HashAggregate  (cost=186.54..186.75 rows=21 width=40) (actual time=5.204..5.389 rows=1627 loops=1)
+                      Group Key: q.id, q.record_id, q.expires_at
+                      Batches: 1  Memory Usage: 217kB
+                      Buffers: shared hit=7700
+                      ->  Append  (cost=0.42..186.38 rows=21 width=40) (actual time=0.021..4.759 rows=1627 loops=1)
+                            Buffers: shared hit=7700
+                            ->  Nested Loop  (cost=0.42..169.30 rows=20 width=40) (actual time=0.021..4.548 rows=1627 loops=1)
+                                  Buffers: shared hit=7697
+                                  ->  Function Scan on unnest g  (cost=0.00..0.20 rows=20 width=16) (actual time=0.003..0.006 rows=20 loops=1)
+                                  ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.014..0.221 rows=81 loops=20)
+                                        Buffers: shared hit=7697
+                                        ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.014..0.214 rows=81 loops=20)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                              Buffers: shared hit=7697
+                                              ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.012..0.208 rows=81 loops=20)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                    Filter: (share_at <= now())
+                                                    Rows Removed by Filter: 297
+                                                    Buffers: shared hit=7697
+                            ->  Result  (cost=0.90..16.98 rows=1 width=40) (actual time=0.015..0.017 rows=0 loops=1)
+                                  One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                  Buffers: shared hit=3
+                                  ->  Nested Loop  (cost=0.90..16.98 rows=1 width=40) (actual time=0.013..0.015 rows=0 loops=1)
+                                        Buffers: shared hit=3
+                                        ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.013..0.014 rows=0 loops=1)
+                                              Buffers: shared hit=3
+                                              ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.012..0.013 rows=0 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=3
+                                                    ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.011..0.011 rows=0 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid) AND (expires_at > now()))
+                                                          Buffers: shared hit=3
+                                        ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.48..8.51 rows=1 width=42) (never executed)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                              Filter: ((state = 'pending'::text) AND (a.stage = current_stage) AND (current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[])))
+  InitPlan 3 (returns $5)
+    ->  Aggregate  (cost=0.47..0.48 rows=1 width=8) (actual time=0.041..0.042 rows=1 loops=1)
+          ->  CTE Scan on cand cand_1  (cost=0.00..0.42 rows=21 width=0) (actual time=0.001..0.021 rows=500 loops=1)
+  ->  Limit  (cost=2.75..607.45 rows=1 width=24) (actual time=5.913..9.150 rows=100 loops=1)
+        Buffers: shared hit=10839
+        ->  Nested Loop Anti Join  (cost=2.75..607.45 rows=1 width=24) (actual time=5.912..9.141 rows=100 loops=1)
+              Buffers: shared hit=10839
+              ->  Nested Loop Anti Join  (cost=2.32..598.97 rows=1 width=16) (actual time=5.899..8.963 rows=100 loops=1)
+                    Buffers: shared hit=10539
+                    ->  Result  (cost=1.47..457.17 rows=10 width=24) (actual time=5.806..7.067 rows=108 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=9164
+                          ->  Nested Loop  (cost=1.47..457.17 rows=10 width=24) (actual time=5.803..7.054 rows=108 loops=1)
+                                Buffers: shared hit=9164
+                                ->  Sort  (cost=0.88..0.93 rows=21 width=40) (actual time=5.773..5.786 rows=244 loops=1)
+                                      Sort Key: cand.expires_at, cand.id
+                                      Sort Method: quicksort  Memory: 56kB
+                                      Buffers: shared hit=7700
+                                      ->  CTE Scan on cand  (cost=0.00..0.42 rows=21 width=40) (actual time=5.656..5.740 rows=500 loops=1)
+                                            Buffers: shared hit=7700
+                                ->  Index Scan using records_pkey on records r  (cost=0.57..21.70 rows=1 width=16) (actual time=0.005..0.005 rows=0 loops=244)
+                                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                      Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR (SubPlan 5) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR (SubPlan 7) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR (SubPlan 9) OR ((assignment_group_id IS NOT NULL) AND (assignment_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))))
+                                      Rows Removed by Filter: 1
+                                      Buffers: shared hit=1464
+                                      SubPlan 5
+                                        ->  Result  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=198)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=396
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=198)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=396
+                                      SubPlan 7
+                                        ->  Result  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=46)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=92
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.33..4.36 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=46)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=92
+                                      SubPlan 9
+                                        ->  Result  (cost=0.33..4.36 rows=1 width=0) (never executed)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.33..4.36 rows=1 width=0) (never executed)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b,ee82a907-08e4-e863-e95c-f2b712e98f61,38393f5e-4b3e-9563-6904-c0ca976d4065,0b802e28-091f-034c-3d97-75873e5509b1,0f063d07-83ca-80da-f11b-0a77af859501,157ab2f0-4e27-ca81-1127-9ea4e9f9e9c0,7cb7674b-c378-daee-3264-65cd9cf8086e,968808f5-1f06-d0a0-cf31-78f73a63b2b8,ec660343-8966-00de-8268-464939053e6c,4e59611c-021e-112b-1cc6-e6deed597d24,1c266f88-ec1d-34ed-195f-76c65ef9095a,03b1866b-2887-22f1-ac88-9e87f8c9fb8d,f7c3fe16-27c4-2421-18c1-0d62eae2612f,0f5b86e4-5ea8-3d19-f0b0-e92822550f8f,217ffc44-2794-62b1-1053-51439e467492,789215c4-5c7b-8ba8-bd24-f8dbc81e860b,b8381b81-ff36-660c-d4bb-89f5790904ab,80ce1e44-c852-54a7-8abd-90261f60fb38,f6f12307-4a81-d00c-9fbd-50acc16d4575,6ee9fbd0-fc1f-278d-ac24-bc6b3d40c4b7}'::uuid[]))))
+                                                    Heap Fetches: 0
+                    ->  Result  (cost=0.85..16.91 rows=2 width=16) (actual time=0.017..0.017 rows=0 loops=108)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=1375
+                          ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (actual time=0.017..0.017 rows=0 loops=108)
+                                Join Filter: ((p.id = me.id) OR CASE p.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail) OR (p.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 4)) END)
+                                Rows Removed by Join Filter: 3
+                                Buffers: shared hit=1375
+                                ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (actual time=0.000..0.000 rows=1 loops=108)
+                                      Buffers: shared hit=3
+                                ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (actual time=0.004..0.008 rows=3 loops=108)
+                                      Buffers: shared hit=1372
+                                      ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (actual time=0.002..0.002 rows=3 loops=108)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=433
+                                      ->  Index Scan using principals_pkey on principals p  (cost=0.29..0.31 rows=1 width=95) (actual time=0.002..0.002 rows=1 loops=313)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                            Buffers: shared hit=939
+                                SubPlan 4
+                                  ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (actual time=0.002..0.002 rows=0 loops=293)
+                                        Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                        Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                        Rows Removed by Join Filter: 1
+                                        ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=293)
+                                        ->  Hash  (cost=1.00..1.00 rows=100 width=32) (actual time=0.001..0.001 rows=1 loops=293)
+                                              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                              ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (actual time=0.000..0.000 rows=1 loops=293)
+              ->  Result  (cost=0.43..4.45 rows=1 width=16) (actual time=0.002..0.002 rows=0 loops=100)
+                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                    Buffers: shared hit=300
+                    ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (actual time=0.001..0.001 rows=0 loops=100)
+                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '907baa91-703c-1312-cf19-c73e5ea7feb2'::uuid))
+                          Heap Fetches: 0
+                          Buffers: shared hit=300
+Planning:
+  Buffers: shared hit=11
+Planning Time: 1.432 ms
+Execution Time: 9.345 ms
+
+=== asked-500 | 1 team, reads almost nothing | list
+Sort  (cost=120.15..120.15 rows=1 width=228) (actual time=3.064..3.072 rows=1 loops=1)
+  Sort Key: p.expires_at, p.id
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=6823
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (never executed)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (never executed)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid))
+  CTE cand
+    ->  Limit  (cost=25.44..25.45 rows=2 width=40) (actual time=2.372..2.384 rows=116 loops=1)
+          Buffers: shared hit=6127
+          ->  Sort  (cost=25.44..25.45 rows=2 width=40) (actual time=2.371..2.377 rows=116 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: quicksort  Memory: 33kB
+                Buffers: shared hit=6127
+                ->  Unique  (cost=25.41..25.43 rows=2 width=40) (actual time=2.334..2.353 rows=116 loops=1)
+                      Buffers: shared hit=6127
+                      ->  Sort  (cost=25.41..25.42 rows=2 width=40) (actual time=2.333..2.339 rows=116 loops=1)
+                            Sort Key: q.id, q.record_id, q.expires_at
+                            Sort Method: quicksort  Memory: 32kB
+                            Buffers: shared hit=6127
+                            ->  Append  (cost=0.42..25.40 rows=2 width=40) (actual time=0.023..2.316 rows=116 loops=1)
+                                  Buffers: shared hit=6127
+                                  ->  Nested Loop  (cost=0.42..8.47 rows=1 width=40) (actual time=0.022..2.289 rows=116 loops=1)
+                                        Buffers: shared hit=6124
+                                        ->  Function Scan on unnest g  (cost=0.00..0.01 rows=1 width=16) (actual time=0.003..0.004 rows=1 loops=1)
+                                        ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.018..2.274 rows=116 loops=1)
+                                              Buffers: shared hit=6124
+                                              ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.018..2.266 rows=116 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=6124
+                                                    ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.015..2.253 rows=116 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                          Filter: (share_at <= now())
+                                                          Rows Removed by Filter: 5921
+                                                          Buffers: shared hit=6124
+                                  ->  Result  (cost=0.85..16.92 rows=1 width=40) (actual time=0.016..0.017 rows=0 loops=1)
+                                        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                        Buffers: shared hit=3
+                                        ->  Nested Loop  (cost=0.85..16.92 rows=1 width=40) (actual time=0.014..0.015 rows=0 loops=1)
+                                              Buffers: shared hit=3
+                                              ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.013..0.014 rows=0 loops=1)
+                                                    Buffers: shared hit=3
+                                                    ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.013..0.013 rows=0 loops=1)
+                                                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                          Buffers: shared hit=3
+                                                          ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.011..0.012 rows=0 loops=1)
+                                                                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid) AND (expires_at > now()))
+                                                                Buffers: shared hit=3
+                                              ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.43..8.45 rows=1 width=42) (never executed)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                                    Filter: ((current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[])) AND (state = 'pending'::text) AND (a.stage = current_stage))
+  CTE found
+    ->  Limit  (cost=1.77..68.27 rows=1 width=24) (actual time=0.577..0.581 rows=0 loops=1)
+          Buffers: shared hit=696
+          ->  Nested Loop Anti Join  (cost=1.77..68.27 rows=1 width=24) (actual time=0.576..0.580 rows=0 loops=1)
+                Buffers: shared hit=696
+                ->  Nested Loop Anti Join  (cost=1.34..59.79 rows=1 width=24) (actual time=0.576..0.579 rows=0 loops=1)
+                      Buffers: shared hit=696
+                      ->  Result  (cost=0.49..42.87 rows=1 width=24) (actual time=0.576..0.577 rows=0 loops=1)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            Buffers: shared hit=696
+                            ->  Nested Loop  (cost=0.49..42.87 rows=1 width=24) (actual time=0.575..0.576 rows=0 loops=1)
+                                  Buffers: shared hit=696
+                                  ->  Sort  (cost=0.05..0.06 rows=2 width=40) (actual time=0.016..0.021 rows=116 loops=1)
+                                        Sort Key: cand.expires_at, cand.id
+                                        Sort Method: quicksort  Memory: 32kB
+                                        ->  CTE Scan on cand  (cost=0.00..0.04 rows=2 width=40) (actual time=0.000..0.005 rows=116 loops=1)
+                                  ->  Index Scan using records_pkey on records r  (cost=0.42..21.38 rows=1 width=16) (actual time=0.005..0.005 rows=0 loops=116)
+                                        Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                        Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR (SubPlan 4))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR (SubPlan 6))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR (SubPlan 8))))
+                                        Rows Removed by Filter: 1
+                                        Buffers: shared hit=696
+                                        SubPlan 4
+                                          ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=93)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=186
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=93)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=186
+                                        SubPlan 6
+                                          ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=23)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                Buffers: shared hit=46
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=23)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                      Heap Fetches: 0
+                                                      Buffers: shared hit=46
+                                        SubPlan 8
+                                          ->  Result  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                                ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                                      Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                      Filter: (((principal_kind = 'user'::text) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                      Heap Fetches: 0
+                      ->  Result  (cost=0.85..16.91 rows=2 width=16) (never executed)
+                            One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                            ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (never executed)
+                                  Join Filter: ((p_2.id = me.id) OR CASE p_2.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p_2.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p_2.email, ''::text))) = me.mail) OR (p_2.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 3)) END)
+                                  ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (never executed)
+                                  ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (never executed)
+                                        ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (never executed)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                              Heap Fetches: 0
+                                        ->  Index Scan using principals_pkey on principals p_2  (cost=0.29..0.31 rows=1 width=95) (never executed)
+                                              Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                  SubPlan 3
+                                    ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (never executed)
+                                          Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                          Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                          ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (never executed)
+                                          ->  Hash  (cost=1.00..1.00 rows=100 width=32) (never executed)
+                                                ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (never executed)
+                ->  Result  (cost=0.43..4.45 rows=1 width=16) (never executed)
+                      One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                      ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (never executed)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid))
+                            Heap Fetches: 0
+  CTE page
+    ->  Result  (cost=0.86..9.41 rows=1 width=891) (actual time=0.580..0.581 rows=0 loops=1)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          Buffers: shared hit=696
+          ->  Nested Loop  (cost=0.86..9.41 rows=1 width=891) (actual time=0.578..0.579 rows=0 loops=1)
+                Buffers: shared hit=696
+                ->  Nested Loop  (cost=0.43..8.47 rows=1 width=129) (actual time=0.578..0.579 rows=0 loops=1)
+                      Buffers: shared hit=696
+                      ->  CTE Scan on found f  (cost=0.00..0.02 rows=1 width=16) (actual time=0.577..0.578 rows=0 loops=1)
+                            Buffers: shared hit=696
+                      ->  Index Scan using approval_request_pkey on approval_request q_2  (cost=0.43..8.45 rows=1 width=129) (never executed)
+                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = f.id))
+                ->  Index Scan using records_pkey on records r_1  (cost=0.42..0.92 rows=1 width=778) (never executed)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = q_2.record_id))
+  ->  Nested Loop Left Join  (cost=0.11..8.70 rows=1 width=228) (actual time=3.054..3.056 rows=1 loops=1)
+        Buffers: shared hit=6823
+        ->  Limit  (cost=0.11..0.11 rows=1 width=32) (actual time=2.420..2.421 rows=1 loops=1)
+              Buffers: shared hit=6127
+              InitPlan 14 (returns $29)
+                ->  Aggregate  (cost=0.04..0.06 rows=1 width=8) (actual time=0.026..0.026 rows=1 loops=1)
+                      ->  CTE Scan on cand cand_1  (cost=0.00..0.04 rows=2 width=0) (actual time=0.000..0.020 rows=116 loops=1)
+              ->  Sort  (cost=0.05..0.06 rows=2 width=32) (actual time=2.420..2.420 rows=1 loops=1)
+                    Sort Key: c.expires_at DESC, c.id DESC
+                    Sort Method: top-N heapsort  Memory: 25kB
+                    Buffers: shared hit=6127
+                    ->  CTE Scan on cand c  (cost=0.00..0.04 rows=2 width=32) (actual time=2.400..2.408 rows=116 loops=1)
+                          Buffers: shared hit=6127
+        ->  CTE Scan on page p  (cost=0.00..0.02 rows=1 width=290) (actual time=0.580..0.580 rows=0 loops=1)
+              Buffers: shared hit=696
+        SubPlan 12
+          ->  Result  (cost=0.29..8.31 rows=1 width=0) (never executed)
+                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                ->  Index Scan using workflow_ref_pkey on workflow_ref w  (cost=0.29..8.31 rows=1 width=0) (never executed)
+                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (outbox_id = p.workflow_ref_id))
+                      Filter: (closed_at IS NULL)
+Planning:
+  Buffers: shared hit=26
+Planning Time: 1.339 ms
+Execution Time: 3.198 ms
+
+=== asked-500 | 1 team, reads almost nothing | count
+Aggregate  (cost=102.10..102.11 rows=1 width=9) (actual time=2.723..2.729 rows=1 loops=1)
+  Buffers: shared hit=6823
+  CTE me
+    ->  Result  (cost=0.29..8.31 rows=1 width=111) (never executed)
+          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+          ->  Index Scan using principals_tenant_id_kind_key on principals p_1  (cost=0.29..8.30 rows=1 width=95) (never executed)
+                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid))
+  CTE cand
+    ->  Limit  (cost=25.44..25.45 rows=2 width=40) (actual time=2.192..2.204 rows=116 loops=1)
+          Buffers: shared hit=6127
+          ->  Sort  (cost=25.44..25.45 rows=2 width=40) (actual time=2.191..2.197 rows=116 loops=1)
+                Sort Key: q.expires_at, q.id
+                Sort Method: quicksort  Memory: 33kB
+                Buffers: shared hit=6127
+                ->  Unique  (cost=25.41..25.43 rows=2 width=40) (actual time=2.168..2.186 rows=116 loops=1)
+                      Buffers: shared hit=6127
+                      ->  Sort  (cost=25.41..25.42 rows=2 width=40) (actual time=2.168..2.173 rows=116 loops=1)
+                            Sort Key: q.id, q.record_id, q.expires_at
+                            Sort Method: quicksort  Memory: 32kB
+                            Buffers: shared hit=6127
+                            ->  Append  (cost=0.42..25.40 rows=2 width=40) (actual time=0.016..2.151 rows=116 loops=1)
+                                  Buffers: shared hit=6127
+                                  ->  Nested Loop  (cost=0.42..8.47 rows=1 width=40) (actual time=0.015..2.130 rows=116 loops=1)
+                                        Buffers: shared hit=6124
+                                        ->  Function Scan on unnest g  (cost=0.00..0.01 rows=1 width=16) (actual time=0.002..0.002 rows=1 loops=1)
+                                        ->  Limit  (cost=0.42..8.45 rows=1 width=40) (actual time=0.013..2.117 rows=116 loops=1)
+                                              Buffers: shared hit=6124
+                                              ->  Result  (cost=0.42..8.45 rows=1 width=40) (actual time=0.013..2.109 rows=116 loops=1)
+                                                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                    Buffers: shared hit=6124
+                                                    ->  Index Scan using approval_request_waiting on approval_request q  (cost=0.42..8.45 rows=1 width=40) (actual time=0.011..2.097 rows=116 loops=1)
+                                                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (current_group_id = g.id) AND (expires_at > now()))
+                                                          Filter: (share_at <= now())
+                                                          Rows Removed by Filter: 5921
+                                                          Buffers: shared hit=6124
+                                  ->  Result  (cost=0.85..16.92 rows=1 width=40) (actual time=0.012..0.012 rows=0 loops=1)
+                                        One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                        Buffers: shared hit=3
+                                        ->  Nested Loop  (cost=0.85..16.92 rows=1 width=40) (actual time=0.009..0.010 rows=0 loops=1)
+                                              Buffers: shared hit=3
+                                              ->  Limit  (cost=0.41..8.44 rows=1 width=26) (actual time=0.009..0.009 rows=0 loops=1)
+                                                    Buffers: shared hit=3
+                                                    ->  Result  (cost=0.41..8.44 rows=1 width=26) (actual time=0.008..0.009 rows=0 loops=1)
+                                                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                                          Buffers: shared hit=3
+                                                          ->  Index Scan using approval_asked_open on approval_asked a  (cost=0.41..8.44 rows=1 width=26) (actual time=0.007..0.007 rows=0 loops=1)
+                                                                Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid) AND (expires_at > now()))
+                                                                Buffers: shared hit=3
+                                              ->  Index Scan using approval_request_pkey on approval_request q_1  (cost=0.43..8.45 rows=1 width=42) (never executed)
+                                                    Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = a.request_id))
+                                                    Filter: ((current_group_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[])) AND (state = 'pending'::text) AND (a.stage = current_stage))
+  InitPlan 3 (returns $5)
+    ->  Aggregate  (cost=0.04..0.06 rows=1 width=8) (actual time=0.010..0.011 rows=1 loops=1)
+          ->  CTE Scan on cand cand_1  (cost=0.00..0.04 rows=2 width=0) (actual time=0.000..0.005 rows=116 loops=1)
+  ->  Limit  (cost=1.77..68.28 rows=1 width=24) (actual time=2.711..2.713 rows=0 loops=1)
+        Buffers: shared hit=6823
+        ->  Nested Loop Anti Join  (cost=1.77..68.28 rows=1 width=24) (actual time=2.710..2.713 rows=0 loops=1)
+              Buffers: shared hit=6823
+              ->  Nested Loop Anti Join  (cost=1.34..59.80 rows=1 width=16) (actual time=2.710..2.712 rows=0 loops=1)
+                    Buffers: shared hit=6823
+                    ->  Result  (cost=0.49..42.87 rows=1 width=24) (actual time=2.710..2.711 rows=0 loops=1)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          Buffers: shared hit=6823
+                          ->  Nested Loop  (cost=0.49..42.87 rows=1 width=24) (actual time=2.708..2.709 rows=0 loops=1)
+                                Buffers: shared hit=6823
+                                ->  Sort  (cost=0.05..0.06 rows=2 width=40) (actual time=2.220..2.225 rows=116 loops=1)
+                                      Sort Key: cand.expires_at, cand.id
+                                      Sort Method: quicksort  Memory: 32kB
+                                      Buffers: shared hit=6127
+                                      ->  CTE Scan on cand  (cost=0.00..0.04 rows=2 width=40) (actual time=2.192..2.212 rows=116 loops=1)
+                                            Buffers: shared hit=6127
+                                ->  Index Scan using records_pkey on records r  (cost=0.42..21.38 rows=1 width=16) (actual time=0.004..0.004 rows=0 loops=116)
+                                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = cand.record_id))
+                                      Filter: (((entity_definition_id = 'c45a4989-f124-4a2e-31ae-6057bfe31fb6'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR (SubPlan 5))) OR ((entity_definition_id = '96ea203a-363a-1b4e-d228-7db177efef82'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR (SubPlan 7))) OR ((entity_definition_id = '6f28cb3e-1563-0aa5-d471-ea984947e0fb'::uuid) AND (((requester_id IS NOT NULL) AND (requester_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((assignee_id IS NOT NULL) AND (assignee_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR (SubPlan 9))))
+                                      Rows Removed by Filter: 1
+                                      Buffers: shared hit=696
+                                      SubPlan 5
+                                        ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=93)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=186
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=93)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=186
+                                      SubPlan 7
+                                        ->  Result  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=23)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              Buffers: shared hit=46
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_1  (cost=0.28..4.30 rows=1 width=0) (actual time=0.001..0.001 rows=0 loops=23)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                    Heap Fetches: 0
+                                                    Buffers: shared hit=46
+                                      SubPlan 9
+                                        ->  Result  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                              One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = r.tenant_id)
+                                              ->  Index Only Scan using record_shares_pkey on record_shares acl_share_2  (cost=0.28..4.30 rows=1 width=0) (never executed)
+                                                    Index Cond: ((tenant_id = r.tenant_id) AND (record_id = r.id))
+                                                    Filter: (((principal_kind = 'user'::text) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid)) OR ((principal_kind = 'group'::text) AND (principal_id = ANY ('{f12ffd4a-ee97-27d9-d60e-c9f0fdf20d8b}'::uuid[]))))
+                                                    Heap Fetches: 0
+                    ->  Result  (cost=0.85..16.91 rows=2 width=16) (never executed)
+                          One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                          ->  Nested Loop  (cost=0.85..16.91 rows=2 width=16) (never executed)
+                                Join Filter: ((p.id = me.id) OR CASE p.kind WHEN 'integration'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) <> ''::text) AND ((me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail))) WHEN 'external'::text THEN ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail)) ELSE ((lower(btrim(COALESCE(p.email, ''::text))) = ''::text) OR (me.mail = ''::text) OR (lower(btrim(COALESCE(p.email, ''::text))) = me.mail) OR (p.federated_links IS NULL) OR (me.federated_links IS NULL) OR (SubPlan 4)) END)
+                                ->  CTE Scan on me  (cost=0.00..0.02 rows=1 width=80) (never executed)
+                                ->  Nested Loop  (cost=0.84..5.53 rows=3 width=111) (never executed)
+                                      ->  Index Only Scan using approval_excluded_pkey on approval_excluded x  (cost=0.56..4.62 rows=3 width=32) (never executed)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id))
+                                            Heap Fetches: 0
+                                      ->  Index Scan using principals_pkey on principals p  (cost=0.29..0.31 rows=1 width=95) (never executed)
+                                            Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (id = x.principal_id))
+                                SubPlan 4
+                                  ->  Hash Join  (cost=2.25..6.63 rows=3 width=0) (never executed)
+                                        Hash Cond: ((a_1.value ->> 'identityProvider'::text) = (b.value ->> 'identityProvider'::text))
+                                        Join Filter: (((a_1.value ->> 'userId'::text) = (b.value ->> 'userId'::text)) OR (COALESCE((a_1.value ->> 'userId'::text), ''::text) = ''::text) OR (COALESCE((b.value ->> 'userId'::text), ''::text) = ''::text))
+                                        ->  Function Scan on jsonb_array_elements a_1  (cost=0.00..1.00 rows=100 width=32) (never executed)
+                                        ->  Hash  (cost=1.00..1.00 rows=100 width=32) (never executed)
+                                              ->  Function Scan on jsonb_array_elements b  (cost=0.00..1.00 rows=100 width=32) (never executed)
+              ->  Result  (cost=0.43..4.45 rows=1 width=16) (never executed)
+                    One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                    ->  Index Only Scan using approval_decision_pkey on approval_decision d  (cost=0.43..4.45 rows=1 width=16) (never executed)
+                          Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (request_id = cand.id) AND (principal_id = '92bcfc45-b3e5-7231-58fd-ab33efea7dd5'::uuid))
+                          Heap Fetches: 0
+Planning:
+  Buffers: shared hit=11
+Planning Time: 1.015 ms
+Execution Time: 2.822 ms
+
+=== least busy of 50: 10 answers
+SELECT p.id, w.waiting
+  FROM unnest($2::uuid[]) p(id), LATERAL (
+    SELECT count(*) AS waiting FROM (
+      SELECT 1 FROM approval_asked a
+       WHERE a.tenant_id = $1 AND a.principal_id = p.id AND a.ended_at IS NULL AND a.expires_at > now()
+       LIMIT 1000) x) w
+ ORDER BY w.waiting, md5(p.id::text || $3::text)
+ LIMIT 10
+---
+Limit  (cost=225.58..225.61 rows=10 width=56) (actual time=0.942..0.944 rows=10 loops=1)
+  Buffers: shared hit=180
+  ->  Sort  (cost=225.58..225.71 rows=50 width=56) (actual time=0.942..0.943 rows=10 loops=1)
+        Sort Key: (count(*)), (md5(((p.id)::text || '10573b87-3d2f-a5a3-65d5-58a45e328e47'::text)))
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=180
+        ->  Nested Loop  (cost=4.45..224.50 rows=50 width=56) (actual time=0.053..0.929 rows=50 loops=1)
+              Buffers: shared hit=180
+              ->  Function Scan on unnest p  (cost=0.00..0.50 rows=50 width=16) (actual time=0.006..0.019 rows=50 loops=1)
+              ->  Aggregate  (cost=4.45..4.46 rows=1 width=8) (actual time=0.017..0.017 rows=1 loops=50)
+                    Buffers: shared hit=180
+                    ->  Limit  (cost=0.41..4.44 rows=1 width=4) (actual time=0.004..0.015 rows=57 loops=50)
+                          Buffers: shared hit=180
+                          ->  Result  (cost=0.41..4.44 rows=1 width=4) (actual time=0.004..0.011 rows=57 loops=50)
+                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                Buffers: shared hit=180
+                                ->  Index Only Scan using approval_asked_open on approval_asked a  (cost=0.41..4.44 rows=1 width=0) (actual time=0.003..0.007 rows=57 loops=50)
+                                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = p.id) AND (expires_at > now()))
+                                      Heap Fetches: 0
+                                      Buffers: shared hit=180
+Planning Time: 0.099 ms
+Execution Time: 0.975 ms
+
+=== least busy of 500: 10 answers
+SELECT p.id, w.waiting
+  FROM unnest($2::uuid[]) p(id), LATERAL (
+    SELECT count(*) AS waiting FROM (
+      SELECT 1 FROM approval_asked a
+       WHERE a.tenant_id = $1 AND a.principal_id = p.id AND a.ended_at IS NULL AND a.expires_at > now()
+       LIMIT 1000) x) w
+ ORDER BY w.waiting, md5(p.id::text || $3::text)
+ LIMIT 10
+---
+Limit  (cost=2255.81..2255.83 rows=10 width=56) (actual time=3.190..3.192 rows=10 loops=1)
+  Buffers: shared hit=1559
+  ->  Sort  (cost=2255.81..2257.06 rows=500 width=56) (actual time=3.189..3.191 rows=10 loops=1)
+        Sort Key: (count(*)), (md5(((p.id)::text || '10573b87-3d2f-a5a3-65d5-58a45e328e47'::text)))
+        Sort Method: top-N heapsort  Memory: 26kB
+        Buffers: shared hit=1559
+        ->  Nested Loop  (cost=4.45..2245.00 rows=500 width=56) (actual time=0.078..3.089 rows=500 loops=1)
+              Buffers: shared hit=1559
+              ->  Function Scan on unnest p  (cost=0.00..5.00 rows=500 width=16) (actual time=0.025..0.052 rows=500 loops=1)
+              ->  Aggregate  (cost=4.45..4.46 rows=1 width=8) (actual time=0.005..0.005 rows=1 loops=500)
+                    Buffers: shared hit=1559
+                    ->  Limit  (cost=0.41..4.44 rows=1 width=4) (actual time=0.002..0.004 rows=12 loops=500)
+                          Buffers: shared hit=1559
+                          ->  Result  (cost=0.41..4.44 rows=1 width=4) (actual time=0.002..0.004 rows=12 loops=500)
+                                One-Time Filter: ((NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid)
+                                Buffers: shared hit=1559
+                                ->  Index Only Scan using approval_asked_open on approval_asked a  (cost=0.41..4.44 rows=1 width=0) (actual time=0.002..0.002 rows=12 loops=500)
+                                      Index Cond: ((tenant_id = '83f1535f-99ab-0bf4-e9d0-2dfd85d3e3f7'::uuid) AND (principal_id = p.id) AND (expires_at > now()))
+                                      Heap Fetches: 0
+                                      Buffers: shared hit=1559
+Planning Time: 0.099 ms
+Execution Time: 3.222 ms

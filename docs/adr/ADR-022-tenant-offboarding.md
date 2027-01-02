@@ -22,7 +22,7 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 
 > **Amended by [ADR-022-A1](ADR-022-A1-fence-background-jobs-only.md).** D2: the fence covers background jobs only. User requests are refused by the sign-in check, and `nava-offboard` also waits for their older transactions. The fence-overhead spike in "Build order" is dropped.
 
-> **Corrected by [ADR-033-E1](ADR-033-E1-what-the-plan-check-settled.md)** (PROPOSED, 2027-01-01). D2: purge's read policy on `file_objects` gets no state filter.
+> **Corrected by [ADR-033-E1](ADR-033-E1-what-the-plan-check-settled.md)** (ACCEPTED, 2027-01-02). D2: purge's read policy on `file_objects` gets no state filter.
 
 > **Corrected by [ADR-018-E1](ADR-018-E1-organization-search-by-name-and-domain.md)** (ACCEPTED, 2026-12-23). D11: how the Keycloak step finds the tenant's organization. D9: which step deletes the domains and the identity bindings.
 
@@ -33,6 +33,8 @@ deciders: "Solution Architect (author); Technical Architect (round 1 REVISE, re-
 > **Corrected by [ADR-016-E1](ADR-016-E1-a1-delete-the-retired-account.md)** (ACCEPTED, 2026-12-27). D11: the Keycloak step signs in as Keycloak's administrator. The person who runs the job types the password; it isn't stored. The job signs in once before its first delete, and again when that step starts.
 
 > **Amended by [ADR-031](ADR-031-restore-an-administrator.md)** (ACCEPTED, 2027-01-01; not built yet). The table `admin_restore` is exported and deleted with the tenant, without the two references and the operators' addresses in the export.
+
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). The tables `approval_request`, `approval_decision`, `approval_excluded`, `approval_guard`, `approval_asked` and `approval_turn` are exported and deleted with the tenant.
 
 > **Amended by [ADR-033](ADR-033-ticket-attachments.md)** (ACCEPTED, 2027-01-01; not built yet). D4: the export contains the clean files. D9 and D13: the job deletes the tenant's files from the file store, checks the store's versioning and lock settings, and requires an empty listing. D16: three more tables. `reconcile` later deletes files that come back, only if the tenant's row says `deleted`.
 
