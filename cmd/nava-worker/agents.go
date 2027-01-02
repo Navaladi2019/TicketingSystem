@@ -28,14 +28,15 @@ func agentsOn(off []string) (bool, error) {
 	return on, nil
 }
 
-// newAgentHost returns the host of this release. Its gate and tools refuse
-// everything until actions exist, and publish refuses AI steps until S40.
+// newAgentHost returns the host of this release. Its gate and tools (agentTools)
+// refuse everything until actions exist, and publish refuses AI steps until S40.
 func newAgentHost(runs agent.Runs, tel *telemetry.Telemetry) (*adkhost.Host, error) {
 	provider, err := openaicompat.New(tel)
 	if err != nil {
 		return nil, err
 	}
-	return adkhost.New(agent.Turns{Runs: runs, Provider: provider, Tools: agent.RefuseAll{}}, agent.RefuseAll{})
+	gate, tools := agentTools(runs.Pool)
+	return adkhost.New(agent.Turns{Runs: runs, Provider: provider, Tools: tools}, gate)
 }
 
 // maxAgentActivities is how many activities of agents run at once. They share
