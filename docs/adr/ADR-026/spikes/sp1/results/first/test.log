@@ -1,0 +1,220 @@
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, large tenant", still to do: pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl, pair-create-gaps-large-tenant-vs-today.jsonl, pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl, rounds-create-gaps-large-tenant.jsonl, costs-create-gaps-large-tenant.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 19s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 15s
+    records_perf_sp1_integration_test.go:873: create, gaps, large tenant | pair today / 0 handlers, no row: 96 blocks, prep 0.7 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, large tenant | pair today / today: 96 blocks, prep 1.0 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-today.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, large tenant | pair today / 0 handlers, 10 false: 96 blocks, prep 2.1 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl is complete
+Terminated
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, large tenant", still to do: rounds-create-gaps-large-tenant.jsonl, costs-create-gaps-large-tenant.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 16s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 14s
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-0-handlers-no-row.jsonl is there already
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-today.jsonl is there already
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-large-tenant-vs-0-handlers-10-false.jsonl is there already
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 one statement (a) | round 0: 23797 saves, p50 9.7 p95 15.3 p99 18.2 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 one statement (a) | round 0: 21084 saves, p50 11.0 p95 17.1 p99 20.1 ms, prep 0.6 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | today | round 0: 26050 saves, p50 8.8 p95 14.1 p99 16.6 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 each | round 0: 21351 saves, p50 10.8 p95 16.4 p99 19.2 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 outbox row (b) | round 0: 24111 saves, p50 9.6 p95 15.0 p99 17.5 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 each | round 0: 11099 saves, p50 21.2 p95 28.8 p99 32.3 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 each | round 1: 11260 saves, p50 21.0 p95 27.8 p99 30.8 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 one statement (a) | round 1: 19371 saves, p50 12.0 p95 18.4 p99 21.4 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 one statement (a) | round 1: 21996 saves, p50 10.5 p95 16.4 p99 19.2 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 outbox row (b) | round 1: 23506 saves, p50 9.8 p95 15.3 p99 18.0 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | today | round 1: 24601 saves, p50 9.3 p95 14.7 p99 17.7 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 each | round 1: 19044 saves, p50 11.6 p95 19.4 p99 39.1 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 one statement (a) | round 2: 21525 saves, p50 10.7 p95 17.4 p99 21.0 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 each | round 2: 19516 saves, p50 11.9 p95 18.5 p99 22.0 ms, prep 7.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 each | round 2: 10801 saves, p50 21.1 p95 30.4 p99 61.8 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | today | round 2: 22547 saves, p50 9.8 p95 17.5 p99 29.5 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 one statement (a) | round 2: 17580 saves, p50 13.0 p95 21.6 p99 28.1 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 outbox row (b) | round 2: 21619 saves, p50 10.7 p95 17.5 p99 20.9 ms, prep 1.3 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 each | round 3: 19897 saves, p50 11.6 p95 18.3 p99 21.7 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | today | round 3: 23689 saves, p50 9.7 p95 15.8 p99 19.2 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 outbox row (b) | round 3: 21656 saves, p50 10.7 p95 17.2 p99 20.8 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 each | round 3: 11231 saves, p50 21.1 p95 28.8 p99 32.2 ms, prep 1.3 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 one statement (a) | round 3: 20985 saves, p50 11.0 p95 17.3 p99 20.5 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 one statement (a) | round 3: 20912 saves, p50 11.0 p95 17.3 p99 20.7 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 one statement (a) | round 4: 20378 saves, p50 11.3 p95 17.7 p99 20.6 ms, prep 6.3 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | today | round 4: 26731 saves, p50 8.6 p95 13.7 p99 16.1 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 10 each | round 4: 12144 saves, p50 19.4 p95 25.6 p99 28.1 ms, prep 1.4 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 each | round 4: 22287 saves, p50 10.3 p95 15.7 p99 19.5 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 outbox row (b) | round 4: 24581 saves, p50 9.3 p95 15.3 p99 18.4 ms, prep 1.6 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, large tenant | 1 one statement (a) | round 4: 22561 saves, p50 10.2 p95 16.3 p99 19.4 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:876: rounds-create-gaps-large-tenant.jsonl is complete
+    records_perf_sp1_integration_test.go:892: costs-create-gaps-large-tenant.jsonl is complete
+--- PASS: TestSP1 (1194.99s)
+PASS
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, small tenants", still to do: pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl, pair-create-gaps-small-tenants-vs-today.jsonl, pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl, rounds-create-gaps-small-tenants.jsonl, costs-create-gaps-small-tenants.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 18s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 15s
+    records_perf_sp1_integration_test.go:873: create, gaps, small tenants | pair today / 0 handlers, no row: 96 blocks, prep 0.9 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, small tenants | pair today / today: 96 blocks, prep 1.0 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-today.jsonl is complete
+    records_perf_sp1_integration_test.go:873: create, gaps, small tenants | pair today / 0 handlers, 10 false: 96 blocks, prep 1.4 s []
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl is complete
+Terminated
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, small tenants", still to do: rounds-create-gaps-small-tenants.jsonl, costs-create-gaps-small-tenants.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 17s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 13s
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-0-handlers-no-row.jsonl is there already
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-today.jsonl is there already
+    records_perf_sp1_integration_test.go:869: pair-create-gaps-small-tenants-vs-0-handlers-10-false.jsonl is there already
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 one statement (a) | round 0: 18813 saves, p50 12.3 p95 19.8 p99 23.4 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | today | round 0: 23265 saves, p50 9.8 p95 16.2 p99 19.6 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 one statement (a) | round 0: 20066 saves, p50 11.5 p95 18.5 p99 22.2 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 each | round 0: 10937 saves, p50 21.5 p95 30.4 p99 35.3 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 each | round 0: 4833 saves, p50 24.0 p95 93.4 p99 98.3 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 one statement (a) | round 1: 5499 saves, p50 15.3 p95 91.6 p99 96.3 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | today | round 1: 6688 saves, p50 11.3 p95 87.9 p99 92.0 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 one statement (a) | round 1: 4818 saves, p50 35.9 p95 94.6 p99 101.8 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 each | round 1: 2832 saves, p50 94.8 p95 109.1 p99 185.0 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 each | round 1: 4946 saves, p50 19.6 p95 93.5 p99 98.6 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 each | round 2: 3007 saves, p50 93.5 p95 105.4 p99 178.3 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 one statement (a) | round 2: 5521 saves, p50 15.2 p95 91.6 p99 97.3 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 each | round 2: 5381 saves, p50 15.4 p95 91.2 p99 95.2 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 one statement (a) | round 2: 4971 saves, p50 20.7 p95 93.3 p99 98.9 ms, prep 2.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | today | round 2: 5612 saves, p50 17.1 p95 91.2 p99 99.1 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 each | round 3: 2799 saves, p50 95.5 p95 108.8 p99 183.5 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 one statement (a) | round 3: 4595 saves, p50 78.7 p95 95.5 p99 103.6 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 each | round 3: 4992 saves, p50 18.7 p95 92.8 p99 97.3 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | today | round 3: 5961 saves, p50 13.4 p95 90.2 p99 95.2 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 one statement (a) | round 3: 5554 saves, p50 15.1 p95 90.8 p99 95.7 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 one statement (a) | round 4: 4515 saves, p50 81.1 p95 95.8 p99 101.1 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 one statement (a) | round 4: 5272 saves, p50 17.3 p95 92.2 p99 97.3 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 10 each | round 4: 2838 saves, p50 94.8 p95 112.4 p99 187.3 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | today | round 4: 6234 saves, p50 12.4 p95 89.1 p99 93.5 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants | 1 each | round 4: 5165 saves, p50 18.0 p95 92.4 p99 97.5 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:876: rounds-create-gaps-small-tenants.jsonl is complete
+    records_perf_sp1_integration_test.go:892: costs-create-gaps-small-tenants.jsonl is complete
+--- PASS: TestSP1 (1013.28s)
+PASS
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gaps, small tenants", still to do: rounds-create-gaps-small-tenants-3-and-5-handlers.jsonl, costs-create-gaps-small-tenants-3-and-5-handlers.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 18s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 15s
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 one statement (a) | round 0: 5446 saves, p50 15.3 p95 91.1 p99 95.8 ms, prep 1.4 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | today | round 0: 6497 saves, p50 11.4 p95 88.2 p99 92.3 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 one statement (a) | round 0: 5240 saves, p50 16.9 p95 92.5 p99 98.1 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 each | round 0: 3459 saves, p50 89.4 p95 102.6 p99 174.9 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 each | round 0: 4060 saves, p50 84.0 p95 98.4 p99 115.7 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 one statement (a) | round 1: 5130 saves, p50 25.1 p95 92.8 p99 98.4 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | today | round 1: 6358 saves, p50 12.0 p95 88.9 p99 93.1 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 one statement (a) | round 1: 5169 saves, p50 17.2 p95 92.7 p99 97.9 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 each | round 1: 3721 saves, p50 87.9 p95 99.2 p99 104.6 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 each | round 1: 4062 saves, p50 85.7 p95 97.2 p99 105.1 ms, prep 1.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 each | round 2: 3530 saves, p50 89.6 p95 100.5 p99 106.7 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 one statement (a) | round 2: 5169 saves, p50 17.3 p95 92.5 p99 97.4 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 each | round 2: 4228 saves, p50 84.7 p95 96.6 p99 101.2 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 one statement (a) | round 2: 5379 saves, p50 16.1 p95 91.4 p99 95.8 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | today | round 2: 6127 saves, p50 12.7 p95 89.5 p99 94.2 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 each | round 3: 3760 saves, p50 87.6 p95 99.2 p99 104.9 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 one statement (a) | round 3: 5233 saves, p50 22.2 p95 92.1 p99 97.9 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 each | round 3: 4182 saves, p50 84.3 p95 96.6 p99 107.1 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | today | round 3: 6603 saves, p50 11.3 p95 88.3 p99 93.1 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 one statement (a) | round 3: 5253 saves, p50 17.6 p95 91.8 p99 98.0 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 one statement (a) | round 4: 5213 saves, p50 17.2 p95 92.9 p99 97.9 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 one statement (a) | round 4: 5338 saves, p50 16.8 p95 91.7 p99 97.8 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 5 each | round 4: 3574 saves, p50 89.2 p95 100.2 p99 105.1 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | today | round 4: 6366 saves, p50 11.7 p95 88.8 p99 93.2 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gaps, small tenants, 3 and 5 handlers | 3 each | round 4: 4168 saves, p50 84.9 p95 96.2 p99 100.9 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:876: rounds-create-gaps-small-tenants-3-and-5-handlers.jsonl is complete
+    records_perf_sp1_integration_test.go:892: costs-create-gaps-small-tenants-3-and-5-handlers.jsonl is complete
+--- PASS: TestSP1 (971.85s)
+PASS
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:836: sp1: table "create, gapless, large tenant", still to do: rounds-create-gapless-large-tenant.jsonl, costs-create-gapless-large-tenant.jsonl
+    records_perf_sp1_integration_test.go:838: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:838: perf: seeded in 19s
+    records_perf_sp1_integration_test.go:838: sp1: background rows in 15s
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | today | round 0: 4595 saves, p50 18.8 p95 116.5 p99 201.2 ms, prep 1.3 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 one statement (a) | round 0: 3805 saves, p50 75.6 p95 188.9 p99 287.3 ms, prep 0.5 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, no row | round 0: 4513 saves, p50 19.6 p95 120.7 p99 201.5 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, 10 false | round 0: 4310 saves, p50 45.3 p95 140.1 p99 203.3 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 each | round 0: 3499 saves, p50 77.7 p95 201.3 p99 305.1 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 outbox row (b) | round 0: 4281 saves, p50 32.7 p95 177.0 p99 201.4 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 one statement (a) | round 0: 4088 saves, p50 73.9 p95 183.3 p99 213.8 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 each | round 0: 1509 saves, p50 99.7 p95 494.8 p99 793.5 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 one statement (a) | round 1: 3514 saves, p50 77.5 p95 195.8 p99 294.0 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 outbox row (b) | round 1: 3878 saves, p50 75.8 p95 186.3 p99 283.2 ms, prep 2.2 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, no row | round 1: 4158 saves, p50 58.1 p95 177.0 p99 208.8 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | today | round 1: 4231 saves, p50 73.9 p95 178.3 p99 207.9 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 one statement (a) | round 1: 3868 saves, p50 76.3 p95 186.5 p99 276.8 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, 10 false | round 1: 4312 saves, p50 72.8 p95 128.5 p99 202.2 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 each | round 1: 3118 saves, p50 80.5 p95 208.9 p99 381.7 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 each | round 1: 1564 saves, p50 97.2 p95 491.1 p99 797.4 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 one statement (a) | round 2: 3949 saves, p50 76.7 p95 183.5 p99 212.4 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 each | round 2: 3637 saves, p50 77.1 p95 197.0 p99 296.4 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | today | round 2: 4515 saves, p50 19.5 p95 117.4 p99 201.8 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, no row | round 2: 4535 saves, p50 25.2 p95 119.5 p99 203.3 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 each | round 2: 1694 saves, p50 93.7 p95 481.2 p99 711.7 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 outbox row (b) | round 2: 4333 saves, p50 24.9 p95 177.1 p99 202.9 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, 10 false | round 2: 4464 saves, p50 20.5 p95 136.4 p99 202.2 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 one statement (a) | round 2: 3591 saves, p50 74.9 p95 192.9 p99 290.9 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, 10 false | round 3: 4330 saves, p50 27.0 p95 171.6 p99 205.3 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 one statement (a) | round 3: 3864 saves, p50 75.6 p95 186.3 p99 272.9 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 outbox row (b) | round 3: 4015 saves, p50 75.9 p95 184.0 p99 208.4 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 each | round 3: 3349 saves, p50 78.6 p95 200.6 p99 311.9 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 one statement (a) | round 3: 3567 saves, p50 76.8 p95 193.0 p99 292.8 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | today | round 3: 4541 saves, p50 19.7 p95 117.5 p99 202.0 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 each | round 3: 1714 saves, p50 94.5 p95 423.1 p99 711.1 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, no row | round 3: 4618 saves, p50 19.0 p95 113.6 p99 202.5 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, no row | round 4: 4612 saves, p50 19.2 p95 114.6 p99 200.6 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 one statement (a) | round 4: 3718 saves, p50 72.1 p95 190.4 p99 288.3 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 each | round 4: 3648 saves, p50 78.0 p95 196.4 p99 295.2 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 0 handlers, 10 false | round 4: 4639 saves, p50 18.2 p95 112.5 p99 199.9 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 outbox row (b) | round 4: 4831 saves, p50 16.1 p95 113.1 p99 196.6 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 1 one statement (a) | round 4: 4291 saves, p50 26.3 p95 178.6 p99 205.3 ms, prep 0.7 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | 10 each | round 4: 1662 saves, p50 94.8 p95 441.8 p99 693.4 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:887: create, gapless, large tenant | today | round 4: 5138 saves, p50 14.4 p95 105.9 p99 193.6 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:876: rounds-create-gapless-large-tenant.jsonl is complete
+    records_perf_sp1_integration_test.go:892: costs-create-gapless-large-tenant.jsonl is complete
+--- PASS: TestSP1 (1525.85s)
+PASS
+=== RUN   TestSP1
+    records_perf_sp1_integration_test.go:819: sp1: table "create, gaps, large tenant", still to do: rounds-create-gaps-large-tenant-3-and-5-handlers.jsonl, costs-create-gaps-large-tenant-3-and-5-handlers.jsonl
+    records_perf_sp1_integration_test.go:821: perf: 400 tenants, types and ACLs created through the API
+    records_perf_sp1_integration_test.go:821: perf: seeded in 19s
+    records_perf_sp1_integration_test.go:821: sp1: background rows in 16s
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 one statement (a) | round 0: 19345 saves, p50 11.9 p95 18.9 p99 23.5 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | today | round 0: 24290 saves, p50 9.4 p95 15.5 p99 18.5 ms, prep 1.4 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 one statement (a) | round 0: 18127 saves, p50 11.9 p95 20.8 p99 46.0 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 each | round 0: 14397 saves, p50 16.2 p95 23.9 p99 28.2 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 each | round 0: 15359 saves, p50 14.3 p95 22.9 p99 51.6 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 one statement (a) | round 1: 20555 saves, p50 11.2 p95 18.3 p99 22.2 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | today | round 1: 22382 saves, p50 10.3 p95 16.8 p99 20.3 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 one statement (a) | round 1: 19347 saves, p50 11.9 p95 19.3 p99 23.2 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 each | round 1: 14616 saves, p50 16.0 p95 23.2 p99 26.8 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 each | round 1: 16949 saves, p50 13.8 p95 20.4 p99 23.6 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 each | round 2: 15750 saves, p50 14.9 p95 21.6 p99 24.9 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 one statement (a) | round 2: 22574 saves, p50 10.2 p95 16.1 p99 19.1 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 each | round 2: 18189 saves, p50 12.9 p95 19.0 p99 21.9 ms, prep 0.8 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 one statement (a) | round 2: 21963 saves, p50 10.5 p95 16.4 p99 19.3 ms, prep 2.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | today | round 2: 24746 saves, p50 9.1 p95 15.2 p99 20.4 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 each | round 3: 15864 saves, p50 14.8 p95 21.6 p99 25.3 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 one statement (a) | round 3: 20636 saves, p50 11.2 p95 17.8 p99 21.0 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 each | round 3: 17234 saves, p50 13.5 p95 19.8 p99 22.7 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | today | round 3: 25420 saves, p50 9.0 p95 14.6 p99 17.6 ms, prep 1.2 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 one statement (a) | round 3: 21866 saves, p50 10.5 p95 16.7 p99 19.9 ms, prep 0.9 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 one statement (a) | round 4: 20691 saves, p50 11.2 p95 17.8 p99 21.2 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 one statement (a) | round 4: 21035 saves, p50 11.0 p95 17.5 p99 20.8 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 5 each | round 4: 14778 saves, p50 15.9 p95 22.8 p99 26.1 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | today | round 4: 23028 saves, p50 10.0 p95 15.9 p99 19.2 ms, prep 1.0 s []
+    records_perf_sp1_integration_test.go:870: create, gaps, large tenant, 3 and 5 handlers | 3 each | round 4: 16491 saves, p50 14.2 p95 20.9 p99 24.2 ms, prep 1.1 s []
+    records_perf_sp1_integration_test.go:859: rounds-create-gaps-large-tenant-3-and-5-handlers.jsonl is complete
+    records_perf_sp1_integration_test.go:875: costs-create-gaps-large-tenant-3-and-5-handlers.jsonl is complete
+--- PASS: TestSP1 (959.95s)
+PASS
