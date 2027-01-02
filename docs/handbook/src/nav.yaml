@@ -530,6 +530,8 @@
         children:
           - page: adr/adr-026-e1.md
             label: "E1: the engine's limits after the measurement"
+          - page: adr/adr-026-e2.md
+            label: "E2: three app handlers, one statement"
       - page: adr/adr-027.md
         label: "ADR-027 Encrypted connections and the outage alert"
       - page: adr/adr-028.md

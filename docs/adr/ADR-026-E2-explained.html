@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADR-026-E2 explained: how many app functions may react to one ticket</title>
+<style>
+:root{--fg:#1f2328;--muted:#59636e;--bd:#d1d9e0;--bg:#fff;--soft:#f6f8fa;--acc:#0969da;--warn:#9a6700;--warnbg:#fff8c5;--bad:#cf222e;--good:#1a7f37;--goodbg:#dafbe1}
+@media (prefers-color-scheme:dark){:root{--fg:#e6edf3;--muted:#9198a1;--bd:#3d444d;--bg:#0d1117;--soft:#151b23;--acc:#4493f8;--warn:#d29922;--warnbg:#2b2111;--bad:#f85149;--good:#3fb950;--goodbg:#12261a}}
+*{box-sizing:border-box}
+a{color:var(--acc)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+main{max-width:900px;margin:0 auto;padding:32px 28px 90px}
+.pill{display:inline-block;font-weight:700;font-size:12px;letter-spacing:.06em;padding:4px 10px;border-radius:999px;background:var(--goodbg);color:var(--good);border:1px solid var(--good)}
+.pill.prop{background:var(--warnbg);color:var(--warn);border-color:var(--warn)}
+.src{color:var(--muted);font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0 20px;display:block;overflow-x:auto}
+th,td{border:1px solid var(--bd);padding:6px 10px;vertical-align:top;text-align:left}
+th{background:var(--soft)}
+h1{font-size:28px;border-bottom:1px solid var(--bd);padding-bottom:8px}
+h2{font-size:22px;border-bottom:1px solid var(--bd);padding-bottom:6px;margin-top:40px}
+code{font:13px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
+blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid var(--acc);background:var(--soft)}
+.bad{color:var(--bad);font-weight:600}.good{color:var(--good);font-weight:600}.warn{color:var(--warn);font-weight:600}
+figure{margin:16px 0;padding:12px;background:#fff;border:1px solid var(--bd);border-radius:8px;overflow-x:auto}
+figure svg{width:100%;min-width:620px;height:auto;display:block}
+figcaption{color:#59636e;font-size:13px;margin-top:8px;text-align:center}
+</style>
+</head><body><main>
+<span class="pill" id="status">ACCEPTED · 2027-01-01</span> <span class="src">Decision record ADR-026-E2, a correction · issue TICK-1748 · corrects <a href="ADR-026-explained.html">ADR-026, the design of customers' apps</a> · if this page and the erratum disagree, the erratum wins</span>
+<h1>How many app functions may react to one ticket</h1>
+<blockquote><strong>The decision.</strong> At most three functions of customers' programs can react when a ticket of one kind is created, and at most three when it is changed. We had planned ten for each kind. All the follow-up work of one save is written to the database in one go.</blockquote>
+
+<h2>1. In plain words</h2>
+<table>
+<tr><th>Question</th><th>Answer</th></tr>
+<tr><td><strong>Goal</strong></td><td>Customers will be able to add small programs of their own, called <em>apps</em>. An app has one or more functions, and each can react when a ticket is created or changed. Saving a ticket must stay fast, however many apps a customer has.</td></tr>
+<tr><td><strong>Today</strong></td><td>Apps are designed but not built. The design allowed ten functions for each kind of ticket, for example "incident". That was a guess. Once apps exist, each save will look up which functions should react and note down that they have to run. They run afterwards, in the background. The person who saves waits only for the looking up and noting down.</td></tr>
+<tr><td><strong>What's new</strong></td><td>We measured the wait. If we note down each function's work separately, three functions add 4.5 thousandths of a second. If we note down everything in one go, they add 1.6. Saving may take 50, and in our tightest case it already takes 47.2, so 2.8 are left. So we write everything in one go and start with a limit of three.</td></tr>
+<tr><td><strong>Who is affected</strong></td><td><strong>Administrators</strong> who install or update an app, or switch one on again, get a message if it would bring a fourth function for the same kind of ticket and the same event. They can switch off another app to make room. Apps that are switched off don't count. <strong>People who write apps</strong> can put several reactions into one function. <strong>People working on tickets</strong> never see the limit: a save is never refused because of it.</td></tr>
+<tr><td><strong>Risks</strong></td><td>Three may be too few for a customer with many apps. We can raise the limit later, because apps that fit today still fit then; lowering it would break apps in use. And we measured on a rented test machine and mainly for a customer with 400,000 tickets, so for some cases three is an assumption.</td></tr>
+<tr><td><strong>How we'll know it worked</strong></td><td>Automatic tests try to add a fourth function in every possible way, and each try must be refused without changing anything. Before the first app reacts to a ticket, we measure once more: three functions that look at a ticket but don't react may add at most 1 thousandth of a second.</td></tr>
+</table>
+
+<h2>2. What a save costs</h2>
+<figure>
+<svg viewBox="0 0 780 372" role="img" aria-label="Extra time per save in thousandths of a second. Written separately: 3.2 for one function, 4.5 for three, 6.7 for five, 13.0 for ten. Written in one go: 1.6, 1.6, 2.2 and 2.75. 2.8 are left in the tightest case.">
+<g font-family="Segoe UI,Arial,sans-serif" font-size="13" fill="#1f2328">
+<rect x="150" y="10" width="14" height="14" fill="#0969da"/><text x="170" y="22">Written in one go (chosen)</text>
+<rect x="360" y="10" width="14" height="14" fill="#afb8c1"/><text x="380" y="22">Written separately</text>
+<g text-anchor="end"><text x="140" y="78">1 function</text><text x="140" y="146" font-weight="700">3 functions</text><text x="140" y="214">5 functions</text><text x="140" y="282">10 functions</text></g>
+<g fill="#0969da"><rect x="150" y="50" width="63" height="22"/><rect x="150" y="118" width="63" height="22"/><rect x="150" y="186" width="89" height="22"/><rect x="150" y="254" width="110" height="22"/></g>
+<g fill="#afb8c1"><rect x="150" y="74" width="126" height="22"/><rect x="150" y="142" width="182" height="22"/><rect x="150" y="210" width="267" height="22"/><rect x="150" y="278" width="522" height="22"/></g>
+<path d="M262,40 V312" stroke="#cf222e" stroke-width="2" stroke-dasharray="5 4"/>
+<text x="270" y="66">1.6</text><text x="284" y="90">3.2</text>
+<text x="270" y="134">1.6</text><text x="340" y="158">4.5</text>
+<text x="270" y="202">2.2</text><text x="425" y="226">6.7</text>
+<text x="270" y="270">2.75</text><text x="680" y="294">13.0</text>
+<text x="262" y="330" text-anchor="middle" fill="#cf222e">2.8 left in the tightest case</text>
+<text x="400" y="358" text-anchor="middle" fill="#59636e">extra thousandths of a second per new ticket, for 95 of 100 saves</text>
+</g></svg>
+<figcaption>Large customer, test machine. With five and ten functions, the blue bars are too close to the red line: two equal runs already differed by up to 1.2 thousandths for three and five functions, and 2.3 for one and ten. The figures for one and ten were measured first, before we logged whether other users of the same computer slowed our machine.</figcaption>
+</figure>
+
+<h2>3. The decision</h2>
+<p>An <em>event</em> is either "a ticket was created" or "a ticket was changed". Times are in milliseconds (ms), thousandths of a second.</p>
+<table>
+<tr><th>What</th><th>Planned</th><th>Now</th></tr>
+<tr><td>Functions that may react</td><td>10 for each kind of ticket</td><td><strong>3 for each kind of ticket and event,</strong> over all apps of the customer</td></tr>
+<tr><td>Which ones count</td><td>Not said</td><td>Those of apps that are switched on, also if their condition ("only for network problems", say) rarely fits, because every save must check it</td></tr>
+<tr><td>When we check</td><td>Not said</td><td>When an app is installed, updated or switched on again. Never when a ticket is saved, and never when a new kind of ticket is created: an app that was made for it starts to react only after its next update, or after it is switched off and on</td></tr>
+<tr><td>How the follow-up work is written</td><td>Not said</td><td><strong>In one go,</strong> together with the ticket. If the save fails, nothing is left behind</td></tr>
+<tr><td>A save that starts no function</td><td>At most 1 ms slower, not measured</td><td>The 1 ms stays. It is <span class="warn">still open</span></td></tr>
+</table>
+
+<h2>4. Options considered</h2>
+<table>
+<tr><th>Option</th><th>Result</th></tr>
+<tr><td>Three functions, written in one go</td><td><span class="good">Chosen</span></td></tr>
+<tr><td>Keep ten, or allow five</td><td><span class="bad">Rejected for now.</span> Too close to what is left. We can raise the limit after a measurement on our reference machine, the one that our speed targets are based on.</td></tr>
+<tr><td>Save the ticket first and look for matching functions afterwards</td><td><span class="bad">Rejected.</span> It saves about half a millisecond, which is less than the measurement varies. But an app installed or removed in between would change what happens to the ticket.</td></tr>
+<tr><td>Count apps that are switched off, too</td><td><span class="bad">Rejected.</span> They cost nothing when a ticket is saved. An unused app would block another one until somebody uninstalls it and loses its stored data.</td></tr>
+<tr><td>Allow 2 ms instead of 1 when no function starts</td><td><span class="bad">Rejected.</span> We don't loosen a target because one measurement missed it.</td></tr>
+</table>
+
+<h2>5. How it ships, and what we accept</h2>
+<p>Nothing has to be converted, because apps aren't built yet. Two planned tasks use the new rules: installing apps (TICK-1753) and saving tickets (TICK-1758). There is no new vendor and no extra cost.</p>
+<table>
+<tr><th>We accept</th><th>We look again when</th></tr>
+<tr><td>Three isn't measured for customers with few tickets (1,000 in our test), on our reference machine, or for ticket kinds whose numbers may not skip a value. Saves of such a kind wait for each other, so a slow one holds up the next</td><td>We want to raise the limit, or saving tickets with apps gets slower than 50 ms</td></tr>
+<tr><td>A customer may need more than three, or must switch off one app to switch on another</td><td>The first customer reaches the limit. Then we measure five</td></tr>
+</table>
+
+<h2>6. Evidence</h2>
+<table>
+<tr><th>Claim</th><th>How it was checked</th><th>Result</th></tr>
+<tr><td>Three functions fit into what is left</td><td>Four rounds of 30 seconds, large customer; others took at most 1.6% of our machine's processor time</td><td><span class="good">Yes</span>, 1.58 of 2.8 ms. That leaves 1.22, and equal runs differed by up to 1.19, so it is only just clear</td></tr>
+<tr><td>Writing in one go is faster</td><td>Compared with 1, 3, 5 and 10 functions</td><td><span class="good">Yes</span>, each time</td></tr>
+<tr><td>It writes the same work, and never twice</td><td>Tests that count what was written, also after a failed save and with work that was already noted down</td><td><span class="good">Yes</span></td></tr>
+<tr><td>A save that starts no function is at most 1 ms slower</td><td>Pairs of runs, with no function and with ten whose condition didn't fit</td><td><span class="warn">Open.</span> With no function: yes for small customers, unclear for a large one. With ten, which are no longer allowed: 1.46 ms for small customers, so no. The cause: every save read all ten conditions from text again. Now each is read once and kept, but we have no valid measurement of that yet</td></tr>
+<tr><td>Ticket kinds whose numbers may not skip a value</td><td>We counted the trips to the database, which don't increase</td><td><span class="warn">No valid time,</span> because our machine was slowed down in both tries</td></tr>
+</table>
+<p class="src">Normative text: <code>docs/adr/ADR-026-E2-three-handlers-one-statement.md</code>. Measurement: <code>docs/adr/ADR-026/spikes/sp1/</code>.</p>
+</main></body></html>
