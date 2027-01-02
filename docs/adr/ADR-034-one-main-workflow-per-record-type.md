@@ -25,7 +25,7 @@ deciders: "Solution Architect (author); Security & Multi-Tenancy Reviewer, UX De
 **Codes used below**
 - **Box** = a state. **Arrow** = an allowed move from one state to another. **Record type** = a kind of ticket. **Drawing** = the picture of its boxes and arrows.
 - **Type version** = the published description of a record type: fields, states and arrows. **Access rules** = who may read and write a ticket ([ADR-010](ADR-010-composable-access-rules.md)). **Actions document** = one JSON document per record type with its named actions (buttons that change a ticket in a set way), its routing rules (which team gets a ticket) and, with ADR-032, its approval rules ([ADR-019-A3](ADR-019-A3-actions-on-the-record-type.md)).
-- **Pipeline** = `internal/records/pipeline`, the one piece of code that saves tickets. **Gate** = [ADR-032's](https://github.com/Navaladi2019/TicketingSystem/pull/1675) check in it that a move into a state has the approval it needs; accepted, not built yet. **Trigger** = PostgreSQL code that runs on a change. **Start event** = what starts a workflow. **Arrival** = a ticket enters a state. **Builder** = our screen for making workflows ([ADR-024](ADR-024-workflow-builder-and-run-view.md)).
+- **Pipeline** = `internal/records/pipeline`, the one piece of code that saves tickets. **Gate** = [ADR-032's](ADR-032-approvals-on-tickets.md) check in it that a move into a state has the approval it needs; accepted, not built yet. **Trigger** = PostgreSQL code that runs on a change. **Start event** = what starts a workflow. **Arrival** = a ticket enters a state. **Builder** = our screen for making workflows ([ADR-024](ADR-024-workflow-builder-and-run-view.md)).
 - **`move_guard`** = the new table with the arrow rules in force. **Limited arrow** = one that only listed teams or workflows may take. **Proof** = a number the save stores to show the database that it checked the rule.
 - **Run** = one execution of a workflow. **Chain** = a change and everything that workflows do because of it. **Host application** = another company's page that shows our tickets with our script. **Old process** = an API or worker process from before this change, for example after a rollback. **Installed app** = a program of another company that a tenant connects to us. **AI acting alone** = an AI step whose change no person accepted.
 - **Part 1, 2, 3** = what ships in which order ("Order", below). **The check** = the preview before publishing (`dry_run`), which lists changes and warnings.
@@ -116,7 +116,7 @@ flowchart TB
 
 **The first version is parts 1 and 2.** Part 1 can ship alone.
 
-**Condition on ADR-032 (CTO).** Part 2 isn't planned or built until ADR-032 is accepted. That happened on 2027-01-01; its PR #1675 isn't merged yet. I compared its accepted text with this one: the gate and the one rule per state are as we assumed, so no amendment is needed. If either changes later, this ADR is amended first. The RFC's assumptions A1 to A4 say what we rely on.
+**Condition on ADR-032 (CTO).** Part 2 isn't planned or built until ADR-032 is accepted. That happened on 2027-01-01 (PR #1675). I compared its accepted text with this one: the gate and the one rule per state are as we assumed, so no amendment is needed. If either changes later, this ADR is amended first. The RFC's assumptions A1 to A4 say what we rely on.
 
 ## Consequences
 

@@ -1,0 +1,23 @@
+least_busy, 1 per request, lock false, 50 requests from 10 sessions: number of failed transactions: 0 (0.000%)
+asks per person: 11 6 6 6 5 4 4 3 3 2
+least_busy, 1 per request, lock true, 50 requests from 10 sessions: number of failed transactions: 0 (0.000%)
+asks per person: 5 5 5 5 5 5 5 5 5 5
+least_busy, 2 per request, lock true, 50 requests from 10 sessions: number of failed transactions: 0 (0.000%)
+asks per person: 10 10 10 10 10 10 10 10 10 10
+take_turns, 1 per request, lock false, 50 requests from 10 sessions: number of failed transactions: 0 (0.000%)
+asks per person: 10 10 10 10 10 0 0 0 0 0
+take_turns, 1 per request, lock true, 50 requests from 10 sessions: number of failed transactions: 0 (0.000%)
+asks per person: 5 5 5 5 5 5 5 5 5 5
+asks and decisions together, 500 transactions: number of failed transactions: 0 (0.000%), 0 deadlocks
+psql:list.sql:2: NOTICE:  truncate cascades to table "approval_asked"
+1 nobody picked | 2 me | 3 a colleague | 4 a colleague, shared since an hour | 5 me, expired | 6 me, replaced
+to_decide, p1:
+00000000-0000-0000-0000-000000000004|4|2027-01-03 09:52:00.506128+00
+00000000-0000-0000-0000-000000000002|2|2027-01-05 09:52:00.506128+00
+00000000-0000-0000-0000-000000000001|1|2027-01-06 09:52:00.506128+00
+to_decide, p1 after leaving the team:
+my_teams, p1:
+4
+3
+2
+1

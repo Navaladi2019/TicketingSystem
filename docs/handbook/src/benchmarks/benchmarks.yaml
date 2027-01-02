@@ -643,7 +643,7 @@ rows:
     note: "SP-1 measures it. Today, without apps, a small tenant is at 47.2 ms"
   - group: "Apps platform (ADR-026)"
     budget: "Ticket create that starts no app handler"
-    budgets_md: "Ticket create with 0 matching handlers"
+    budgets_md: "Ticket create with 0 matching handlers (at most 3 per type and event)"
     threshold: "Within 1 ms of today"
     host: "Not measured"
     verdict: "no result yet"

@@ -545,6 +545,8 @@
             label: "E1: keys, shared texts and the sending cap"
       - page: adr/adr-031.md
         label: "ADR-031 Giving a customer an administrator again"
+      - page: adr/adr-032.md
+        label: "ADR-032 Approvals on tickets"
       - page: adr/adr-033.md
         label: "ADR-033 Files on tickets"
       - page: adr/adr-034.md

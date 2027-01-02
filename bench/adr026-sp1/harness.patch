@@ -1,0 +1,1260 @@
+diff --git a/internal/server/records_fieldindex_e48_perf_integration_test.go b/internal/server/records_fieldindex_e48_perf_integration_test.go
+index e2863fe4..04795304 100644
+--- a/internal/server/records_fieldindex_e48_perf_integration_test.go
++++ b/internal/server/records_fieldindex_e48_perf_integration_test.go
+@@ -118,7 +118,7 @@ func (e *fiEnv) e48BroadAgents(t *testing.T) {
+ 			e.large.id, e.largeDef, p.PrincipalID, p.Groups).Scan(&n); err != nil {
+ 			t.Fatal(err)
+ 		}
+-		e.w("  - %s: %d groups, %d records (%.1f%%)", tok, len(p.Groups)-1, n, 100*float64(n)/perfLargeRecords)
++		e.w("  - %s: %d groups, %d records (%.1f%%)", tok, len(p.Groups)-1, n, 100*float64(n)/float64(perfLargeRecords))
+ 	}
+ }
+ 
+diff --git a/internal/server/records_perf_integration_test.go b/internal/server/records_perf_integration_test.go
+index d825da22..5c603e36 100644
+--- a/internal/server/records_perf_integration_test.go
++++ b/internal/server/records_perf_integration_test.go
+@@ -94,15 +94,19 @@ const (
+ 	perfGetTargetMS  = 50.0
+ 	// The D-3-9 trigger: create p95 > 50 ms revisits record numbering.
+ 	perfCreateTargetMS = 50.0
+-	perfSmallTenants   = 399
+-	perfLargeRecords   = 400000
+-	perfLargeUsers     = 5000
+ 	perfSmallUsers     = 20
+ 	perfGroups         = 50
+ 	perfLargeActors    = 200
+ 	perfPage20Actors   = 20
+ )
+ 
++// The seed's size. SP-1's small check shrinks it; the defaults are P3-36's.
++var ( //nolint:gochecknoglobals // read once from the environment
++	perfSmallTenants = perfEnvInt("NAVA_PERF_SMALL_TENANTS", 399)
++	perfLargeRecords = perfEnvInt("NAVA_PERF_LARGE_RECORDS", 400000)
++	perfLargeUsers   = perfEnvInt("NAVA_PERF_LARGE_USERS", 5000)
++)
++
+ // perfSchema is P3-01's record shape as an entity type: the fixed columns of
+ // the PLAN-003 cut plus about 1 KB of data.
+ const perfSchema = `{
+diff --git a/internal/server/records_perf_sp1_integration_test.go b/internal/server/records_perf_sp1_integration_test.go
+new file mode 100644
+index 00000000..3993b3aa
+--- /dev/null
++++ b/internal/server/records_perf_sp1_integration_test.go
+@@ -0,0 +1,1214 @@
++//go:build integration && perf
++
++// SP-1 of ADR-026 (TICK-1748): what apps add to saving a ticket. Throwaway.
++// Method and commands: bench/adr026-sp1/README.md.
++//
++// TestSP1Correct checks the three insert shapes on a small seed. TestSP1 runs
++// the first table that isn't complete in NAVA_SP1_OUT, and run.sh calls it until
++// none is left. It needs a CPU slot, unless NAVA_SP1_DRY=1: then every state gets
++// a few saves and one short round whose latencies are dropped, and every pair a
++// few short blocks, marked as a trial.
++
++package server_test
++
++import (
++	"context"
++	"encoding/json"
++	"errors"
++	"fmt"
++	"io"
++	"math/rand/v2"
++	"net/http"
++	"net/http/httptest"
++	"os"
++	"path/filepath"
++	"regexp"
++	"runtime"
++	"slices"
++	"strconv"
++	"strings"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/google/uuid"
++	"github.com/jackc/pgx/v5"
++	"github.com/jackc/pgx/v5/pgconn"
++
++	"github.com/Navaladi2019/TicketingSystem/internal/outbox"
++	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline"
++	"github.com/Navaladi2019/TicketingSystem/internal/records/pipeline/eventsink"
++	"github.com/Navaladi2019/TicketingSystem/internal/server"
++	"github.com/Navaladi2019/TicketingSystem/internal/tenancy"
++)
++
++const (
++	sp1Miss      = "never"
++	sp1Created   = "record.created"
++	sp1Updated   = "record.updated"
++	sp1PoolSize  = 60000
++	sp1DrySaves  = 16
++	sp1Profile   = 200              // saves per state in the untimed 1-client pass
++	sp1StatsWait = 11 * time.Second // an idle backend flushes its counters within 10 s
++	sp1Late      = 30 * time.Second // more than this over plan: the machine was paused
++)
++
++// sp1State is one column of the comparison: which code saves, and how many
++// handlers wait on the ticket type.
++type sp1State struct {
++	name     string
++	h        http.Handler
++	handlers int
++	match    bool
++}
++
++// sp1Combo is one table: an operation on a numbering mode and a set of tenants.
++type sp1Combo struct {
++	name   string
++	update bool
++	small  bool
++	states []string // in rounds; "today" first
++	paired []string // each against today, in pairs
++}
++
++type sp1Rec struct {
++	id    uuid.UUID
++	token string
++	ver   int64
++}
++
++type sp1Env struct {
++	*perfEnv
++	today, today2    http.Handler // the same code twice: the pair today / today
++	each, one, event http.Handler
++	creates, smalls  []perfReq
++	recs             []sp1Rec
++	cursor           atomic.Int64
++	seq              int
++}
++
++// sp1Round is one line of the raw output.
++type sp1Round struct {
++	Combo     string   `json:"combo"`
++	State     string   `json:"state"`
++	Round     int      `json:"round"` // 0 is thrown away
++	Position  int      `json:"position"`
++	At        string   `json:"at"`
++	Seconds   float64  `json:"seconds"`
++	Saves     int      `json:"saves"`
++	P50       float64  `json:"p50_ms"`
++	P95       float64  `json:"p95_ms"`
++	P99       float64  `json:"p99_ms"`
++	CommitP50 float64  `json:"commit_p50_ms"`
++	Errors    int64    `json:"errors"`
++	ErrorText string   `json:"error_text,omitempty"`
++	Prep      float64  `json:"prep_seconds"` // VACUUM, waiting for autovacuum, CHECKPOINT
++	HostProbe float64  `json:"host_probe_ms"`
++	Storage   float64  `json:"storage_probe_ms"`
++	Trial     bool     `json:"trial,omitempty"`
++	Flags     []string `json:"flags,omitempty"`
++}
++
++// sp1Pair is one pair: today (arm A) and State (arm B) in blocks A B B A.
++type sp1Pair struct {
++	Combo     string     `json:"combo"`
++	State     string     `json:"state"`
++	Clients   int        `json:"clients"`
++	BlockMS   int64      `json:"block_ms"`
++	Prep      float64    `json:"prep_seconds"`
++	HostProbe float64    `json:"host_probe_ms"`
++	Storage   float64    `json:"storage_probe_ms"`
++	Trial     bool       `json:"trial,omitempty"`
++	Errors    int64      `json:"errors"`
++	ErrorText string     `json:"error_text,omitempty"`
++	Flags     []string   `json:"flags,omitempty"`
++	Blocks    []sp1Block `json:"blocks"`
++}
++
++type sp1Block struct {
++	Arm string  `json:"arm"`
++	At  string  `json:"at"`
++	US  []int64 `json:"us"` // every save's latency, microseconds
++}
++
++// sp1Cost is one state's untimed cost per save.
++type sp1Cost struct {
++	Combo      string             `json:"combo"`
++	State      string             `json:"state"`
++	Saves      int                `json:"saves"`
++	Trips      float64            `json:"round_trips"`
++	Statements float64            `json:"statements"`
++	Buffers    float64            `json:"buffers"`
++	WALBytes   float64            `json:"wal_bytes"`
++	Executions float64            `json:"executions"`
++	Outbox     float64            `json:"outbox_rows"`
++	ByTable    map[string]float64 `json:"buffers_by_table"`
++}
++
++func sp1File(t *testing.T, name string) string {
++	t.Helper()
++	dir := os.Getenv("NAVA_SP1_DIR") // bench/adr026-sp1
++	b, err := os.ReadFile(filepath.Join(dir, name))
++	if err != nil {
++		t.Fatalf("NAVA_SP1_DIR: %v", err)
++	}
++	return string(b)
++}
++
++// newSP1Env seeds P3-36's records, RFC-052's tables and the background rows.
++func newSP1Env(t *testing.T, clients int) *sp1Env {
++	t.Helper()
++	pe := newPerfEnv(t, clients)
++	pe.seed(t)
++	e := &sp1Env{perfEnv: pe}
++	e.exec(t, sp1File(t, "01_tables.sql"))
++	e.exec(t, `CREATE TABLE sp1_tenant (n int PRIMARY KEY, tenant_id uuid NOT NULL UNIQUE)`)
++	e.exec(t, `INSERT INTO sp1_tenant SELECT tn, tenant_id FROM perf_tenant`)
++	e.exec(t, `INSERT INTO sp1_tenant SELECT n, md5('sp1 tenant ' || n)::uuid FROM generate_series((SELECT count(*) FROM perf_tenant), $1::int - 1) n`,
++		perfEnvInt("NAVA_SP1_TENANTS", 20)) // one pod
++	e.exec(t, `SELECT set_config('sp1.rows', $1, false), set_config('sp1.big', $2, false)`,
++		strconv.Itoa(perfEnvInt("NAVA_SP1_ROWS", 1000000)), strconv.Itoa(perfEnvInt("NAVA_SP1_BIG", 100000)))
++	start := time.Now()
++	e.exec(t, sp1File(t, "02_background.sql"))
++	e.exec(t, `VACUUM (ANALYZE) app_execution`)
++	e.exec(t, `VACUUM (ANALYZE) app_trigger`)
++	e.exec(t, `SELECT pg_prewarm(c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
++		WHERE n.nspname = 'public' AND c.relkind IN ('r', 'i') AND c.relname LIKE 'app\_%'`)
++	t.Logf("sp1: background rows in %s", time.Since(start).Round(time.Second))
++
++	// "today" is built with no option at all: the handler nava-core builds.
++	e.today, e.today2 = e.handlerWith(t), e.handlerWith(t)
++	shape := func(s eventsink.AppShape) http.Handler {
++		return e.handlerWith(t, server.WithEventSink(eventsink.AppSink{Shape: s}))
++	}
++	e.each, e.one, e.event = shape(eventsink.AppEach), shape(eventsink.AppOne), shape(eventsink.AppEvent)
++	e.creates = e.createReqs(t, e.agents)
++	e.smalls = e.createReqs(t, e.smallAgents)
++	e.loadRecs(t)
++	return e
++}
++
++// loadRecs picks open tickets of the large tenant, each with an agent who may
++// change it. A record is used at most once a round, so every update changes site.
++func (e *sp1Env) loadRecs(t *testing.T) {
++	t.Helper()
++	byGroup := map[uuid.UUID][]string{}
++	for _, tok := range e.agents {
++		for _, g := range e.agentGroups[tok] {
++			byGroup[g] = append(byGroup[g], tok)
++		}
++	}
++	rows, err := e.super.Query(t.Context(), `SELECT id, assignment_group_id, version FROM records
++		WHERE tenant_id = $1 AND state <> 'closed' ORDER BY id LIMIT $2`, e.large.id, sp1PoolSize)
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer rows.Close()
++	for rows.Next() {
++		var r sp1Rec
++		var g uuid.UUID
++		if err := rows.Scan(&r.id, &g, &r.ver); err != nil {
++			t.Fatal(err)
++		}
++		if toks := byGroup[g]; len(toks) > 0 {
++			r.token = toks[len(e.recs)%len(toks)]
++			e.recs = append(e.recs, r)
++		}
++	}
++	if err := rows.Err(); err != nil || len(e.recs) == 0 {
++		t.Fatalf("no ticket to update: %v", err)
++	}
++}
++
++func (e *sp1Env) state(name string) sp1State {
++	switch name {
++	case "today":
++		return sp1State{name: name, h: e.today, handlers: 0}
++	case "0 handlers, no row":
++		return sp1State{name: name, h: e.each, handlers: 0}
++	case "0 handlers, 10 false":
++		return sp1State{name: name, h: e.each, handlers: 10}
++	case "1 outbox row (b)":
++		return sp1State{name: name, h: e.event, handlers: 10, match: true}
++	}
++	n, _ := strconv.Atoi(name[:strings.IndexByte(name, ' ')])
++	h := e.each
++	if strings.HasSuffix(name, "one statement (a)") {
++		h = e.one
++	}
++	return sp1State{name: name, h: h, handlers: n, match: true}
++}
++
++func sp1Name(n int, shape string) string { return fmt.Sprintf("%d %s", n, shape) }
++
++const (
++	sp1ShapeEach = "each"
++	sp1ShapeOne  = "one statement (a)"
++)
++
++// prepare puts st's handlers on the ticket type of every tenant c saves in, and
++// returns the value their when asks for and every save writes to site.
++func (e *sp1Env) prepare(t *testing.T, c sp1Combo, st sp1State) string {
++	t.Helper()
++	e.seq++
++	value := "r" + strconv.Itoa(e.seq)
++	hit, event := sp1Miss, sp1Created
++	if st.match {
++		hit = value
++	}
++	if c.update {
++		event = sp1Updated
++	}
++	where := "s.n = 0"
++	if c.small {
++		where = "s.n > 0"
++	}
++	e.exec(t, `SELECT count(sp1_handlers(s.n, d.id, $1, $2, $3)) FROM sp1_tenant s
++		JOIN entity_definitions d ON d.tenant_id = s.tenant_id AND d.key = 'ticket' WHERE `+where, event, st.handlers, hit)
++	return value
++}
++
++// save sends one save of c: a create that sets site to value, or an update that
++// changes site, and nothing else, to value.
++func (e *sp1Env) save(ctx context.Context, c sp1Combo, h http.Handler, value string) *httptest.ResponseRecorder {
++	n := int(e.cursor.Add(1) - 1)
++	if !c.update {
++		reqs := e.creates
++		if c.small {
++			reqs = e.smalls
++		}
++		r := reqs[n%len(reqs)]
++		return serveOn(ctx, h, http.MethodPost, r.path, r.token, uuid.NewString(), strings.Replace(r.body, `"site":"s1"`, `"site":"`+value+`"`, 1))
++	}
++	r := &e.recs[n%len(e.recs)]
++	req := httptest.NewRequestWithContext(ctx, http.MethodPatch, "/api/v1/records/ticket/"+r.id.String(), strings.NewReader(`{"data": {"site": "`+value+`"}}`))
++	req.Header.Set("Authorization", "Bearer "+r.token)
++	req.Header.Set("Content-Type", "application/merge-patch+json")
++	req.Header.Set("Idempotency-Key", uuid.NewString())
++	req.Header.Set("If-Match", `W/"`+strconv.FormatInt(r.ver, 10)+`"`)
++	rec := httptest.NewRecorder()
++	h.ServeHTTP(rec, req)
++	if rec.Code == http.StatusOK {
++		if v, err := strconv.ParseInt(strings.Trim(strings.TrimPrefix(rec.Header().Get("ETag"), "W/"), `"`), 10, 64); err == nil {
++			r.ver = v
++		}
++	}
++	return rec
++}
++
++func sp1OK(c sp1Combo, rec *httptest.ResponseRecorder) bool {
++	return (c.update && rec.Code == http.StatusOK) || (!c.update && rec.Code == http.StatusCreated)
++}
++
++// quiet leaves nothing of what ran before to the next measurement: dead rows and
++// unread statistics (autovacuum would start on them) and dirty pages.
++func (e *sp1Env) quiet(t *testing.T) (seconds float64, flags []string) {
++	t.Helper()
++	start := time.Now()
++	for _, table := range []string{"app_trigger", "outbox", "app_execution", "records"} {
++		e.exec(t, `VACUUM (ANALYZE) `+table)
++	}
++	if !e.settled(t, 2*time.Minute) {
++		flags = append(flags, "autovacuum still running at the start")
++	}
++	e.exec(t, `CHECKPOINT`)
++	return time.Since(start).Seconds(), flags
++}
++
++func (e *sp1Env) probes(t *testing.T) (host, storage float64, flags []string) {
++	t.Helper()
++	var setup perfSetup
++	host, storage = e.hostProbe(t, &setup), e.storageProbe(t)
++	if host > perfHostGateMS {
++		flags = append(flags, "slow host probe")
++	}
++	if storage > perfCommitGateMS {
++		flags = append(flags, "slow storage probe")
++	}
++	return host, storage, flags
++}
++
++// warm sends uncounted saves through h.
++func (e *sp1Env) warm(t *testing.T, c sp1Combo, h http.Handler, value string) {
++	t.Helper()
++	for range 50 {
++		if rec := e.save(t.Context(), c, h, value); !sp1OK(c, rec) {
++			t.Fatalf("%s: warm-up = %d: %s", c.name, rec.Code, rec.Body)
++		}
++	}
++}
++
++type sp1Burst struct {
++	lat, commits []time.Duration
++	errors       int64
++	errorText    string
++}
++
++// burst lets clients workers save through h for d, and waits for all of them.
++func (e *sp1Env) burst(ctx context.Context, c sp1Combo, h http.Handler, value string, clients int, d time.Duration) sp1Burst {
++	var (
++		mu    sync.Mutex
++		wg    sync.WaitGroup
++		out   sp1Burst
++		start = time.Now()
++	)
++	for range clients {
++		wg.Go(func() {
++			var l, cm []time.Duration
++			for time.Since(start) < d {
++				tr := newPerfTrace()
++				t0 := time.Now()
++				rec := e.save(context.WithValue(ctx, perfTraceKey{}, tr), c, h, value)
++				el := time.Since(t0)
++				if !sp1OK(c, rec) {
++					mu.Lock()
++					out.errors++
++					out.errorText = fmt.Sprintf("%d %.200s", rec.Code, rec.Body)
++					mu.Unlock()
++					continue
++				}
++				l = append(l, el)
++				if x, ok := lastCommit(tr.stmts); ok {
++					cm = append(cm, x)
++				}
++			}
++			mu.Lock()
++			out.lat, out.commits = append(out.lat, l...), append(out.commits, cm...)
++			mu.Unlock()
++		})
++	}
++	wg.Wait()
++	return out
++}
++
++// sp1Paused reports whether the machine stood still since start: the wall clock
++// moved on much further than planned. start keeps both of Go's clocks.
++func sp1Paused(start time.Time, planned time.Duration) bool {
++	now := time.Now()
++	return max(now.Sub(start), now.Round(0).Sub(start.Round(0))) > planned+sp1Late
++}
++
++// again repeats run while the machine is paused during it: those times say
++// nothing about a save. That is a cut, not noise. After three tries it stays, flagged.
++func again[T any](t *testing.T, planned time.Duration, run func() (T, time.Time), flag func(*T)) T {
++	t.Helper()
++	for try := 1; ; try++ {
++		out, start := run()
++		if !sp1Paused(start, planned) {
++			return out
++		}
++		t.Logf("the machine was paused during a measurement (try %d)", try)
++		if try == 3 {
++			flag(&out)
++			return out
++		}
++	}
++}
++
++// round measures one state for d with clients workers. Noise never voids a
++// round: whatever looks wrong becomes a flag on its line.
++func (e *sp1Env) round(t *testing.T, c sp1Combo, st sp1State, round, position, clients int, d time.Duration) sp1Round {
++	t.Helper()
++	value := e.prepare(t, c, st)
++	out := sp1Round{Combo: c.name, State: st.name, Round: round, Position: position}
++	out.Prep, out.Flags = e.quiet(t)
++	var flags []string
++	out.HostProbe, out.Storage, flags = e.probes(t)
++	out.Flags = append(out.Flags, flags...)
++	e.warm(t, c, st.h, value)
++	stop := make(chan struct{})
++	watch := watchContainers(t.Context(), stop)
++	first := e.cursor.Load()
++	b := again(t, d, func() (sp1Burst, time.Time) {
++		first = e.cursor.Load()
++		start := time.Now()
++		out.At = start.UTC().Format(time.RFC3339)
++		b := e.burst(t.Context(), c, st.h, value, clients, d)
++		out.Seconds = time.Since(start).Seconds()
++		return b, start
++	}, func(*sp1Burst) { out.Flags = append(out.Flags, "the machine was paused during this round") })
++	close(stop)
++	if in := <-watch; len(in) > 0 {
++		out.Flags = append(out.Flags, "other containers: "+strings.Join(in, " "))
++	}
++	if c.update && int(e.cursor.Load()-first)+50 > len(e.recs) {
++		out.Flags = append(out.Flags, "ran out of tickets: some updates changed nothing")
++	}
++	if b.errors > 0 {
++		out.Flags = append(out.Flags, "failed saves")
++	}
++	out.Errors, out.ErrorText = b.errors, b.errorText
++	out.Saves, out.P50, out.P95, out.P99 = len(b.lat), pct(b.lat, .5), pct(b.lat, .95), pct(b.lat, .99)
++	out.CommitP50 = pct(b.commits, .5)
++	return out
++}
++
++// pair switches between today and st every d, in the order A B B A, so a slow
++// drift reaches both alike. Both save over the same handler rows, which today
++// never reads. All workers stop between two blocks, so no save crosses over.
++func (e *sp1Env) pair(t *testing.T, c sp1Combo, st sp1State, clients, blocks int, d time.Duration) sp1Pair {
++	t.Helper()
++	if blocks%4 != 0 {
++		t.Fatalf("%d blocks: A B B A needs a multiple of 4", blocks)
++	}
++	value := e.prepare(t, c, st)
++	out := sp1Pair{Combo: c.name, State: st.name, Clients: clients, BlockMS: d.Milliseconds()}
++	out.Prep, out.Flags = e.quiet(t)
++	var flags []string
++	out.HostProbe, out.Storage, flags = e.probes(t)
++	out.Flags = append(out.Flags, flags...)
++	arms := map[string]http.Handler{"A": e.today, "B": st.h}
++	if st.name == "today" {
++		arms["B"] = e.today2
++	}
++	e.warm(t, c, arms["A"], value)
++	e.warm(t, c, arms["B"], value)
++	stop := make(chan struct{})
++	watch := watchContainers(t.Context(), stop)
++	again(t, time.Duration(blocks)*d, func() (struct{}, time.Time) {
++		out.Blocks, out.Errors, out.ErrorText = nil, 0, ""
++		start := time.Now()
++		for i := range blocks {
++			arm := string("ABBA"[i%4])
++			at := time.Now().UTC().Format(time.RFC3339Nano)
++			b := e.burst(t.Context(), c, arms[arm], value, clients, d)
++			us := make([]int64, len(b.lat))
++			for j, l := range b.lat {
++				us[j] = l.Microseconds()
++			}
++			out.Blocks = append(out.Blocks, sp1Block{Arm: arm, At: at, US: us})
++			if out.Errors += b.errors; b.errors > 0 {
++				out.ErrorText = b.errorText
++			}
++		}
++		return struct{}{}, start
++	}, func(*struct{}) { out.Flags = append(out.Flags, "the machine was paused during this pair") })
++	close(stop)
++	if in := <-watch; len(in) > 0 {
++		out.Flags = append(out.Flags, "other containers: "+strings.Join(in, " "))
++	}
++	if out.Errors > 0 {
++		out.Flags = append(out.Flags, "failed saves")
++	}
++	return out
++}
++
++// sp1Order gives every round an order of states (states[0] is today). In the
++// counted rounds, 1 and up, today never comes first and follows a different
++// state each time, as long as there are enough. The other states repeat a
++// predecessor or a position as seldom as the search finds. Same input, same order.
++func sp1Order(states []string, rounds int) [][]string {
++	rng := rand.New(rand.NewPCG(1748, 1)) //nolint:gosec // an order, not a secret
++	followed, placed := map[[2]string]int{}, map[string]int{}
++	var out [][]string
++	last := ""
++	for r := range rounds {
++		var best []string
++		bestCost := -1
++		for range 5000 {
++			o := slices.Clone(states)
++			rng.Shuffle(len(o), func(i, j int) { o[i], o[j] = o[j], o[i] })
++			cost, prev := 0, last
++			for i, s := range o {
++				n := followed[[2]string{prev, s}]
++				if s == states[0] && r > 0 {
++					n *= 1000
++					if i == 0 {
++						cost += 1000000
++					}
++				}
++				cost += 10*n + placed[s+strconv.Itoa(i)]
++				prev = s
++			}
++			if bestCost < 0 || cost < bestCost {
++				best, bestCost = o, cost
++			}
++		}
++		for i, s := range best {
++			if r > 0 { // round 0 is thrown away
++				followed[[2]string{last, s}]++
++				placed[s+strconv.Itoa(i)]++
++			}
++			last = s
++		}
++		out = append(out, best)
++	}
++	return out
++}
++
++// settled waits until no autovacuum worker runs in the bench database.
++func (e *sp1Env) settled(t *testing.T, limit time.Duration) bool {
++	t.Helper()
++	for start := time.Now(); ; time.Sleep(time.Second) {
++		var n int
++		if err := e.super.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
++			WHERE datname = current_database() AND backend_type = 'autovacuum worker'`).Scan(&n); err != nil {
++			t.Fatal(err)
++		}
++		if n == 0 {
++			return true
++		}
++		if time.Since(start) > limit {
++			return false
++		}
++	}
++}
++
++type sp1Counters struct {
++	byTable            map[string]float64
++	wal, execs, outbox float64
++}
++
++func (e *sp1Env) counters(t *testing.T) sp1Counters {
++	t.Helper()
++	time.Sleep(sp1StatsWait)
++	out := sp1Counters{byTable: map[string]float64{}}
++	rows, err := e.super.Query(t.Context(), `SELECT CASE WHEN schemaname = 'public' THEN relname ELSE schemaname END,
++		sum(coalesce(heap_blks_read, 0) + coalesce(heap_blks_hit, 0) + coalesce(idx_blks_read, 0) + coalesce(idx_blks_hit, 0)
++		  + coalesce(toast_blks_read, 0) + coalesce(toast_blks_hit, 0) + coalesce(tidx_blks_read, 0) + coalesce(tidx_blks_hit, 0))::float8
++		FROM pg_statio_all_tables GROUP BY 1`)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for rows.Next() {
++		var n string
++		var v float64
++		if err := rows.Scan(&n, &v); err != nil {
++			t.Fatal(err)
++		}
++		out.byTable[n] = v
++	}
++	if err := rows.Err(); err != nil {
++		t.Fatal(err)
++	}
++	if err := e.super.QueryRow(t.Context(), `SELECT pg_wal_lsn_diff(pg_current_wal_lsn(), '0/0')::float8,
++		(SELECT n_tup_ins FROM pg_stat_all_tables WHERE relid = 'app_execution'::regclass)::float8,
++		(SELECT n_tup_ins FROM pg_stat_all_tables WHERE relid = 'outbox'::regclass)::float8`).Scan(&out.wal, &out.execs, &out.outbox); err != nil {
++		t.Fatal(err)
++	}
++	return out
++}
++
++// cost sends n saves from one client and divides the server's own counters by n.
++// System catalogs are left out of the buffers and shown in ByTable.
++func (e *sp1Env) cost(t *testing.T, c sp1Combo, st sp1State, n int) sp1Cost {
++	t.Helper()
++	value := e.prepare(t, c, st)
++	e.exec(t, `VACUUM (ANALYZE) app_trigger`)
++	for range 10 {
++		if rec := e.save(t.Context(), c, st.h, value); !sp1OK(c, rec) {
++			t.Fatalf("%s, %s: %d: %s", c.name, st.name, rec.Code, rec.Body)
++		}
++	}
++	e.settled(t, 2*time.Minute)
++	before := e.counters(t)
++	var trips, stmts int
++	for range n {
++		tr := newPerfTrace()
++		if rec := e.save(context.WithValue(t.Context(), perfTraceKey{}, tr), c, st.h, value); !sp1OK(c, rec) {
++			t.Fatalf("%s, %s: %d: %s", c.name, st.name, rec.Code, rec.Body)
++		}
++		a, b, _ := roundTrips(tr.stmts)
++		trips, stmts = trips+a, stmts+b
++	}
++	after := e.counters(t)
++	per := func(v float64) float64 { return v / float64(n) }
++	out := sp1Cost{Combo: c.name, State: st.name, Saves: n, Trips: per(float64(trips)), Statements: per(float64(stmts)),
++		WALBytes: per(after.wal - before.wal), Executions: per(after.execs - before.execs), Outbox: per(after.outbox - before.outbox),
++		ByTable: map[string]float64{}}
++	for k, v := range after.byTable {
++		if d := per(v - before.byTable[k]); d >= 0.05 {
++			out.ByTable[k] = d
++			if !strings.HasPrefix(k, "pg_") {
++				out.Buffers += d
++			}
++		}
++	}
++	return out
++}
++
++// plans EXPLAINs the patch's statements as nava_app in the measured tenant's
++// transaction, and rolls them back.
++func (e *sp1Env) plans(t *testing.T, w io.Writer) {
++	t.Helper()
++	c := sp1Combo{}
++	e.prepare(t, c, sp1State{handlers: 10, match: true})
++	e.exec(t, `VACUUM (ANALYZE) app_trigger`)
++	type hrow struct {
++		app, inst uuid.UUID
++		key       string
++		ver       int32
++	}
++	var hs []hrow
++	rows, err := e.super.Query(t.Context(), `SELECT app_id, installation_id, handler_key, app_version FROM app_trigger
++		WHERE tenant_id = $1 AND handler_key LIKE 'on_ticket_%' ORDER BY handler_key`, e.large.id)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for rows.Next() {
++		var h hrow
++		if err := rows.Scan(&h.app, &h.inst, &h.key, &h.ver); err != nil {
++			t.Fatal(err)
++		}
++		hs = append(hs, h)
++	}
++	var ids, apps, insts, keys []string
++	var vers []int32
++	for _, h := range hs {
++		ids, apps, insts = append(ids, uuid.Must(uuid.NewV7()).String()), append(apps, h.app.String()), append(insts, h.inst.String())
++		keys, vers = append(keys, h.key), append(vers, h.ver)
++	}
++	rec, origin, one := e.recs[0].id, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
++	for _, q := range []struct {
++		name, sql string
++		args      []any
++	}{
++		{"lookup, 10 handlers", eventsink.AppHandlersSQL, []any{e.large.id, "ticket", sp1Created}},
++		{"lookup, no handler for the event", eventsink.AppHandlersSQL, []any{e.large.id, "ticket", sp1Updated}},
++		{"lookup of fallback (b)", eventsink.AppAnySQL, []any{e.large.id, "ticket", sp1Created}},
++		{"each: claim", eventsink.AppClaimSQL, []any{e.large.id, one, hs[0].app, hs[0].inst, hs[0].key, hs[0].ver, rec, origin, int16(0), []string{"site"}}},
++		{"each: outbox row", eventsink.AppOutboxSQL, []any{one, e.large.id, int64(1), origin, int16(0)}},
++		{"fallback (a), 10 handlers", eventsink.AppOneSQL, []any{e.large.id, ids, apps, insts, keys, vers, rec, origin, int16(0), []string{"site"}, int64(1)}},
++		{"fallback (b)", eventsink.AppEventSQL, []any{one, e.large.id, int64(1), origin, int16(0), rec}},
++	} {
++		undo := errors.New("roll back")
++		err := tenancy.InTenantTx(t.Context(), e.pool, e.large.id, func(tx pgx.Tx) error {
++			rows, err := tx.Query(t.Context(), "EXPLAIN (ANALYZE, BUFFERS) "+q.sql, q.args...)
++			if err != nil {
++				return err
++			}
++			lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
++			if err != nil {
++				return err
++			}
++			fmt.Fprintf(w, "== %s\n%s\n\n", q.name, strings.Join(lines, "\n"))
++			return undo
++		})
++		if !errors.Is(err, undo) {
++			t.Fatalf("explain %s: %v", q.name, err)
++		}
++	}
++}
++
++// sp1Combos is the slot's program, in order. Numbering is per type, so the
++// gapless tables come after the switch. Creates on gaps compare 0 handlers in
++// pairs; today / today is the noise.
++func sp1Combos() (gaps, gapless []sp1Combo) {
++	const noRow, noMatch = "0 handlers, no row", "0 handlers, 10 false"
++	zero := []string{noRow, "today", noMatch}
++	some := []string{"today", sp1Name(1, sp1ShapeEach), sp1Name(10, sp1ShapeEach), sp1Name(1, sp1ShapeOne), sp1Name(10, sp1ShapeOne)}
++	event := append(slices.Clone(some), "1 outbox row (b)")
++	all := append(slices.Clone(event), noRow, noMatch)
++	return []sp1Combo{
++		{name: "create, gaps, large tenant", states: event, paired: zero},
++		{name: "create, gaps, small tenants", small: true, states: some, paired: zero},
++		{name: "update, gaps, large tenant", update: true, states: all},
++	}, []sp1Combo{
++		{name: "create, gapless, large tenant", states: all},
++		{name: "update, gapless, large tenant", update: true, states: all},
++	}
++}
++
++// A unit is one file of the output folder: a pair, a table's rounds or its cost
++// pass. It gets its final name when it is complete, so a run that was cut starts
++// again with the units that aren't there. A table's rounds are one unit, because
++// they are compared with today of the same session.
++func sp1Unit(kind string, parts ...string) string {
++	name := regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(strings.Join(parts, " vs ")), "-")
++	return kind + "-" + strings.Trim(name, "-") + ".jsonl"
++}
++
++func sp1Done(dir, unit string) bool {
++	_, err := os.Stat(filepath.Join(dir, unit))
++	return err == nil
++}
++
++// sp1Write runs one unit unless it is there already. put writes a line at once,
++// into a .part file.
++func sp1Write(t *testing.T, dir, unit string, run func(put func(any))) {
++	t.Helper()
++	if sp1Done(dir, unit) {
++		t.Logf("%s is there already", unit)
++		return
++	}
++	path := filepath.Join(dir, unit)
++	f, err := os.Create(path + ".part")
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer func() { _ = f.Close() }()
++	run(func(v any) {
++		b, err := json.Marshal(v)
++		if err == nil {
++			_, err = f.Write(append(b, '\n'))
++		}
++		if err != nil {
++			t.Fatal(err)
++		}
++	})
++	if err := errors.Join(f.Sync(), f.Close(), os.Rename(path+".part", path)); err != nil {
++		t.Fatal(err)
++	}
++	t.Logf("%s is complete", unit)
++}
++
++// sp1Todo lists the units of c that aren't there yet, with those of its table
++// of 3 and 5 handlers last.
++func sp1Todo(t *testing.T, dir string, c sp1Combo) []string {
++	t.Helper()
++	var all []string
++	for _, name := range c.paired {
++		all = append(all, sp1Unit("pair", c.name, name))
++	}
++	all = append(all, sp1Unit("rounds", c.name), sp1Unit("costs", c.name))
++	if more, ok := sp1More(c); ok {
++		all = append(all, sp1Unit("rounds", more.name), sp1Unit("costs", more.name))
++	}
++	return slices.DeleteFunc(all, func(u string) bool { return sp1Done(dir, u) })
++}
++
++// sp1More is the table of 3 and 5 handlers beside a table with pairs. It always
++// runs: on a fast machine 10 handlers can pass the line and still add too much.
++// It has both shapes, so that today has four other states to follow.
++func sp1More(c sp1Combo) (sp1Combo, bool) {
++	if len(c.paired) == 0 {
++		return sp1Combo{}, false
++	}
++	return sp1Combo{name: c.name + ", 3 and 5 handlers", small: c.small, states: []string{"today",
++		sp1Name(3, sp1ShapeEach), sp1Name(5, sp1ShapeEach), sp1Name(3, sp1ShapeOne), sp1Name(5, sp1ShapeOne)}}, true
++}
++
++// sp1Next is the table this process runs: c, or its table of 3 and 5 handlers
++// once nothing else of c is left in todo.
++func sp1Next(c sp1Combo, todo []string) sp1Combo {
++	if more, ok := sp1More(c); ok && !slices.ContainsFunc(todo, func(u string) bool {
++		return u != sp1Unit("rounds", more.name) && u != sp1Unit("costs", more.name)
++	}) {
++		return more
++	}
++	return c
++}
++
++func TestSP1(t *testing.T) {
++	dry := os.Getenv("NAVA_SP1_DRY") == "1"
++	if !dry && os.Getenv("NAVA_SP1_SLOT") != "1" {
++		t.Skip("needs a CPU slot: NAVA_SP1_SLOT=1 (bench/adr026-sp1/run.sh)")
++	}
++	dir := os.Getenv("NAVA_SP1_OUT")
++	if dir == "" {
++		t.Fatal("NAVA_SP1_OUT names no folder")
++	}
++	only := regexp.MustCompile(os.Getenv("NAVA_SP1_ONLY"))
++	clients, rounds := perfEnvInt("NAVA_PERF_CLIENTS", 8), max(5, perfEnvInt("NAVA_SP1_ROUNDS", 5))
++	d := time.Duration(perfEnvInt("NAVA_PERF_SECONDS", 60)) * time.Second
++	blocks, block := perfEnvInt("NAVA_SP1_PAIR_BLOCKS", 96), time.Duration(perfEnvInt("NAVA_SP1_BLOCK_MS", 5000))*time.Millisecond
++	saves := sp1Profile
++	if dry { // the same code on small data; its times mean nothing
++		clients, d, blocks, block, saves = 2, 200*time.Millisecond, 8, 200*time.Millisecond, sp1DrySaves
++	}
++	gaps, gapless := sp1Combos()
++	todo := func(c sp1Combo) bool { return only.MatchString(c.name) && len(sp1Todo(t, dir, c)) > 0 }
++	at := slices.IndexFunc(append(slices.Clone(gaps), gapless...), todo)
++	if at < 0 {
++		t.Log("sp1: every table is complete")
++		return
++	}
++	// One table per process: each starts on a fresh database of the same size.
++	c := append(slices.Clone(gaps), gapless...)[at]
++	t.Logf("sp1: table %q, still to do: %s", c.name, strings.Join(sp1Todo(t, dir, c), ", "))
++
++	e := newSP1Env(t, clients)
++	host, err := os.OpenFile(filepath.Join(dir, "host.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644) //nolint:gosec // no secret in it
++	if err != nil {
++		t.Fatal(err)
++	}
++	defer func() { _ = host.Close() }()
++	fmt.Fprintf(host, "\n%s, %s: go %s %s/%s, %d CPUs, GOMAXPROCS %d\n", time.Now().UTC().Format(time.RFC3339), c.name,
++		runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.GOMAXPROCS(0))
++	fmt.Fprintf(host, "%s\n", e.superText(t, `SELECT version()`))
++	fmt.Fprintf(host, "%s\n", e.superText(t, `SELECT string_agg(name || '=' || setting || coalesce(unit, ''), ', ' ORDER BY name) FROM pg_settings
++		WHERE name IN ('shared_buffers', 'effective_cache_size', 'work_mem', 'max_wal_size', 'fsync', 'synchronous_commit', 'full_page_writes', 'autovacuum')`))
++	sizes := func(when string) {
++		fmt.Fprintf(host, "%s: database %s, WAL %s, %s\n", when, e.superText(t, `SELECT pg_size_pretty(pg_database_size(current_database()))`),
++			e.superText(t, `SELECT pg_size_pretty(sum(size)) FROM pg_ls_waldir()`), e.superText(t, `SELECT string_agg(relname || ' ' || n || ' rows ' || pg_size_pretty(b), ', ' ORDER BY relname) FROM (
++			SELECT c.relname, c.reltuples::bigint AS n, pg_relation_size(c.oid) AS b FROM pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace
++			WHERE s.nspname = 'public' AND (c.relname LIKE 'app\_execution%' OR c.relname LIKE 'app\_trigger%' OR c.relname LIKE 'outbox%' OR c.relname = 'records')
++			  AND c.relkind IN ('r', 'i')) x`))
++	}
++	sizes("at the start")
++	if !sp1Done(dir, "plans.txt") {
++		var b strings.Builder
++		e.plans(t, &b)
++		if err := os.WriteFile(filepath.Join(dir, "plans.txt"), []byte(b.String()), 0o644); err != nil { //nolint:gosec // no secret in it
++			t.Fatal(err)
++		}
++	}
++	if at >= len(gaps) {
++		e.gapless(t)
++	}
++	run := func(c sp1Combo) {
++		for _, name := range c.paired {
++			sp1Write(t, dir, sp1Unit("pair", c.name, name), func(put func(any)) {
++				p := e.pair(t, c, e.state(name), clients, blocks, block)
++				p.Trial = dry
++				put(p)
++				t.Logf("%s | pair today / %s: %d blocks, prep %.1f s %v", c.name, name, len(p.Blocks), p.Prep, p.Flags)
++			})
++		}
++		sp1Write(t, dir, sp1Unit("rounds", c.name), func(put func(any)) {
++			for r, order := range sp1Order(c.states, rounds) {
++				if dry && r > 0 {
++					break
++				}
++				for i, name := range order {
++					res := e.round(t, c, e.state(name), r, i, clients, d)
++					if dry {
++						res.P50, res.P95, res.P99, res.CommitP50, res.Trial = 0, 0, 0, 0, true
++					}
++					put(res)
++					t.Logf("%s | %s | round %d: %d saves, p50 %.1f p95 %.1f p99 %.1f ms, prep %.1f s %v",
++						c.name, name, r, res.Saves, res.P50, res.P95, res.P99, res.Prep, res.Flags)
++				}
++			}
++		})
++		sp1Write(t, dir, sp1Unit("costs", c.name), func(put func(any)) {
++			for i, name := range append(slices.Clone(c.states), c.paired...) {
++				if i == 0 || name != "today" {
++					put(e.cost(t, c, e.state(name), saves))
++				}
++			}
++		})
++	}
++	// 3 and 5 handlers are a table of their own: the next process runs it.
++	c = sp1Next(c, sp1Todo(t, dir, c))
++	run(c)
++	sizes("at the end")
++}
++
++// TestSP1Todo prints what is missing in NAVA_SP1_OUT, for run.sh.
++func TestSP1Todo(t *testing.T) {
++	dir, only := os.Getenv("NAVA_SP1_OUT"), regexp.MustCompile(os.Getenv("NAVA_SP1_ONLY"))
++	if dir == "" {
++		t.Skip("NAVA_SP1_OUT names no folder")
++	}
++	gaps, gapless := sp1Combos()
++	for _, c := range append(gaps, gapless...) {
++		if only.MatchString(c.name) {
++			for _, u := range sp1Todo(t, dir, c) {
++				fmt.Println("todo:", u) //nolint:forbidigo // run.sh reads it
++			}
++		}
++	}
++}
++
++// TestSP1Resume cuts a table at every unit: only what is missing is left to do.
++func TestSP1Resume(t *testing.T) {
++	gaps, _ := sp1Combos()
++	c, dir := gaps[0], t.TempDir()
++	more, ok := sp1More(c)
++	units := sp1Todo(t, dir, c)
++	// Three pairs, the rounds, the cost pass; then 3 and 5 handlers, whatever 10 show.
++	if len(units) != 7 || !ok || !slices.Equal(units[5:], []string{sp1Unit("rounds", more.name), sp1Unit("costs", more.name)}) {
++		t.Fatalf("units = %v", units)
++	}
++	for i, u := range units {
++		// A cut leaves a .part file, which doesn't count.
++		if err := os.WriteFile(filepath.Join(dir, u+".part"), []byte("{"), 0o600); err != nil {
++			t.Fatal(err)
++		}
++		if got := sp1Todo(t, dir, c); !slices.Equal(got, units[i:]) {
++			t.Fatalf("after %d units: %v", i, got)
++		}
++		ran := false
++		sp1Write(t, dir, u, func(put func(any)) {
++			ran = true
++			put(sp1Round{State: "today"})
++		})
++		sp1Write(t, dir, u, func(func(any)) { t.Fatalf("%s ran twice", u) })
++		if !ran {
++			t.Fatalf("%s didn't run", u)
++		}
++	}
++	if got := sp1Todo(t, dir, c); len(got) != 0 {
++		t.Fatalf("a complete table still has %v", got)
++	}
++	// What the first five leave to a process of its own: a fresh database for 3 and 5.
++	if sp1Next(c, units[4:]).name == more.name || sp1Next(c, units[5:]).name != more.name {
++		t.Fatal("3 and 5 handlers run after the rest of their table, not with it")
++	}
++	if sp1Paused(time.Now().Add(-time.Minute), time.Minute) || !sp1Paused(time.Now().Add(-2*time.Minute), time.Minute) {
++		t.Fatal("a pause is more than 30 s over plan")
++	}
++}
++
++func (e *sp1Env) gapless(t *testing.T) {
++	t.Helper()
++	rec := e.serve(t.Context(), http.MethodPost, "/api/v1/entity-types/ticket/versions", "admin-large", uuid.NewString(), `{"numbering_mode": "gapless"}`)
++	if rec.Code != http.StatusCreated {
++		t.Fatalf("switch to gapless = %d: %s", rec.Code, rec.Body)
++	}
++}
++
++// ---- correctness, on a small seed --------------------------------------------
++
++func (e *sp1Env) count(t *testing.T, sql string, args ...any) int {
++	t.Helper()
++	var n int
++	if err := e.super.QueryRow(t.Context(), sql, args...).Scan(&n); err != nil {
++		t.Fatalf("%s: %v", sql, err)
++	}
++	return n
++}
++
++// booked counts what the saves since clear booked in tenant: open executions
++// (the background rows are closed) and outbox rows of the two app kinds.
++func (e *sp1Env) booked(t *testing.T, tenant uuid.UUID) (execs, starts, events int) {
++	t.Helper()
++	return e.count(t, `SELECT count(*) FROM app_execution WHERE tenant_id = $1 AND state = 'open'`, tenant),
++		e.count(t, `SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind = 'nava.app'`, tenant),
++		e.count(t, `SELECT count(*) FROM outbox WHERE tenant_id = $1 AND kind = 'nava.app.match'`, tenant)
++}
++
++func (e *sp1Env) clear(t *testing.T) {
++	t.Helper()
++	e.exec(t, `DELETE FROM app_execution WHERE state = 'open'`)
++	e.exec(t, `DELETE FROM outbox WHERE kind LIKE 'nava.app%'`)
++}
++
++func TestSP1Order(t *testing.T) {
++	gaps, gapless := sp1Combos()
++	all := append(gaps, gapless...)
++	all = append(all, sp1Combo{name: "3 and 5 handlers", states: []string{"today", "3 each", "5 each", "3 (a)", "5 (a)"}})
++	for _, c := range all {
++		before, last := map[string]bool{}, ""
++		for r, o := range sp1Order(c.states, 5) {
++			if len(o) != len(c.states) || len(slices.Compact(slices.Sorted(slices.Values(o)))) != len(o) {
++				t.Fatalf("%s: round %d runs %v", c.name, r, o)
++			}
++			t.Logf("%s | round %d: %s", c.name, r, strings.Join(o, " > "))
++			for _, s := range o {
++				if s == "today" && r > 0 {
++					if before[last] {
++						t.Errorf("%s: today follows %q in two counted rounds", c.name, last)
++					}
++					before[last] = true
++				}
++				last = s
++			}
++		}
++	}
++}
++
++func TestSP1Correct(t *testing.T) {
++	e := newSP1Env(t, 4)
++	tn := e.large.id
++	modes := []string{"gaps", "gapless"}
++	ops := []sp1Combo{{name: "create"}, {name: "update", update: true}}
++	shapes := []string{sp1ShapeEach, sp1ShapeOne}
++	for _, mode := range modes {
++		if mode == "gapless" {
++			e.gapless(t)
++		}
++		for _, c := range ops {
++			for _, shape := range shapes {
++				for _, n := range []int{1, 3, 10} {
++					t.Run(fmt.Sprintf("%s %s: %d matches book %d, %s", mode, c.name, n, n, shape), func(t *testing.T) {
++						e.clear(t)
++						e.saveOK(t, c, e.state(sp1Name(n, shape)))
++						x, s, ev := e.booked(t, tn)
++						if x != n || s != n || ev != 0 {
++							t.Fatalf("%d executions, %d outbox rows, %d match rows; want %d, %d, 0", x, s, ev, n, n)
++						}
++						// D11: one id. The rest is what the worker relies on.
++						if got := e.count(t, `SELECT count(*) FROM app_execution x JOIN outbox o USING (tenant_id, id)
++							JOIN records r ON r.tenant_id = x.tenant_id AND r.id = x.record_id
++							WHERE x.tenant_id = $1 AND x.state = 'open' AND x.trigger_kind = 'event' AND x.origin_id = o.causation_id
++							  AND x.origin_id = r.causation_origin_id AND o.target_seq = r.version AND o.target_key = 'nava.app:' || x.id
++							  AND x.trigger_at = x.created_at AND NOT x.acted AND NOT x.unanswered AND 'site' = ANY (x.changed_fields)
++							  AND (SELECT count(DISTINCT handler_key) FROM app_execution WHERE tenant_id = $1 AND state = 'open') = $2`, tn, n); got != n {
++							t.Fatalf("%d of %d executions agree with their outbox row and record", got, n)
++						}
++					})
++				}
++			}
++			for _, name := range []string{"today", "0 handlers, no row", "0 handlers, 10 false"} {
++				t.Run(mode+" "+c.name+": nothing booked, "+name, func(t *testing.T) {
++					e.clear(t)
++					e.saveOK(t, c, e.state(name))
++					if x, s, ev := e.booked(t, tn); x+s+ev != 0 {
++						t.Fatalf("%d executions, %d outbox rows, %d match rows; want none", x, s, ev)
++					}
++				})
++			}
++			t.Run(mode+" "+c.name+": fallback (b) writes one row", func(t *testing.T) {
++				e.clear(t)
++				e.saveOK(t, c, e.state("1 outbox row (b)"))
++				if x, s, ev := e.booked(t, tn); x != 0 || s != 0 || ev != 1 {
++					t.Fatalf("%d executions, %d outbox rows, %d match rows; want 0, 0, 1", x, s, ev)
++				}
++			})
++		}
++	}
++
++	// D17: a handler already claimed for this record and origin gets nothing.
++	for _, shape := range []struct {
++		name string
++		s    eventsink.AppShape
++	}{{sp1ShapeEach, eventsink.AppEach}, {sp1ShapeOne, eventsink.AppOne}} {
++		t.Run("1 of 10 handlers already claimed: 9 are booked, "+shape.name, func(t *testing.T) {
++			e.clear(t)
++			value := e.prepare(t, ops[0], e.state(sp1Name(10, shape.name)))
++			record, origin, claimed := e.recs[0].id, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
++			var app, inst uuid.UUID
++			var key string
++			if err := e.super.QueryRow(t.Context(), `SELECT app_id, installation_id, handler_key FROM app_trigger
++				WHERE tenant_id = $1 AND handler_key = 'on_ticket_04'`, tn).Scan(&app, &inst, &key); err != nil {
++				t.Fatal(err)
++			}
++			if err := tenancy.InTenantTx(t.Context(), e.pool, tn, func(tx pgx.Tx) error {
++				_, err := tx.Exec(t.Context(), eventsink.AppClaimSQL, tn, claimed, app, inst, key, int32(1), record, origin, int16(0), []string{"site"})
++				return err
++			}); err != nil {
++				t.Fatal(err)
++			}
++			// The sink's own code: its read, its decision, its statements.
++			sink := eventsink.AppSink{Shape: shape.s}
++			if err := tenancy.InTenantTx(t.Context(), e.pool, tn, func(tx pgx.Tx) error {
++				b := &pgx.Batch{}
++				sink.QueueSaveReads(tx, b, tn, "ticket", pipeline.OpCreate)
++				if err := tx.SendBatch(t.Context(), b).Close(); err != nil {
++					return err
++				}
++				plan, err := sink.PlanSave(t.Context(), tx, pipeline.Event{Op: pipeline.OpCreate, RecordID: record, Version: 1,
++					Causation: outbox.Causation{OriginID: origin},
++					Values:    func() (map[string]any, map[string]any, error) { return nil, map[string]any{"site": value}, nil }})
++				if err != nil {
++					return err
++				}
++				if plan.Run != nil {
++					return plan.Run(t.Context(), tx)
++				}
++				b = &pgx.Batch{}
++				plan.Queue(b)
++				return tx.SendBatch(t.Context(), b).Close()
++			}); err != nil {
++				t.Fatal(err)
++			}
++			x, s, ev := e.booked(t, tn)
++			if x-1 != 9 || s != 9 || ev != 0 {
++				t.Fatalf("added %d executions, %d outbox rows, %d match rows; want 9, 9, 0", x-1, s, ev)
++			}
++			if n := e.count(t, `SELECT count(*) FROM outbox WHERE id = $1`, claimed); n != 0 {
++				t.Fatal("the claimed execution got an outbox row")
++			}
++			if n := e.count(t, `SELECT count(*) FROM app_execution x JOIN outbox o USING (tenant_id, id)
++				WHERE x.tenant_id = $1 AND x.record_id = $2 AND x.origin_id = $3 AND x.handler_key <> $4`, tn, record, origin, key); n != 9 {
++				t.Fatalf("%d of the 9 outbox rows belong to the other handlers' executions", n)
++			}
++		})
++	}
++
++	// Arm B books one execution per save here and arm A none, so the counts
++	// show which handler each block's saves went through.
++	t.Run("a pair sends every block to its own handler", func(t *testing.T) {
++		e.clear(t)
++		p := e.pair(t, ops[0], e.state(sp1Name(1, sp1ShapeOne)), 2, 8, 100*time.Millisecond)
++		order, inB := "", 0
++		for _, b := range p.Blocks {
++			order += b.Arm
++			if len(b.US) == 0 {
++				t.Fatal("a block without a save")
++			}
++			if b.Arm == "B" {
++				inB += len(b.US)
++			}
++		}
++		x, _, _ := e.booked(t, tn)
++		if order != "ABBAABBA" || p.Errors != 0 || x != inB+50 { // 50: arm B's warm-up
++			t.Fatalf("blocks %s, %d failed saves, %d executions; want ABBAABBA, 0, %d", order, p.Errors, x, inB+50)
++		}
++	})
++
++	// The save fails at COMMIT, after every statement ran.
++	e.exec(t, `CREATE FUNCTION sp1_refuse() RETURNS trigger LANGUAGE plpgsql AS $$
++		BEGIN
++			IF NEW.data->>'site' LIKE 'r%' THEN RAISE EXCEPTION 'sp1 refuses this save'; END IF;
++			RETURN NULL;
++		END $$`)
++	for _, c := range ops {
++		for _, name := range []string{sp1Name(10, sp1ShapeEach), sp1Name(10, sp1ShapeOne), "1 outbox row (b)"} {
++			t.Run(c.name+": a save rolled back at commit books nothing, "+name, func(t *testing.T) {
++				e.clear(t)
++				value := e.prepare(t, c, e.state(name))
++				e.exec(t, `CREATE CONSTRAINT TRIGGER sp1_refuse AFTER INSERT OR UPDATE ON records DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION sp1_refuse()`)
++				rec := e.save(t.Context(), c, e.state(name).h, value)
++				e.exec(t, `DROP TRIGGER sp1_refuse ON records`)
++				if rec.Code != http.StatusInternalServerError {
++					t.Fatalf("save = %d, want 500: %s", rec.Code, rec.Body)
++				}
++				if x, s, ev := e.booked(t, tn); x+s+ev != 0 {
++					t.Fatalf("%d executions, %d outbox rows, %d match rows; want none", x, s, ev)
++				}
++				if n := e.count(t, `SELECT count(*) FROM records WHERE tenant_id = $1 AND data->>'site' = $2`, tn, value); n != 0 {
++					t.Fatalf("%d records kept the refused value", n)
++				}
++				// The same save goes through without the trigger, so it was the commit that failed.
++				e.saveOK(t, c, e.state(name))
++				if x, s, ev := e.booked(t, tn); x+s+ev == 0 {
++					t.Fatal("the control save booked nothing")
++				}
++			})
++		}
++	}
++
++	t.Run("another tenant's handlers never match", func(t *testing.T) {
++		e.clear(t)
++		create := sp1Combo{name: "create"}
++		other := sp1Combo{name: "create in the other tenants", small: true}
++		value := e.prepare(t, other, e.state(sp1Name(10, sp1ShapeOne)))
++		e.exec(t, `SELECT sp1_handlers(0, md5('none')::uuid, 'record.created', 0, 'x')`)
++		// The strongest case: the other tenant's rows name this tenant's own entity type.
++		e.exec(t, `UPDATE app_trigger t SET entity_definition_id = d.id FROM entity_definitions d, sp1_tenant s
++			WHERE d.tenant_id = $1 AND d.key = 'ticket' AND s.n = 1 AND t.tenant_id = s.tenant_id AND t.handler_key LIKE 'on_ticket_%'`, tn)
++		for _, name := range []string{sp1Name(10, sp1ShapeEach), sp1Name(10, sp1ShapeOne), "1 outbox row (b)"} {
++			if rec := e.save(t.Context(), create, e.state(name).h, value); rec.Code != http.StatusCreated {
++				t.Fatalf("save = %d: %s", rec.Code, rec.Body)
++			}
++		}
++		if n := e.count(t, `SELECT count(*) FROM app_execution WHERE state = 'open'`) + e.count(t, `SELECT count(*) FROM outbox WHERE kind LIKE 'nava.app%'`); n != 0 {
++			t.Fatalf("%d rows booked, want none", n)
++		}
++		var foreign uuid.UUID
++		if err := e.super.QueryRow(t.Context(), `SELECT tenant_id FROM sp1_tenant WHERE n = 1`).Scan(&foreign); err != nil {
++			t.Fatal(err)
++		}
++		// Row-level security alone, as nava_app, without the tenant predicate.
++		var seen, who = 0, ""
++		if err := tenancy.InTenantTx(t.Context(), e.pool, tn, func(tx pgx.Tx) error {
++			return tx.QueryRow(t.Context(), `SELECT count(*), current_user::text FROM app_trigger WHERE tenant_id <> $1`, tn).Scan(&seen, &who)
++		}); err != nil || seen != 0 || who != "nava_app" {
++			t.Fatalf("%s sees %d handlers of other tenants: %v", who, seen, err)
++		}
++		if n := e.count(t, `SELECT count(*) FROM app_trigger WHERE tenant_id = $1`, foreign); n == 0 {
++			t.Fatal("the other tenant has no handlers, so the test proves nothing")
++		}
++		err := tenancy.InTenantTx(t.Context(), e.pool, tn, func(tx pgx.Tx) error {
++			_, err := tx.Exec(t.Context(), eventsink.AppOneSQL, foreign, []string{uuid.NewString()}, []string{uuid.NewString()}, []string{uuid.NewString()},
++				[]string{"h"}, []int32{1}, uuid.New(), uuid.New(), int16(0), []string{}, int64(1))
++			return err
++		})
++		var pe *pgconn.PgError
++		if !errors.As(err, &pe) || pe.Code != "42501" {
++			t.Fatalf("an execution for another tenant = %v, want 42501", err)
++		}
++	})
++}
++
++func (e *sp1Env) saveOK(t *testing.T, c sp1Combo, st sp1State) {
++	t.Helper()
++	value := e.prepare(t, c, st)
++	if rec := e.save(t.Context(), c, st.h, value); !sp1OK(c, rec) {
++		t.Fatalf("save = %d: %s", rec.Code, rec.Body)
++	}
++}

@@ -21,6 +21,8 @@ evidence: "SP-2, both runs (docs/adr/ADR-019/spikes/sp2/README.md, PR #1314): FA
 >
 > **Amended by [[ADR-019-A2-unfinished-links-and-load]]** (ACCEPTED 2026-12-25, TICK-1592): the lists `finished_states` and `paused_states` replace `open_states` (A1-2, A1-T4), and `least_open` adds up the states on neither list (A1-3). `open_states_required` becomes `finished_states_required`. Its part on links is set aside.
 >
+> **Amended by [ADR-032](ADR-032-approvals-on-tickets.md)** (ACCEPTED, 2027-01-01; not built yet). A1-1: the "available" switch also decides who can be asked for an approval. Whichever of S81 and the approvals story is built first creates `assignment_availability`.
+>
 > **Invariants source.** The project description defines no invariants, so that check is **incomplete**; this doesn't block acceptance. Checked against ADR-001 I1–I9 instead.
 
 > **Amended by [[ADR-019-A3-actions-on-the-record-type]]** (ACCEPTED 2026-12-17, TICK-1595): `open_states` (A1-2) is a part of the record type's own document, beside the rules that use it, and "publish" in A1-2 and A1-3 is the `PUT` of that document. So one publish switches on and fills at most one type. The rules, limits and errors here don't change, except that an unknown open state is 422 `invalid_actions`, rule `unknown_state`. Below, read "the ontology" as "the record type's document".
