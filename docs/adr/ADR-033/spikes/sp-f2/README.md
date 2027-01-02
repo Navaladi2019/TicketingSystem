@@ -63,7 +63,7 @@ Outside users are a little lower. At 50,000 files PostgreSQL reads the whole `at
 - The UX Design Lead's run on TICK-2020 was allowed beside the slot.
 - Something outside Docker freed about 14 GB on the host's disk between 03:45 and 04:04 UTC. "Today" was slower in the two runs with CPU limits, so read those two with care. The scored run had ended at 03:36.
 - The storage probe was slow before 7 of the 24 counted rounds, "today" among them.
-- 22 saves of "today" failed in the noise pair of the small tenants, all in one moment: the ticket number took longer than its limit of 200 ms. That is 0.01% of them, and no counted round was affected.
+- 22 saves of "today" failed in the noise pair of the small tenants, within 4 seconds: the ticket number took longer than its limit of 200 ms. That is 0.01% of them, and no counted round was affected.
 - Docker's virtual disk grew by about 27 GB during the run.
 
 ## Commands
