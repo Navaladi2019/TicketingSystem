@@ -140,11 +140,12 @@ Added to those in ADR-033 and RFC-067.
 | `GET /`, `GET /{aid}/content`, `DELETE /{aid}` | 200, 200 and 204 with the tenant's switch off. 501 only without a configured store |
 | Switching files on | 501 without a pass record; 503 when the store can't be reached; both write nothing |
 
-**For tasks already written,** these points are new or different. The Solution Architect puts them into the tasks when E1 is accepted.
+**For tasks already written,** these points are new or different. The Solution Architect has put them into the tasks with the verdict.
 
 | Task | Change |
 |---|---|
 | TICK-2023 | The gate reads the pass record every 30 s (E1-6) |
+| TICK-2024 | The guide says `uploads-idle` instead of "wait 11 minutes" (E1-6) |
 | TICK-2026 | Column `attempts` with its CHECK, and the right for `nava_app` to UPDATE it (E1-7); the index for `doomed` rows, and the older index narrowed to `reserved` (E1-1) |
 | TICK-2029 | 503 comes from the gate, never from a call to the store (E1-6) |
 | TICK-2030 | The old upload's 404 comes before the gate and the tenant's switch (E1-3); five ending cases instead of two (E1-7) |
