@@ -11,7 +11,7 @@ owner: Technical Lead
 
 # PLAN-024-A1: a workflow step that calls an app
 
-> **Updated 2026-12-28 for [ADR-024-E3](../adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (TICK-1902).** A workflow step that is repeated keeps the choice that it saved first. TICK-1843 and TICK-1844 have new text; see [Changes for ADR-024-E3](#changes-for-adr-024-e3). No new task, and the order stays. TICK-1843 also follows [ADR-024-E2](../adr/ADR-024-E2-late-attempts-the-fence-accepts.md).
+> **Updated 2026-12-28 for [ADR-024-E3](../adr/ADR-024-E3-a-repeated-walk-keeps-its-first-answer.md) (TICK-1902).** A workflow step that is repeated keeps the choice that it saved first. TICK-1843 and TICK-1844 have new text; see [Changes for ADR-024-E3](#changes-for-adr-024-e3). No new task, and the order stays. **Changed 2027-01-02 ([PLAN-032](plan-adr-032.md), D-32-2):** S128 (TICK-2053, task P32-03) builds E3-1, E3-2 and E3-4, because the approvals come before S116. TICK-1843 keeps E3-3. TICK-1843 also follows [ADR-024-E2](../adr/ADR-024-E2-late-attempts-the-fence-accepts.md).
 
 ## Summary
 
@@ -57,7 +57,7 @@ All are in `backlog`. Issue numbers run without a gap from TICK-1840 (P24A1-01) 
 | P24A1-01 | TICK-1840 | — | UX Design Lead | Stitch: eight screens for S117 | TICK-1755; released when S116 starts |
 | P24A1-02 | TICK-1841 | S116 | `postgres-dev` | Kind `workflow`, two indexes, `workflow_app_use`, the stop policy | story start |
 | P24A1-03 | TICK-1842 | S116 | `core-dev` | `on.workflow`, form apps, pool `form`, `acted` | 02 |
-| P24A1-04 | TICK-1843 | S116 | `core-dev` | Booking, waiting, ways out, fence, a repeated walk keeps its first choice (E3-1 to E3-4), the app as a reader of the path, loops | 03 |
+| P24A1-04 | TICK-1843 | S116 | `core-dev` | Booking, waiting, ways out, fence, a repeated walk's answer from the stored call (E3-3), the app as a reader of the path, loops | 03 |
 | P24A1-05 | TICK-1844 | S116 | `core-dev` | Stop, retry and where it starts (E3-5), the path check again when the app starts (E3-R4), every close, the lock order | 04 |
 | P24A1-06 | TICK-1845 | S116 | `backend-dev` | Run page data and the app's list; hidden results | 05 |
 | P24A1-07, 08 | TICK-1846, 1847 | S116 | `qa`, Technical Lead | Kit; handbook | 06; all |
@@ -83,22 +83,22 @@ All are in `backlog`. Issue numbers run without a gap from TICK-1840 (P24A1-01) 
 | **D-24A1-7** | **One function starts an attempt and one closes an execution** (TICK-1752). S116 adds the run's lock there, in one place, instead of in each of ADR-026's closes. |
 | **D-24A1-8** | **The approver needs no new screen in S116.** S96's page shows the whole manifest as text, so every input value is on it. S117 adds the readable form. |
 | **D-24A1-9** | **No grooming meeting** (as D-26-12): three reviewers checked the design twice. Fresh readers checked both stories: no blocker, two mistakes in the texts corrected. Tasks get that check just before their story is released, against what S88, S94, S96 and S97 built by then. |
-| **D-24A1-10** | **TICK-1843 carries E3-1 to E3-4 in its one PR** (2026-12-28). The rule changes `NextStep`, which that task rewrites anyway, and the prototype is a small patch. A split would add a review and a CI round, and CI-W10 (f) to (k) need the real booking. Inside the PR, the rule's commits come first. **If the task turns out too big for one PR, the rule goes first as its own PR;** the booking never merges without it. |
+| **D-24A1-10** | **Replaced 2027-01-02 by PLAN-032, D-32-2:** the rule goes first, in S128. Before: **TICK-1843 carries E3-1 to E3-4 in its one PR** (2026-12-28). The rule changes `NextStep`, which that task rewrites anyway, and the prototype is a small patch. A split would add a review and a CI round, and CI-W10 (f) to (k) need the real booking. Inside the PR, the rule's commits come first. **If the task turns out too big for one PR, the rule goes first as its own PR;** the booking never merges without it. |
 
 ## Changes for ADR-024-E3
 
 | Decision or risk | Where |
 |---|---|
-| E3-1, E3-2, E3-4: a repeat returns the saved step; two looks, both compare the tenant | TICK-1843 |
+| E3-1, E3-2, E3-4: a repeat returns the saved step; two looks, both compare the tenant | S128 (TICK-2053), P32-03 |
 | E3-3: `app_wait` from the stored execution only; row gone: `app_result_expired` | TICK-1843 |
 | E3-5: Retry starts at the step that the failed walk saved, or else at the failed step | TICK-1844 |
 | E3-R4: the A1-10b check again when an attempt starts | TICK-1844; its PR closes AR-TICK-1892-04 |
-| E2-R1 goes away | TICK-1843; its PR closes AR-TICK-1891-01 |
+| E2-R1 goes away | S128 (TICK-2053), P32-03; its PR closes AR-TICK-1891-01 |
 | A run restarted at its saved step isn't taken for a repeat | Moves have no task yet: noted in [PLAN-021](plan-adr-021.md#what-moves-must-cover-for-workflow-positions) |
 
 **For [ADR-012-A3](../adr/ADR-012-A3-one-exit-from-an-ai-step.md) (2026-12-29):** TICK-1843 counts an AI step on a path before the app as a choice that looks at every field. TICK-1844 keeps Retry's two refusals for AI steps in front of its table, and tests them (its CI-14).
 
-TICK-1589 doesn't change. TICK-1843 no longer waits for TICK-1892, which is done; only TICK-1842 holds it back.
+TICK-1589 doesn't change. TICK-1843 no longer waits for TICK-1892, which is done; TICK-1842 holds it back, and since 2027-01-02 also S128 (TICK-2053).
 
 ## Confirmed by the Solution Architect
 

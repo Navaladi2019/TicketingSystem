@@ -6,6 +6,7 @@ Delivery decisions that change a task's contract, newest first.
 
 <!-- docindex:start -->
 
+- [2027-01-02: PLAN-032: ADR-032 (approvals on tickets) lands as S128 and S129 after S82, before the limits on moves](decisions/2027-01-02-plan-032-adr-032.md)
 - [2027-01-01: S88 as built: auditors get the audit log on screen, and Retry learns about AI steps in S38](decisions/2027-01-01-s88-as-built.md)
 - [2027-01-01: PLAN-033: ADR-033 (files on tickets) lands as S122, S123 and S124 after S40, and its speed test goes first](decisions/2027-01-01-plan-033-adr-033.md)
 - [2027-01-01: PLAN-031: ADR-031 (a customer gets an administrator again) lands as S102 after S95 and S100](decisions/2027-01-01-plan-031-adr-031.md)
