@@ -130,7 +130,7 @@ The ADR or RFC leaves these open, or the check of the plan found a gap. **Q1 to 
 - **Q10:** while the store is unreachable, switching on is 503, not 501 (P33-10).
 - **Changing the store:** wait 11 minutes after uploads are off before copying (P33-05).
 
-The erratum ADR-033-E1 (TICK-2040, Solution Architect) records these. P33-07 waits for it; P33-01, SP-F2 and S122 don't.
+The erratum [ADR-033-E1](../adr/ADR-033-E1-what-the-plan-check-settled.md) (ACCEPTED 2027-01-02, TICK-2040) records these and wins where it differs: `reconcile` checks what its read policy says, not only that it exists; `nava-purge uploads-idle` replaces the wait of 11 minutes; an upload ends after 10 attempts or its UTC day. P33-07 waits for it; P33-01, SP-F2 and S122 don't.
 
 ## Contracts between the tasks
 
