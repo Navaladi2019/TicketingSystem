@@ -216,6 +216,16 @@
 <td><a href="../../../docs/quality/acl-perf-800k.md#create-re-run-on-the-idle-machine-option-a-2026-11-11-032x-utc-every-valid-row-meets">source</a> · <a href="../../../docs/security/accepted-risks.md#register">AR-S10-02</a></td>
 </tr>
 <tr>
+<td>Create, 8 clients, gaps type, with 32 file transfers running (SP-F2, ADR-033)</td>
+<td>≤ 50 ms p95, large and small tenants</td>
+<td>Large / small tenants: 343 / 998 ms p95 in one process, 743 / 933 ms in two; 29.8 / 36.4 ms without transfers. Missed; nobody has decided on it yet (TICK-2021). The file store's flushes on PostgreSQL's disk are the first cause, CPU the second. Measured over HTTP, so not comparable with the row without transfers</td>
+<td><strong>warn</strong></td>
+<td>2027-01-02</td>
+<td><code>27555816</code></td>
+<td>One laptop for everything: i7-1260P, 16 logical CPUs, Docker Desktop on Windows, WSL2 disk</td>
+<td><a href="../../../docs/adr/ADR-033/spikes/sp-f2/README.md">source</a></td>
+</tr>
+<tr>
 <td>Waiver: create, 8 clients, gapless type (L1)</td>
 <td>≤ 213.7 ms p95 (the 50 ms target is waived for gapless types only)</td>
 <td>205.7 ms p95; counter wait p50 / p95 39.3 / 186.2 ms. Reported, not scored</td>
@@ -1075,6 +1085,11 @@
 <td>Record numbering</td>
 <td>Create, 8 clients, <code>gaps</code> type</td>
 <td>Quality, Testing &amp; CI Advisor</td>
+</tr>
+<tr>
+<td>Record numbering</td>
+<td>Create, 8 clients, <code>gaps</code> type, with 32 file transfers running</td>
+<td>Postgres &amp; Data Modeling Specialist</td>
 </tr>
 <tr>
 <td>Record numbering</td>

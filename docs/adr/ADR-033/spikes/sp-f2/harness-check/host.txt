@@ -1,0 +1,12 @@
+
+2027-01-01T21:58:19Z, create, gaps, large tenant: go1.27.5, 16 CPUs, seeded in 18 s, files of 2621440 bytes
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+autovacuum=on, effective_cache_size=5242888kB, fsync=off, full_page_writes=on, max_connections=100, max_wal_size=1024MB, shared_buffers=655368kB, synchronous_commit=on, work_mem=4096kB
+at the start: database 40 MB, 11015 records, 748 attachments
+at the end: database 51 MB, 12422 records, 1102 attachments
+
+2027-01-01T22:01:29Z, create, gaps, small tenants: go1.27.5, 16 CPUs, seeded in 15 s, files of 2621440 bytes
+PostgreSQL 16.10 (Debian 16.10-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+autovacuum=on, effective_cache_size=5242888kB, fsync=off, full_page_writes=on, max_connections=100, max_wal_size=1024MB, shared_buffers=655368kB, synchronous_commit=on, work_mem=4096kB
+at the start: database 40 MB, 11015 records, 748 attachments
+at the end: database 54 MB, 12670 records, 1101 attachments

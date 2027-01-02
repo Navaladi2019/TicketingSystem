@@ -1,0 +1,5 @@
+# Read by git apply and sh: LF on every checkout.
+*.patch text eol=lf
+*.sh    text eol=lf
+*.py    text eol=lf
+BASE    text eol=lf

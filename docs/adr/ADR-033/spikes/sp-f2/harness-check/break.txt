@@ -1,0 +1,6 @@
+ok: a download doesn't compare a block with its hash -> fails: one_changed_byte_stops_a_download:_the_first_block one_changed_byte_stops_a_download:_the_third_block 
+ok: an upload holds a database connection -> fails: no_database_connection_is_held_during_an_upload 
+ok: a download holds a database connection -> fails: no_database_connection_is_held_during_a_download 
+ok: a download writes no audit entry -> fails: upload,_scan,_download:_files-staff-0-5 upload,_scan,_download:_files-outside-0 one_changed_byte_stops_a_download:_the_third_block 
+ok: anyone who sees the ticket can use a reservation -> fails: sign-in_and_visibility_come_first 
+exit 0
